@@ -317,6 +317,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [320 · Closed Vector128 lane counts](stage-320-vector128-count/README.md) | `npm run demo -- stage-320-vector128-count` | Compare exact platform lane counts and preserve assembly identity |
 | [321 · Overlapped window creation](stage-321-overlapped-window-creation/README.md) | `npm run demo -- stage-321-overlapped-window-creation` | Compare the real WinForms top-level creation geometry and callbacks |
 | [322 · Window rectangle queries](stage-322-window-rect-queries/README.md) | `npm run demo -- stage-322-window-rect-queries` | Compare rectangle imports during and after Win32 window creation |
+| [323 · Managed Vector128 words](stage-323-vector128-word-abi/README.md) | `npm run demo -- stage-323-vector128-word-abi` | Verify authentic CLR layout and SIMD values through managed calls |
 | [324 · CoreCLR native exception messages](stage-324-core-exception-text/README.md) | `npm run demo -- stage-324-core-exception-text` | Compare native exception message text and reference identity |
 | [325 · Virtual file deletion](stage-325-virtual-file-deletion/README.md) | `npm run demo -- stage-325-virtual-file-deletion` | Compare DeleteFileW and launch-local path mutation |
 | [326 · Window and thread message posts](stage-326-window-message-posts/README.md) | `npm run demo -- stage-326-window-message-posts` | Compare HWND posts and filtered peeks on one guest queue |

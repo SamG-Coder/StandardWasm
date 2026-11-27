@@ -21,6 +21,7 @@ namespace PortableCompiler
         // The Mono line (8f248bc1) numbered ReadOnlyInt16Span 0x94, which main had given to
         // RuntimeTypeLocation; it takes the next free code when both histories meet.
         internal const int RuntimeTypeLocation = 0x94, ReadOnlyInt16Span = 0x95;
+        internal const int Vector128Word = 0x96; // Nominal Vector128<UInt16>, Wasm v128 (Stage 323; 0x95 on the Mono line).
         // Reference locations retain their nominal element type in the verifier,
         // even when their Wasm representation is the shared object cell.
         private const int ReferenceLocationBase = 32768;
