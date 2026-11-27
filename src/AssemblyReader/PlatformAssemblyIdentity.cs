@@ -122,7 +122,9 @@ namespace PeLibrary
 
         internal static bool IsIntrinsicsAssembly(byte[] image, int[] heaps, int[] methods, int[] counts, int row) =>
             MatchesAscii(image, heaps, MicrosoftFacadeName(image, heaps, methods, counts, row, 0xff137bcc, 0x51dd2dcd),
-                "System.Runtime.Intrinsics");
+                "System.Runtime.Intrinsics") ||
+            MatchesAscii(image, heaps, MicrosoftFacadeName(image, heaps, methods, counts, row, 0xd785ec7c, 0x8e79a7be),
+                "System.Private.CoreLib");
 
         // The default public key token is Microsoft's b03f5f7f11d50a3a facade key; the intrinsics
         // facade is signed with cc7b13ffcd2ddd51.
