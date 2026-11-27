@@ -299,6 +299,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [301 · Scoped pinning of static pointers](stage-301-static-pointer-pinning/README.md) | `npm run demo -- stage-301-static-pointer-pinning` | Compare borrowed writes and direct accesses to one static field |
 | [302 · Native UTF-8 decoding](stage-302-native-utf8-decoding/README.md) | `npm run demo -- stage-302-native-utf8-decoding` | Match CLR UTF-8 code units, replacement and first-NUL handling |
 | [303 · Same-assembly static interface slots](stage-303-local-static-interface/README.md) | `npm run demo -- stage-303-local-static-interface` | Compare local MethodDef dispatch and readonly reference identity |
+| [304 · TextInfo ASCII case normalization](stage-304-textinfo-ascii-case/README.md) | `npm run demo -- stage-304-textinfo-ascii-case` | Compare the original Mono helper's string identity and UTF-16 results |
 | [305 · Native addresses of immutable PE data](stage-305-static-rva-pointers/README.md) | `npm run demo -- stage-305-static-rva-pointers` | Verify original bytes and module-lifetime native address identity |
 | [307 · COM cookie lookup dispatch](stage-307-com-cookie-lookup/README.md) | `npm run demo -- stage-307-com-cookie-lookup` | Compare four-argument COM dispatch and HRESULT/out-pointer behavior |
 | [309 · Active window for a Win32 message queue](stage-309-active-window/README.md) | `npm run demo -- stage-309-active-window` | Compare per-launch activation, lifetime and HWND error behavior |
