@@ -303,6 +303,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [305 · Native addresses of immutable PE data](stage-305-static-rva-pointers/README.md) | `npm run demo -- stage-305-static-rva-pointers` | Verify original bytes and module-lifetime native address identity |
 | [306 · Native byte span transfer](stage-306-native-byte-transfer/README.md) | `npm run demo -- stage-306-native-byte-transfer` | Verify bounded bytes and managed aliasing against the CLR |
 | [307 · COM cookie lookup dispatch](stage-307-com-cookie-lookup/README.md) | `npm run demo -- stage-307-com-cookie-lookup` | Compare four-argument COM dispatch and HRESULT/out-pointer behavior |
+| [308 · Proven closed interface casts](stage-308-proven-closed-interface-cast/README.md) | `npm run demo -- stage-308-proven-closed-interface-cast` | Preserve CLR references when exact class membership proves the cast |
 | [309 · Active window for a Win32 message queue](stage-309-active-window/README.md) | `npm run demo -- stage-309-active-window` | Compare per-launch activation, lifetime and HWND error behavior |
 | [310 · Keyboard focus for a Win32 message queue](stage-310-window-focus/README.md) | `npm run demo -- stage-310-window-focus` | Compare active/focused HWND state, errors and ordered focus callbacks |
 | [311 · Readonly character location forwarding](stage-311-readonly-character-forwarding/README.md) | `npm run demo -- stage-311-readonly-character-forwarding` | Preserve readonly aliases and bounded offsets through linked managed calls |

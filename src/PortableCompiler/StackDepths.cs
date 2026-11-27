@@ -588,9 +588,9 @@ namespace PortableCompiler
                 if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, source) && operand != ObjectReference &&
                     operand != PeLibrary.RuntimeTypeMetadata.Type && operand != PeLibrary.RuntimeTypeMetadata.Module &&
                     !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand)) return -2;
-                // The closed interface has no dynamic cast helper. Every
-                // input must already have the exact CLI interface type or be null.
-                if (extra == ReferenceCastWasm.ProvenInterface && source != NullValue && source != operand) return -2;
+                // Closed interface casts without a runtime test require
+                // existing nominal assignability in the CLI stack state.
+                if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;
                 return Push(stack, allocated, depth - 1, operand);
             }
             if (kind == StringEquals)
