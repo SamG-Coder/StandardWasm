@@ -309,6 +309,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [311 · Readonly character location forwarding](stage-311-readonly-character-forwarding/README.md) | `npm run demo -- stage-311-readonly-character-forwarding` | Preserve readonly aliases and bounded offsets through linked managed calls |
 | [312 · Native integer unary operations](stage-312-native-unary/README.md) | `npm run demo -- stage-312-native-unary` | Compare native complements, negation and tagged-word masks |
 | [313 · Readonly signed Int16 span views](stage-313-readonly-int16-span-cast/README.md) | `npm run demo -- stage-313-readonly-int16-span-cast` | Preserve aliased packed storage and signed CLR element reads |
+| [314 · Addressable character locals](stage-314-addressable-character-locals/README.md) | `npm run demo -- stage-314-addressable-character-locals` | Preserve UTF-16 out values, aliases and frame lifetime |
 | [315 · Windows thread message queue](stage-315-thread-message-queue/README.md) | `npm run demo -- stage-315-thread-message-queue` | Compare posted thread messages and the x86 MSG layout |
 | [316 · CoreLib array initializers](stage-316-corelib-array-initializers/README.md) | `npm run demo -- stage-316-corelib-array-initializers` | Compare original path-character arrays and ordinary C# literals |
 | [318 · Message-only windows](stage-318-message-only-windows/README.md) | `npm run demo -- stage-318-message-only-windows` | Compare the hidden WinForms parking-window contract on Windows, Node, and Edge |
