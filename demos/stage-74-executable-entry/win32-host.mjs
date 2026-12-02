@@ -125,6 +125,8 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     const paint = createWindowPaint(memory, windows, displayContexts, setError);
     const getWindowLong = (handle, index) => windows.getWindowLong(handle, index, setError);
     function setWindowLong(handle, index, token) {
+        // Stage 449: GWLP_HWNDPARENT sets a top-level window's owner (Form.Owner).
+        if ((index | 0) === -8) return windows.setOwner(handle, token, setError);
         return windows.setWindowProcedure(handle, index, token, procedure => {
             const dispatch = bindProcedure(procedure);
             return dispatch && ((message, wparam, lparam) => dispatch(handle, message, wparam, lparam));
@@ -226,7 +228,7 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
             return dynamicLibraries.invoke(token, windowProcedureSignature, hwnd, message, wparam, lparam);
         },
         ...createActivationContexts(memory, findManifest, value => { errors.system = value; }, win32FileSystem),
-        ...createDpiAwareness(value => { errors.system = value; }),
+        ...createDpiAwareness(value => { errors.system = value; }, windows),
         getDC: hwnd => displayContexts.getDC(hwnd),
         releaseDC: displayContexts.releaseDC,
         getDeviceCaps: displayContexts.getDeviceCaps,

@@ -1,3 +1,4 @@
+import { closeEnabled } from "./system-menu.mjs";
 import { windowsSystemColors } from "./gdi-host.mjs";
 import { addSystemMetrics } from "./system-metrics.mjs";
 import { getNonClientInsets } from "./window-rect.mjs";
@@ -200,10 +201,12 @@ export function createWindowFrame(windows) {
             // The boxes, right to left, as the hit test lays them out.
             const text = active ? color(colorIndex.captionText) : color(colorIndex.grayText);
             const boxes = [];
-            if (family === "tool") boxes.push({ left: width - 29, right: width - 8, glyph: "close", enabled: true });
+            // Stage 448: a grayed or disabled SC_CLOSE in the system menu grays the close box.
+            const closable = closeEnabled(windows, hwnd);
+            if (family === "tool") boxes.push({ left: width - 29, right: width - 8, glyph: "close", enabled: closable });
             else {
                 const closeLeft = width - 42;
-                boxes.push({ left: closeLeft, right: width - 8, glyph: "close", enabled: true });
+                boxes.push({ left: closeLeft, right: width - 8, glyph: "close", enabled: closable });
                 if (family === "sizable" && (minimize || maximize)) {
                     boxes.push({ left: closeLeft - 34, right: closeLeft, glyph: "maximize", enabled: maximize });
                     boxes.push({ left: closeLeft - 68, right: closeLeft - 36, glyph: "minimize", enabled: minimize });

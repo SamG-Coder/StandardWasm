@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.InteropServices;
 
 namespace IcuInputPins
 {
@@ -32,6 +33,10 @@ namespace IcuInputPins
             Call(Method(name, typeof(IntPtr), typeof(char*), typeof(int), typeof(char*), typeof(int), typeof(CompareOptions), typeof(int*)),
                 handle, Ptr(target, typeof(char*)), targetLength, Ptr(source, typeof(char*)), sourceLength, (CompareOptions)options,
                 Ptr(match, typeof(int*)));
+
+        [DllImport("kernel32.dll", EntryPoint = "CompareStringEx")]
+        internal static extern int CompareStringEx(char* localeName, uint flags, char* left, int leftLength, char* right, int rightLength,
+            void* version, void* reserved, IntPtr parameter);
 
         internal static int IndexOf(IntPtr h, char* t, int tl, char* s, int sl, int o, int* m) => (int)Search("IndexOf", h, t, tl, s, sl, o, m);
         internal static int LastIndexOf(IntPtr h, char* t, int tl, char* s, int sl, int o, int* m) => (int)Search("LastIndexOf", h, t, tl, s, sl, o, m);

@@ -42,6 +42,7 @@ export function createWindowGeometry(windows) {
     const style = hwnd => windows.getWindowLong(hwnd, -16, () => {});
     const extendedStyle = hwnd => windows.getWindowLong(hwnd, -20, () => {});
     const isChild = hwnd => (style(hwnd) & childStyle) !== 0;
+    const popupStyle = 0x80000000 | 0;
     const parentOf = hwnd => isChild(hwnd) ? windows.getWindowAttributes(hwnd).parent >>> 0 : 0;
     // The screen position of the coordinate space a window's SetWindowPos arguments use.
     function origin(hwnd) {
@@ -157,6 +158,9 @@ export function createWindowGeometry(windows) {
             return 0;
         }
         windows.dispatchWindowMessage(hwnd, uahDestroyMessage, 0, 0);
+        // Stage 449: the owned windows go first, each completely, top of the z-order first.
+        for (const owned of windows.ownedWindows(hwnd)) if (windows.hasWindow(owned)) destroyWindow(state, owned);
+        if (!windows.hasWindow(hwnd)) return 1;
         // Stage 441: destroying the active window deactivates the thread before WM_DESTROY.
         if (windows.hasWindow(hwnd)) windows.releaseActivation(hwnd);
         const parent = parentOf(hwnd);
@@ -200,7 +204,8 @@ export function createWindowGeometry(windows) {
                 state.system = invalidWindow;
                 return 0;
             }
-            // Owned popups are not modeled yet; an unowned top-level window has no parent.
+            // Stage 449: a WS_POPUP window's owner; an owned overlapped window reports none.
+            if (!isChild(hwnd) && (style(hwnd) & popupStyle) !== 0) return windows.getOwner(hwnd);
             return parentOf(hwnd);
         }
     };

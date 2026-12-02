@@ -22,6 +22,11 @@ namespace IcuInputPins
         [DllImport(Library, EntryPoint = "GlobalizationNative_EndsWith")]
         internal static extern int EndsWith(IntPtr handle, char* suffix, int suffixLength, char* source, int sourceLength, int options, int* match);
 
+        // The NLS path's entry (CompareInfo.NlsCompareString). The browser host leaves it unregistered.
+        [DllImport("kernel32.dll", EntryPoint = "CompareStringEx")]
+        internal static extern int CompareStringEx(char* localeName, uint flags, char* left, int leftLength, char* right, int rightLength,
+            void* version, void* reserved, IntPtr parameter);
+
         // The sort handle for an ASCII locale name, as CoreLib passes it (NUL-terminated UTF-8).
         internal static IntPtr SortHandle(string locale)
         {
