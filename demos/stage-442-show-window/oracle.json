@@ -1,0 +1,1402 @@
+{
+ "fixtureSources": "eb66a0261b4149430669e867f4e3a4032008065b57f1d9ace04289c562c31885",
+ "clr": "10.0.10",
+ "initial": {
+  "A": {
+   "style": -2080374784,
+   "extendedStyle": 134217856,
+   "outer": [
+    -32000,
+    -32000,
+    -31800,
+    -31850
+   ],
+   "client": [
+    -32000,
+    -32000,
+    -31800,
+    -31850
+   ]
+  },
+  "C": {
+   "style": 1073741824,
+   "extendedStyle": 0,
+   "outer": [
+    -31990,
+    -31990,
+    -31940,
+    -31950
+   ],
+   "client": [
+    -31990,
+    -31990,
+    -31940,
+    -31950
+   ]
+  },
+  "F": {
+   "style": 80674816,
+   "extendedStyle": 134218112,
+   "outer": [
+    -32000,
+    -32000,
+    -31700,
+    -31800
+   ],
+   "client": [
+    -31992,
+    -31969,
+    -31708,
+    -31808
+   ]
+  },
+  "E": {
+   "style": 1073741824,
+   "extendedStyle": 0,
+   "outer": [
+    -31987,
+    -31964,
+    -31947,
+    -31934
+   ],
+   "client": [
+    -31987,
+    -31964,
+    -31947,
+    -31934
+   ]
+  }
+ },
+ "operations": [
+  {
+   "kind": "show",
+   "target": "A",
+   "command": 8,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       83
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "other",
+       -32000,
+       -32000,
+       200,
+       150,
+       6227
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "A",
+   "command": 8,
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       83
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "C",
+   "command": 5,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       "C",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       87
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 71,
+      "detail": [
+       "C",
+       "zero",
+       10,
+       10,
+       50,
+       40,
+       6231
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      1,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "C",
+   "command": 0,
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 24,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       "C",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       151
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 71,
+      "detail": [
+       "C",
+       "zero",
+       10,
+       10,
+       50,
+       40,
+       6295
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "C",
+   "command": 1,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       "C",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       87
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 71,
+      "detail": [
+       "C",
+       "zero",
+       10,
+       10,
+       50,
+       40,
+       6231
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      1,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "A",
+   "command": 0,
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 24,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       151
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "zero",
+       -32000,
+       -32000,
+       200,
+       150,
+       6295
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "A",
+   "command": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "C",
+   "command": 0,
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 24,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "C",
+   "command": 5,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "A",
+   "command": 4,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       87
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "zero",
+       -32000,
+       -32000,
+       200,
+       150,
+       6231
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      1,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "A",
+   "command": 0,
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 24,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       151
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "zero",
+       -32000,
+       -32000,
+       200,
+       150,
+       6295
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "F",
+   "command": 8,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [
+     {
+      "window": "F",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 70,
+      "detail": [
+       "F",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       83
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 71,
+      "detail": [
+       "F",
+       "other",
+       -32000,
+       -32000,
+       300,
+       200,
+       6231
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 5,
+      "detail": [
+       0,
+       10551580
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 3,
+      "detail": [
+       0,
+       -2095086840
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      1,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "E",
+   "command": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      1,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "E",
+   "command": 5,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [
+     {
+      "window": "E",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "E",
+      "msg": 70,
+      "detail": [
+       "E",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       87
+      ]
+     },
+     {
+      "window": "E",
+      "msg": 71,
+      "detail": [
+       "E",
+       "zero",
+       5,
+       5,
+       40,
+       30,
+       6231
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "E",
+   "command": 5,
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "log": [],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "F",
+   "command": 0,
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "log": [
+     {
+      "window": "F",
+      "msg": 24,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 70,
+      "detail": [
+       "F",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       151
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 71,
+      "detail": [
+       "F",
+       "zero",
+       -32000,
+       -32000,
+       300,
+       200,
+       6295
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "F",
+   "command": 4,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [
+     {
+      "window": "F",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 70,
+      "detail": [
+       "F",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       87
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 71,
+      "detail": [
+       "F",
+       "zero",
+       -32000,
+       -32000,
+       300,
+       200,
+       6231
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "F",
+   "command": 0,
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "log": [
+     {
+      "window": "F",
+      "msg": 24,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 70,
+      "detail": [
+       "F",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       151
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 71,
+      "detail": [
+       "F",
+       "zero",
+       -32000,
+       -32000,
+       300,
+       200,
+       6295
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "invalid",
+   "command": 8,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "log": [],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "zero",
+   "command": 8,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "log": [],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "place",
+   "target": "C",
+   "flags": 151,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       "C",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       151
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 71,
+      "detail": [
+       "C",
+       "zero",
+       10,
+       10,
+       50,
+       40,
+       6303
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "place",
+   "target": "C",
+   "flags": 87,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       "C",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       87
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 71,
+      "detail": [
+       "C",
+       "zero",
+       10,
+       10,
+       50,
+       40,
+       6239
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "place",
+   "target": "C",
+   "flags": 87,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       "C",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       87
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "A",
+   "command": 8,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 24,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       83
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "other",
+       -32000,
+       -32000,
+       200,
+       150,
+       6231
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      1,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "place",
+   "target": "C",
+   "flags": 151,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       "C",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       151
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 71,
+      "detail": [
+       "C",
+       "zero",
+       10,
+       10,
+       50,
+       40,
+       6295
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "place",
+   "target": "C",
+   "flags": 151,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       "C",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       151
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "place",
+   "target": "C",
+   "flags": 87,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       "C",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       87
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 71,
+      "detail": [
+       "C",
+       "zero",
+       10,
+       10,
+       50,
+       40,
+       6231
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      1,
+      1,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "show",
+   "target": "A",
+   "command": 0,
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 24,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "zero",
+       0,
+       0,
+       0,
+       0,
+       151
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "zero",
+       -32000,
+       -32000,
+       200,
+       150,
+       6295
+      ]
+     }
+    ],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 24,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 24,
+   "wParam": 0,
+   "lParam": 1,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 24,
+   "wParam": 1,
+   "lParam": 3,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 24,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "state": {
+     "visible": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "active": "zero"
+    }
+   }
+  }
+ ]
+}
