@@ -110,6 +110,17 @@ namespace PortableCompiler
             return arity;
         }
 
+        // True when a span member's closed parent is ReadOnlySpan<char> (a read-only native view constructor).
+        internal static bool IsReadOnlyCharacterInstantiation(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
+            int owner, int member, int context, int[] methodArguments, int[] objects)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0) return false;
+            int parent = reference[AssemblyReferences.GenericParent];
+            return parent != 0 && ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps,
+                owner, parent, objects, context, methodArguments) == CharacterSpan;
+        }
+
         internal static int ClassifySpanCall(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int member, int context, int[] methodArguments, int[] objects, bool constructor)
         {
@@ -121,7 +132,8 @@ namespace PortableCompiler
             if (!MatchesAscii(image, heaps, (uint)reference[4], constructor ? ".ctor" : "op_Implicit")) return 0;
             int type = ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps,
                 owner, parent, objects, context, methodArguments);
-            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan) return 0;
+            // ReadOnlySpan<char> is admitted only for its (void*, int) native-view constructor below.
+            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && !(constructor && type == CharacterSpan)) return 0;
 
             int blob = reference[5];
             if (blob < 1 || blob >= heaps[1]) return 0;
@@ -138,8 +150,10 @@ namespace PortableCompiler
                 if (type == WritableByteSpan) return ranged ? BranchIl.WritableByteArraySpan : 0;
                 if (type == ReadOnlyByteSpan && ranged) return BranchIl.ReadOnlyByteArraySpan;
                 // instance void .ctor(void*, int).
-                if (type == WritableCharacterSpan && size == 6 && U32(image, (uint)start) == 0x0f010220 &&
-                    U16(image, (uint)(start + 4)) == 0x0801) return BranchIl.NativeCharacterSpan;
+                if ((type == WritableCharacterSpan || type == CharacterSpan) && size == 6 &&
+                    U32(image, (uint)start) == 0x0f010220 && U16(image, (uint)(start + 4)) == 0x0801)
+                    return BranchIl.NativeCharacterSpan;
+                if (type == CharacterSpan) return 0;
                 // instance void .ctor(!0[]).
                 return size == 6 && U32(image, (uint)start) == 0x1d010120 &&
                     U16(image, (uint)(start + 4)) == 0x0013

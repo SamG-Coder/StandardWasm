@@ -226,11 +226,36 @@ All 13 Stage 452 kernels are bit-exact, including scaled nearest-neighbor and bi
 - Palettes in `GdipCreateBitmapFromHBITMAP`
 - Bottom-up scan0 bitmaps
 
-Streams and codecs (`GdipLoadImageFromStream`, `GdipCreateBitmapFromStream`, icons and property
-items), `ImageAttributes` and texture brushes are part 2 of item 4.
+### Part 2a: ImageAttributes, texture brushes and property items (Stage 452)
+
+Measured on Windows 11 x86; all 18 Stage 452 kernels are bit-exact.
+
+- **Recoloring:** ImageAttributes recolor each straight-ARGB source pixel before sampling, in this
+  order:
+  1. The remap table: whole-ARGB matches.
+  2. Color keys: red, green and blue in range inclusively, alpha ignored, make the pixel
+     transparent.
+  3. The color matrix, in float32: each channel starts at translation × 255, accumulates
+     `channel × m` over the 0..255 channels, then rounds half up and clamps.
+     `ColorMatrixFlagsSkipGrays` leaves r = g = b pixels unchanged.
+- **Adjust types:** Bitmap-type settings replace the Default ones.
+- **Wrap modes:** an ImageAttributes wrap mode replaces DrawImage's transparent outside. Tile
+  repeats, the flip modes mirror per axis, and Clamp uses the given color with its bytes taken as
+  premultiplied. Windows accepts wrap values above 4; drawing with one is a named error.
+- **Saturation:** compositing saturates each channel at 255.
+- **Texture brushes:**
+  - They tile a snapshot of the image in five wrap modes. Clamp fills only the image area.
+  - An invalid wrap fails creation with OutOfMemory.
+  - Identity and integer-translation transforms are exact. Other transforms sample bilinearly and
+    are reported as an approximation.
+- **Property items:** memory bitmaps answer PropertyNotFound (19).
+
+Part 2b, streams and codecs (`GdipLoadImageFromStream`, `GdipCreateBitmapFromStream`), needs the
+host to call the managed IStream through lane C2's #360 mechanism. `GdipCreateBitmapFromHICON`
+needs the HICON's bitmaps. Both designs are proposed on #329.
 
 ### Approximation reports
 
 `createGdiplusHost({ onApproximation })` reports each approximation kind the tolerance table above
-lists the first time a drawing uses it: "antialiased strokes", "Bezier flattening" and "linear
-gradient interpolation". A launch can then say its pixels are not Windows-exact.
+lists the first time a drawing uses it: "antialiased strokes", "Bezier flattening", "linear
+gradient interpolation" and "texture brush interpolation under a transform". A launch can then say its pixels are not Windows-exact.
