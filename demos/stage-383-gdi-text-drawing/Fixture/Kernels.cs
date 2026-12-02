@@ -363,6 +363,24 @@ namespace GdiFixture
             return Mix(Canvas.Close(), result);
         }
 
+        // WinForms' default font at 150% (144 DPI): Segoe UI 9 pt is 18 pixels, regular and bold,
+        // through TextOutW and a wrapped DrawTextW.
+        public static long HighDpiText()
+        {
+            IntPtr dc = White(240, 90);
+            IntPtr font = Font("Segoe UI", -18, 400, 0, Default);
+            IntPtr previous = Gdi.SelectObject(dc, font);
+            Gdi.SetBkMode(dc, Transparent);
+            long result = Out(dc, 4, 2, "Segoe UI 9 pt at 150%: Wg Ä €");
+            result = Mix(result, Draw(dc, "OK  &Cancel  The quick brown fox jumps over the lazy dog.", 4, 28, 236, 88, DtWordBreak));
+            IntPtr bold = Font("Segoe UI", -18, 700, 0, Default);
+            Gdi.SelectObject(dc, bold);
+            result = Mix(result, Out(dc, 150, 2, "Bold"));
+            Gdi.SelectObject(dc, previous);
+            Gdi.DeleteObject(font); Gdi.DeleteObject(bold);
+            return Mix(Canvas.Close(), result);
+        }
+
         // Underlined and struck-out fonts draw their lines from the font's outline metrics.
         public static long UnderlineAndStrikeOut()
         {

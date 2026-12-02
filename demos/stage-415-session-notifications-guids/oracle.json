@@ -1,0 +1,146 @@
+{
+ "fixtureSources": "f21e5a925487c649730508c37769cb2f8e81c919c1fb28cc675452f8e050d256",
+ "clr": "10.0.10",
+ "os": "Microsoft Windows 10.0.26300",
+ "architecture": "X86",
+ "operations": [
+  {
+   "kind": "unregister",
+   "args": [
+    "zero"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 87
+   }
+  },
+  {
+   "kind": "unregister",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 2
+   }
+  },
+  {
+   "kind": "register",
+   "args": [
+    "w1",
+    "0"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "unregister",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "unregister",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 2
+   }
+  },
+  {
+   "kind": "register",
+   "args": [
+    "w1",
+    "1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "unregister",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "register",
+   "args": [
+    "zero",
+    "0"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 87
+   }
+  },
+  {
+   "kind": "newGuidShape",
+   "args": [],
+   "expected": {
+    "value": 9216,
+    "error": 0
+   }
+  },
+  {
+   "kind": "newGuidShape",
+   "args": [],
+   "expected": {
+    "value": 9216,
+    "error": 0
+   }
+  },
+  {
+   "kind": "distinctAndNull",
+   "args": [],
+   "expected": {
+    "value": 3,
+    "error": 0
+   }
+  },
+  {
+   "kind": "destroyWindow",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "unregister",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 87
+   }
+  },
+  {
+   "kind": "register",
+   "args": [
+    "w1",
+    "0"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 87
+   }
+  }
+ ]
+}
