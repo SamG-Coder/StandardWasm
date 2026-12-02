@@ -49,4 +49,4 @@ Each of these is an explicit host diagnostic until covered:
 - a `WM_WINDOWPOSCHANGING` handler that changes a show or hide
 - `SetWindowPos` that shows or hides and also moves, sizes or reorders
 
-Windows erases a shown window during the SetWindowPos (`WM_NCPAINT`, `WM_ERASEBKGND`). The host erases when the window is painted, as `SWP_DEFERERASE` does. `WM_NCPAINT` belongs to the frame (Stage 443).
+Windows erases a shown window during the SetWindowPos (`WM_ERASEBKGND`). The host erases when the window is painted, as `SWP_DEFERERASE` does. Since Stage 443, a window that appears on the screen gets `WM_NCPAINT` before `WM_WINDOWPOSCHANGED`.
