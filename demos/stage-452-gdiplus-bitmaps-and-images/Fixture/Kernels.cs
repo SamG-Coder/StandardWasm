@@ -509,5 +509,32 @@ namespace GdiFixture
             Stop();
             return result;
         }
+        // Texture brushes under scaling transforms, sampled by the graphics' interpolation mode.
+        public static long ScaledTextures()
+        {
+            long result = Start();
+            IntPtr g = Open(24, 12, Background);
+            IntPtr source = Pattern(Argb);
+            IntPtr* slot = stackalloc IntPtr[2];
+            GdipCreateTexture(source, 0, slot);
+            GdipCreateMatrix2(2, 0, 0, 2, 1, 0, slot + 1);
+            result = Mix(result, GdipSetTextureTransform(slot[0], slot[1]));
+            result = Mix(result, GdipFillRectangle(g, slot[0], 0, 0, 12, 6));
+            GdipDeleteMatrix(slot[1]);
+            GdipCreateMatrix2(1.5f, 0, 0, 0.75f, 0.5f, 0.25f, slot + 1);
+            GdipSetTextureTransform(slot[0], slot[1]);
+            result = Mix(result, GdipFillRectangle(g, slot[0], 12, 0, 12, 6));
+            GdipDeleteMatrix(slot[1]);
+            GdipSetInterpolationMode(g, 5);
+            GdipCreateMatrix2(3, 0, 0, 2, 0, 0, slot + 1);
+            GdipSetTextureTransform(slot[0], slot[1]);
+            result = Mix(result, GdipFillRectangle(g, slot[0], 0, 6, 24, 6));
+            GdipDeleteMatrix(slot[1]);
+            GdipDeleteBrush(slot[0]);
+            GdipDisposeImage(source);
+            result = Mix(result, GdipDeleteGraphics(g));
+            Stop();
+            return Mix(result, Canvas.Close());
+        }
     }
 }
