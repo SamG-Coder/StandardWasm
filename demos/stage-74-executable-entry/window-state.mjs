@@ -355,13 +355,17 @@ export function createWindowState() {
         setWindowGeometry(handle, outer, client) {
             const window = windows.get(handle >>> 0);
             if (!window) return;
-            const previous = window.geometry?.outer;
+            const previous = window.geometry?.outer, previousClient = window.geometry?.client;
             window.geometry = { outer, client };
             if (!isTopLevel(handle >>> 0, window) || !previous) return;
             const moved = outer[0] !== previous[0] || outer[1] !== previous[1];
             const sized = outer[2] - outer[0] !== previous[2] - previous[0] || outer[3] - outer[1] !== previous[3] - previous[1];
             if (moved) notifyTopLevel(handle >>> 0, "move");
             if (sized) notifyTopLevel(handle >>> 0, "size");
+            // A client-only change (CreateWindowExW's rectangle after WM_NCCALCSIZE, a frame change)
+            // is reported as "size": the presenter re-reads windowInfo either way.
+            if (!moved && !sized && previousClient && client.some((value, index) => value !== previousClient[index]))
+                notifyTopLevel(handle >>> 0, "size");
         },
         getWindowGeometry(handle) {
             const geometry = windows.get(handle >>> 0)?.geometry;
