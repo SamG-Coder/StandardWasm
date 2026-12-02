@@ -64,6 +64,18 @@ function pixelOf(entry, color) {
 }
 const colorOf = pixel => ((pixel & 0xff) << 16 | (pixel & 0xff00) | (pixel >>> 16 & 0xff)) >>> 0;
 
+// DEFAULT_PALETTE's 20 PALETTEENTRY values (red | green << 8 | blue << 16 | flags << 24), as Windows
+// 11 reports them (Stage 482, decision 0140).
+const defaultPaletteEntries = [0x000000, 0x000080, 0x008000, 0x008080, 0x800000, 0x800080, 0x808000, 0xc0c0c0, 0xc0dcc0,
+    0xf0caa6, 0xf0fbff, 0xa4a0a0, 0x808080, 0x0000ff, 0x00ff00, 0x00ffff, 0xff0000, 0xff00ff, 0xffff00, 0xffffff];
+// Palette objects hold PALETTEENTRY bytes (r, g, b, flags), four per entry (lane D's shape, #329).
+function paletteBytes(values) {
+    const bytes = new Uint8Array(values.length * 4);
+    const view = new DataView(bytes.buffer);
+    values.forEach((value, i) => view.setUint32(4 * i, value >>> 0, true));
+    return bytes;
+}
+
 export function createGdiHost({ backend = createCanvasBackend(), displayCapabilities, systemColors = windowsSystemColors,
     onApproximateFont } = {}) {
     const text = createTextHost(backend, onApproximateFont);
@@ -116,7 +128,7 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
     addStock(13, 0x028a06ef, { kind: "font", logFont: stockLogFonts[13](), textMetric: systemTextMetric });
     addStock(16, 0x028a06b2, { kind: "font", logFont: stockLogFonts[16]() });
     addStock(17, 0x018a06b4, { kind: "font", logFont: stockLogFonts[17]() });
-    addStock(15, 0x0088000b, { kind: "palette", entries: 20 });
+    addStock(15, 0x0088000b, { kind: "palette", entries: paletteBytes(defaultPaletteEntries) });
     addStock(18, 0x0190001c, { kind: "brush", style: 0, color: 0xffffff, dcColor: true });
     addStock(19, 0x00b00019, { kind: "pen", style: 0, width: 0, color: 0x000000, dcColor: true });
     // The 1x1 monochrome bitmap every memory DC starts with.
@@ -345,10 +357,17 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         return mint(tagBitmap, { kind: "bitmap", width, height, bitsPerPixel, surface: backend.createSurface(width, height) });
     }
 
+    // Whether any live DC, or a state it saved, selects the palette.
+    const paletteSelected = handle => [...objects.values()].some(object => object.kind === "dc" &&
+        (object.state.palette === handle || object.saved.some(saved => saved.palette === handle)));
+
     function deleteObject(handle) {
         const object = objectOf(handle);
         if (!object || object.kind === "dc" || object.kind === "dead-dc") return 0;
         if (object.stock) return 1;
+        // Unlike pens, brushes, fonts and bitmaps, a selected palette is not deleted: DeleteObject
+        // fails (measured, Stage 482).
+        if (object.kind === "palette" && paletteSelected(handle >>> 0)) return 0;
         if (object.deleteRequested) return 0;
         if ((object.selections ?? 0) > 0) {
             object.deleteRequested = true;
@@ -427,6 +446,59 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             if (handle === undefined) throw Error("StandardWasm gdi32!GetStockObject: stock object " + index + " is not implemented");
             return handle;
         },
+        // ------------------------------------------------ palettes (lane D2, decision 0140)
+        CreatePalette(state, logPalette) {
+            const header = guest(state, "gdi32!CreatePalette", logPalette, 4);
+            const version = header.getUint16(0, true), count = header.getUint16(2, true);
+            // Windows accepts only LOGPALETTE version 0x300 with at least one entry.
+            if (version !== 0x300 || count === 0) return 0;
+            const data = guest(state, "gdi32!CreatePalette", logPalette + 4, 4 * count);
+            return mint(tagPalette, { kind: "palette", entries: new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + 4 * count)) });
+        },
+        GetPaletteEntries(state, handle, start, count, out) {
+            const palette = objectOf(handle);
+            if (!palette || palette.kind !== "palette") return 0;
+            const total = palette.entries.length / 4;
+            // A null buffer asks for the entry count.
+            if ((out >>> 0) === 0) return total;
+            const first = start >>> 0, n = Math.max(0, Math.min(count, total - first));
+            if (first >= total || n === 0) return 0;
+            const view = guest(state, "gdi32!GetPaletteEntries", out, 4 * n);
+            new Uint8Array(view.buffer, view.byteOffset, 4 * n).set(palette.entries.subarray(4 * first, 4 * (first + n)));
+            return n;
+        },
+        SetPaletteEntries(state, handle, start, count, entries) {
+            const palette = objectOf(handle);
+            if (!palette || palette.kind !== "palette" || palette.stock) return 0;
+            const total = palette.entries.length / 4, first = start >>> 0, n = Math.max(0, Math.min(count, total - first));
+            if (first >= total || n === 0) return 0;
+            const view = guest(state, "gdi32!SetPaletteEntries", entries, 4 * n);
+            palette.entries.set(new Uint8Array(view.buffer, view.byteOffset, 4 * n), 4 * first);
+            return n;
+        },
+        GetNearestPaletteIndex(state, handle, color) {
+            const palette = objectOf(handle);
+            if (!palette || palette.kind !== "palette") return clrInvalid;
+            const r = color & 0xff, g = color >>> 8 & 0xff, b = color >>> 16 & 0xff;
+            let best = 0, bestDistance = Infinity;
+            for (let i = 0; i < palette.entries.length / 4; i++) {
+                const e = palette.entries.subarray(4 * i, 4 * i + 3);
+                const distance = (e[0] - r) ** 2 + (e[1] - g) ** 2 + (e[2] - b) ** 2;
+                if (distance < bestDistance) { best = i; bestDistance = distance; }
+            }
+            return best;
+        },
+        SelectPalette(state, hdc, handle, forceBackground) {
+            const dc = dcOf(hdc), palette = objectOf(handle);
+            if (!dc || !palette || palette.kind !== "palette") return 0;
+            const previous = dc.state.palette;
+            dc.state.palette = handle >>> 0;
+            return previous;
+        },
+        // Every surface here is 32-bpp, a device without a palette: realizing maps no entries and
+        // the system palette has none to report, as on Windows' true-color memory DCs.
+        RealizePalette(state, hdc) { return dcOf(hdc) ? 0 : clrInvalid; },
+        GetSystemPaletteEntries(state, hdc, start, count, out) { return 0; },
         GetObjectW(state, handle, size, buffer) {
             const object = objectOf(handle);
             if (!object) return 0;
@@ -450,7 +522,7 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
                 }
                 case "palette": {
                     if (buffer === 0) return 2;
-                    guest(state, "gdi32!GetObjectW", buffer, 2).setUint16(0, object.entries, true);
+                    guest(state, "gdi32!GetObjectW", buffer, 2).setUint16(0, object.entries.length / 4, true);
                     return 2;
                 }
                 default: return 0;
@@ -1212,6 +1284,16 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             if (bitmap.bitsPerPixel !== 32)
                 throw Error("StandardWasm GDI: pixels of a " + bitmap.bitsPerPixel + "-bpp bitmap are not implemented");
             return { width: bitmap.width, height: bitmap.height, surface: bitmap.surface };
+        },
+        // A new HPALETTE holding PALETTEENTRY values (red | green << 8 | blue << 16 | flags << 24),
+        // and a palette's entries as bytes (decision 0140); GDI+'s halftone palette uses these.
+        createPalette(values) {
+            if (!values.length) throw RangeError("StandardWasm GDI: createPalette needs at least one entry");
+            return mint(tagPalette, { kind: "palette", entries: paletteBytes(Array.from(values)) });
+        },
+        paletteEntries(handle) {
+            const palette = objectOf(handle);
+            return palette && palette.kind === "palette" ? palette.entries.slice() : undefined;
         },
         // A new 32-bpp HBITMAP holding a copy of pixels (width * height 0x00RRGGBB words, rows
         // top-down), as CreateBitmap(width, height, 1, 32, bits) makes. 0 at the GDI handle quota.

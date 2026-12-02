@@ -60,7 +60,8 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         "/host/gdi-drawtext.mjs": join(hostDirectory, "gdi-drawtext.mjs"),
         "/host/gdiplus-host.mjs": join(hostDirectory, "gdiplus-host.mjs"),
         "/host/gdiplus-raster.mjs": join(hostDirectory, "gdiplus-raster.mjs"),
-        "/host/gdiplus-images.mjs": join(hostDirectory, "gdiplus-images.mjs")
+        "/host/gdiplus-images.mjs": join(hostDirectory, "gdiplus-images.mjs"),
+        "/host/gdiplus-halftone.mjs": join(hostDirectory, "gdiplus-halftone.mjs")
     };
     for (const file of [...extensions.map(extension => extension.file), ...assets]) modules["/host/" + file] = join(hostDirectory, file);
     for (const name of [...Object.keys(browserExpected), ...Object.keys(tolerances)])
