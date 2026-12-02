@@ -42,6 +42,8 @@
 // transparent outside of the image with tiles, mirrors or a clamp color. **Texture brushes** tile
 // a snapshot of the image's pixels.
 
+import { halftonePaletteEntries } from "./gdiplus-halftone.mjs";
+
 const PixelFormat32bppARGB = 0x0026200a, PixelFormat32bppPARGB = 0x000e200b, PixelFormat32bppRGB = 0x00022009,
     PixelFormat24bppRGB = 0x00021808;
 const formats = new Map([
@@ -727,6 +729,11 @@ export function createGdiplusImages(context) {
             matrix.elements = [...brush.transform];
             return Ok;
         }),
+
+        // ------------------------------------------------------------ palettes
+        // A new GDI HPALETTE with GDI+'s 256 halftone entries on every call (decision 0141). It
+        // returns a handle, not a status, so no GdiplusNotInitialized wrapper applies.
+        GdipCreateHalftonePalette: () => gdi.createPalette(halftonePaletteEntries),
 
         // ------------------------------------------------------------ property items
         // Memory bitmaps carry no metadata: Windows answers PropertyNotFound (19).

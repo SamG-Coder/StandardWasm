@@ -8,6 +8,7 @@ import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32Impo
 import { createWindowsVersionHost, windowsVersionModule } from "./windows-version.mjs";
 import { createPlatformServices } from "./platform-services.mjs";
 import { createGdiHost } from "./gdi-host.mjs";
+import { createGdiPalettes } from "./gdi-palettes.mjs";
 import { createGdiplusHost } from "./gdiplus-host.mjs";
 import { createIconHost } from "./icon-host.mjs";
 import { useIconImages } from "./window-cursor.mjs";
@@ -263,7 +264,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // Stage 441: activation writes WINDOWPOS into memory 0.
         if (memory) windows.useMemory(memory);
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
-        gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities });
+        gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities, extensions: [createGdiPalettes] });
         Object.assign(registry, gdi.registry);
         // Lane D2: icons (decision 0139), and GDI+ (decision 0135) over them.
         const icons = createIconHost({ gdi });

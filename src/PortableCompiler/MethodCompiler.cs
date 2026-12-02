@@ -2551,8 +2551,11 @@ namespace PortableCompiler
                         if (IsObjectReference(type) && !ObjectLayouts.IsValueType(objects, type))
                         {
                             // A closed reference T is already a CLR object. box T widens it and preserves identity.
+                            // The result is still typed T, so `box !T; callvirt Base::M` under a class
+                            // constraint (decision 0137) passes the receiver check.
                             records[slot] = BranchIl.WidenReference;
                             records[slot + 1] = type;
+                            records[slot + 3] = type;
                             continue;
                         }
                     }
@@ -3234,7 +3237,7 @@ namespace PortableCompiler
                             type = BundleLayouts.RegisterValue(bundle, image, layout, heaps, owner, fieldOwner, objects);
                         if (type < 0) return type;
                         int fieldIndex = ObjectLayouts.FieldOrdinal(objects, type, field);
-                        if (fieldIndex < 0) return -1;
+                        if (fieldIndex < 0) return fieldIndex == -2 ? -2 : -1; // -2: an unrepresented explicit member
                         if (initializesField && !ValueOperands.IsWritableInteriorField(image, layout, heaps, field,
                             initializesConstructorField && frame[0] == type)) return -2;
                         records[slot + 1] = fieldIndex;
