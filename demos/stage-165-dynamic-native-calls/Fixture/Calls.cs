@@ -49,6 +49,11 @@ public static unsafe class Calls
         return result;
     }
 
-    public static int Unsupported(nint target, int input, char* address) =>
+    // A signed result reads the export's 32-bit result word as int (decision 0148's word ABI).
+    public static int SignedResult(nint target, int input, char* address) =>
         ((delegate* unmanaged<int, char*, int>)target)(input, address);
+
+    // A 64-bit result is not one word, so this call site stays a located diagnostic.
+    public static long Unsupported(nint target, int input, char* address) =>
+        ((delegate* unmanaged<int, char*, long>)target)(input, address);
 }

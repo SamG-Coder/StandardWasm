@@ -18,7 +18,10 @@ const invalidArgument = 0x80070057 | 0;
 const noInterface = 0x80004002 | 0;
 const noAggregation = 0x80040110 | 0;
 const classNotRegistered = 0x80040154 | 0;
-let nextToken = 1;
+// Decision 0148: tokens start above every table-2 slot, so a guest calli can tell a host token
+// from an [UnmanagedCallersOnly] slot by value alone.
+const firstToken = 0x10000000;
+let nextToken = firstToken;
 const dispatchTypes = new Map();
 
 // Re-export the JS callback as a Wasm function so the engine checks the
@@ -154,7 +157,23 @@ export function createComHost(memory) {
         return result | 0;
     }
 
+    // Decision 0148: a guest calli over ABI words (standardwasm:native-call). Returns undefined when the
+    // token is not this registry's, so the caller can try other hosts.
+    function invokeWords(token, words) {
+        const target = targets.get(token >>> 0);
+        if (!target) return undefined;
+        const arity = target.signature === comCookieLookupSignature ? 4 : 1;
+        // A slot called with another signature is the same failure as before decision 0148.
+        if (words.length !== arity)
+            throw new Error("StandardWasm: unregistered COM receiver or call token (called with " + words.length +
+                " words, registered for " + arity + ")");
+        return target.signature === comCookieLookupSignature
+            ? dispatch(target.signature, token >>> 0, words[0], words[1] >>> 0, words[2] >>> 0, words[3] >>> 0)
+            : dispatch(target.signature, token >>> 0, words[0]);
+    }
+
     return {
+        invokeWords,
         imports: {
             [comDispatchSignature]: typedDispatch((token, receiver) => dispatch(comDispatchSignature, token, receiver), 2),
             [comCookieLookupSignature]: typedDispatch((token, receiver, cookie, iid, result) =>
