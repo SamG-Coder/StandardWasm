@@ -18,7 +18,7 @@ const executableChain = ["stage-72-winforms-windows-reference", "stage-73-execut
     "stage-74-executable-entry", "stage-110-console-arguments", "stage-151-interactive-stdin",
     "stage-112-standalone-webcil-intake", "stage-198-virtual-executable-directory",
     "stage-95-managed-companions", "stage-118-bundle-image-reuse", "stage-184-window-class-registration",
-    "stage-187-window-class-bindings", "stage-194-win32-full-path", "stage-380-winforms-reference-traces"];
+    "stage-187-window-class-bindings", "stage-194-win32-full-path", "stage-400-winforms-reference-traces"];
 // Reference demos/stage-13-complete-bootstrap, or share the WinForms profile artifacts.
 const bootstrapChain = ["stage-117-winforms-census", "stage-14-winforms-webgpu", "stage-32-winforms-textbox",
     "stage-34-shared-winforms-source", "stage-42-generated-profile", "stage-69-profile-text-uploads",
@@ -28,7 +28,7 @@ const bootstrapChain = ["stage-117-winforms-census", "stage-14-winforms-webgpu",
 function command(stage) {
     switch (stage) {
         case "stage-74-executable-entry": case "stage-110-console-arguments": case "stage-151-interactive-stdin":
-        case "stage-380-winforms-reference-traces":
+        case "stage-400-winforms-reference-traces":
             return ["demos/" + stage + "/run.mjs", "--no-rebuild"];
         case "stage-14-winforms-webgpu": return ["scripts/winforms.mjs", "--verify"];
         case "stage-17-dense-webgpu": return ["scripts/dense-webgpu.mjs", "--verify"];

@@ -3,7 +3,7 @@
 Status: proposed in #331 (Claude, lane F of #329).
 
 The WinForms lanes of #329 need one acceptance oracle: the same compiled fixture, the same input,
-and a comparison that names the first difference. Stage 380 provides it. This decision fixes the
+and a comparison that names the first difference. Stage 400 provides it. This decision fixes the
 trace format, the input semantics and the three page hooks that a browser launcher must offer for
 the replay to go past "not reached".
 
@@ -28,7 +28,7 @@ the replay to go past "not reached".
   invalidation timing on both platforms. The `paints` gate requires at least one form `Paint`.
 - `seq`, `clip` and the `Main` event's `runtime` and `os` are ignored. All other fields must match
   exactly and in order. The checked-in references under
-  `demos/stage-380-winforms-reference-traces/traces/` store only the compared fields.
+  `demos/stage-400-winforms-reference-traces/traces/` store only the compared fields.
 - Gates, in order: **compiles**, **run** (`Run` line, written just before `Application.Run`),
   **window** (`HandleCreated` on the form), **paints**, **trace**. A gate after a failed one is
   "not reached".
