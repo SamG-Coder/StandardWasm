@@ -39,6 +39,8 @@ match one of these entries, and that doesn't request `SetLastError`, becomes a `
 
 - **Exhaustion:** the heap traps, as in decision 0104, where Windows returns NULL and CoreLib
   throws `OutOfMemoryException`.
+- **calloc overflow:** a `count * size` product above 32 bits traps (decision 0104's
+  `AllocZeroedCount` guard), where Windows `calloc` returns NULL.
 - **Bad alignment:** `_aligned_malloc` with a zero or non-power-of-two alignment traps. That
   matches Windows: ucrt's default invalid-parameter handler terminates the process (fast-fail), and
   a trap is this module's process termination. `NativeMemory.AlignedAlloc` keeps its
