@@ -208,7 +208,7 @@ export function createUser32Registry(windows) {
                 if (shown !== undefined) return shown;
                 const texts = text.defaultMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
                 if (texts !== undefined) return texts;
-                // Lane D2, decision 0156: WM_COMMAND, WM_NOTIFY, WM_DRAWITEM and WM_CTLCOLOR* from the BUTTON
+                // Lane D2, decision 0170: WM_COMMAND, WM_NOTIFY, WM_DRAWITEM and WM_CTLCOLOR* from the BUTTON
         // and STATIC system classes.
                 const color = defaultControlMessage(windows.gdi?.(), state, message >>> 0, wParam >>> 0, hwnd >>> 0,
                     handle => windows.classState?.()?.classLong(windows.getWindowClass(handle), -10));

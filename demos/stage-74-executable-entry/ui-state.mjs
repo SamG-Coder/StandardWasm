@@ -1,5 +1,5 @@
 // DefWindowProc's keyboard-cue state and notify format for the browser host (lane D2 of #329,
-// decision 0156). comctl32 v6 controls ask their parent for both while they are created (Stage 497):
+// decision 0170). comctl32 v6 controls ask their parent for both while they are created (Stage 497):
 // a button sends WM_NOTIFYFORMAT(NF_QUERY) and WM_QUERYUISTATE to its parent, then
 // WM_CHANGEUISTATE(UIS_INITIALIZE) to itself. The defaults, as Windows 11 x86 answers them:
 // - WM_NOTIFYFORMAT with NF_QUERY: NFR_UNICODE (every window this host creates is Unicode).

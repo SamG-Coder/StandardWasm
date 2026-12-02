@@ -8,7 +8,7 @@ import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stages 497-499 (lane D2 of #329, decision 0156): the BUTTON and STATIC system classes as WinForms
+// Stages 497-499 (lane D2 of #329, decision 0170): the BUTTON and STATIC system classes as WinForms
 // drives them. The Windows x86 CLR ran the fixture's exports (Stage 497's Controls.cs) against real
 // user32 and comctl32 v6 on hidden controls under a hidden parent, and recorded every result, the
 // parent's message log and printed pixels (<stage>/oracle.json; STANDARDWASM_RECORD_ORACLE=1

@@ -1,4 +1,4 @@
-// GetClassNameW and GetClassLongW for the browser host (lane D2 of #329, decision 0156), over the
+// GetClassNameW and GetClassLongW for the browser host (lane D2 of #329, decision 0170), over the
 // window-class state win32-host publishes on the window state (windows.classState()). Measured on
 // Windows 11 x86 (Stage 497): the BUTTON and STATIC classes' names are "Button" and "Static",
 // and their class fields are those registerSystemClass records.

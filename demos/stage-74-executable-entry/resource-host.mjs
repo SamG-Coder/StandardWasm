@@ -288,7 +288,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         registry["kernel32!FreeLibrary"] = dynamicLibraries ? (state, module) => dynamicLibraries.freeLibrary(module)
             : state => { state.system = 126; return 0; };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
-        // Lane D2, decision 0156: GetClassNameW and GetClassLongW over win32-host's class state.
+        // Lane D2, decision 0170: GetClassNameW and GetClassLongW over win32-host's class state.
         Object.assign(registry, createWindowClassQueries(windows));
         // Stage 441: activation writes WINDOWPOS into memory 0.
         if (memory) windows.useMemory(memory);
@@ -334,7 +334,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         imports[win32ImportModule] = createWin32Host(memory, executablePath, usesModules ? assets : [], windows, errors, dynamicLibraries,
             platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent,
             gdi);
-        // Lane D2, decision 0156: the system classes paint through the launch's gdi32, user32 and
+        // Lane D2, decision 0170: the system classes paint through the launch's gdi32, user32 and
         // uxtheme entries.
         if (nativeRegistry) imports[win32ImportModule].useNativeRegistry?.(nativeRegistry);
     }

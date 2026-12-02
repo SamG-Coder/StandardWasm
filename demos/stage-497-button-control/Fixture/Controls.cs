@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-// Stage 497 (lane D2 of #329, decision 0156): Windows' BUTTON and STATIC system classes, as WinForms
+// Stage 497 (lane D2 of #329, decision 0170): Windows' BUTTON and STATIC system classes, as WinForms
 // creates and drives them. Generic exports run an operation list (operations.json): create hidden
 // child controls under a hidden parent, send them messages, read their window longs and text, print
 // them into a memory DC (WM_PRINTCLIENT), and log what the parent receives (WM_COMMAND

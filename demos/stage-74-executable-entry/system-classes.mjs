@@ -1,4 +1,4 @@
-// The BUTTON and STATIC system classes for the browser host (lane D2 of #329, decision 0156).
+// The BUTTON and STATIC system classes for the browser host (lane D2 of #329, decision 0170).
 //
 // Each class's window procedure is a host function that win32-host registers as an ordinary
 // WNDPROC token (dynamicLibraries), and window-state registers the class as a system class
@@ -378,7 +378,7 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
                 return 0;
             case WM_PAINT:
                 if (buttonType(hwnd) === BS_OWNERDRAW) throw fail("BUTTON", "WM_PAINT of owner-draw buttons needs the window paint path (BeginPaint) and is not implemented yet");
-                throw fail("BUTTON", "native themed push-button painting is not implemented yet (decision 0156)");
+                throw fail("BUTTON", "native themed push-button painting is not implemented yet (decision 0170)");
             case WM_NCDESTROY: buttons.delete(hwnd >>> 0); fonts.delete(hwnd >>> 0); return defWindowProc(hwnd, message, wparam, lparam);
         }
         return defWindowProc(hwnd, message, wparam, lparam);

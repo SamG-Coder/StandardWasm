@@ -323,7 +323,7 @@ export function createWindowState() {
         useGdi(gdiHost) {
             gdi = gdiHost;
         },
-        // Lane D2, decision 0156: the launch's window-class state (win32-host's), for the class
+        // Lane D2, decision 0170: the launch's window-class state (win32-host's), for the class
         // queries (GetClassNameW, GetClassLongW).
         useClassState(state) {
             classState = state;
@@ -685,7 +685,7 @@ export function createWindowClassState(memory, isProcedure, setError) {
             if (!name) return null;
             entry = atomsByName.get(classKey(name));
         }
-        // An instance's own class first, then a system class (decision 0156): Windows finds the
+        // An instance's own class first, then a system class (decision 0170): Windows finds the
         // system classes for any hInstance.
         const record = entry?.modules.get(instance >>> 0) ?? entry?.system;
         const fields = classFields.get(record);
@@ -708,7 +708,7 @@ export function createWindowClassState(memory, isProcedure, setError) {
         style(record) {
             return classFields.get(record)?.[0] ?? 0;
         },
-        // A system class (BUTTON, STATIC, ...; lane D2, decision 0156): a global class every
+        // A system class (BUTTON, STATIC, ...; lane D2, decision 0170): a global class every
         // hInstance finds after its own classes, case-insensitively by name or by its atom. Its
         // procedure is a host WNDPROC token (dynamicLibraries), so CreateWindowExW, GetClassInfoW,
         // GetWindowLong(GWL_WNDPROC), subclassing and CallWindowProcW treat it like any other.
@@ -877,7 +877,7 @@ export function createDefaultWindowProcedure(memory, windows) {
         // WM_USER and above are class-private, WM_APP and registered-string messages. DefWindowProc
         // processes none of them and returns 0 for any window (Stage 421 oracle).
         if (message >= userMessage) return 0;
-        // Lane D2, decision 0156: WM_COMMAND, WM_NOTIFY, WM_DRAWITEM and WM_CTLCOLOR* from the BUTTON
+        // Lane D2, decision 0170: WM_COMMAND, WM_NOTIFY, WM_DRAWITEM and WM_CTLCOLOR* from the BUTTON
         // and STATIC system classes.
         const color = defaultControlMessage(windows.gdi?.(), { memory, system: 0 }, message, wparam >>> 0, hwnd >>> 0,
             handle => windows.classState?.()?.classLong(windows.getWindowClass(handle), -10));

@@ -121,7 +121,7 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     const isProcedure = token => dynamicLibraries?.hasTarget(token, windowProcedureSignature);
     const classes = createWindowClassState(memory, isProcedure, setError);
     windows.useClassState?.(classes);
-    // Lane D2, decision 0156: the BUTTON and STATIC system classes. Their window procedures are host
+    // Lane D2, decision 0170: the BUTTON and STATIC system classes. Their window procedures are host
     // functions registered as ordinary WNDPROC tokens, so creation, subclassing and CallWindowProcW
     // treat them like any other procedure.
     let systemClasses;
@@ -229,7 +229,7 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     }
 
     return {
-        // Lane D2 (decision 0156): connects the launch's native registry (gdi32, user32 DrawTextW,
+        // Lane D2 (decision 0170): connects the launch's native registry (gdi32, user32 DrawTextW,
         // uxtheme) for the system classes' painting. Not a Wasm import.
         useNativeRegistry(registry) {
             systemClasses?.useNativeRegistry(registry);

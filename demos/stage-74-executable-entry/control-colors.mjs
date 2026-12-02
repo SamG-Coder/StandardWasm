@@ -1,4 +1,4 @@
-// DefWindowProc's answers to WM_CTLCOLOR* for the browser host (lane D2 of #329, decision 0156).
+// DefWindowProc's answers to WM_CTLCOLOR* for the browser host (lane D2 of #329, decision 0170).
 // The BUTTON and STATIC system classes ask their parent for colours with WM_CTLCOLORBTN and
 // WM_CTLCOLORSTATIC; a parent that does not handle them reaches DefWindowProc. Measured on Windows
 // 11 x86 (Stage 497, memory DCs):
