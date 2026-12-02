@@ -13,8 +13,11 @@ on a live window, and the saved P/Invoke slot remains separate. An invalid
 non-null HWND produces the observed native return of TRUE with
 ERROR_INVALID_WINDOW_HANDLE and leaves the saved error unchanged.
 
-Shown or child windows and a null HWND requesting desktop-wide invalidation
-return ERROR_NOT_SUPPORTED through the raw error slot. Real shown windows
+A shown window the host cannot place and a null HWND requesting desktop-wide
+invalidation return ERROR_NOT_SUPPORTED through the raw error slot. A child of
+no visible window is not visible, so, as for a hidden window's child on
+Windows (Stage 420), it stays clean and returns TRUE with the raw error
+untouched. Real shown windows
 accumulate a client update region and later receive WM_PAINT. Supporting that
 path requires a corresponding browser region and queue, including erasure
 at paint time. The checked browser memory bounds report ERROR_NOACCESS for an

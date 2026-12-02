@@ -13,6 +13,7 @@ import { createWindowManagerAdapter } from "./window-adapter.mjs";
 import { createGdiPalettes } from "./gdi-palettes.mjs";
 import { createGdiplusHost } from "./gdiplus-host.mjs";
 import { createIconHost } from "./icon-host.mjs";
+import { useIconImages } from "./window-cursor.mjs";
 import { createUxThemeHost } from "./uxtheme-host.mjs";
 
 export const resourceImportModule = "standardwasm:resources";
@@ -267,6 +268,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
         gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities, extensions: [createGdiPalettes] });
         Object.assign(registry, gdi.registry);
+        windows.useGdi(gdi); // Stage 443: the browser-drawn frame draws through this GDI host.
         // Lane D, decision 0128: a launch that can show windows (platform.present posts to the
         // page) presents each top-level window's surface. EndPaint and ReleaseDC are the paint
         // completion points; window-manager changes arrive through lane C3's adapter.
@@ -281,6 +283,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // LoadIconW/LoadImageW with an hInstance read the module's PE image through win32-host's
         // moduleImage (#417); win32-host is created below, only when the module imports it.
         const icons = createIconHost({ gdi, moduleImage: handle => imports[win32ImportModule]?.moduleImage(handle) });
+        useIconImages(windows, icons.iconImage); // SetCursor shows created cursors (lane C3)
         Object.assign(registry, icons.registry);
         Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.

@@ -89,7 +89,12 @@ assert.ok(oracle.cases.every(test => test.pending === false && test.queued === f
 assert.deepEqual(node.cases, oracle.cases.map(({ pending, queued, ...test }) => test));
 assert.equal(node.paintMessages, oracle.paintMessages);
 assert.deepEqual(node.stale, oracle.stale);
-assert.deepEqual(node.unsupported, Array(3).fill({ result: 0, error: 50, saved: oracle.saved }));
+// A shown window without geometry and a null HWND (desktop-wide invalidation) are unsupported. The
+// parentless WS_CHILD is not visible, so it stays clean and returns TRUE with the raw error
+// untouched, as Windows does for a hidden window's child (Stage 420's oracle; window-paint.mjs
+// since Stage 340).
+const unsupported = { result: 0, error: 50, saved: oracle.saved };
+assert.deepEqual(node.unsupported, [unsupported, { result: 1, error: oracle.system, saved: oracle.saved }, unsupported]);
 assert.deepEqual(node.badRectangle, { result: 0, error: 998, saved: oracle.saved });
 
 const server = await serveLaunch(0, new Uint8Array());
