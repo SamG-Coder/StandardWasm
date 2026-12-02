@@ -1055,7 +1055,8 @@ namespace PortableCompiler
                         }
                     }
 
-                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase) &&
+                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase,
+                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures)) &&
                         frameRoots != null)
                     {
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
