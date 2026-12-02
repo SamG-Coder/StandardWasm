@@ -32,6 +32,7 @@ lowered yet, so the cases don't build strings.
 | OleSingleThreaded | in the runtime's STA: `S_OK`, nested `S_FALSE`, `S_OK` again after balanced uninitialization |
 | OleReserved | a reserved pointer = `E_INVALIDARG` |
 | OleMultithreaded | in an MTA: `RPC_E_CHANGED_MODE` |
+| WrapperDeclarations | the same registry entries behind CsWin32-style `HANDLE GetCurrentProcess()`, `BOOL CloseHandle(HANDLE)` and `HRESULT OleInitialize(void*)` declarations, which decision 0107 lowers |
 | RuntimeIdentity | CoreLib InternalCalls on the main thread: `Environment.CurrentManagedThreadId` = 2, `GC.MaxGeneration` = 2 |
 
 The oracle runs every case on a fresh thread in the apartment the browser launch is configured

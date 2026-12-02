@@ -67,9 +67,10 @@ points (lane A's census on main `fa4ef5ca`), and to 34 with the decision 0114 re
 
 ## Limitations and next steps
 
-- Wrapper-typed declarations (CsWin32 `HRESULT OleInitialize(void*)`, `BOOL CloseHandle(HANDLE)`)
-  still stop at -2 until decision 0107 (lane C) admits one-word wrappers in the thunk. The registry
-  entries then serve them unchanged.
+- Wrapper-typed declarations (CsWin32 `HANDLE GetCurrentProcess()`, `BOOL CloseHandle(HANDLE)`,
+  `HRESULT OleInitialize(void*)`) reach the same registry entries through decision 0107 (Stage 390,
+  WrapperDeclarations). Declarations that a dedicated `Win32ModuleBinding` matches keep their
+  `standardwasm:win32` import, and they share the launch handle table.
 - Thread pool, I/O completion ports, file I/O and process memory queries are not registered. A
   reached call raises the CLR's `EntryPointNotFoundException`, as decision 0083 specifies.
 - `LocalAlloc`, `CoTaskMemAlloc` and `ucrtbase!malloc` need the module's own NativeMemory heap

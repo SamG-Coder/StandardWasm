@@ -28,7 +28,7 @@ string Run(string name, ApartmentState apartment)
 var cases = new List<object>();
 foreach (string name in new[] { "PseudoHandles", "Identities", "Clocks", "SystemTimeFields", "ThreadErrorMode",
     "CriticalSections", "ConditionVariableTimeout", "AutoResetEvent", "ManualResetEvent", "TimedWait", "MultipleObjects",
-    "ClosedHandle", "WrongHandles", "OleSingleThreaded", "OleReserved", "OleMultithreaded", "RuntimeIdentity" })
+    "ClosedHandle", "WrongHandles", "OleSingleThreaded", "OleReserved", "OleMultithreaded", "WrapperDeclarations", "RuntimeIdentity" })
 {
     MethodInfo method = services.GetMethod(name)!;
     string apartment = name == "OleMultithreaded" ? "mta" : "sta";

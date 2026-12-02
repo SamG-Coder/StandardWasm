@@ -26,6 +26,18 @@ namespace ProcessServicesFixture
     [StructLayout(LayoutKind.Sequential)]
     public struct ConditionVariable { public IntPtr Pointer; }
 
+    // CsWin32-style one-word wrappers (decision 0107): each crosses as its single field.
+    public struct BOOL { public int Value; }
+    public struct HANDLE { public IntPtr Value; }
+    public struct HRESULT { public int Value; }
+
+    static unsafe class Wrapped
+    {
+        [DllImport("kernel32", EntryPoint = "GetCurrentProcess")] public static extern HANDLE GetCurrentProcess();
+        [DllImport("kernel32", EntryPoint = "CloseHandle")] public static extern BOOL CloseHandle(HANDLE handle);
+        [DllImport("ole32", EntryPoint = "OleInitialize")] public static extern HRESULT OleInitialize(void* reserved);
+    }
+
     static unsafe class Native
     {
         [DllImport("kernel32")] public static extern IntPtr GetCurrentProcess();
@@ -255,6 +267,21 @@ namespace ProcessServicesFixture
 
         // In the multithreaded apartment OLE cannot initialize.
         public static int OleMultithreaded() => Native.OleInitialize(IntPtr.Zero);
+
+        // The same registry entries serve wrapper-typed declarations (decision 0107).
+        public static long WrapperDeclarations()
+        {
+            HANDLE process = Wrapped.GetCurrentProcess();
+            HANDLE handle;
+            handle.Value = Event(0);
+            int closed = Wrapped.CloseHandle(handle).Value;
+            int again = Wrapped.CloseHandle(handle).Value;
+            int first = Wrapped.OleInitialize(null).Value;
+            int second = Wrapped.OleInitialize(null).Value;
+            Native.OleUninitialize();
+            Native.OleUninitialize();
+            return Pack(Pack(Pack(Pack(Pack(0, (int)process.Value), closed), again), first), second);
+        }
 
         // The main thread's managed ID and the GC's oldest generation (CoreLib InternalCalls).
         public static long RuntimeIdentity() => Pack(Pack(0, Environment.CurrentManagedThreadId), GC.MaxGeneration);
