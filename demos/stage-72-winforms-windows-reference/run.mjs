@@ -18,4 +18,8 @@ const project = stage + "/App/WinFormsReference.csproj";
 run("dotnet", ["publish", project, "-c", "Release", "--no-self-contained", "-o", ordinary]);
 run("dotnet", ["publish", project, "-c", "Release", "--no-self-contained",
     "-r", "win-x64", "-p:PublishSingleFile=true", "-p:DebugType=embedded", "-o", single]);
-run("dotnet", ["run", "-c", "Release", "--project", stage + "/Verify", "--", ordinary, single, output]);
+// Owner direction (#329): no desktop UI unless asked. --launch-windows (or STANDARDWASM_LAUNCH_WINDOWS=1)
+// starts the real apphosts and the interaction check; routine runs only publish and inventory.
+const launchWindows = process.argv.includes("--launch-windows") || process.env.STANDARDWASM_LAUNCH_WINDOWS === "1";
+run("dotnet", ["run", "-c", "Release", "--project", stage + "/Verify", "--", ordinary, single, output,
+    ...(launchWindows ? ["--launch-windows"] : [])]);
