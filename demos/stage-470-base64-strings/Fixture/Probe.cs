@@ -70,8 +70,8 @@ public static unsafe class Probe
         return hash;
     }
 
-    // The real CoreLib paths. The body now compiles; its fresh FastAllocateString call still needs
-    // TypeHandle.TypeHandleOf<string>() (RuntimeTypeHandle, lane B of #329), a located -2.
+    // The real CoreLib paths. The body and its FastAllocateString compile; the argument checks'
+    // SR.Format reaches culture-aware comparison (ICU), a located -2.
     public static int Padded() => Hash(Convert.ToBase64String(new byte[] { 1, 2, 3, 250 }));
     public static int Long() => Hash(Convert.ToBase64String(Bytes(200, 11)));
     public static int LineBreaks() =>

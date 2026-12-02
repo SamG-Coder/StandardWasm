@@ -12,15 +12,16 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ReferencePin, Probe.ReferencePinSlice, Probe.EmptyArraySpan, Probe.DefaultSpan,
     Probe.StaticTableInCallee, Probe.Padded, Probe.Long, Probe.LineBreaks];
-// TypeHandle.TypeHandleOf<string> (CoreLib MethodDef 33150) at IL 0x0F, the body of the
-// FastAllocateString call that allocates the result. See the README.
+// CompareInfo.IcuCompareString (CoreLib MethodDef 13336) at IL 0x06: SR.Format's static
+// constructor reads an AppContext switch with bool.TryParse, which reaches culture-aware
+// comparison (ICU). See the README.
 string[] rejected = ["Padded", "Long", "LineBreaks"];
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),
     // The pins live in the instance's linear memory (decision 0105's native heap).
     memory = true,
-    rejection = rejected.Contains(run.Method.Name) ? new { status = -2, location = new[] { 3, 33150, 15 } } : null
+    rejection = rejected.Contains(run.Method.Name) ? new { status = -2, location = new[] { 3, 13336, 6 } } : null
 }).ToList();
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new

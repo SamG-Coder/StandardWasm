@@ -23,16 +23,10 @@ needs:
 
 **Padded, Long, LineBreaks** call the real `Convert.ToBase64String`. They are now a located -2,
 not -1. The body compiles, including decision 0111's proof for the pin of its fresh
-`FastAllocateString` result, but that allocation is still an ordinary call. Its body needs
-`TypeHandle.TypeHandleOf<string>()`, where `typeof(T).TypeHandle` is passed as the CoreLib
-`RuntimeTypeHandle` struct, which decision 0110 reports as unsupported (CoreLib MethodDef 33150,
-IL 0x0F). That is lane B's `RuntimeTypeHandle` work in #329.
-
-Lowering the proved fresh allocation to the `AllocateString` record was tried. It gets past
-`TypeHandleOf`, but argument checks then format messages through `SR.Format`, whose static
-constructor reaches culture-aware comparison (ICU, #365). It also moves Stage 362's formatting
-stop to `Unsafe.CopyBlockUnaligned` in `Number.WriteTwoDigits`, which needs its own lowering, so
-it is left out of this stage. When those land, drop the `rejection` entries and the three cases
-compare their CLR hashes.
+`FastAllocateString` result, and main now lowers that allocation itself (#385, #412). The
+argument checks format messages through `SR.Format`. Its static constructor reads an AppContext
+switch with `bool.TryParse`, which reaches culture-aware comparison, so compilation stops at
+`CompareInfo.IcuCompareString` (CoreLib MethodDef 13336, IL 0x06; ICU, #365). When that compiles,
+drop the `rejection` entries and the three cases compare their CLR hashes.
 
 All five kernels match the CLR in Edge, and the three Base64 cases stop at the expected location.
