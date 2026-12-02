@@ -17,7 +17,7 @@ export function launchAssets(compiler, route) {
             "window-state", "window-rect", "window-messages", "window-events", "window-send", "window-paint",
             "thread-handle-host", "window-station-host", "user32-host", "window-geometry", "keyboard-layout", "keyboard-input",
             "mouse-input", "window-cursor", "system-metrics",
-            "window-surfaces", "platform-services", "kernel32-host", "ole-host", "advapi-host", "file-host", "comctl-host", "imm-host"].map(name => [
+            "window-surfaces", "platform-services", "kernel32-host", "ole-host", "advapi-host", "file-host", "comctl-host", "imm-host", "system-messages", "wtsapi-host"].map(name => [
             route + "/" + name + ".mjs", ["text/javascript", join(stage, name + ".mjs")]
         ]),
         ...gdiAssets(route, stage)
