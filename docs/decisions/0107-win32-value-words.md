@@ -1,0 +1,73 @@
+# 0107 · One-word Win32 values in the typed native import table
+
+Status: proposed with Stage 370 (#329 lane C). Claude (lane C) wrote it on 2026-12-02. It extends
+decision 0083 (typed native imports), and the thread message pump follows decision 0026 (JSPI).
+
+## Problem
+
+WinForms reaches 149 user32 entries through CsWin32 declarations such as
+`LRESULT DispatchMessageW(MSG*)` or `BOOL GetMessageW(MSG*, HWND, uint, uint)`. Their handle and
+result types are one-field structs passed by value: `HWND`, `BOOL`, `WPARAM`, `LPARAM`,
+`LRESULT`, `HDC`, and enums such as `SHOW_WINDOW_CMD`. Decision 0083 lowered only scalars and
+pointers, so every such entry was a -2. The workaround so far was a dedicated compiler binding per
+entry (`Win32ModuleBinding`, `Win32NamedBinding`): a host import in `standardwasm:win32`, a
+signature matcher and a body emitter. That pattern doesn't scale to the remaining entries, and
+it puts host work into the compiler.
+
+## Decision
+
+The generic thunk of decision 0083 also accepts a **by-value value type defined in the calling
+assembly** (a `VALUETYPE` TypeDef, not a TypeRef or TypeSpec), as a parameter or a result:
+
+- An **enum** crosses as its lowered integer: i32, or i64 for a 64-bit enum.
+- A **one-word wrapper** crosses as its single instance field. The wrapper must be sequential,
+  not explicit, auto, byref-like or an inline array, with exactly one instance field of `int`,
+  `uint`, `nint` or `nuint`. Static fields are ignored. This is `UnmanagedCallbackSignatures.AbiWord`,
+  the same rule decision 0098 uses for callbacks. Each crosses as an i32 on wasm32.
+- Anything else stays a **located -2** at the P/Invoke's MethodDef. That covers a two-field struct
+  by value, such as `POINT` for `WindowFromPoint`, and wrappers from another assembly.
+
+`NativeThunks.Describe` marks such a slot (`ValueWord`), and `LinkNativeThunk` resolves it from
+the lowered signature. At the call (`CallNative`), a wrapper argument is materialized and read
+with `struct.get 0`. A null representation is the default value, so its field is zero. A wrapper
+result is rebuilt with `struct.new`. The import itself is still keyed `native:<DLL>!<entry>`.
+
+**Dedicated bindings keep priority.** When a by-value word appears in the signature and the entry
+name has a dedicated binding (`Win32NamedBinding.IsDedicatedEntry`: the named leaves, every
+`Win32ModuleBinding` member, `SetClassLongPtrW`, `CoCreateInstance`, `DeleteFileW`), the generic
+thunk refuses it. A declaration that the dedicated binding rejected, such as `PeekMessageW` with
+an `int*` message, therefore stays a located -2, as Stages 326, 340 and 361 assert. Signatures
+of only scalars and pointers lower as before.
+
+**Missing host entries** raise `EntryPointNotFoundException` with the CLR's message naming the
+entry and DLL, as decision 0083 specifies. A host registry entry is never a silent stub.
+
+## Host
+
+- `demos/stage-74-executable-entry/user32-host.mjs` supplies the `user32!…` registry entries. They
+  share the launch's thread queue (`threadMessageQueue(windows)` in `window-messages.mjs`) with the
+  Stage 74 `standardwasm:win32` leaves.
+- **Suspending entries.** A registry function marked `suspending = true` becomes a
+  `WebAssembly.Suspending` import (`scripts/native-imports.mjs`). Today that is only
+  `GetMessageW`. It returns synchronously when a message is available. Otherwise it returns a
+  Promise, so the guest entry must run under `WebAssembly.promising` (decision 0026). Without JSPI
+  the host reports a diagnostic at instantiation.
+- **Table indices.** The compiler's native table is the suffix of the import section, and it also
+  holds the named `standardwasm:win32` leaves, `standardwasm:windows-version` and
+  `standardwasm:fatal`. `nativeImports` now counts those slots, so the presence index of every
+  typed entry after them is correct. Before this, a module that mixed a named leaf such as
+  `peekMessageW` with a later typed entry asked `present` about the wrong slot.
+
+## Consequences
+
+- A new user32 or gdi32 entry needs one host function, with no compiler change, as long as its
+  declaration uses scalars, pointers to same-assembly structs, enums and one-word wrappers.
+- By-value multi-word structs, strings, arrays, delegates and wrappers from other assemblies are
+  still separate steps.
+- Window procedures in Stage 370 are host-registered scripts. Managed WNDPROCs called back from
+  `DispatchMessageW` need retained callback tokens (decision 0098's open item) and are a later
+  lane C milestone.
+
+## Verification
+
+`npm run demo -- stage-370-thread-message-pump` (see its README).

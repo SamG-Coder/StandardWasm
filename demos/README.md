@@ -335,6 +335,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [365 · Native pointer arguments](stage-365-native-pointer-arguments/README.md) | `npm run demo -- stage-365-native-pointer-arguments` | Pass unmanaged pointers through typed DllImports and match kernel32 FILETIME/SYSTEMTIME conversions and ucrtbase strlen/memcpy over fixed and stackalloc memory with the x86 CLR |
 | [366 · Benchmark console members](stage-366-benchmark-console-members/README.md) | `npm run demo -- stage-366-benchmark-console-members` | Run an unchanged console app using primitive formatting, string joins, Stopwatch, NativeMemory, Array.Sort, BitOperations, UInt128, Unsafe and Environment.Exit, matching the x86 CLR byte for byte in Node and Edge |
 | [367 · Benchmark structure members](stage-367-benchmark-structure-members/README.md) | `npm run demo -- stage-367-benchmark-structure-members` | Run an unchanged console app using rank-2 arrays, proved alias-free `fixed` pins, explicit-layout nodes, inline-array pools, Vector128/256/512, UInt128 tuples and the Array/Buffer/Math members the benchmark structures need, matching the x86 CLR byte for byte in Node and Edge |
+| [370 · Thread message pump](stage-370-thread-message-pump/README.md) | `npm run demo -- stage-370-thread-message-pump` | Pump GetMessageW, TranslateMessage, DispatchMessageW, SendMessageW and PostQuitMessage with CsWin32 one-word values through typed user32 imports, with GetMessageW suspending under JSPI, matching 103 Windows x86 operations in Edge |
 
 ## Adding a stage
 

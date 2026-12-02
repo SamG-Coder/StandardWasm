@@ -1,3 +1,5 @@
+import { createUser32Registry } from "./user32-host.mjs";
+import { createWindowState } from "./window-state.mjs";
 import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImportModule, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { comActivationName, createComHost, isComDispatchSignature } from "./com-host.mjs";
 import { createDynamicLibraryHost, createNativeIndirectDispatch, nativeIndirectSignature, scopedUtf16Signature } from "./dynamic-library-host.mjs";
@@ -241,6 +243,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock };
+        Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
         Object.assign(imports, nativeImports(module, registry, errors));
     }
     if (requestedWin32.size) {

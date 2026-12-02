@@ -27,6 +27,11 @@ namespace PortableCompiler
     internal static class NativeThunks
     {
         internal const int None = 0, PlatformInvoke = 1, InternalCall = 2, SymbolLookup = 3;
+        // A by-value value type defined in the calling assembly (#329, decision 0107). Describe
+        // cannot see the lowered type, so LinkNativeThunk resolves the marker: an enum crosses as
+        // its underlying integer, and a one-word Win32 wrapper (HWND, BOOL, WPARAM, LRESULT) as
+        // its single int or nint field. Any other value type is a located -2 there.
+        internal const byte ValueWord = 0x40;
         private const int StaticMethod = 0x10, PinvokeImpl = 0x2000, PreserveSig = 0x80, InternalCallFlag = 0x1000;
         private const int SupportsLastError = 0x40;
 
@@ -93,6 +98,9 @@ namespace PortableCompiler
             }
             int status = Blittable(image, heaps, layout, row, types, shape);
             if (status < 0) return status;
+            bool words = shape[1] == ValueWord;
+            for (int i = 0; i < shape[0]; i++) words |= types[i] == ValueWord;
+            if (words && kind != PlatformInvoke) return -2;
             int moduleLength, nameLength;
             if (kind == PlatformInvoke)
             {
@@ -106,6 +114,9 @@ namespace PortableCompiler
                 moduleLength = Put(module, 0, "native:");
                 moduleLength = CopyString(image, heaps, map[2], module, moduleLength);
                 nameLength = CopyString(image, heaps, map[1], name, 0);
+                // An entry with a dedicated Win32 binding keeps that binding's nominal checks. A
+                // declaration it rejected stays a located -2 rather than reaching the host here.
+                if (words && Win32NamedBinding.IsDedicatedEntry(image, heaps, (uint)map[1])) return -2;
             }
             else
             {
@@ -174,6 +185,15 @@ namespace PortableCompiler
         {
             if (cursor[0] >= end) return -1;
             int element = image[cursor[0]++];
+            if (element == 0x11)
+            {
+                // VALUETYPE TypeDefOrRef by value: only a TypeDef of this assembly.
+                var read = new int[1];
+                int coded = ImageBytes.CompressedUnsigned(image, cursor[0], end, read);
+                if (coded < 0) return -1;
+                cursor[0] = read[0];
+                return (coded & 3) == 0 && coded >> 2 != 0 ? ValueWord : -2;
+            }
             if (element != 0x0f)
             {
                 int scalar = WasmType(element, result);
