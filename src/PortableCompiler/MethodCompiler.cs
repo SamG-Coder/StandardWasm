@@ -533,6 +533,9 @@ namespace PortableCompiler
                     status = Int32ExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                         signatures, offsets[current], arities[current], projections);
                     if (status == length)
+                        status = Int64ExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
+                            signatures, offsets[current], arities[current], projections);
+                    if (status == length)
                         status = NativeExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                             signatures, offsets[current], arities[current], projections);
                     if (status == length)
@@ -3574,6 +3577,17 @@ namespace PortableCompiler
                         records[slot] = BranchIl.StaticInt32;
                         records[slot + 1] = symbol[0];
                         records[slot + 3] = addressOf ? StaticInt32Wasm.Address : write ? StaticInt32Wasm.Write : StaticInt32Wasm.Read;
+                        continue;
+                    }
+                    if (address == AddressedFields.Int64Cell || addressOf && symbol[5] == 0x0a)
+                    {
+                        // A static long whose address is taken (Interlocked.Increment(ref s_count)).
+                        if (address == -1) addressedFields.AddInt64Cell(staticOwner, staticRow);
+                        StaticFields.UseInt64Cell(globals, symbol[0]);
+                        records[slot] = BranchIl.StaticInt32;
+                        records[slot + 1] = symbol[0];
+                        records[slot + 3] = StaticInt32Wasm.Wide +
+                            (addressOf ? StaticInt32Wasm.Address : write ? StaticInt32Wasm.Write : StaticInt32Wasm.Read);
                         continue;
                     }
                     if (address == AddressedFields.ReferenceCell || addressOf && referenceCell)
