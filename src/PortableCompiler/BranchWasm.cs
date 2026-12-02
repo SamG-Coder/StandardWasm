@@ -1862,10 +1862,11 @@ namespace PortableCompiler
                     }
                 }
                 else if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan ||
-                    kind == Int32ArrayAsSpan)
+                    kind == Int32ArrayAsSpan || kind == WritableByteArrayAsSpan)
                 {
                     int target = records[slot + 3] - 1;
                     int type = kind == ByteArrayAsSpan ? ReadOnlyByteSpan : kind == Int32ArrayAsSpan ? WritableInt32Span :
+                        kind == WritableByteArrayAsSpan ? WritableByteSpan :
                         kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan;
                     // A null array gives the default span: a null view, as FromOwner gives for a null owner.
                     if (states[state + top] == NullValue)

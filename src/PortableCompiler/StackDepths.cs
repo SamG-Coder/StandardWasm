@@ -431,11 +431,13 @@ namespace PortableCompiler
                     bytes ? WritableByteSpan : CharacterSpan);
             }
             if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan ||
-                kind == Int32ArrayAsSpan)
+                kind == Int32ArrayAsSpan || kind == WritableByteArrayAsSpan)
             {
-                bool bytes = kind == ByteArrayAsSpan, ints = kind == Int32ArrayAsSpan;
+                bool writableBytes = kind == WritableByteArrayAsSpan;
+                bool bytes = kind == ByteArrayAsSpan || writableBytes, ints = kind == Int32ArrayAsSpan;
                 if (!Match(stack, depth, bytes ? Bytes : ints ? Ints : Chars)) return -2;
-                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
+                return extra == 0 ? Push(stack, allocated, depth - 1, writableBytes ? WritableByteSpan :
+                    bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
                     kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan) : depth - 1;
             }
             if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
