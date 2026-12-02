@@ -145,8 +145,12 @@ export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, sum
         assert.equal(mismatches.length, 0, mismatches.map(result => result.name).join(", ") + " differ from the x86 CLR or their recorded difference");
         for (const name of Object.keys(differences)) assert.ok(edge.some(result => result.name === name), "no case " + name);
         // Every case reached the host through typed native imports of the expected DLLs only.
+        // A stage that lowers to runtime imports rather than DLL entries (Stage 417, Monitor) passes no DLLs
+        // and must then import no native entry at all.
         const allowed = new RegExp("^(" + [...dlls, "standardwasm:native"].join("|") + ")!");
-        for (const result of edge) assert.ok(result.imports.length && result.imports.every(key => allowed.test(key)), result.name);
+        for (const result of edge)
+            assert.ok(dlls.length ? result.imports.length && result.imports.every(key => allowed.test(key)) : result.imports.length === 0,
+                result.name + " imports " + result.imports.join(", "));
         writeFileSync(join(evidence, "results.json"), JSON.stringify({
             compiler: { path: compilerPath, sha256: sha256(files[0]) }, fixture: sha256(files[1]),
             runtime: oracle.runtime, os: oracle.os, clrProcess: oracle.process, edge: browser.version(), results: edge

@@ -1434,6 +1434,7 @@ namespace PortableCompiler
                             if (capacity > int.MaxValue - MonitorWasm.Capacity) return -3;
                             capacity += MonitorWasm.Capacity;
                             exceptionTags |= ExceptionTypes.Argument | ExceptionTypes.ArgumentNull | ExceptionTypes.SynchronizationLock;
+                            if (MonitorWasm.IsMember(records[slot + 3])) exceptionTags |= ExceptionTypes.ArgumentOutOfRange;
                         }
                         if (kind == BranchIl.ConsoleReadLine && depths[slot / BranchIl.Width] != 0)
                         {
@@ -2846,14 +2847,16 @@ namespace PortableCompiler
                         (records[next] == BranchIl.MemberCall && records[next + 3] == 0x28 ||
                             records[next] == BranchIl.Call && records[next + 3] == 0) &&
                         !ValueOperands.Entry(records, next / BranchIl.Width, clauses) &&
-                        MonitorMetadata.Identify(image, heaps, layout, records[next + 1],
-                            records[next] == BranchIl.MemberCall) == MonitorMetadata.EnterTaken)
+                        MonitorWasm.TakesFlag(MonitorMetadata.Identify(image, heaps, layout, records[next + 1],
+                            records[next] == BranchIl.MemberCall)))
                     {
                         // The call consumes this address. Emission updates the
                         // same Boolean cell if another managed use takes its address.
+                        int takenMember = MonitorMetadata.Identify(image, heaps, layout, records[next + 1], records[next] == BranchIl.MemberCall);
                         records[slot] = BranchIl.Nop;
                         records[next] = BranchIl.Monitor;
                         records[next + 1] = local + 1;
+                        if (takenMember != MonitorMetadata.EnterTaken) records[next + 3] = MonitorWasm.FirstMember + takenMember;
                         hostUse[0] = hostUse[0] | WasmImports.Monitor;
                         continue;
                     }
@@ -3867,10 +3870,11 @@ namespace PortableCompiler
                     (kind == BranchIl.Call ? 0 : 0x28) && records[slot + BranchIl.Width + 1] == 0)
                 {
                     int monitor = MonitorMetadata.Identify(image, heaps, layout, records[slot + 1], kind == BranchIl.MemberCall);
-                    if (monitor == MonitorMetadata.Enter || monitor == MonitorMetadata.Exit)
+                    if (monitor == MonitorMetadata.Enter || monitor == MonitorMetadata.Exit || MonitorWasm.IsLowered(monitor))
                     {
                         records[slot] = BranchIl.Monitor;
                         records[slot + 1] = monitor == MonitorMetadata.Exit ? -1 : 0;
+                        if (MonitorWasm.IsLowered(monitor)) records[slot + 3] = MonitorWasm.FirstMember + monitor;
                         hostUse[0] = hostUse[0] | WasmImports.Monitor;
                         continue;
                     }

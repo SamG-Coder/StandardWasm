@@ -19,15 +19,21 @@
 // - GetIconInfo reports a 1-bpp mask of the icon's size and a 32-bpp color bitmap holding the
 //   XOR pixels as stored (alpha byte included; 0 for images under 32 bpp).
 // - Destroying an icon twice fails with ERROR_INVALID_CURSOR_HANDLE (1402).
+// - A 1-bpp image with a black-and-white color table is a monochrome icon: no color bitmap, and a
+//   mask twice as tall (AND rows, then XOR rows).
+// LoadIconW/LoadImageW with an hInstance read the module's PE image through moduleImage (#417
+// part B, loadFromModule).
 // Not implemented, each a host error naming the entry: PNG-compressed images, resampling at
-// creation (CreateIconFromResourceEx with a size other than the image's, which Windows smooths),
-// and LR_* load flags.
+// creation (CreateIconFromResourceEx with a size other than the image's, or LoadImageW choosing
+// an image of another size, which Windows smooths), and LR_* load flags.
 
+import { readPeResourceLanguages } from "../stage-73-executable-intake/loader/pe.mjs";
 import { systemCursorHandle } from "./window-cursor.mjs";
 import systemIconSnapshot from "./system-icons.json" with { type: "json" };
 
 const invalidCursorHandle = 1402, invalidParameter = 87, resourceTypeNotFound = 1813;
-const LR_LOADFROMFILE = 0x0010, LR_SHARED = 0x8000;
+const LR_MONOCHROME = 0x0001, LR_LOADFROMFILE = 0x0010, LR_DEFAULTSIZE = 0x0040, LR_SHARED = 0x8000;
+const RT_CURSOR = 1, RT_ICON = 3, RT_GROUP_CURSOR = 12, RT_GROUP_ICON = 14;
 
 // The shared system icons (IDI_APPLICATION..IDI_SHIELD, 32512..32518) as Windows 11 returns them
 // from LoadIconW(NULL, id): 32x32, 32-bpp, plus the resource frames DrawIconEx uses at 16, 24 and
@@ -59,7 +65,10 @@ const LR_COPYDELETEORG = 0x0008;
 // SM_CXICON / SM_CXCURSOR at 96 DPI, for DI_DEFAULTSIZE.
 const defaultIconSize = 32;
 
-export function createIconHost({ gdi, systemMetric = () => defaultIconSize } = {}) {
+// moduleImage(hinstance) -> PE file bytes | undefined: win32-host's export (#417), for
+// LoadIconW/LoadImageW with an hInstance. uiLanguage: the LANGID tried after LANG_NEUTRAL when a
+// resource has several languages (the Stage 483 oracle machine's UI language, en-US).
+export function createIconHost({ gdi, systemMetric = () => defaultIconSize, moduleImage, uiLanguage = 0x409 } = {}) {
     const icons = new Map();
     let next = 1;
     // User handles: an index in the low word and a uniqueness word, clear of lane C3's
@@ -121,7 +130,10 @@ export function createIconHost({ gdi, systemMetric = () => defaultIconSize } = {
             }
         }
         const alpha = bpp === 32 && pixels.some(p => p >>> 24 !== 0);
-        return { width, height, pixels, mask, alpha, isIcon, hotspot: hotspot ?? [width >> 1, height >> 1] };
+        // A 1-bpp image whose color table holds only black and white (either order, Stage 483) is a
+        // monochrome icon: GetIconInfo reports no color bitmap. A colored 1-bpp table stays color.
+        const monochrome = bpp === 1 && table.every(color => color === 0 || color === 0xffffff);
+        return { width, height, pixels, mask, alpha, monochrome, isIcon, hotspot: hotspot ?? [width >> 1, height >> 1] };
     }
 
     // Temporary 32-bpp GDI bitmaps for an icon's mask and colors, selected into memory DCs.
@@ -187,11 +199,15 @@ export function createIconHost({ gdi, systemMetric = () => defaultIconSize } = {
             if (!icon) { state.system = invalidCursorHandle; return 0; }
             if (typeof gdi.createMonochromeBitmap !== "function")
                 throw Error("StandardWasm user32!GetIconInfo: the 1-bpp mask bitmap needs lane D's gdi.createMonochromeBitmap");
-            const rows = Math.ceil(icon.width / 16) * 2;
-            const bits = new Uint8Array(rows * icon.height);
-            icon.mask.forEach((bit, i) => { if (bit) bits[Math.floor(i / icon.width) * rows + ((i % icon.width) >> 3)] |= 0x80 >> (i % icon.width & 7); });
-            const mask = gdi.createMonochromeBitmap(icon.width, icon.height, bits);
-            const color = gdi.createBitmapFromPixels(icon.width, icon.height, icon.pixels);
+            // A monochrome icon's mask is twice as tall: the AND rows, then the XOR rows (1 = white),
+            // and it has no color bitmap (measured, Stage 483).
+            const rows = Math.ceil(icon.width / 16) * 2, area = icon.width * icon.height;
+            const bits = new Uint8Array(rows * icon.height * (icon.monochrome ? 2 : 1));
+            const set = i => { bits[Math.floor(i / icon.width) * rows + ((i % icon.width) >> 3)] |= 0x80 >> (i % icon.width & 7); };
+            icon.mask.forEach((bit, i) => { if (bit) set(i); });
+            if (icon.monochrome) icon.pixels.forEach((pixel, i) => { if ((pixel & 0xffffff) === 0xffffff) set(area + i); });
+            const mask = gdi.createMonochromeBitmap(icon.width, icon.height * (icon.monochrome ? 2 : 1), bits);
+            const color = icon.monochrome ? 0 : gdi.createBitmapFromPixels(icon.width, icon.height, icon.pixels);
             const out = view(state, "GetIconInfo", info, 20);
             out.setInt32(0, icon.isIcon ? 1 : 0, true);
             out.setUint32(4, icon.hotspot[0], true);
@@ -242,28 +258,24 @@ export function createIconHost({ gdi, systemMetric = () => defaultIconSize } = {
         // shared 32x32 icon per id; an unknown id or a string name fails with
         // ERROR_RESOURCE_TYPE_NOT_FOUND. LoadImageW(NULL, ...) returns the same shared icon,
         // whatever size is asked, but only with LR_SHARED.
+        // With an hInstance, both load from the module's resources (#417 part B, loadFromModule).
+        // LoadIconW is LoadImageW(IMAGE_ICON, 0, 0, LR_SHARED | LR_DEFAULTSIZE): measured to
+        // return the same handle.
         LoadIconW(state, instance, name) {
-            if ((instance >>> 0) !== 0)
-                throw Error("StandardWasm user32!LoadIconW: icon resources of a module are not implemented (#417 part B)");
+            if ((instance >>> 0) !== 0) return loadFromModule(state, "LoadIconW", instance, name, IMAGE_ICON, 0, 0, LR_SHARED | LR_DEFAULTSIZE);
             return sharedSystemIcon(state, name);
         },
         LoadImageW(state, instance, name, type, cx, cy, flags) {
-            if (type !== IMAGE_ICON) throw Error("StandardWasm user32!LoadImageW: image type " + type + " is not implemented");
             if (flags & LR_LOADFROMFILE) throw Error("StandardWasm user32!LoadImageW: LR_LOADFROMFILE is not implemented");
-            if ((instance >>> 0) !== 0)
-                throw Error("StandardWasm user32!LoadImageW: icon resources of a module are not implemented (#417 part B)");
+            if ((instance >>> 0) !== 0 && (type === IMAGE_ICON || type === IMAGE_CURSOR))
+                return loadFromModule(state, "LoadImageW", instance, name, type, cx, cy, flags);
+            if (type !== IMAGE_ICON) throw Error("StandardWasm user32!LoadImageW: image type " + type + " is not implemented" +
+                ((instance >>> 0) === 0 ? " for system images" : ""));
             if (!(flags & LR_SHARED)) { state.system = resourceTypeNotFound; return 0; }
             return sharedSystemIcon(state, name);
         },
-        // Picks an RT_ICON id from an RT_GROUP_ICON directory (GRPICONDIR) as Windows does,
-        // fitted to every Stage 483 probe:
-        //   - The target size is cx x cy. Zero means SM_CXICON/SM_CYICON (32) with LR_DEFAULTSIZE,
-        //     and the first entry's size without it.
-        //   - Size cost per axis: larger entries cost their excess, smaller ones twice their
-        //     shortfall. The lowest total wins; ties keep the earlier entry.
-        //   - Among entries with that cost, LR_MONOCHROME takes the lowest bit depth; otherwise
-        //     the highest depth up to 32. A zero wBitCount means log2(bColorCount), or 8 with no
-        //     color count.
+        // Picks an image id from an RT_GROUP_ICON or RT_GROUP_CURSOR directory as Windows does,
+        // fitted to every Stage 483 probe (pickEntry).
         LookupIconIdFromDirectoryEx(state, directory, isIcon, cx, cy, flags) {
             return lookupIconId(state, "LookupIconIdFromDirectoryEx", directory, isIcon, cx, cy, flags);
         },
@@ -275,29 +287,115 @@ export function createIconHost({ gdi, systemMetric = () => defaultIconSize } = {
     };
 
     function lookupIconId(state, entry, directory, isIcon, cx, cy, flags) {
-        if (!isIcon) throw Error("StandardWasm user32!" + entry + ": cursor directories (RT_GROUP_CURSOR) are not implemented");
         const header = view(state, entry, directory, 6);
         const count = header.getUint16(4, true);
-        if (header.getUint16(2, true) !== 1 || count === 0) { state.system = invalidParameter; return 0; }
-        const data = view(state, entry, directory, 6 + 14 * count);
+        if (header.getUint16(2, true) !== (isIcon ? 1 : 2) || count === 0) { state.system = invalidParameter; return 0; }
+        return pickEntry(entry, view(state, entry, directory, 6 + 14 * count), isIcon, cx, cy, flags).id;
+    }
+
+    // Windows' choice among a group directory's entries (GRPICONDIR / CURSORDIR: a 6-byte header,
+    // then 14 bytes per entry), fitted to the Stage 483 probes:
+    //   - The target is cx x cy. Zero means SM_CXICON/SM_CYICON (SM_CXCURSOR/SM_CYCURSOR for
+    //     cursors) with LR_DEFAULTSIZE, and the first entry's size without it.
+    //   - Each entry scores its size cost plus a depth cost; the lowest score wins. Size cost per
+    //     axis: a larger entry costs its excess, a smaller one twice its shortfall. Depth cost is
+    //     2 x (32 - bits), or 2 x (bits - 1) with LR_MONOCHROME. A tie goes to the higher bit
+    //     depth, then to the earlier entry.
+    //   - bits is wBitCount, or log2(bColorCount) when that is zero, or 8 with neither.
+    //   - Cursor entries are read with the icon layout, as Windows does: the low byte of the WORD
+    //     width is the width and the high byte the height (0, so 256). Every cursor entry under 256
+    //     pixels therefore has the same height, and only width and depth choose.
+    function pickEntry(entry, data, isIcon, cx, cy, flags) {
+        const count = data.getUint16(4, true);
         const entries = Array.from({ length: count }, (_, i) => {
             const at = 6 + 14 * i;
             const width = data.getUint8(at) || 256, height = data.getUint8(at + 1) || 256, colors = data.getUint8(at + 2);
             const bits = data.getUint16(at + 6, true) || (colors ? Math.ceil(Math.log2(colors)) : 8);
+            if (bits > 32) throw Error("StandardWasm user32!" + entry + ": choosing a " + bits + "-bit directory entry is not implemented");
             return { width, height, bits, id: data.getUint16(at + 12, true) };
         });
-        const targetWidth = cx || (flags & 0x40 ? systemMetric(11) : entries[0].width);
-        const targetHeight = cy || (flags & 0x40 ? systemMetric(12) : entries[0].height);
+        const targetWidth = cx || (flags & LR_DEFAULTSIZE ? systemMetric(isIcon ? 11 : 13) : entries[0].width);
+        const targetHeight = cy || (flags & LR_DEFAULTSIZE ? systemMetric(isIcon ? 12 : 14) : entries[0].height);
         const cost = (size, target) => size < target ? 2 * (target - size) : size - target;
-        const sizeCost = e => cost(e.width, targetWidth) + cost(e.height, targetHeight);
-        const best = Math.min(...entries.map(sizeCost));
-        let pick = null, pickCost = Infinity;
-        for (const e of entries) {
-            if (sizeCost(e) !== best) continue;
-            const colorCost = flags & 1 ? e.bits : e.bits <= 32 ? 32 - e.bits : 1000 + e.bits;
-            if (colorCost < pickCost) { pick = e; pickCost = colorCost; }
+        const score = e => cost(e.width, targetWidth) + cost(e.height, targetHeight) + 2 * (flags & LR_MONOCHROME ? e.bits - 1 : 32 - e.bits);
+        let pick = entries[0];
+        for (const e of entries.slice(1)) {
+            if (score(e) < score(pick) || (score(e) === score(pick) && e.bits > pick.bits)) pick = e;
         }
-        return pick.id;
+        return pick;
+    }
+
+    // LoadIconW / LoadImageW(IMAGE_ICON or IMAGE_CURSOR) from a module's resources, measured on
+    // Windows 11 x86 (Stage 483):
+    //   - The name is an integer id or a string; strings match case-insensitively and "#123"
+    //     names id 123. The RT_GROUP_ICON / RT_GROUP_CURSOR resource picks an image (pickEntry),
+    //     then RT_ICON / RT_CURSOR holds its bytes. A missing group fails with
+    //     ERROR_RESOURCE_TYPE_NOT_FOUND (1813), also when only the other kind has that name.
+    //   - Language: LANG_NEUTRAL first, then uiLanguage, then the first language listed.
+    //   - Size: cx/cy, else SM_CXICON/SM_CXCURSOR with LR_DEFAULTSIZE, else the chosen image's
+    //     own size. Windows resamples a chosen image of another size; that is a named error here.
+    //   - LR_SHARED returns one handle per module, kind, name and size; destroying it succeeds and
+    //     changes nothing. Without LR_SHARED every call creates a new icon.
+    //   - Drawing at another size stretches the loaded image (it does not go back to the
+    //     resource, unlike the system icons).
+    // Other load flags are named errors.
+    const moduleIcons = new Map();
+    function loadFromModule(state, entry, instance, name, type, cx, cy, flags) {
+        const fail = problem => Error("StandardWasm user32!" + entry + ": " + problem);
+        if (flags & ~(LR_SHARED | LR_DEFAULTSIZE)) throw fail("load flags 0x" + (flags >>> 0).toString(16) + " are not implemented for module resources");
+        const handle = instance >>> 0;
+        const image = moduleImage?.(handle);
+        if (!image) throw fail("hInstance 0x" + handle.toString(16) + " is not a module whose PE image this host has" +
+            (moduleImage ? "" : " (no moduleImage lookup is connected)"));
+        const key = resourceName(state, entry, name);
+        const isIcon = type === IMAGE_ICON;
+        const group = pickLanguage(entry, handle, readPeResourceLanguages(image, isIcon ? RT_GROUP_ICON : RT_GROUP_CURSOR, key));
+        if (!group) { state.system = resourceTypeNotFound; return 0; }
+        const directory = new DataView(group.buffer, group.byteOffset, group.byteLength);
+        if (group.length < 6 || directory.getUint16(2, true) !== (isIcon ? 1 : 2) || group.length < 6 + 14 * directory.getUint16(4, true) ||
+            directory.getUint16(4, true) === 0)
+            throw fail("the module's " + (isIcon ? "RT_GROUP_ICON" : "RT_GROUP_CURSOR") + " " + JSON.stringify(key) + " is not a valid group directory");
+        const width = cx || (flags & LR_DEFAULTSIZE ? systemMetric(isIcon ? 11 : 13) : 0);
+        const height = cy || (flags & LR_DEFAULTSIZE ? systemMetric(isIcon ? 12 : 14) : 0);
+        const sharedKey = [handle, type, typeof key === "string" ? key.toUpperCase() : key, width, height].join("|");
+        if (flags & LR_SHARED && moduleIcons.has(sharedKey)) return moduleIcons.get(sharedKey);
+        const id = pickEntry(entry, directory, isIcon, width, height, 0).id;
+        const bits = pickLanguage(entry, handle, readPeResourceLanguages(image, isIcon ? RT_ICON : RT_CURSOR, id));
+        if (!bits) throw fail("the module's group " + JSON.stringify(key) + " names " + (isIcon ? "RT_ICON " : "RT_CURSOR ") + id + ", which the module lacks");
+        const icon = decodeImage(entry, new DataView(bits.buffer, bits.byteOffset, bits.byteLength), isIcon);
+        if (!icon) throw fail("the module's " + (isIcon ? "RT_ICON " : "RT_CURSOR ") + id + " has an empty bitmap");
+        if ((width && width !== icon.width) || (height && height !== icon.height))
+            throw fail("resampling the module's " + icon.width + "x" + icon.height + " image to " + (width || icon.width) + "x" +
+                (height || icon.height) + " is not implemented");
+        icon.shared = (flags & LR_SHARED) !== 0;
+        const result = mint(icon);
+        if (icon.shared) moduleIcons.set(sharedKey, result);
+        return result;
+    }
+
+    // A resource name argument: an integer id (MAKEINTRESOURCE, below 0x10000) or a pointer to a
+    // NUL-terminated UTF-16 string.
+    // "#123" names the integer id 123, as in FindResource.
+    function resourceName(state, entry, name) {
+        const address = name >>> 0;
+        if (address <= 0xffff) return address;
+        let text = "";
+        for (let at = address; ; at += 2) {
+            const unit = view(state, entry, at, 2).getUint16(0, true);
+            if (unit === 0) break;
+            text += String.fromCharCode(unit);
+        }
+        return /^#\d+$/.test(text) && Number(text.slice(1)) <= 0xffff ? Number(text.slice(1)) : text;
+    }
+
+    // LANG_NEUTRAL, then uiLanguage, then the first language (ascending ids), as measured with
+    // en-US as the Windows UI language. Windows also tries other user and system defaults first;
+    // no Stage 483 case can tell those apart from en-US.
+    function pickLanguage(entry, handle, languages) {
+        if (languages === null) throw Error("StandardWasm user32!" + entry + ": the module image for hInstance 0x" + handle.toString(16) +
+            " is not a PE file with a resource directory");
+        const found = languages.find(l => l.language === 0) ?? languages.find(l => l.language === uiLanguage) ?? languages[0];
+        return found?.bytes;
     }
 
     const systemIcons = new Map();
