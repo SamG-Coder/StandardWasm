@@ -2992,7 +2992,8 @@ namespace PortableCompiler
                             if (element[0] == GenericScalar.Key(3))
                             {
                                 records[slot] = BranchIl.FindCharacterInSpan;
-                                records[slot + 1] = searchArity;
+                                records[slot + 1] = searchArity & ~SpanMetadata.SearchModes;
+                                records[slot + 3] = SpanMetadata.SearchMode(searchArity); // #273: CharacterSpanSearchWasm mode
                                 continue;
                             }
                         }

@@ -728,7 +728,7 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, I32, view + 1),
                         operand == 3 ? Spill(spills, maximum, spillFlags, I32, top) : -1,
                         Spill(spills, maximum, spillFlags, I32, view),
-                        scratch + 3, scratch + 4, frameShape[25] != 0);
+                        scratch + 3, scratch + 4, frameShape[25] != 0, records[slot + 3]);
                 }
                 else if (kind == StringRange)
                 {

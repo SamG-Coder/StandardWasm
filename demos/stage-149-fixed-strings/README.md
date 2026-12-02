@@ -37,5 +37,8 @@ The strings are:
 - a leading NUL
 - 300 code units built at run time
 
-Fixing a `char[]` and fixing `&array[0]` remain located diagnostics. The design and its
+Fixing `&array[0]` remains a located diagnostic. Fixing a `char[]` compiles since decision 0105's
+copy-based array pins, so `PinnedArray` now runs against the CLR for every selection: a null array, an
+empty one (both pin to null), and arrays whose elements it reads and writes through the pointer and
+reads back after the fixed block (#374). The design and its
 limitations are in decision 0077.
