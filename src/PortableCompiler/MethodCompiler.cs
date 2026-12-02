@@ -1005,8 +1005,8 @@ namespace PortableCompiler
                         NativeAggregateConstructors.Lower(bundle, image, layout, heaps, owner, source, context,
                             methodArguments, objects, globals, records, catchRegion, frame, scopedCalls);
                     }
-                    status = NativeFrameWasm.BindAddresses(bundle, objects, nativePlans, records, catchRegion,
-                        frame, parameters, localElements, frameCells, location, scopedCalls);
+                    status = NativeFrameWasm.BindAddresses(bundle, image, layout, heaps, bases[owner + 1] - bases[owner],
+                        objects, nativePlans, records, catchRegion, frame, parameters, localElements, frameCells, location, scopedCalls);
                     if (status < 0) return status;
                     if (frameRoots != null) NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
                     if (stub < 0 && nativeKind == NativeThunks.None)
@@ -1934,6 +1934,14 @@ namespace PortableCompiler
                 CompileLocation.Set(location, reflection.TypeClassRead[0], reflection.TypeClassRead[1], reflection.TypeClassRead[2]);
                 return -2;
             }
+            // #288: `as RuntimeAssembly` lowers to the descriptor test. With a user Assembly subclass
+            // in the program, keep the diagnostic rather than reason about where that object can flow.
+            if (reflection.RuntimeAssemblyTest[0] >= 0 && dispatch.AllocatesAssemblySubclass(objects))
+            {
+                CompileLocation.Set(location, reflection.RuntimeAssemblyTest[0], reflection.RuntimeAssemblyTest[1],
+                    reflection.RuntimeAssemblyTest[2]);
+                return -2;
+            }
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
                 hostImports, location, reflection, primitiveArrays);
             if (length < 0) return length;
@@ -2485,6 +2493,8 @@ namespace PortableCompiler
                         int status = reflection.Bind(bundle, globals, literals, literalSize);
                         if (status < 0) return status;
                         records[slot + 1] = RuntimeTypeMetadata.Assembly;
+                        if (runtimeAssembly && reflection.RuntimeAssemblyTest[0] < 0)
+                            CompileLocation.Set(reflection.RuntimeAssemblyTest, owner, callerRow, slot / BranchIl.Width);
                         continue;
                     }
                 }
@@ -3798,6 +3808,7 @@ namespace PortableCompiler
                     bool addressed = address != 0;
                     int laneCount = !addressed && opcode == 0x28 ? VectorLaneCount.Identify(bundle, image, layout, heaps,
                         owner, member, context, methodArguments, objects) : 0;
+                    if (laneCount < 0) return laneCount;
                     if (laneCount != 0)
                     {
                         records[slot] = BranchIl.Constant;

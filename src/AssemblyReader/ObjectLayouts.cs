@@ -166,6 +166,9 @@ namespace PeLibrary
                 }
                 if (layout != 0x10)
                 {
+                    // Decision 0109: CoreLib Vector64/128/256<T> declare exactly their natural size.
+                    if (size == 0 && layout == 0x08)
+                        size = CoreVectorLayouts.ProvenSize(image, streams, methods, counts, row, fields, first, end);
                     int supported = DefaultPacking(image, streams, methods, counts, row, IndexWidth(counts[2]),
                         layout == 0x08 ? fields : 0, first, end, size);
                     if (supported < 0)
@@ -597,6 +600,22 @@ namespace PeLibrary
 
         internal static bool IsTypeReferenceClass(int[] registry, int type) => DescriptorKind(registry, type) != 0;
 
+        // Whether `type` or a base of it is the CoreLib class tagged with descriptor kind `kind`.
+        internal static bool DerivesFromKind(int[] registry, int type, int kind)
+        {
+            for (int depth = 0; type >= FirstClass && type - FirstClass < registry[0] && depth < MaxTypeDepth; depth++)
+            {
+                if (DescriptorKind(registry, type) == kind) return true;
+                type = Parent(registry, type);
+            }
+            return false;
+        }
+
+        // #288 probe: a user Assembly subclass object where CoreLib's Assembly descriptor storage is expected.
+        internal static bool ProbesAssemblySubclass(int[] registry, int source, int expected) =>
+            (registry[DescriptorWideningSlot] & RepresentationProbe) != 0 && expected == RuntimeTypeMetadata.Assembly &&
+            DerivesFromKind(registry, source, RuntimeTypeMetadata.Assembly);
+
         internal static bool HasTypeReferenceClass(int[] registry)
         {
             for (int index = 0; index < registry[0]; index++)
@@ -626,7 +645,9 @@ namespace PeLibrary
         // so its layout stays a struct and descriptors do not widen to it.
         internal static bool IsDescriptorReference(int[] registry, int type)
         {
-            if (!IsTypeReferenceClass(registry, type)) return false;
+            // CoreLib's Assembly class is tagged (#288) only to recognize its subclasses; it keeps its struct.
+            int kind = DescriptorKind(registry, type);
+            if (kind != RuntimeTypeMetadata.Type && kind != RuntimeTypeMetadata.Module) return false;
             int fields = LayoutFieldCount(registry, type);
             for (int field = 0; field < fields; field++)
                 if (LayoutFieldType(registry, type, field) != 0) return false;

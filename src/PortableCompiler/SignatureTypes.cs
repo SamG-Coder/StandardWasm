@@ -123,6 +123,8 @@ namespace PortableCompiler
             if (source >= ConstructorAddress || expected >= ConstructorAddress) return false;
             // Decision 0110 probe: a RuntimeTypeHandle descriptor where the CoreLib struct is expected.
             if (source == RuntimeTypeMetadata.Handle && ObjectLayouts.WidensDescriptorTo(objects, source, expected)) return true;
+            // Decision 0110 probe (#288): a user Assembly subclass where an Assembly descriptor is expected.
+            if (ObjectLayouts.ProbesAssemblySubclass(objects, source, expected)) return true;
             if (ObjectLayouts.IsValueType(objects, source) || ObjectLayouts.IsValueType(objects, expected)) return false;
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||

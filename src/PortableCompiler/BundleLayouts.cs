@@ -96,7 +96,10 @@ namespace PortableCompiler
                 // A RuntimeTypeHandle struct stores fields, so a handle descriptor never widens to it; the
                 // verification-only probe still reports that conversion as unsupported, not malformed.
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System", "RuntimeTypeHandle")
-                ? RuntimeTypeMetadata.Handle : 0;
+                ? RuntimeTypeMetadata.Handle :
+                // #288: tags the Assembly base so user subclasses are recognized; it never widens.
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "Assembly")
+                ? RuntimeTypeMetadata.Assembly : 0;
             return kind != 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ? kind : 0;
         }
 
