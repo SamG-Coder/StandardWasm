@@ -163,8 +163,10 @@ export function createComHost(memory) {
         const target = targets.get(token >>> 0);
         if (!target) return undefined;
         const arity = target.signature === comCookieLookupSignature ? 4 : 1;
+        // A slot called with another signature is the same failure as before decision 0148.
         if (words.length !== arity)
-            throw new TypeError("StandardWasm: COM slot called with " + words.length + " words, registered for " + arity);
+            throw new Error("StandardWasm: unregistered COM receiver or call token (called with " + words.length +
+                " words, registered for " + arity + ")");
         return target.signature === comCookieLookupSignature
             ? dispatch(target.signature, token >>> 0, words[0], words[1] >>> 0, words[2] >>> 0, words[3] >>> 0)
             : dispatch(target.signature, token >>> 0, words[0]);

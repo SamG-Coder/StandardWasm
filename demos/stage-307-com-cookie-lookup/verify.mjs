@@ -100,11 +100,13 @@ async function exercise(compiler, pack, oracle, instantiate) {
 const node = await exercise(compiler, pack, oracle, instantiateManagedModule);
 for (const name of ["live", "missing", "revoked", "wrapped"]) assert.deepEqual(node[name], oracle[name]);
 assert.equal(node.wrongSignature, true);
-assert.equal(node.rejection.status, -2);
-assert.deepEqual(node.rejection.location, [0, oracle.rejected, 27]);
+// Decision 0148: a uint* output is one pointer word like void**, so the call compiles over the word ABI,
+// as the CLR accepts it. (Before 0148 only the exact void** shape was routed.)
+assert.ok(node.rejection.status > 0, "a uint* output compiles over the word ABI");
 assert.deepEqual(node.imports, [
     { module: "standardwasm:resources", name: "memory", kind: "memory" },
-    { module: "standardwasm:com", name: "stdcall:i32(p32,u32,p32,p32)", kind: "function" }
+    // Decision 0148: unmanaged calli over words reaches COM registry tokens through native-call.
+    { module: "standardwasm:native-call", name: "stdcall:i32(i32,i32,i32,i32)", kind: "function" }
 ]);
 const server = await serveLaunch(0, compilerPath);
 let browser;
