@@ -261,4 +261,8 @@ needs the HICON's bitmaps. Both designs are proposed on #329.
 
 `createGdiplusHost({ onApproximation })` reports each approximation kind the tolerance table above
 lists the first time a drawing uses it: "antialiased strokes", "Bezier flattening", "linear
-gradient interpolation" and "texture brush interpolation under a transform". A launch can then say its pixels are not Windows-exact.
+gradient interpolation" and "texture brush interpolation under a transform". A launch can then say
+its pixels are not Windows-exact. The default reports through `console.warn`, as `text-host.mjs`
+does for fonts outside its snapshot, so a launch that passes nothing, such as `resource-host.mjs`,
+still warns. `strictApproximations: true` instead makes each approximated drawing throw a host
+error naming the approximation, for launches that must be Windows-exact.
