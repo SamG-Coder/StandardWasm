@@ -29,8 +29,9 @@ namespace PortableCompiler
         // GetPinnableReference returns a null reference for it.
         internal static int Pin(byte[] code, int used, int[] pins, int site, int source, int target, int[] s)
         {
-            int type = pins[site * 4 + 2], heap = pins[site * 4 + 3], block = pins[site * 4 + 1];
-            bool span = IsSpanPin(type);
+            int type = pins[site * 4 + 2], heap = pins[site * 4 + 3] & ~PinnedArrays.ReferencePin;
+            int block = pins[site * 4 + 1];
+            bool span = IsSpanPin(type), reference = (pins[site * 4 + 3] & PinnedArrays.ReferencePin) != 0;
             code[used++] = 0x02; code[used++] = 0x40; // block: done
             for (int other = 0; other < pins.Length / 4; other++)
             {
@@ -59,8 +60,10 @@ namespace PortableCompiler
             used = Local(code, used, 0x21, s[NativeHeapWasm.Extra]);
             if (span)
             {
-                used = Local(code, used, 0x20, s[NativeHeapWasm.Extra]);
-                code[used++] = 0x45; // i32.eqz
+                // GetReference: only a default (null) view pins to null; an empty view over an
+                // array gets a one-byte block, so the address is non-null as on the CLR.
+                used = Local(code, used, 0x20, reference ? source : s[NativeHeapWasm.Extra]);
+                code[used++] = reference ? (byte)0xd1 : (byte)0x45; // ref.is_null or i32.eqz
                 code[used++] = 0x04; code[used++] = 0x40;
                 used = Const(code, used, 0);
                 used = Local(code, used, 0x22, block);
@@ -99,7 +102,8 @@ namespace PortableCompiler
         // no IL store of the local follows).
         internal static int Unpin(byte[] code, int used, int[] pins, int site, int[] s, bool clear)
         {
-            int local = pins[site * 4], block = pins[site * 4 + 1], type = pins[site * 4 + 2], heap = pins[site * 4 + 3];
+            int local = pins[site * 4], block = pins[site * 4 + 1], type = pins[site * 4 + 2];
+            int heap = pins[site * 4 + 3] & ~PinnedArrays.ReferencePin;
             used = Local(code, used, 0x20, local);
             code[used++] = 0xd1; code[used++] = 0x45;
             used = Local(code, used, 0x20, block);
