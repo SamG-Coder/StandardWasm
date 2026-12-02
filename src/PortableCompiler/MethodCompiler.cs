@@ -565,6 +565,18 @@ namespace PortableCompiler
                     sizes[current] = length - bodyOffsets[current];
                     continue;
                 }
+                if (stub < 0 && StringHashWasm.IsStringHash(image, layout, heaps, source))
+                {
+                    // Decision 0163: Marvin-32 over the packed character array with the host's seed.
+                    if (arities[current] != 1 || signatures[offsets[current]] != I32) return -2;
+                    hostUse[0] = hostUse[0] | WasmImports.StringHashSeed;
+                    if (moduleCode.Length - length < StringHashWasm.BodyCapacity) return -3;
+                    bodyOffsets[current] = length;
+                    length = StringHashWasm.WriteBody(moduleCode, length, WasmImports.StringHashSeedSlot(hostFeatures),
+                        hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
                 int handleOperation = stub < 0 && initializerPrologue < 0 ? GcHandleBinding.Identify(image, layout, heaps, source) : 0;
                 if (handleOperation != 0)
                 {

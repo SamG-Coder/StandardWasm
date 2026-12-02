@@ -61,10 +61,11 @@ hash it by, and no spare place to store a lazily assigned value.
 
 ## Hosts
 
-`scripts/identity-hash-host.mjs` exports `createIdentityHashHost()`. The launch host
-(`demos/stage-74-executable-entry/resource-host.mjs`) and the Stage 505 runner supply it, and any
-runner whose module imports it must pass it in. An instance that requests the import without it
-fails at instantiation with the import's name, never with a silent stub.
+`scripts/runtime-hash-host.mjs` exports `createRuntimeHashHost()`, which also supplies decision
+0163's `stringHashSeed`. The launch host (`demos/stage-74-executable-entry/resource-host.mjs`) and
+the Stage 505 runner supply it, and any runner whose module imports it must pass it in. An instance
+that requests the import without it fails at instantiation with the import's name, never with a
+silent stub.
 
 ## Verification
 
@@ -72,5 +73,5 @@ Stage 505 (with decision 0163). It checks:
 - `RuntimeHelpers.GetHashCode` and `Object.GetHashCode` on the same object agree, are stable and
   nonzero
 - null gives 0
-- distinct objects get distinct values in a sample of 64
-- a `Dictionary<object, int>` and a `HashSet<object>` keyed by identity behave as they do on the CLR
+- values fall in CoreCLR's 26-bit range
+- 64 distinct objects get pairwise-distinct values

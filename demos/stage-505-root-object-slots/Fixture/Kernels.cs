@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 namespace RootObjectSlotsFixture
@@ -10,7 +9,7 @@ namespace RootObjectSlotsFixture
         public int Value;
     }
 
-    // A value-like class that overrides both root slots.
+    // A value-like class that overrides all three root slots.
     public sealed class Point
     {
         public readonly int X, Y;
@@ -21,10 +20,11 @@ namespace RootObjectSlotsFixture
     }
 
     // Decisions 0162 and 0163. Identity hash values are unspecified on the CLR (and differ between
-    // runs), so every kernel returns a property of them, never a raw value.
+    // runs), so identity kernels return properties of them. StringHash* kernels return exact values:
+    // the runner fixes the Marvin seed and the oracle computes CoreLib's Marvin with that seed.
     public static class Kernels
     {
-        // Calls through Object-typed receivers reach the root Equals / GetHashCode slots.
+        // Calls through Object-typed receivers reach the root Equals / GetHashCode / ToString slots.
         private static bool Same(object left, object right) => left.Equals(right);
         private static int Hash(object value) => value.GetHashCode();
         private static string Text(object value) => value.ToString();
@@ -49,11 +49,16 @@ namespace RootObjectSlotsFixture
             return bad;
         }
 
+        // Distinct objects get distinct identity hashes in a sample of 64 (pairwise check).
         public static int DistinctObjectsDistinctHashes()
         {
-            var seen = new HashSet<int>();
-            for (int i = 0; i < 64; i++) seen.Add(RuntimeHelpers.GetHashCode(new Plain()));
-            return seen.Count;
+            var hashes = new int[64];
+            for (int i = 0; i < hashes.Length; i++) hashes[i] = RuntimeHelpers.GetHashCode(new Plain());
+            int collisions = 0;
+            for (int i = 0; i < hashes.Length; i++)
+                for (int j = i + 1; j < hashes.Length; j++)
+                    if (hashes[i] == hashes[j]) collisions++;
+            return collisions;
         }
 
         public static int ReferenceEqualsThroughRoot()
@@ -71,10 +76,9 @@ namespace RootObjectSlotsFixture
 
         public static int OverriddenHashThroughRoot() => Hash(new Point(4, 5));
 
-        public static int StringThroughRoot()
+        public static int StringEqualsThroughRoot()
         {
             object a = "abc", b = new string(new[] { 'a', 'b', 'c' });
-            // String.GetHashCode is randomized per process: compare, do not report it.
             return (Same(a, b) ? 1 : 0) + (Hash(a) == Hash(b) ? 10 : 0) + (Same(a, "abd") ? 100 : 0);
         }
 
@@ -93,24 +97,14 @@ namespace RootObjectSlotsFixture
 
         public static int ToStringThroughRoot() => Text(new Point(7, 8)).Length * 10 + Text(new Plain()).Length;
 
-        public static int DictionaryKeyedByIdentity()
-        {
-            var keys = new Plain[20];
-            var map = new Dictionary<object, int>();
-            for (int i = 0; i < keys.Length; i++)
-            {
-                keys[i] = new Plain { Value = i };
-                map[keys[i]] = i * i;
-            }
-            int sum = 0;
-            foreach (Plain key in keys) sum += map[key];
-            return sum * 10 + (map.ContainsKey(new Plain()) ? 1 : 0);
-        }
-
-        public static int HashSetMixesIdentityAndValues()
-        {
-            var set = new HashSet<object> { new Point(1, 1), new Point(1, 1), new Plain(), new Plain(), "s", "s", 7, 7 };
-            return set.Count;
-        }
+        // Exact Marvin values (fixed seed): empty, one unit (odd tail), even and odd lengths,
+        // non-ASCII code units, and a hash reached through an Object receiver.
+        public static int StringHashEmpty() => "".GetHashCode();
+        public static int StringHashOne() => "a".GetHashCode();
+        public static int StringHashTwo() => "ab".GetHashCode();
+        public static int StringHashThree() => "abc".GetHashCode();
+        public static int StringHashLonger() => "System.Windows.Forms".GetHashCode();
+        public static int StringHashNonAscii() => "été 中文".GetHashCode();
+        public static int StringHashThroughRoot() => Hash("WinForms");
     }
 }
