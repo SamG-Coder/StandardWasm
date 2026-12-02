@@ -48,7 +48,9 @@ shows it arrived (`until`; for keys also `down`).
 - **Edge:** Playwright's Chromium keyboard and mouse, which dispatch CDP `Input.dispatchKeyEvent`
   and `Input.dispatchMouseEvent`, against the surface element described below.
 - ListView and TreeView raise `MouseUp` from the real cursor position after native drag detection,
-  so their scripts use the keyboard only.
+  so their scripts use the keyboard only. Windows decides F10 and Alt menu activation from the real
+  keyboard state, so menus are opened by clicking them.
+- The x64 and win-x86 apphosts of each fixture must both reproduce the reference.
 
 ## Page hooks a launcher must provide
 

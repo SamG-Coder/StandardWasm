@@ -47,21 +47,25 @@ for (const fixture of fixtures) {
     const publish = join(directory, "publish");
     run("dotnet", ["publish", stage + "/Fixtures/" + fixture.name, "-c", "Release", "--no-self-contained", "-o", publish]);
     const exe = fixture.name + "Trace.exe";
-    const windows = captureWindows(fixture, join(publish, exe), join(directory, "windows"));
-    results.push({ fixture: fixture.name, controls: fixture.controls, publish, exe, windows,
+    const windows = captureWindows(fixture, join(publish, exe), join(directory, "windows"), true);
+    // The same app on the 32-bit CLR, whose pointer width matches wasm32. It must produce the same trace.
+    const publishX86 = join(directory, "publish-x86");
+    run("dotnet", ["publish", stage + "/Fixtures/" + fixture.name, "-c", "Release", "-r", "win-x86", "--no-self-contained", "-o", publishX86]);
+    const windowsX86 = captureWindows(fixture, join(publishX86, exe), join(directory, "windows-x86"), false);
+    results.push({ fixture: fixture.name, controls: fixture.controls, publish, exe, windows, windowsX86,
         hashes: Object.fromEntries(readdirSync(publish).sort().map(file => [file, sha256(join(publish, file))])) });
 }
 
 if (!flag("windows-only")) await replayAll();
 writeFileSync(join(evidence, "results.json"), JSON.stringify({ environment, results }, null, 2) + "\n");
 writeSummary();
-const windowsFailures = results.filter(result => !result.windows.matchesReference);
+const windowsFailures = results.filter(result => !result.windows.matchesReference || !result.windowsX86.matchesReference);
 if (windowsFailures.length)
     throw Error("Windows traces differ from the checked-in reference: " + windowsFailures.map(r => r.fixture).join(", "));
-console.log(`Stage 380: ${results.length} fixtures matched their Windows reference traces at ${environment.dpi} DPI; ` +
+console.log(`Stage 380: ${results.length} fixtures matched their Windows reference traces as x64 and x86 apphosts at ${environment.dpi} DPI; ` +
     "summary written to " + stage + "/results.md");
 
-function captureWindows(fixture, exe, output) {
+function captureWindows(fixture, exe, output, writesReference) {
     const script = join(stageRoot, "Fixtures", fixture.name, "script.json");
     const process = spawnSync("dotnet", [capture, exe, script, output], { cwd: root, encoding: "utf8" });
     process.stdout && console.log(process.stdout.trim());
@@ -74,12 +78,12 @@ function captureWindows(fixture, exe, output) {
     const referencePath = join(stageRoot, "traces", `${fixture.name}.windows-${dpi}dpi.jsonl`);
     // The checked-in reference holds only the compared fields, so it is stable across machines' runtime patch levels.
     const normalized = comparable(trace).map(event => JSON.stringify(event)).join("\n") + "\n";
-    if (flag("update-reference") || !existsSync(referencePath)) {
+    if (writesReference && (flag("update-reference") || !existsSync(referencePath))) {
         mkdirSync(join(stageRoot, "traces"), { recursive: true });
         writeFileSync(referencePath, normalized);
     }
     const divergence = firstDivergence(parseTrace(readFileSync(referencePath, "utf8")), trace);
-    if (divergence) console.log(fixture.name + " Windows trace: " + describeDivergence(divergence));
+    if (divergence) console.log(fixture.name + " Windows trace (" + basename(output) + "): " + describeDivergence(divergence));
     return { ...report, dpi, events: trace.length, paints: trace.filter(e => e.event === "Paint").length,
         font: trace.find(event => event.event === "Load").font, reference: referencePath.slice(root.length).replaceAll("\\", "/"),
         matchesReference: divergence === null, divergence };
@@ -190,17 +194,19 @@ function writeSummary() {
         "`Application.Run`) · **window** (the form handle was created) · **paints** (the form painted) · **trace** " +
         "(the Edge trace matches the Windows reference). ✅ passed · ❌ failed · · not reached.",
         "",
-        "| Fixture | Controls | Windows events | " + gateNames.join(" | ") + " | Stop or first divergence |",
-        "| --- | --- | --- | " + gateNames.map(() => "---").join(" | ") + " | --- |"
+        "| Fixture | Controls | Windows reference | x64 · x86 | " + gateNames.join(" | ") + " | Edge stop or first divergence |",
+        "| --- | --- | --- | --- | " + gateNames.map(() => "---").join(" | ") + " | --- |"
     ];
     for (const result of results) {
-        const reference = `[${result.windows.events}](${result.windows.reference.replace(stage + "/", "")})`;
+        const reference = `[${result.windows.events} events](${result.windows.reference.replace(stage + "/", "")})`;
+        const windows = [result.windows, result.windowsX86].map(capture => capture.matchesReference ? "✅" : "❌").join(" · ");
         const edge = result.edge;
         const cells = gateNames.map(name => edge ? mark[edge.gates[name]] : "—");
         const stop = edge ? (edge.stop ?? "matches").replaceAll("|", "\\|") : "Edge replay not run";
-        lines.push(`| ${result.fixture} | ${result.controls} | ${reference} | ${cells.join(" | ")} | ${stop} |`);
+        lines.push(`| ${result.fixture} | ${result.controls} | ${reference} | ${windows} | ${cells.join(" | ")} | ${stop} |`);
     }
-    lines.push("", "Windows events counts every trace line the unchanged apphost wrote, including Paint. " +
-        "The linked reference holds the compared events (decision 0115).", "");
+    lines.push("", "Windows reference counts every trace line the unchanged x64 apphost wrote, including Paint; " +
+        "the linked file holds the compared events (decision 0115). x64 · x86 shows whether the x64 and win-x86 " +
+        "apphosts of the same app reproduced that reference in this run.", "");
     writeFileSync(join(stageRoot, "results.md"), lines.join("\n"));
 }

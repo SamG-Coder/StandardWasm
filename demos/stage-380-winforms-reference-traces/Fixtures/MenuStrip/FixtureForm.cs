@@ -1,12 +1,14 @@
 namespace StandardWasm.ReferenceTraces;
 
-/// <summary>MenuStrip: F10 activation, keyboard navigation into a drop-down, item activation, a checked item.</summary>
+/// <summary>MenuStrip: drop-downs opened by clicking, keyboard navigation inside them, item activation, a checked item.</summary>
 internal sealed class FixtureForm : TracedForm
 {
+    private readonly MenuStrip menu;
+
     public FixtureForm() : base("Stage 380 MenuStrip")
     {
         SuspendLayout();
-        var menu = new MenuStrip { Name = "menu" };
+        menu = new MenuStrip { Name = "menu" };
         var file = new ToolStripMenuItem("&File") { Name = "file" };
         var view = new ToolStripMenuItem("&View") { Name = "view" };
         var open = new ToolStripMenuItem("&Open") { Name = "open", ShortcutKeys = Keys.Control | Keys.O };
@@ -29,5 +31,10 @@ internal sealed class FixtureForm : TracedForm
         foreach (var item in new[] { open, save, exit, wrap })
             item.Click += (_, _) => TraceLog.Write("ItemClick", menu, TraceLog.Field("item", item.Name) + "," + TraceLog.Field("checked", item.Checked));
         Finish(260, 72);
+    }
+
+    protected override IEnumerable<(string Name, Rectangle Bounds)> Parts()
+    {
+        foreach (ToolStripItem item in menu.Items) yield return ("menu." + item.Name, ToClient(menu, item.Bounds));
     }
 }

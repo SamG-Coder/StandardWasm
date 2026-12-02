@@ -2,7 +2,8 @@
 
 Stage 380 is the acceptance oracle for the WinForms lanes of #329. Each fixture is an ordinary,
 unchanged WinForms executable that writes its lifecycle and input events to standard output as
-JSON lines. The runner captures each fixture on Windows. It replays the same publish in Edge
+JSON lines. The runner captures each fixture on Windows, as an x64 apphost and as a win-x86
+apphost (the pointer width of wasm32). Both must reproduce the same checked-in reference. It replays the same publish in Edge
 through the Stage 74 launcher and writes a gate summary to [results.md](results.md).
 
 Run it on Windows with the .NET 10 SDK, the Windows Desktop runtime, the matching win-x86 runtimes
@@ -49,7 +50,7 @@ format, the input semantics and the comparison rules. In brief:
 - The Windows driver ([WindowsCapture](WindowsCapture/Program.cs)) posts input messages. It does not activate the window or move the cursor.
 - The Edge driver ([edge-replay.mjs](edge-replay.mjs)) sends CDP keyboard and mouse input to the window surface element.
 - [trace-compare.mjs](trace-compare.mjs) ignores Paint order, sequence numbers and platform names. It reports the first divergence, then the gates: compiles, run, window, paints, trace.
-- The Windows run must match the checked-in [traces](traces/) exactly. Three consecutive runs on the capture machine matched.
+- The Windows run must match the checked-in [traces](traces/) exactly. Three consecutive x64 runs and two x86 runs on the capture machine matched.
 
 Today the browser build stops before `Application.Run`. The driver reports the launcher state and
 the compiler diagnostic, and marks the later gates as not reached.
@@ -60,5 +61,6 @@ the compiler diagnostic, and marks the later gates as not reached.
 - Only the framework-dependent apphost publish is used. Stages 72 and 95 cover single-file intake.
 - The Edge replay needs the page hooks in decision 0115 (stdout events, `data-win32-client`, `data-win32-close`), which no launcher provides yet.
 - The ListView and TreeView scripts use only the keyboard, because those controls raise `MouseUp` from the real cursor position.
+- The MenuStrip script opens menus by clicking them. Windows decides F10 and Alt menu activation from the real keyboard state, so posted F10 is unreliable.
 - The OpenFileDialog script opens and cancels the dialog. When a file name is typed, the shell's asynchronous autocomplete changes what Enter does, so the script does not choose a file.
 - Windows input is posted, not injected with `SendInput`. Hardware-only paths are not exercised: real cursor tracking, `WM_MOUSEMOVE` hover, IME and modifier-key state.
