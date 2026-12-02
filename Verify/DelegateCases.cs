@@ -40,8 +40,23 @@ internal static class DelegateCases
         int wrong = typeof(Receiver).GetMethod(nameof(Receiver.OtherArity))!.MetadataToken;
         BinaryPrimitives.WriteInt32LittleEndian(invalid.AsSpan(ilStart + methodPointer + 2), wrong);
         Reject("callback target has an explicit parameter", invalid, row);
+        // #452: Func<bool> binds its target, so it is a CLR-compared positive case.
+        int flagRow = typeof(Kernels).GetMethod(nameof(Kernels.ReadFlag))!.MetadataToken & 0xffffff;
+        size = DelegateDemo.Compile(image, flagRow, output);
+        if (size <= 0) throw new InvalidOperationException($"Func<bool> compilation returned {size}.");
+        string flagHex = Convert.ToHexString(output.AsSpan(0, size)).ToLowerInvariant();
+        var flagInputs = new object[] { Encode(image), flagRow };
+        foreach (int seed in new[] { int.MinValue, -1, 0, 1, int.MaxValue })
+        {
+            cases.Add(new
+            {
+                module = "DelegateLibrary", method = "Compile", fixture = "Func<bool> over an instance method",
+                inputs = flagInputs, generated = new { capacity, arguments = new[] { seed }, hex = flagHex },
+                expected = Kernels.ReadFlag(seed)
+            });
+        }
         int unsupported = typeof(Kernels).GetMethod(nameof(Kernels.UnsupportedSignature))!.MetadataToken & 0xffffff;
-        Reject("unsupported Func<bool> signature", image, unsupported);
+        Reject("unsupported Func`6 signature", image, unsupported);
 
         if (FuncIdentityProbe.Probe.Invoke(() => 29) != 29)
             throw new InvalidOperationException("The CLR did not invoke the third-party delegate.");
