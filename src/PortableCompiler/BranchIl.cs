@@ -158,7 +158,8 @@ namespace PortableCompiler
         // NativeSpanPins: GetPinnableReference of a Span<char> over linear memory ([span] -> [native address or 0]).
         internal const int NativeSpanPointer = 466;
         // Lane B records take ids 470-479 (#273).
-        internal const int NativeByteSpan = 470, ReadOnlyCharacterArraySpan = 471, NativeInt32Span = 472;
+        internal const int NativeByteSpan = 470, ReadOnlyCharacterArraySpan = 471, NativeInt32Span = 472,
+            Int32ArrayAsSpan = 473;
         // SequenceEqual/StartsWith/EndsWith of two char spans, operand = mode.
         internal const int CompareCharacterSpans = 476;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global

@@ -40,10 +40,13 @@ namespace PortableCompiler
                     return 1;
                 }
             }
-            if (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan)
+            // #273: Int32 spans copy into an int[] destination, as NumberToStringFormat does when it
+            // grows thousandsSepPos: span.CopyTo(newArray).
+            bool ints = spanType == SignatureTypes.WritableInt32Span;
+            if (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan || ints)
             {
                 int copy = records[call] == Load ? Next(records, call, clauses) : -1;
-                if (copy >= 0 && records[copy] == FieldAddress)
+                if (copy >= 0 && records[copy] == FieldAddress && !ints)
                 {
                     // The destination's descriptor lives in a field. Its
                     // load and Slice are lowered when that address is visited.
@@ -54,7 +57,7 @@ namespace PortableCompiler
                 }
                 else if (copy >= 0 && IsDirectMemberCall(records, copy) &&
                     SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[copy + 1],
-                        context, methodArguments, objects, constructor: false) == CharacterArrayAsSpan)
+                        context, methodArguments, objects, constructor: false) == (ints ? Int32ArrayAsSpan : CharacterArrayAsSpan))
                 {
                     copy = Next(records, copy, clauses);
                 }

@@ -10,7 +10,8 @@ CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
-Func<int>[] checks = [Probe.StackBytes, Probe.StackInts, Probe.ByteOutOfRange, Probe.NullCharArray];
+Func<int>[] checks = [Probe.StackBytes, Probe.StackInts, Probe.ByteOutOfRange, Probe.NullCharArray,
+    Probe.GrowInts, Probe.CopyTooShort];
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),

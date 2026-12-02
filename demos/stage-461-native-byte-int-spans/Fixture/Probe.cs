@@ -28,4 +28,24 @@ public static unsafe class Probe
         try { s[2] = 1; return 0; } catch (IndexOutOfRangeException) { return 1; }
     }
     public static int NullCharArray() { ReadOnlySpan<char> s = (char[]?)null; return s.Length + (s.IsEmpty ? 10 : 0); }
+
+    // NumberToStringFormat's growth step: copy a stackalloc Span<int> into a larger int[] and use it.
+    public static int GrowInts()
+    {
+        Span<int> s = stackalloc int[4];
+        for (int i = 0; i < s.Length; i++) s[i] = i + 11;
+        int[] larger = new int[s.Length * 2];
+        s.CopyTo(larger);
+        s = larger;
+        s[6] = 99;
+        int h = s.Length;
+        for (int i = 0; i < s.Length; i++) h = h * 31 + s[i];
+        return h + larger[6];
+    }
+    public static int CopyTooShort()
+    {
+        Span<int> s = stackalloc int[4];
+        int[] small = new int[3];
+        try { s.CopyTo(small); return 0; } catch (ArgumentException) { return 1; }
+    }
 }

@@ -17,5 +17,8 @@ element size: 1 for bytes, 4 for `Int32`.
   element and a slice.
 - **ByteOutOfRange:** an index past the end raises `IndexOutOfRangeException`.
 - **NullCharArray:** `ReadOnlySpan<char>` from a null `char[]` is the empty default span.
+- **GrowInts:** `NumberToStringFormat`'s growth step. It copies a `stackalloc` `Span<int>` into a larger
+  `int[]` (`CopyTo`), then assigns the array to the span (`op_Implicit(int[])`).
+- **CopyTooShort:** copying into a shorter `int[]` raises `ArgumentException`.
 
-All four results match the CLR.
+All six results match the CLR.

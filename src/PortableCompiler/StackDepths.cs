@@ -424,11 +424,12 @@ namespace PortableCompiler
                 return Push(stack, allocated, depth - operand - 1, kind == ReadOnlyByteArraySpan ? ReadOnlyByteSpan :
                     bytes ? WritableByteSpan : CharacterSpan);
             }
-            if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan)
+            if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan ||
+                kind == Int32ArrayAsSpan)
             {
-                bool bytes = kind == ByteArrayAsSpan;
-                if (!Match(stack, depth, bytes ? Bytes : Chars)) return -2;
-                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan :
+                bool bytes = kind == ByteArrayAsSpan, ints = kind == Int32ArrayAsSpan;
+                if (!Match(stack, depth, bytes ? Bytes : ints ? Ints : Chars)) return -2;
+                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
                     kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan) : depth - 1;
             }
             if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
@@ -649,7 +650,8 @@ namespace PortableCompiler
             if (kind == PinScopedValue)
                 return Match(stack, depth, frame[0]) && frame[operand] == Native ? depth - 1 : -2;
             if (kind == CopyCharacterSpan)
-                return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra) ? depth - 2 : -2;
+                return Match(stack, depth, extra == WritableInt32Span ? WritableInt32Span : WritableCharacterSpan) &&
+                    Match(stack, depth - 1, extra) ? depth - 2 : -2;
             if (kind == CompareCharacterSpans)
                 return depth >= 2 && (Match(stack, depth, CharacterSpan) || Match(stack, depth, WritableCharacterSpan)) &&
                     (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan))
