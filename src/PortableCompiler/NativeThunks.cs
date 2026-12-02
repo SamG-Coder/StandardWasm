@@ -155,11 +155,11 @@ namespace PortableCompiler
             int count = image[at++];
             if (count >= 0x80 || count > types.Length) return -2;
             var cursor = new int[] { at };
-            int result = SignatureType(image, end, cursor, true);
+            int result = SignatureType(image, heaps, layout, end, cursor, true);
             if (result < 0) return result;
             for (int i = 0; i < count; i++)
             {
-                int type = SignatureType(image, end, cursor, false);
+                int type = SignatureType(image, heaps, layout, end, cursor, false);
                 if (type < 0) return type;
                 if (type == 0) return -2;
                 types[i] = (byte)type;
@@ -178,7 +178,7 @@ namespace PortableCompiler
         // so the pointee needs a layout the compiler reproduces (see Pointee). Returns the Wasm
         // value type, 0 for a void result, -2 for a type this step does not lower, or -1 for a
         // malformed signature.
-        private static int SignatureType(byte[] image, int end, int[] cursor, bool result)
+        private static int SignatureType(byte[] image, int[] heaps, int[] layout, int end, int[] cursor, bool result)
         {
             if (cursor[0] >= end) return -1;
             int element = image[cursor[0]++];
@@ -189,7 +189,7 @@ namespace PortableCompiler
                 int coded = ImageBytes.CompressedUnsigned(image, cursor[0], end, read);
                 if (coded < 0) return -1;
                 cursor[0] = read[0];
-                return (coded & 3) == 0 && coded >> 2 != 0 ? ValueWord : -2;
+                return (coded & 3) == 0 && IsWordDefinition(image, heaps, layout, coded >> 2) ? ValueWord : -2;
             }
             if (element == 0x1b)
             {
@@ -206,6 +206,31 @@ namespace PortableCompiler
             }
             int pointee = Pointee(image, end, cursor, 0);
             return pointee < 0 ? pointee : 0x7f;
+        }
+
+        // A TypeDef that may cross by value as one word (decision 0107): exactly one instance field,
+        // declared int, uint, nint or nuint, or an enum's integer value__ field. A pointer field
+        // (char*, void*) stays -2: CoreLib's QCall handle structs, such as ObjectHandleOnStack,
+        // address managed references and must not reach a host as a plain word (lane E review).
+        // LinkNativeThunk then checks the lowered layout (UnmanagedCallbackSignatures.AbiWord).
+        private static bool IsWordDefinition(byte[] image, int[] heaps, int[] layout, int type)
+        {
+            var shape = new int[6];
+            if (type < 1 || ObjectLayouts.ReadShape(image, heaps, layout, type, shape, true) < 0) return false;
+            var field = new int[3];
+            int words = 0;
+            for (int row = shape[1]; row < shape[1] + shape[2]; row++)
+            {
+                AssemblyReferences.ReadField(image, layout, shape[0], row, field);
+                if ((field[0] & 0x10) != 0) continue; // static
+                if (++words > 1 || field[2] <= 0 || field[2] >= heaps[1]) return false;
+                int at = heaps[0] + field[2];
+                if (image[at] < 2 || image[at + 1] != 0x06) return false; // FieldSig without custom modifiers
+                int element = image[at + 2];
+                bool enumValue = (field[0] & 0x400) != 0 && element >= 0x04 && element <= 0x0b; // RTSpecialName value__
+                if (!enumValue && element != 0x08 && element != 0x09 && element != 0x18 && element != 0x19) return false;
+            }
+            return words == 1;
         }
 
         // Advances past a MethodDefSig/StandAloneMethodSig (II.23.2.1): calling convention, the

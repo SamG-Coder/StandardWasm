@@ -22,7 +22,10 @@ assembly** (a `VALUETYPE` TypeDef, not a TypeRef or TypeSpec), as a parameter or
 - An **enum** crosses as its lowered integer: i32, or i64 for a 64-bit enum.
 - A **one-word wrapper** crosses as its single instance field. The wrapper must be sequential,
   not explicit, auto, byref-like or an inline array, with exactly one instance field of `int`,
-  `uint`, `nint` or `nuint`. Static fields are ignored. This is `UnmanagedCallbackSignatures.AbiWord`,
+  `uint`, `nint` or `nuint`, declared as such in metadata. Static fields are ignored. A single
+  pointer field (`char*`, `void*`) does not qualify. CoreLib's QCall handle structs, such as
+  `ObjectHandleOnStack`, address managed references and stay -2 (lane E's review). So does
+  `PCWSTR`, until string marshalling is decided. This is `UnmanagedCallbackSignatures.AbiWord`,
   the same rule decision 0098 uses for callbacks. Each crosses as an i32 on wasm32.
 - An **unmanaged function pointer** (`ELEMENT_TYPE_FNPTR`, any calling convention) crosses as its
   table-2 slot (decision 0078), an i32. It is a parameter only. The host can't call a slot without
