@@ -34,6 +34,10 @@ const images = await Promise.all(snapshot.images.map(async image => {
     return { width: image.width, height: image.height, pixels: new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4) };
 }));
 const classes = new Map(Object.entries(snapshot.classes).map(([name, parts]) => [name.toUpperCase(), parts]));
+// Per-DPI glyphs for parts that select their image by DPI: dpi -> class -> part -> state -> image.
+const dpiGlyphs = new Map(Object.entries(snapshot.dpis ?? {}).map(([dpi, byClass]) =>
+    [Number(dpi), new Map(Object.entries(byClass).map(([name, parts]) => [name.toUpperCase(), parts]))]));
+const IMAGESELECTTYPE = "4013";
 
 // Destination offset -> source offset for one axis of a nine-grid stretch.
 export function stretchOffset(d, destination, source, first, last) {
@@ -63,7 +67,8 @@ function trueSize(imageWidth, imageHeight, width, height, uniform) {
 // gdi: the GDI host (its composite hook draws into DCs). appThemed: whether the launch runs inside
 // the Common Controls 6 activation context EnableVisualStyles creates (decision 0121), in which
 // Windows reports IsAppThemed TRUE once comctl32 is loaded; false models a launch with themes off.
-export function createUxThemeHost({ gdi, appThemed = true }) {
+// dpi: the process DPI that OpenThemeData themes are opened for (the display's LOGPIXELSX).
+export function createUxThemeHost({ gdi, appThemed = true, dpi = 96 }) {
     const themes = new Map();
     let nextTheme = 0x10000;
     const windowThemes = new Map(); // HWND -> { subApp, disabled } from SetWindowTheme
@@ -105,14 +110,22 @@ export function createUxThemeHost({ gdi, appThemed = true }) {
         const where = "uxtheme!" + entry + ": " + theme.name + " part " + part + " state " + stateId;
         if (p[BGTYPE] !== 0 || record.image === undefined) throw Error("StandardWasm " + where + ": only image backgrounds are implemented");
         if ((p[IMAGELAYOUT] ?? 0) !== 0) throw Error("StandardWasm " + where + ": horizontal image layouts are not implemented");
-        const image = images[record.image];
-        const count = Math.max(1, p[IMAGECOUNT] ?? 1);
-        const subHeight = image.height / count;
-        const index = Math.min(Math.max(stateId, 1), count) - 1;
+        let image = images[record.image];
+        let count = Math.max(1, p[IMAGECOUNT] ?? 1);
+        let subHeight = image.height / count;
+        let index = Math.min(Math.max(stateId, 1), count) - 1;
         const width = rect[2] - rect[0], height = rect[3] - rect[1];
         if (width <= 0 || height <= 0) return S_OK;
         const sizing = p[SIZINGTYPE] ?? 0;
         const margins = p[SIZINGMARGINS] ?? [0, 0, 0, 0];
+        // A part that selects its glyph by DPI draws the theme DPI's glyph when it fits the
+        // rectangle and the 96-DPI glyph otherwise; stretched parts draw the same at every DPI.
+        if (p[IMAGESELECTTYPE] === 2 && theme.dpi !== 96) {
+            const glyph = dpiGlyphs.get(theme.dpi)?.get(theme.name)?.[String(part)]?.[String(Math.max(stateId, 1))];
+            if (!glyph) throw Error("StandardWasm " + where + ": its " + theme.dpi + "-DPI glyph is outside the Windows theme snapshot");
+            const large = images[glyph.image];
+            if (width >= large.width && height >= large.height) { image = large; count = 1; subHeight = large.height; index = 0; }
+        }
         const pixel = (x, y) => image.pixels[(index * subHeight + y) * image.width + x];
         let sample;
         if (sizing === 0) {
@@ -133,6 +146,21 @@ export function createUxThemeHost({ gdi, appThemed = true }) {
         return gdi.composite(hdc, "uxtheme!" + entry, rect, clip, sample) ? S_OK : E_HANDLE;
     }
 
+    // The first class of a semicolon-separated list that the snapshot holds, for subApp's
+    // "subApp::Class" variant when SetWindowTheme named one.
+    function openTheme(names, subApp, themeDpi) {
+        for (const name of names) {
+            const key = (subApp ? subApp + "::" + name : name).toUpperCase();
+            const parts = classes.get(key);
+            if (!parts) continue;
+            const handle = nextTheme++;
+            themes.set(handle, { name: key, parts, dpi: themeDpi });
+            return handle;
+        }
+        throw Error("StandardWasm uxtheme!OpenThemeData: theme class \"" + names.join(";") + "\"" +
+            (subApp ? " for sub-application " + subApp : "") + " is outside the Windows theme snapshot (decision 0125)");
+    }
+
     const entries = {
         OpenThemeData(state, hwnd, classList) {
             // The first class of the semicolon-separated list that the theme defines.
@@ -140,17 +168,14 @@ export function createUxThemeHost({ gdi, appThemed = true }) {
             const windowTheme = windowThemes.get(hwnd >>> 0);
             // SetWindowTheme(hwnd, L" ", L" ") turns visual styles off for that window.
             if (windowTheme?.disabled) return 0;
-            const subApp = windowTheme?.subApp;
-            for (const name of names) {
-                const key = (subApp ? subApp + "::" + name : name).toUpperCase();
-                const parts = classes.get(key);
-                if (!parts) continue;
-                const handle = nextTheme++;
-                themes.set(handle, { name: key, parts });
-                return handle;
-            }
-            throw Error("StandardWasm uxtheme!OpenThemeData: theme class \"" + names.join(";") + "\"" +
-                (subApp ? " for sub-application " + subApp : "") + " is outside the Windows theme snapshot (decision 0125)");
+            return openTheme(names, windowTheme?.subApp, dpi);
+        },
+        // Windows 10 1703: the same theme for an explicit DPI.
+        OpenThemeDataForDpi(state, hwnd, classList, themeDpi) {
+            const names = readString(state, "uxtheme!OpenThemeDataForDpi", classList).split(";").map(name => name.trim()).filter(Boolean);
+            const windowTheme = windowThemes.get(hwnd >>> 0);
+            if (windowTheme?.disabled) return 0;
+            return openTheme(names, windowTheme?.subApp, themeDpi);
         },
         CloseThemeData(state, handle) {
             if (!themes.delete(handle >>> 0)) return E_HANDLE;
