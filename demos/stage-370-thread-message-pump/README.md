@@ -2,6 +2,8 @@
 
 Run `npm run demo -- stage-370-thread-message-pump` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge, after `npm test` has built the self-hosted compiler (or set `STANDARDWASM_COMPILER_PATH`).
 
+The Windows results are checked in as `oracle.json`, so a routine run opens no windows (owner direction on #329). To re-record them on Windows x86 with the same hidden windows, run with `STANDARDWASM_RECORD_ORACLE=1`. The runner refuses a recording whose fixture sources have since changed.
+
 The fixture declares the pump entries the way CsWin32 declares them for WinForms:
 - `GetMessageW`, `TranslateMessage`, `DispatchMessageW`, `SendMessageW` and `PostQuitMessage`
 - `HWND`, `BOOL`, `WPARAM`, `LPARAM` and `LRESULT` by value, `MSG*` taken from a native-frame local

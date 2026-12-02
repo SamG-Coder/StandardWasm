@@ -2,6 +2,8 @@
 
 Run `npm run demo -- stage-372-window-timers` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge, after `npm test` has built the self-hosted compiler (or set `STANDARDWASM_COMPILER_PATH`).
 
+The Windows results are checked in as `oracle.json`, so a routine run opens no windows (owner direction on #329). To re-record them on Windows x86 with the same hidden windows, run with `STANDARDWASM_RECORD_ORACLE=1`. The runner refuses a recording whose fixture sources have since changed.
+
 The fixture declares `SetTimer` and `KillTimer` exactly as WinForms' CsWin32 code does. `SetTimer` takes `HWND`, `nuint`, `uint` and a `delegate* unmanaged[Stdcall]<HWND, uint, nuint, uint, void>` TIMERPROC, and WinForms passes null for the TIMERPROC. Both lower through the typed native import table ([decision 0107](../../docs/decisions/0107-win32-value-words.md)). The function pointer crosses as its i32 slot, and the host diagnoses a non-null TIMERPROC. Messages are retrieved and dispatched with the Stage 370 pump fixture.
 
 The Windows x86 CLR runs the same DLL against two hidden popups and a thread timer. It sleeps several timer periods between retrievals, so each result is determined by ordering and coalescing, not by scheduling jitter. Edge replays the 43 recorded operations through the Stage 74 host. The comparison covers:

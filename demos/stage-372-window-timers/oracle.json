@@ -1,0 +1,521 @@
+{
+ "fixtureSources": "ccda27c6453ef2e600310bf0d2d39ade32ac57c43c560f7d9260510f8f619f29",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "set",
+   "target": "A",
+   "id": 5,
+   "elapse": 10,
+   "expected": {
+    "result": 5,
+    "error": 0
+   }
+  },
+  {
+   "kind": "set",
+   "target": "A",
+   "id": 6,
+   "elapse": 10,
+   "expected": {
+    "result": 6,
+    "error": 0
+   }
+  },
+  {
+   "kind": "set",
+   "target": "zero",
+   "id": 0,
+   "elapse": 10,
+   "expected": {
+    "result": "thread-timer",
+    "error": 0
+   }
+  },
+  {
+   "kind": "set",
+   "target": "invalid",
+   "id": 1,
+   "elapse": 10,
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "set",
+   "target": "B",
+   "id": 0,
+   "elapse": 10,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "B",
+   "id": 0,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "sleep",
+   "milliseconds": 60
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 1,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 32769,
+     "wParam": 1,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "zero",
+     "msg": 275,
+     "wParam": "thread-timer",
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275,
+     "wParam": 6,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275,
+     "wParam": 5,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "sleep",
+   "milliseconds": 60
+  },
+  {
+   "kind": "peek",
+   "filter": "B",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 32768,
+   "maximum": 32778,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "thread",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 275,
+   "maximum": 275,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "zero",
+     "msg": 275,
+     "wParam": "thread-timer",
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 275,
+   "maximum": 275,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "zero",
+     "msg": 275,
+     "wParam": "thread-timer",
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 524289,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "zero",
+     "msg": 275,
+     "wParam": "thread-timer",
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1048577,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275,
+     "wParam": 6,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "A",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275,
+     "wParam": 5,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "dispatch",
+   "expected": {
+    "result": 3
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "A",
+   "id": 5,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "A",
+   "id": 5,
+   "expected": {
+    "result": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "thread",
+   "id": 0,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "invalid",
+   "id": 5,
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "sleep",
+   "milliseconds": 60
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275,
+     "wParam": 6,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "set",
+   "target": "A",
+   "id": 6,
+   "elapse": 100000,
+   "expected": {
+    "result": 6,
+    "error": 0
+   }
+  },
+  {
+   "kind": "sleep",
+   "milliseconds": 60
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "set",
+   "target": "A",
+   "id": 7,
+   "elapse": 30,
+   "expected": {
+    "result": 7,
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275,
+     "wParam": 7,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "dispatch",
+   "expected": {
+    "result": 3
+   }
+  },
+  {
+   "kind": "get",
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275,
+     "wParam": 7,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "A",
+   "id": 7,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "A",
+   "id": 6,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "log",
+   "expected": [
+    {
+     "window": "A",
+     "msg": 275,
+     "wParam": 5,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 275,
+     "wParam": 7,
+     "lParam": 0
+    }
+   ]
+  }
+ ]
+}

@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
-import { root, run } from "../../scripts/toolchain.mjs";
+import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
+import { root } from "../../scripts/toolchain.mjs";
+import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
 // Stage 372 (#329 lane C): SetTimer, KillTimer and WM_TIMER. The Windows x86 CLR runs the fixture
@@ -14,13 +15,10 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 const stage = join(root, "demos/stage-372-window-timers");
 const evidence = join(root, "artifacts/stage-372-window-timers");
 mkdirSync(evidence, { recursive: true });
-const oraclePath = join(evidence, "oracle.json");
 const runtime = wasm32Runtime();
-run("dotnet", ["build", "-c", "Release", join(stage, "Fixture")]);
-runOn32BitClr(runtime, join(stage, "Oracle"), join(stage, "Oracle/bin/Release/net10.0/Oracle.dll"), [oraclePath]);
-const oracle = JSON.parse(readFileSync(oraclePath, "utf8"));
+const { oracle, fixture } = recordedOracle(stage, "WindowTimers", runtime);
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts/StandardWasm.Compiler.wasm");
-const compiler = readFileSync(compilerPath), fixture = readFileSync(oracle.assembly);
+const compiler = readFileSync(compilerPath);
 // The typed native thunks raise CoreLib exceptions, so CoreLib is bundled.
 const companions = ["System.Private.CoreLib", "System.Runtime", "System.Runtime.InteropServices", "netstandard"]
     .map(name => readFileSync(join(runtime.directory, name + ".dll")));
