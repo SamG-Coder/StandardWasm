@@ -73,11 +73,30 @@ on #329: `{ kind: "bitmap", bitsPerPixel: 1, rows }`, with top-down, WORD-aligne
     bits its background color before the raster operation.
 - **Drawing into 1-bpp bitmaps** stays a named error.
 
-### Part 2
+### Part 2a: system icons and icon directories (#417, Stage 483)
 
-`LoadIconW` and `LoadImageW(IMAGE_ICON)` follow in part 2: system icons from a Windows snapshot,
-and `RT_GROUP_ICON`/`RT_ICON` resources from the launched executable. WinForms' startup doesn't
-reach them.
+- **`LoadIconW(NULL, IDI_*)`:** ids 32512–32518 return one shared 32×32 32-bpp icon each. An
+  unknown id or a string name fails with `ERROR_RESOURCE_TYPE_NOT_FOUND` (1813).
+- **`LoadImageW(NULL, id, IMAGE_ICON, cx, cy, flags)`:** returns the same shared icon whatever size
+  is asked, but only with `LR_SHARED`. Without it, it fails with 1813.
+- **Lifetime:** shared icons survive `DestroyIcon`/`DestroyCursor`, which return TRUE.
+- **Drawing at other sizes:** a shared icon keeps its resource. At another size, `DrawIconEx`
+  draws that size's own frame rather than stretching the 32-pixel image.
+- **The snapshot:** `tools/SystemIconSnapshot` captures the images and their 16, 24 and 48-pixel
+  frames through public APIs only, writing `system-icons.json`. The frames are read back from
+  `DrawIconEx` itself (DI_IMAGE color bits, alpha included, and DI_MASK), because `CopyImage` with
+  `LR_COPYFROMRESOURCE` resamples instead. Other sizes are a named error.
+- **`LookupIconIdFromDirectory(Ex)`:** picks the GRPICONDIR entry by a size cost, where larger
+  entries cost their excess and smaller ones twice their shortfall, with ties going to the
+  earlier entry. A zero size means 32 with `LR_DEFAULTSIZE`, and the first entry's size without
+  it. Among the cheapest, `LR_MONOCHROME` takes the lowest depth; otherwise the highest up to 32.
+  This fits every probed case. Cursor directories are a named error.
+
+### Part 2b
+
+Module resources follow (#417): `LoadIconW`/`LoadImageW` with an `hInstance`, through
+`RT_GROUP_ICON` → `LookupIconIdFromDirectoryEx` → `RT_ICON` → `CreateIconFromResourceEx`. They need
+a win32-host `moduleImage` export and a language-aware PE resource reader.
 
 ## Verification
 

@@ -18,13 +18,17 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         int? unsupported = run.Method.Name switch
         {
             nameof(Probe.SideEffectDiagnostic) => 6,
-            nameof(Probe.TypeInitializerDiagnostic) => 0,
+            // The declaring type initializer is diagnosed where InitializedScope.Borrow takes the
+            // address of the field (ldflda at IL 0x01), not at the constructor call.
+            nameof(Probe.TypeInitializerDiagnostic) => 1,
             _ => null
         };
+        int site = run.Method.Name == nameof(Probe.TypeInitializerDiagnostic)
+            ? typeof(InitializedScope).GetMethod(nameof(InitializedScope.Borrow))!.MetadataToken & 0xffffff : row;
         return new
         {
             name = run.Method.Name, row, expected = run(), memory = !unsupported.HasValue,
-            rejection = unsupported.HasValue ? new { status = -2, location = new[] { 0, row, unsupported.Value } } : null
+            rejection = unsupported.HasValue ? new { status = -2, location = new[] { 0, site, unsupported.Value } } : null
         };
     })
 }));

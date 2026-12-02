@@ -292,7 +292,7 @@ namespace PortableCompiler
                 code[used++] = 0x03; code[used++] = 0;                                         // catch_all_ref 0
             }
             if (stackPointer >= 0 && cellCount != 0)
-                used = NativeFrameWasm.InitializeSlots(code, used, stackPointer, stackBase, stackLimit, pcLocal, arguments, frameCells, cellLocals, nativePlans);
+                used = NativeFrameWasm.InitializeSlots(code, used, stackPointer, stackBase, stackLimit, pcLocal, arguments, frameCells, cellLocals, nativePlans, objects, frame);
             if (prologue >= 0 && tracksRoots)
                 used = RootStackWasm.CallInitializerWithRoots(code, used, rootCount, rootFrame, frameRoots,
                     arguments, cellLocals, hostImports + prologue);
@@ -2034,8 +2034,8 @@ namespace PortableCompiler
                 {
                     used = TypeInitializerWasm.Trigger(code, used, fieldInitializers, operand, hostImports);
                     used = StaticInt32Wasm.Emit(code, used, records[slot + 3], operand,
-                        Spill(spills, maximum, spillFlags, records[slot + 3] == StaticInt32Wasm.Address ? Int32Location : I32,
-                            records[slot + 3] == StaticInt32Wasm.Write ? top : depth));
+                        Spill(spills, maximum, spillFlags, StaticInt32Wasm.StackType(records[slot + 3]),
+                            StaticInt32Wasm.Action(records[slot + 3]) == StaticInt32Wasm.Write ? top : depth));
                 }
                 else if (kind == StaticReference)
                 {

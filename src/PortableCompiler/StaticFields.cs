@@ -16,10 +16,15 @@ namespace PortableCompiler
         internal static void UseInt32Cell(int[] globals, int index) =>
             globals[3 + index * Width] = AddressedFields.Int32Cell;
 
-        internal static bool IsReferenceCell(int storage) => storage < AddressedFields.Int32Cell;
+        internal static void UseInt64Cell(int[] globals, int index) =>
+            globals[3 + index * Width] = AddressedFields.Int64Cell;
+
+        internal static bool IsReferenceCell(int storage) =>
+            storage < AddressedFields.Int32Cell && storage != AddressedFields.Int64Cell;
 
         internal static int CellVector(int storage) =>
-            storage == AddressedFields.Int32Cell ? Ints : AddressedFields.ReferenceCell - storage;
+            storage == AddressedFields.Int32Cell ? Ints : storage == AddressedFields.Int64Cell ? Longs :
+                AddressedFields.ReferenceCell - storage;
 
         internal static int UseReferenceCell(int[] globals, int index, int type, int[] objects,
             int[] records, int slot, int action)
