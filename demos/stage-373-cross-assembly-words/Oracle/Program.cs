@@ -32,10 +32,6 @@ try
         int result = (int)CrossAssemblyWords.Send(Handle(target), 0x8001, 20, 0);
         operations.Add(new { kind = "send", target, expected = new { result, error = CrossAssemblyWords.SavedError() } });
     }
-    foreach (int length in new[] { 2, 0 })
-        operations.Add(new { kind = "next", target = length == 0 ? "terminator" : "text", expected = new { result = CrossAssemblyWords.NextOffset(length) } });
-    operations.Add(new { kind = "upper-wide", target = "text", expected = new { result = CrossAssemblyWords.UpperWide() } });
-    operations.Add(new { kind = "upper-narrow", target = "text", expected = new { result = CrossAssemblyWords.UpperNarrow() } });
     File.WriteAllText(args[0], JsonSerializer.Serialize(new { clr = Environment.Version.ToString(), operations }));
 }
 finally

@@ -1,5 +1,5 @@
 {
- "fixtureSources": "9485f05d996731569967f89975288f97615a90ab16ef574c9bb3dfa5909c94ce",
+ "fixtureSources": "36408ad6fa663b01065173d88277a9250c92152b208838e7ddbee65126f53d17",
  "clr": "10.0.10",
  "operations": [
   {
@@ -69,34 +69,6 @@
    "expected": {
     "result": 0,
     "error": 1400
-   }
-  },
-  {
-   "kind": "next",
-   "target": "text",
-   "expected": {
-    "result": 1
-   }
-  },
-  {
-   "kind": "next",
-   "target": "terminator",
-   "expected": {
-    "result": 0
-   }
-  },
-  {
-   "kind": "upper-wide",
-   "target": "text",
-   "expected": {
-    "result": 4656822
-   }
-  },
-  {
-   "kind": "upper-narrow",
-   "target": "text",
-   "expected": {
-    "result": 3088331
    }
   }
  ]

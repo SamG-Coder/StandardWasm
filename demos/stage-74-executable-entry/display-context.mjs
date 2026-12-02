@@ -1,5 +1,3 @@
-import { createWindowSurfaces } from "./window-surfaces.mjs";
-
 export const displayContextImportNames = ["getDC", "releaseDC", "getDeviceCaps"];
 
 const bitsPixel = 12, planes = 14, logPixelsX = 88, logPixelsY = 90;
@@ -16,37 +14,25 @@ export function browserDisplayCapabilities() {
     return { [bitsPixel]: colorDepth, [planes]: 1, [logPixelsX]: dpi, [logPixelsY]: dpi };
 }
 
-// gdi is lane D's gdi-host (decision 0116). With it, every window DC is a real GDI DC that lane D
-// mints, over the surface and visible region window-surfaces.mjs resolves. Without it (a launch
-// that imports no GDI entry), handles are opaque tokens for GetDeviceCaps only.
-export function createDisplayContexts(windows, windowClassStyle, capabilities, gdi) {
+export function createDisplayContexts(windows, windowClassStyle, capabilities) {
     const contexts = new Map();
-    const surfaces = gdi && createWindowSurfaces(windows);
     return {
-        // clip is the update region in client coordinates (BeginPaint), or undefined.
-        getDC(hwnd, clip) {
+        getDC(hwnd) {
             hwnd >>>= 0;
             if (hwnd !== 0 && !windows.hasWindow(hwnd)) return 0;
             // CS_OWNDC and CS_CLASSDC require persistent GDI state.
             if ((windowClassStyle(hwnd) & 0x60) !== 0)
                 throw Error("StandardWasm GetDC does not support private or class device contexts.");
-            let handle;
-            if (gdi) handle = gdi.acquireWindowDC(surfaces.clientDC(hwnd, clip)) >>> 0;
-            else {
-                if (nextContext > 0x7fffffff) throw new RangeError("Win32 display context handles are exhausted.");
-                handle = nextContext++;
-            }
+            if (nextContext > 0x7fffffff) throw new RangeError("Win32 display context handles are exhausted.");
+            const handle = nextContext++;
             contexts.set(handle, hwnd);
             return handle;
         },
         releaseDC(hwnd, handle) {
             if (contexts.get(handle >>> 0) !== (hwnd >>> 0)) return 0;
             contexts.delete(handle >>> 0);
-            // A released common DC loses its state and its handle stops working, as on Windows.
-            if (gdi) gdi.releaseWindowDC(handle >>> 0);
             return 1;
         },
-        windowSurface: hwnd => surfaces?.windowSurface(hwnd),
         getDeviceCaps(handle, selector) {
             if (!contexts.has(handle >>> 0)) return 0;
             const profile = capabilities ?? browserDisplayCapabilities();
