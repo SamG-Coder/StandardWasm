@@ -702,7 +702,8 @@ namespace PortableCompiler
                     nativeDescription = NativeThunks.Describe(image, heaps, layout, source, nativeKind,
                         nativeModule, nativeName, nativeTypes, nativeShape, bundle, owner);
                     if (nativeDescription < 0) return nativeDescription;
-                    if (nativeKind == NativeThunks.SymbolLookup || nativeKind == NativeThunks.LocalePointerInvoke)
+                    if (nativeKind == NativeThunks.SymbolLookup || nativeKind == NativeThunks.LocalePointerInvoke ||
+                        nativeKind == NativeThunks.HeapInvoke)
                         hostUse[0] = hostUse[0] | WasmImports.Memory;
                     body[0] = 0;
                     body[1] = NativeThunks.RecordCount(nativeShape[0], nativeShape[2] != 0, nativeKind);
@@ -839,6 +840,14 @@ namespace PortableCompiler
                             return functions;
                         }
                     }
+                    else if (nativeKind == NativeThunks.HeapInvoke)
+                    {
+                        // Decision 0138: the module's own heap serves the allocator entry.
+                        int heapGlobal = StaticFields.Register(globals, NativeMemoryMembers.HeapOwner, 0, I32);
+                        if (heapGlobal < 0) return heapGlobal;
+                        NativeThunks.HeapRecords(records, parameters,
+                            NativeHeapImports.Identify(image, heaps, layout, source), heapGlobal);
+                    }
                     else if (nativeKind != NativeThunks.None)
                     {
                         functions = LinkNativeThunk(bundle, natives, nativeBase, current, owner, source, nativeKind,
@@ -904,6 +913,13 @@ namespace PortableCompiler
                         freshStringPin = FreshStringPins.Lower(image, heaps, layout, records, pinned, frame,
                             parameters, locals, catchRegion, globals);
                         if (freshStringPin < 0) return freshStringPin;
+                    }
+                    // Decision 0138: a constant moveable-handle LocalAlloc request is diagnosed at the call.
+                    status = NativeHeapImports.CheckConstantLocalAllocFlags(image, heaps, layout, records, catchRegion, location);
+                    if (status < 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; }
+                        return status;
                     }
                     // Decision 0104: a placeholder local must be unreachable after the folds above.
                     int unresolvedUse = UnresolvedLocalUse(records, unresolvedLocals, parameters);
