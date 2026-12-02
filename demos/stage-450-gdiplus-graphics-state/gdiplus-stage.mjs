@@ -121,8 +121,6 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                 const module = await WebAssembly.compile(code);
                 // A fresh GDI host, memory and last-error state per kernel: one launch each.
                 const gdi = createGdiHost({ extensions: [createGdiPalettes] });
-                const gdiplus = createGdiplusHost({ gdi, extensions });
-                const gdi = createGdiHost();
                 const icons = createIconHost({ gdi });
                 const gdiplus = createGdiplusHost({ gdi, extensions, iconImage: icons.iconImage });
                 const memory = new WebAssembly.Memory({ initial: 1 });
