@@ -6,6 +6,7 @@ namespace GdiFixture
     public static unsafe class Theme
     {
         [DllImport("uxtheme")] public static extern IntPtr OpenThemeData(IntPtr window, ushort* classList);
+        [DllImport("uxtheme")] public static extern IntPtr OpenThemeDataForDpi(IntPtr window, ushort* classList, int dpi);
         [DllImport("uxtheme")] public static extern int CloseThemeData(IntPtr theme);
         [DllImport("uxtheme")] public static extern int IsAppThemed();
         [DllImport("uxtheme")] public static extern int GetThemeAppProperties();
@@ -155,6 +156,27 @@ namespace GdiFixture
             result = Mix(result, Theme.CloseThemeData(theme));
             Gdi.DeleteDC(dc);
             return result;
+        }
+
+        // The theme at 150% (144 DPI), as a per-monitor-aware WinForms app opens it: check boxes and
+        // radio buttons draw their larger 144-DPI glyph where it fits and fall back to the 96-DPI
+        // glyph where it does not; push buttons and group boxes draw as at 96 DPI.
+        public static long HighDpiParts()
+        {
+            IntPtr dc = Backdrop(240, 100);
+            IntPtr theme;
+            fixed (char* name = "BUTTON") theme = Theme.OpenThemeDataForDpi(IntPtr.Zero, (ushort*)name, 144);
+            long result = theme == IntPtr.Zero ? -1 : 1;
+            int[] sizes = { 20, 24, 19, 13, 16, 10 };
+            for (int state = 1; state <= 20; state += 3)
+                for (int i = 0; i < sizes.Length; i++)
+                    result = Mix(result, Draw(theme, dc, CheckBox, state, i * 30 + 2, (state / 3) * 13 + 2, sizes[i], sizes[(i + 1) % sizes.Length]));
+            for (int state = 1; state <= 8; state++)
+                result = Mix(result, Draw(theme, dc, RadioButton, state, 190, state * 11 - 9, state % 2 == 0 ? 20 : 15, 21));
+            result = Mix(result, Draw(theme, dc, PushButton, 2, 2, 70, 113, 26));
+            result = Mix(result, Draw(theme, dc, GroupBox, 1, 120, 70, 60, 28));
+            result = Mix(result, Theme.CloseThemeData(theme));
+            return Mix(Canvas.Close(), result);
         }
 
         // IsAppThemed is TRUE once comctl32 is loaded inside a Common Controls 6 activation
