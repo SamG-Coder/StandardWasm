@@ -994,7 +994,7 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, literals);
                         // #273: CoreLib read-only fixed strings, proved before decision 0077's copy applies.
                         if (pinned != null)
-                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion);
+                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments);
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
                         if (status < 0) return status;
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
@@ -1005,6 +1005,7 @@ namespace PortableCompiler
                     }
                     // #273: remaining CoreLib FastAllocateString calls, after every pass that matches them.
                     CoreStringAllocation.Lower(image, layout, heaps, records);
+                    CopyBlockToNative.Lower(image, layout, heaps, records);
                     virtualUsed[0] = 0;
                     var inlineLocations = new int[parameters + locals];
                     var frameCells = new int[parameters + locals];
@@ -1469,6 +1470,7 @@ namespace PortableCompiler
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
+                        if (kind == BranchIl.CopyBlockUnaligned && depths[pc] != 0) linearMemory = true;
                         if ((kind == BranchIl.LoadIndirect || kind == BranchIl.StoreIndirect) && depths[pc] != 0)
                         {
                             int address = pc * maximum + depths[pc] - (kind == BranchIl.LoadIndirect ? 2 : 3);
@@ -1498,7 +1500,8 @@ namespace PortableCompiler
                             capacity += Utf16MemoryWasm.ConstructionCapacity;
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
-                            kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.PinScopedValue) && depths[pc] != 0)
+                            kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.PinScopedValue ||
+                            kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1522,7 +1525,8 @@ namespace PortableCompiler
                                 }
                             }
                             int allocationBytes = kind == BranchIl.PinString ? Utf16MemoryWasm.PinCapacity :
-                                kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity : StackAllocationWasm.Capacity;
+                                kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
+                                kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
                             if (kind == BranchIl.PinScopedValue)
                             {
                                 // Both directions walk the verified native aggregate.
@@ -1856,6 +1860,7 @@ namespace PortableCompiler
                                 kind == BranchIl.ThrowNull || kind == BranchIl.ReadReflection || kind == BranchIl.GetObjectType ||
                                 (kind == BranchIl.EqualRuntimeDescriptors && operation == RuntimeTypeMetadata.Assembly) ||
                                 kind == BranchIl.LoadIndirect || kind == BranchIl.ReadStaticUInt16 || kind == BranchIl.StoreIndirect || kind == BranchIl.TakeValueFieldAddress ||
+                                kind == BranchIl.CopyBlockUnaligned ||
                                 kind == BranchIl.LoadManagedCell || kind == BranchIl.StoreManagedCell || kind == BranchIl.ClearManagedCell ||
                                 kind == BranchIl.SetCurrentThreadHandle ||
                                 kind == BranchIl.LoadObjectIndirect || kind == BranchIl.StoreObjectIndirect ||
@@ -1927,7 +1932,7 @@ namespace PortableCompiler
                             kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString ||
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
-                            kind == BranchIl.CompareCharacterSpans) frameShape[5] |= 1;
+                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||

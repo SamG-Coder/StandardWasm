@@ -667,6 +667,11 @@ namespace PortableCompiler
                 return Match(stack, depth, Chars) ? Push(stack, allocated, depth - 1, String) : -1;
             if (kind == StringFromSpan)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, String) : -1;
+            if (kind == CopyBlockUnaligned)
+                return depth >= 3 && IsNativeInteger(stack[depth - 3]) && stack[depth - 1] == I32 &&
+                    (IsNativeInteger(stack[depth - 2]) || stack[depth - 2] == StaticByteLocation) ? depth - 3 : -2;
+            if (kind == PinCharacterSpan)
+                return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == AllocateString)
                 return Match(stack, depth, Native) || Match(stack, depth, I32) ? Push(stack, allocated, depth - 1, String) : -1;
             if (kind == NativeUtf16Length)

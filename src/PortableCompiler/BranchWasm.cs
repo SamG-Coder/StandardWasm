@@ -1728,6 +1728,21 @@ namespace PortableCompiler
                     used = Utf16MemoryWasm.Pin(code, used, source, scratch, scratch + 3, scratch + 4,
                         Spill(spills, maximum, spillFlags, Native, top), stackPointer, stackBase, stackLimit, pcLocal, pins);
                 }
+                else if (kind == CopyBlockUnaligned)
+                {
+                    int sourceType = states[state + top - 1];
+                    used = CopyBlockToNative.Copy(code, used,
+                        Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2),
+                        Spill(spills, maximum, spillFlags, sourceType, top - 1),
+                        sourceType == StaticByteLocation, Spill(spills, maximum, spillFlags, I32, top));
+                }
+                else if (kind == PinCharacterSpan)
+                {
+                    // Decision 0112: the String scratch bank supplies the Char[] and two i32 locals.
+                    used = CharacterSpanPinWasm.Pin(code, used, Spill(spills, maximum, spillFlags, records[slot + 3], top),
+                        scratch, scratch + 3, scratch + 4, Spill(spills, maximum, spillFlags, Native, top),
+                        stackPointer, stackBase, stackLimit, pcLocal);
+                }
                 else if (kind == LocalAllocate)
                 {
                     int size = Spill(spills, maximum, spillFlags, states[state + top], top);
