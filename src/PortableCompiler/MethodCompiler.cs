@@ -3797,9 +3797,11 @@ namespace PortableCompiler
                         // A primitive native integer has scalar storage. The
                         // wide constructors still perform their original overflow check.
                         bool identity = conversion == NativePointerMetadata.IdentityConstructor;
-                        records[slot] = identity ? BranchIl.NativePointerConstructor : BranchIl.CheckedConversion;
+                        bool plain = NativePointerMetadata.IsPlainConversion(conversion);
+                        records[slot] = identity ? BranchIl.NativePointerConstructor :
+                            plain ? BranchIl.ConvertInteger : BranchIl.CheckedConversion;
                         records[slot + 1] = conversion;
-                        records[slot + 3] = identity ? 0 : I64;
+                        records[slot + 3] = identity || plain ? 0 : I64;
                         continue;
                     }
                 }
