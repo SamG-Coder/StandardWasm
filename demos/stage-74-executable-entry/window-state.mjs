@@ -7,6 +7,7 @@ const setFocusMessage = 0x0007; // WM_SETFOCUS
 const killFocusMessage = 0x0008; // WM_KILLFOCUS
 const enableMessage = 0x000a; // WM_ENABLE
 const cancelModeMessage = 0x001f; // WM_CANCELMODE
+const userMessage = 0x0400; // WM_USER
 
 const invalidWindow = 1400, invalidIndex = 1413, invalidParameter = 87;
 const procedureIndex = -4; // GWL_WNDPROC
@@ -458,6 +459,9 @@ export function createDefaultWindowProcedure(memory, windows) {
             if (message === sizeMessage || message === moveMessage) return 0;
             throw new Error("StandardWasm: default window procedure requires a live HWND.");
         }
+        // WM_USER and above are class-private, WM_APP and registered-string messages. DefWindowProc
+        // processes none of them and returns 0 for any window (Stage 421 oracle).
+        if (message >= userMessage) return 0;
         const style = windows.getWindowLong(hwnd, -16, () => {});
         const extendedStyle = windows.getWindowLong(hwnd, -20, () => {});
         const framed = windows.isMessageOnlyWindow(hwnd) || windows.hasFramedWindow(hwnd);

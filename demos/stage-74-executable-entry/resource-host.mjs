@@ -2,6 +2,7 @@ import { createUser32Registry } from "./user32-host.mjs";
 import { createWindowState } from "./window-state.mjs";
 import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImportModule, nativeKey, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { comActivationName, createComHost, isComDispatchSignature } from "./com-host.mjs";
+import { callbackImportModule, createCallbackImports, parseRetainName } from "./callback-host.mjs";
 import { createDynamicLibraryHost, createNativeIndirectDispatch, nativeIndirectSignature, scopedUtf16Signature } from "./dynamic-library-host.mjs";
 import { bindMonoLocale, monoLocaleEntry, monoLocaleModule } from "./mono-locale-host.mjs";
 import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32ImportNames, win32MemoryImports } from "./win32-host.mjs";
@@ -130,6 +131,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     let wantsNativeSymbol = false;
     let wantsMonoLocale = false;
     const nativeIndirectRequests = new Set();
+    const requestedCallbacks = new Set();
     for (const { module: owner, name, kind } of WebAssembly.Module.imports(module)) {
         if (owner === fatalImportModule) {
             if (kind !== "function" || !fatalImportNames.has(name) || requestedFatal.has(name))
@@ -171,6 +173,12 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             if (kind !== "function" || (name !== comActivationName && !isComDispatchSignature(name)) || requestedCom.has(name))
                 throw Error("The generated module requests an invalid COM dispatch import.");
             requestedCom.add(name);
+            continue;
+        }
+        if (owner === callbackImportModule) {
+            if (kind !== "function" || !parseRetainName(name) || requestedCallbacks.has(name))
+                throw Error("The generated module requests an invalid callback import.");
+            requestedCallbacks.add(name);
             continue;
         }
         if (owner === nativeIndirectImportModule) {
@@ -234,9 +242,11 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         requestedWin32.has("setWindowLongW") || requestedWin32.has("setWindowLongPtrW") || requestedWin32.has("setClassLongW") ||
         requestedWin32.has("getModuleHandleW") &&
         (platform?.win32Desktop === true || typeof platform?.configureNativeLibraries === "function");
-    if (wantsNativeIndirect || wantsNativeSymbol || requestedLibrary) {
+    if (wantsNativeIndirect || wantsNativeSymbol || requestedLibrary || requestedCallbacks.size) {
         dynamicLibraries = createDynamicLibraryHost(errors);
-        const { invoke, invokeScoped, hasTarget, ...registry } = dynamicLibraries;
+        // Only the guest's own retain imports mint managed callback tokens (decision 0130).
+        const { invoke, invokeScoped, hasTarget, retainCallback, ...registry } = dynamicLibraries;
+        if (requestedCallbacks.size) imports[callbackImportModule] = createCallbackImports(requestedCallbacks, retainCallback);
         platform?.configureNativeLibraries?.({ memory, errors, ...registry });
         if (wantsNativeIndirect) {
             const dispatch = {};

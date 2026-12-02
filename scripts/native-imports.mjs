@@ -30,14 +30,16 @@ function isRoutedImportModule(name) {
 
 // Imports that the compiler places in the native table without being typed native entries
 // themselves: the named Win32 leaves (Win32NamedBinding, EnumThreadWindowsWasm), the CoreLib
-// version leaf and the fail-fast writers. The other standardwasm:win32 imports form a fixed group.
+// version leaf, the fail-fast writers and the delegate retain imports. The other standardwasm:win32 imports form a fixed group.
 const win32TableLeaves = new Set(["postThreadMessageW", "postMessageW", "peekMessageW", "notifyWinEvent",
     "sendMessageTimeoutW", "getWindowRect", "getClientRect", "beginPaint", "endPaint", "getUpdateRect",
     "validateRect", "isWindowVisible", "deleteFileW", "enumThreadWindows"]);
 
 function isTableImport({ module, name }) {
     return isNativeImportModule(module) || isRoutedImportModule(module) || module === "standardwasm:windows-version" ||
-        module === "standardwasm:fatal" || module === "standardwasm:win32" && win32TableLeaves.has(name);
+        module === "standardwasm:fatal" || module === "standardwasm:win32" && win32TableLeaves.has(name) ||
+        // Decision 0130: the managed-delegate retain imports (callback-host.mjs) are table entries too.
+        module === "standardwasm:callbacks";
 }
 
 // The native table is the suffix of the import section (WasmImports.WriteEntries writes it after
