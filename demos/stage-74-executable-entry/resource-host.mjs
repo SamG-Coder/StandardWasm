@@ -268,6 +268,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
         gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities, extensions: [createGdiPalettes] });
         Object.assign(registry, gdi.registry);
+        windows.useGdi(gdi); // Stage 443: the browser-drawn frame draws through this GDI host.
         // Lane D, decision 0128: a launch that can show windows (platform.present posts to the
         // page) presents each top-level window's surface. EndPaint and ReleaseDC are the paint
         // completion points; window-manager changes arrive through lane C3's adapter.

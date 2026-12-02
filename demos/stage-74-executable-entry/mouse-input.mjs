@@ -1,4 +1,5 @@
 import { attachCursor, defaultSetCursor } from "./window-cursor.mjs";
+import { createWindowFrame } from "./window-frame.mjs";
 import { doubleClickTime, systemMetric, systemParameter } from "./system-metrics.mjs";
 import { threadMessageQueue } from "./window-messages.mjs";
 
@@ -399,7 +400,11 @@ function createMouseState(windows) {
         }
     }
 
+    const frame = createWindowFrame(windows);
     function defaultHitTest(hwnd, x, y) {
+        // Stage 443: a captioned top-level window's frame has the recorded zones.
+        const framed = frame.hitTest(hwnd, x, y);
+        if (framed !== undefined) return framed;
         const { outer, client: clientRect } = geometry(hwnd);
         const windowStyle = style(hwnd);
         const attributes = windows.getWindowAttributes(hwnd);
@@ -413,7 +418,7 @@ function createMouseState(windows) {
         if (!contains(outer, x, y)) return nowhere;
         if (contains(clientRect, x, y)) return client;
         if ((windowStyle & nonClientStyles) !== 0 || (windows.getWindowLong(hwnd, -20, () => {}) & 0x00020201) !== 0)
-            throw Error("StandardWasm: DefWindowProcW(WM_NCHITTEST) in a non-client frame is not implemented by this host yet (Stage 443)");
+            throw Error("StandardWasm: DefWindowProcW(WM_NCHITTEST) in this non-client frame style is not implemented by this host");
         return client;
     }
 
