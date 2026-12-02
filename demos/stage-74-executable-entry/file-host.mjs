@@ -28,6 +28,12 @@ const overlappedFlag = 0x40000000, deleteOnClose = 0x04000000, backupSemantics =
 const fileStandardInfo = 1, fileEndOfFileInfo = 6;
 const fileTypeDisk = 1, fileTypeUnknown = 0;
 const cluster = 4096;
+// Decision 0154 (Stage 427): file queries. Attributes, timestamps and the find listing of the mount.
+const fileAttributeReadOnly = 0x1, fileAttributeDirectory = 0x10, fileAttributeArchive = 0x20;
+const noMoreFiles = 18, findDataSize = 592, attributeDataSize = 36;
+// FILETIME (100 ns since 1601) of the current time. A node created by the launch records its creation and last write;
+// one the mount inventory supplied takes the time the mount was indexed.
+const fileTimeNow = () => BigInt(Date.now()) * 10000n + 116444736000000000n;
 
 function unsupported(entry, what) {
     return new Error("StandardWasm: kernel32 " + entry + " " + what + " is not modelled by the launch's Win32 mount.");
@@ -38,6 +44,43 @@ function unsupported(entry, what) {
 // GetLongPathNameW already do (Stage 325).
 export function createFileRegistry({ filesystem } = {}) {
     const mountOf = state => filesystem ? launchMount(state.memory, filesystem) : undefined;
+    const indexedAt = fileTimeNow();
+    const timesOf = node => ({ created: node.created ?? indexedAt, written: node.written ?? node.created ?? indexedAt,
+        accessed: node.accessed ?? node.written ?? node.created ?? indexedAt });
+    const attributesOf = node => node.children ? fileAttributeDirectory : fileAttributeArchive | (node.readOnly ? fileAttributeReadOnly : 0);
+    // A Windows file-name pattern, case-insensitive: * any run of characters, ? any one; "*.*" is "*". Short names are
+    // not generated in the mount, so a pattern never matches through one.
+    function matches(pattern, name) {
+        const p = fold(pattern === "*.*" ? "*" : pattern), n = fold(name);
+        const memo = new Map();
+        const step = (i, j) => {
+            const key = i * 1024 + j;
+            if (memo.has(key)) return memo.get(key);
+            let result;
+            if (i === p.length) result = j === n.length;
+            else if (p[i] === "*") result = step(i + 1, j) || (j < n.length && step(i, j + 1));
+            else result = j < n.length && (p[i] === "?" || p[i] === n[j]) && step(i + 1, j + 1);
+            memo.set(key, result);
+            return result;
+        };
+        return step(0, 0);
+    }
+    function writeFindData(state, data, entry) {
+        const bytes = nativeBytes(state, data, findDataSize), at = data >>> 0;
+        bytes.fill(0, at, at + findDataSize);
+        const view = new DataView(bytes.buffer), times = timesOf(entry.node);
+        view.setUint32(at, attributesOf(entry.node), true);
+        view.setBigUint64(at + 4, times.created, true);
+        view.setBigUint64(at + 12, times.accessed, true);
+        view.setBigUint64(at + 20, times.written, true);
+        view.setUint32(at + 32, entry.node.children ? 0 : entry.node.size ?? 0, true);
+        for (let i = 0; i < Math.min(entry.name.length, 259); i++) view.setUint16(at + 44 + 2 * i, entry.name.charCodeAt(i), true);
+    }
+    // The find object a handle names, or undefined.
+    const findOf = (state, handle) => {
+        const object = kernelHandleTable(state.memory).get(handle);
+        return object?.kind === "find" ? object : undefined;
+    };
     const pathHosts = new WeakMap();
     const fail = (state, error, result = 0) => { state.system = error; return result; };
 
@@ -136,7 +179,8 @@ export function createFileRegistry({ filesystem } = {}) {
                 if (disposition === createAlways || disposition === openAlways) lastError = alreadyExists;
             } else {
                 if (disposition === openExisting || disposition === truncateExisting) return fail(state, fileNotFound, invalidHandleValue);
-                node = { name: fileName, readOnly: false, data: new Uint8Array(0), size: 0, opens: new Set() };
+                const now = fileTimeNow();
+                node = { name: fileName, readOnly: false, data: new Uint8Array(0), size: 0, opens: new Set(), created: now, written: now };
                 parent.node.children.set(fold(fileName), node);
             }
             const open = { kind: "file", node, read, write, remove, share, position: 0, closed: false,
@@ -157,6 +201,7 @@ export function createFileRegistry({ filesystem } = {}) {
             const source = size ? nativeBytes(state, buffer, size).subarray(buffer >>> 0, (buffer >>> 0) + size) : new Uint8Array(0);
             if (offset + size > open.node.size) grow(open.node, offset + size);
             open.node.data.set(source, offset);
+            open.node.written = fileTimeNow(); // decision 0154: the last write time
             open.position = offset + size;
             complete(state, count, overlapped, size);
             return 1;
@@ -216,6 +261,74 @@ export function createFileRegistry({ filesystem } = {}) {
             const end = new DataView(nativeBytes(state, info, 8).buffer).getBigInt64(info >>> 0, true);
             if (end < 0n || end > 0x7fffffffn) throw unsupported("SetFileInformationByHandle", "with an end of file of " + end);
             resize(open.node, Number(end));
+            return 1;
+        },
+
+        // Decision 0154 (Stage 427). GetFileAttributesExW(lpFileName, GetFileExInfoStandard, WIN32_FILE_ATTRIBUTE_DATA*):
+        // a file is FILE_ATTRIBUTE_ARCHIVE (plus READONLY when the mount marks it), a directory FILE_ATTRIBUTE_DIRECTORY.
+        "kernel32!GetFileAttributesExW": (state, name, level, data) => {
+            const mount = mountOf(state);
+            if (!mount) return fail(state, notSupported);
+            if (level !== 0) throw unsupported("GetFileAttributesExW", "information level " + level);
+            const input = readPath(new DataView(state.memory.buffer), name >>> 0);
+            if (input.error) return fail(state, input.error);
+            const absolute = resolveFullPath(input.path, filesystem.currentDirectory);
+            if (absolute.error) return fail(state, absolute.error);
+            const target = resolveMountPath(absolute.result, mount);
+            if (target.error) return fail(state, target.error);
+            const bytes = nativeBytes(state, data, attributeDataSize), at = data >>> 0;
+            const view = new DataView(bytes.buffer), times = timesOf(target.node);
+            view.setUint32(at, attributesOf(target.node), true);
+            view.setBigUint64(at + 4, times.created, true);
+            view.setBigUint64(at + 12, times.accessed, true);
+            view.setBigUint64(at + 20, times.written, true);
+            view.setUint32(at + 28, 0, true);
+            view.setUint32(at + 32, target.node.children ? 0 : target.node.size ?? 0, true);
+            return 1;
+        },
+        // FindFirstFileExW(lpFileName, fInfoLevelId, lpFindFileData, fSearchOp, lpSearchFilter, dwAdditionalFlags): the
+        // directory's entries matching the last component, "." and ".." first in a directory that isn't a drive root,
+        // then the names in upper-case order. No match is ERROR_FILE_NOT_FOUND; a missing directory ERROR_PATH_NOT_FOUND.
+        "kernel32!FindFirstFileExW": (state, name, level, data, operation, filter, flags) => {
+            const mount = mountOf(state);
+            if (!mount) return fail(state, notSupported, invalidHandleValue);
+            if (level !== 0 && level !== 1) throw unsupported("FindFirstFileExW", "information level " + level);
+            if (operation !== 0 || (filter >>> 0) !== 0) throw unsupported("FindFirstFileExW", "search operation " + operation);
+            if (flags & 1) throw unsupported("FindFirstFileExW", "with FIND_FIRST_EX_CASE_SENSITIVE");
+            const input = readPath(new DataView(state.memory.buffer), name >>> 0);
+            if (input.error) return fail(state, input.error, invalidHandleValue);
+            const cut = Math.max(input.path.lastIndexOf("\\"), input.path.lastIndexOf("/"));
+            const pattern = input.path.slice(cut + 1);
+            const absolute = resolveFullPath(cut < 0 ? "." : input.path.slice(0, cut + 1), filesystem.currentDirectory);
+            if (absolute.error) return fail(state, absolute.error, invalidHandleValue);
+            const directory = resolveMountPath(absolute.result, mount);
+            if (directory.error || !directory.node.children) return fail(state, pathNotFound, invalidHandleValue);
+            const entries = [];
+            if (absolute.result.replace(/\\$/u, "").length > 2)
+                entries.push({ name: ".", node: directory.node }, { name: "..", node: directory.parent ?? directory.node });
+            const unique = [...new Set(directory.node.children.values())].filter(node => !node.deleted);
+            unique.sort((a, b) => fold(a.name) < fold(b.name) ? -1 : fold(a.name) > fold(b.name) ? 1 : 0);
+            for (const node of unique) entries.push({ name: node.name, node });
+            const found = entries.filter(entry => matches(pattern, entry.name));
+            if (found.length === 0) return fail(state, fileNotFound, invalidHandleValue);
+            writeFindData(state, data, found[0]);
+            const handle = kernelHandleTable(state.memory).add({ kind: "find", entries: found, next: 1 });
+            if (handle === 0) return fail(state, 8, invalidHandleValue);
+            return handle;
+        },
+        // FindNextFileW(hFindFile, lpFindFileData): past the last entry is ERROR_NO_MORE_FILES.
+        "kernel32!FindNextFileW": (state, handle, data) => {
+            const find = findOf(state, handle);
+            if (!find) return fail(state, invalidHandle);
+            if (find.next >= find.entries.length) return fail(state, noMoreFiles);
+            writeFindData(state, data, find.entries[find.next++]);
+            return 1;
+        },
+        // FindClose(hFindFile). Windows dereferences a find handle, so only INVALID_HANDLE_VALUE and handles this mount
+        // issued have defined answers; any other handle is ERROR_INVALID_HANDLE here.
+        "kernel32!FindClose": (state, handle) => {
+            if (!findOf(state, handle)) return fail(state, invalidHandle);
+            kernelHandleTable(state.memory).remove(handle);
             return 1;
         },
 
