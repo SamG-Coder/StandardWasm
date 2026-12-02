@@ -13,6 +13,7 @@ import { createWindowManagerAdapter } from "./window-adapter.mjs";
 import { createGdiPalettes } from "./gdi-palettes.mjs";
 import { createGdiplusHost } from "./gdiplus-host.mjs";
 import { createIconHost } from "./icon-host.mjs";
+import { useIconImages } from "./window-cursor.mjs";
 import { createUxThemeHost } from "./uxtheme-host.mjs";
 
 export const resourceImportModule = "standardwasm:resources";
@@ -280,6 +281,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         }
         // Lane D2: icons (decision 0139), and GDI+ (decision 0135) over them.
         const icons = createIconHost({ gdi });
+        useIconImages(windows, icons.iconImage); // SetCursor shows created cursors (lane C3)
         Object.assign(registry, icons.registry);
         Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.

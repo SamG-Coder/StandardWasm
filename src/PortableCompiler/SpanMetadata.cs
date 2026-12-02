@@ -189,6 +189,50 @@ namespace PortableCompiler
             return at + 3;
         }
 
+        // #273: 1 + the CharacterSpanCompareWasm mode for MemoryExtensions.SequenceEqual, StartsWith or EndsWith
+        // <T>(ReadOnlySpan<T>, ReadOnlySpan<T>), or 0. The caller checks that T is char.
+        internal static int ReadOnlySpanComparison(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
+        {
+            int row = target >> 1, blob, name;
+            if ((target & 1) == 0)
+            {
+                if (row < 1 || row > counts[6] || (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) == 0) return 0;
+                int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+                if (owner < 1 || !IsPlatformType(image, layout, heaps, owner << 2, "System", "MemoryExtensions")) return 0;
+                name = MethodDefinitions.ReadColumn(image, layout, row, 3);
+                blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            }
+            else
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference) < 0 ||
+                    !MatchReference(image, layout, heaps, counts, reference, "System", "MemoryExtensions", includeMemory: true))
+                    return 0;
+                name = reference[4];
+                blob = reference[5];
+            }
+            int mode = MatchesAscii(image, heaps, (uint)name, "SequenceEqual") ? CharacterSpanCompareWasm.SequenceEqual :
+                MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanCompareWasm.StartsWith :
+                MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanCompareWasm.EndsWith : -1;
+            if (mode < 0 || blob < 1 || blob >= heaps[1]) return 0;
+            var cursor = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
+            int at = cursor[0];
+            // static bool M<T>(ReadOnlySpan<T>, ReadOnlySpan<T>)
+            if (size < 12 || size > limit - at || U32(image, (uint)at) != 0x02020110u) return 0;
+            cursor[0] = at + 4;
+            int end = at + size;
+            for (int parameter = 0; parameter < 2; parameter++)
+            {
+                int span = SignatureReader.ReadSingleArgumentValue(image, cursor, end);
+                if (span < 1 || !IsDefinition(image, layout, heaps, span) ||
+                    !SignatureReader.TakeElement(image, cursor, end, 0x1e) ||
+                    !SignatureReader.TakeElement(image, cursor, end, 0)) return 0;
+            }
+            return cursor[0] == end ? mode + 1 : 0;
+        }
+
         internal static int ReadOnlySearchArity(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
         {
             int row = target >> 1;
