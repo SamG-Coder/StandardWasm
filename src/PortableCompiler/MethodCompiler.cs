@@ -696,7 +696,7 @@ namespace PortableCompiler
                     // Stage 156 (decision 0083): a host import behind a synthetic thunk. The type
                     // initializer prologue stays: the CLR runs it before a precise type's P/Invoke.
                     nativeDescription = NativeThunks.Describe(image, heaps, layout, source, nativeKind,
-                        nativeModule, nativeName, nativeTypes, nativeShape);
+                        nativeModule, nativeName, nativeTypes, nativeShape, bundle, owner);
                     if (nativeDescription < 0) return nativeDescription;
                     if (nativeKind == NativeThunks.SymbolLookup || nativeKind == NativeThunks.LocalePointerInvoke)
                         hostUse[0] = hostUse[0] | WasmImports.Memory;

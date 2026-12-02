@@ -245,16 +245,20 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             imports[nativeIndirectImportModule] = dispatch;
         }
     }
+    let gdi;
     if (wantsNative) {
         // Pointer entries such as the kernel32 clock (decision 0104) dereference memory 0.
         if (memory) errors.memory = memory;
         // Lane E platform services; the window state they create is the one the USER32 host gets below.
-        const services = createPlatformServices({ windows: windows ??= createWindowState(), apartment: platform?.apartment });
+        const services = createPlatformServices({ windows: windows ??= createWindowState(), apartment: platform?.apartment,
+            filesystem: platform?.win32FileSystem });
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
-        Object.assign(registry, createGdiHost({ displayCapabilities: platform?.displayCapabilities }).registry); // lane D, decision 0116
+        // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
+        gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities });
+        Object.assign(registry, gdi.registry);
         if (wantsMonoLocale && platform?.monoLocaleIcu !== undefined)
             registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = bindMonoLocale(memory, platform.monoLocaleIcu);
         Object.assign(imports, nativeImports(module, registry, errors));
@@ -262,10 +266,11 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     if (requestedWin32.size) {
         const usesModules = requestedWin32.has("getModuleHandleW") || requestedWin32.has("createActCtxW");
         const usesFileSystem = requestedWin32.has("getFullPathNameW") || requestedWin32.has("getLongPathNameW") ||
-            requestedWin32.has("deleteFileW");
+            requestedWin32.has("deleteFileW") || requestedWin32.has("createActCtxW");
         const filesystem = usesFileSystem ? platform?.win32FileSystem : undefined;
         imports[win32ImportModule] = createWin32Host(memory, executablePath, usesModules ? assets : [], windows, errors, dynamicLibraries,
-            platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent);
+            platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent,
+            gdi);
     }
     if (requestedCom.size) {
         const { imports: dispatch, registerInterface, registerClass } = createComHost(memory);

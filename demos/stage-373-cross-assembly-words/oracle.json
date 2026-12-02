@@ -1,0 +1,103 @@
+{
+ "fixtureSources": "9485f05d996731569967f89975288f97615a90ab16ef574c9bb3dfa5909c94ce",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "exists",
+   "target": "A",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "A",
+   "expected": {
+    "parent": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "send",
+   "target": "A",
+   "expected": {
+    "result": 41,
+    "error": 0
+   }
+  },
+  {
+   "kind": "exists",
+   "target": "C",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "C",
+   "expected": {
+    "parent": "A",
+    "error": 0
+   }
+  },
+  {
+   "kind": "send",
+   "target": "C",
+   "expected": {
+    "result": 41,
+    "error": 0
+   }
+  },
+  {
+   "kind": "exists",
+   "target": "invalid",
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "invalid",
+   "expected": {
+    "parent": "zero",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "send",
+   "target": "invalid",
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "next",
+   "target": "text",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "next",
+   "target": "terminator",
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "upper-wide",
+   "target": "text",
+   "expected": {
+    "result": 4656822
+   }
+  },
+  {
+   "kind": "upper-narrow",
+   "target": "text",
+   "expected": {
+    "result": 3088331
+   }
+  }
+ ]
+}

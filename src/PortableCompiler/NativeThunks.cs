@@ -86,7 +86,7 @@ namespace PortableCompiler
         // the parameter count and shape[2] the SetLastError flag. Returns the lengths packed as
         // moduleLength | nameLength << 16, or a negative status.
         internal static int Describe(byte[] image, int[] heaps, int[] layout, int row, int kind,
-            byte[] module, byte[] name, byte[] types, int[] shape)
+            byte[] module, byte[] name, byte[] types, int[] shape, BundleImages bundle = null, int owner = 0)
         {
             int attributes = MethodDefinitions.ReadColumn(image, layout, row, 2);
             int implementation = MethodDefinitions.ReadColumn(image, layout, row, 1);
@@ -107,7 +107,7 @@ namespace PortableCompiler
             }
             else
             {
-                int status = Blittable(image, heaps, layout, row, types, shape);
+                int status = Blittable(image, heaps, layout, row, types, shape, bundle, owner);
                 if (status < 0) return status;
                 bool words = shape[1] == ValueWord;
                 for (int i = 0; i < shape[0]; i++) words |= types[i] == ValueWord;
@@ -155,7 +155,8 @@ namespace PortableCompiler
         // blittable scalar element types and unmanaged pointers (Stage 365) only. bool (4-byte Win32
         // BOOL) and char (ANSI by default) need marshalling, so they are rejected rather than passed
         // through as integers; so are byrefs, strings, arrays, delegates and by-value structs.
-        private static int Blittable(byte[] image, int[] heaps, int[] layout, int row, byte[] types, int[] shape)
+        private static int Blittable(byte[] image, int[] heaps, int[] layout, int row, byte[] types, int[] shape,
+            BundleImages bundle, int owner)
         {
             int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
             if (blob <= 0 || blob >= heaps[1]) return -1;
@@ -167,11 +168,11 @@ namespace PortableCompiler
             int count = image[at++];
             if (count >= 0x80 || count > types.Length) return -2;
             var cursor = new int[] { at };
-            int result = SignatureType(image, heaps, layout, end, cursor, true);
+            int result = SignatureType(image, heaps, layout, end, cursor, true, bundle, owner);
             if (result < 0) return result;
             for (int i = 0; i < count; i++)
             {
-                int type = SignatureType(image, heaps, layout, end, cursor, false);
+                int type = SignatureType(image, heaps, layout, end, cursor, false, bundle, owner);
                 if (type < 0) return type;
                 if (type == 0) return -2;
                 types[i] = (byte)type;
@@ -190,18 +191,30 @@ namespace PortableCompiler
         // so the pointee needs a layout the compiler reproduces (see Pointee). Returns the Wasm
         // value type, 0 for a void result, -2 for a type this step does not lower, or -1 for a
         // malformed signature.
-        private static int SignatureType(byte[] image, int[] heaps, int[] layout, int end, int[] cursor, bool result)
+        private static int SignatureType(byte[] image, int[] heaps, int[] layout, int end, int[] cursor, bool result,
+            BundleImages bundle, int owner)
         {
             if (cursor[0] >= end) return -1;
             int element = image[cursor[0]++];
             if (element == 0x11)
             {
-                // VALUETYPE TypeDefOrRef by value: only a TypeDef of this assembly.
+                // VALUETYPE TypeDefOrRef by value. A TypeRef resolves through the bundle to its
+                // defining TypeDef (WinForms.Primitives declares imm32 and comctl32 entries with
+                // BOOL and HWND from System.Private.Windows.Core). The same one-word rule applies.
                 var read = new int[1];
                 int coded = ImageBytes.CompressedUnsigned(image, cursor[0], end, read);
                 if (coded < 0) return -1;
                 cursor[0] = read[0];
-                return (coded & 3) == 0 && IsWordDefinition(image, heaps, layout, coded >> 2) ? ValueWord : -2;
+                if ((coded & 3) == 0) return IsWordDefinition(image, heaps, layout, coded >> 2) ? ValueWord : -2;
+                if ((coded & 3) != 1 || bundle == null) return -2;
+                var identity = new int[2];
+                if (AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, coded, identity) < 0 ||
+                    identity[0] < 0 || identity[1] < 1) return -2;
+                byte[] target = bundle.Get(identity[0]);
+                var targetLayout = new int[4];
+                var targetHeaps = new int[8];
+                if (target == null || CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps) < 0) return -2;
+                return IsWordDefinition(target, targetHeaps, targetLayout, identity[1]) ? ValueWord : -2;
             }
             if (element == 0x1b)
             {
@@ -221,10 +234,15 @@ namespace PortableCompiler
         }
 
         // A TypeDef that may cross by value as one word (decision 0107): exactly one instance field,
-        // declared int, uint, nint or nuint, or an enum's integer value__ field. A pointer field
-        // (char*, void*) stays -2: CoreLib's QCall handle structs, such as ObjectHandleOnStack,
-        // address managed references and must not reach a host as a plain word (lane E review).
-        // LinkNativeThunk then checks the lowered layout (UnmanagedCallbackSignatures.AbiWord).
+        // declared int, uint, nint or nuint, an enum's integer value__ field, or void*, char* or byte*.
+        // WinForms'
+        // HWND, HANDLE, HDC and HIMC (System.Private.Windows.Core, WinForms.Primitives) wrap void*;
+        // they are opaque handles, passed as the address-sized word, like a void* parameter
+        // (decision 0083 step 2). CoreLib's void* wrappers are excluded: its QCall handle structs,
+        // such as ObjectHandleOnStack, address managed references and must not reach a host as a
+        // plain word (lane E review). CsWin32's PCWSTR/PWSTR (char*) and PCSTR/PSTR (byte*) cross as
+        // their address (#329 decision); other pointer fields stay -2. LinkNativeThunk then checks
+        // the lowered layout.
         private static bool IsWordDefinition(byte[] image, int[] heaps, int[] layout, int type)
         {
             var shape = new int[6];
@@ -240,9 +258,21 @@ namespace PortableCompiler
                 if (image[at] < 2 || image[at + 1] != 0x06) return false; // FieldSig without custom modifiers
                 int element = image[at + 2];
                 bool enumValue = (field[0] & 0x400) != 0 && element >= 0x04 && element <= 0x0b; // RTSpecialName value__
-                if (!enumValue && element != 0x08 && element != 0x09 && element != 0x18 && element != 0x19) return false;
+                // void* (handles), char* (PCWSTR/PWSTR) and byte* (PCSTR/PSTR) cross as pointer words,
+                // exactly like the raw pointer parameters of decision 0083 step 2, with no marshalling.
+                int pointee = element == 0x0f && image[at] >= 3 ? image[at + 3] : -1;
+                bool handle = (pointee == 0x01 || pointee == 0x03 || pointee == 0x05) && !IsCoreLib(image, heaps, layout);
+                if (!enumValue && !handle && element != 0x08 && element != 0x09 && element != 0x18 && element != 0x19)
+                    return false;
             }
             return words == 1;
+        }
+
+        private static bool IsCoreLib(byte[] image, int[] heaps, int[] layout)
+        {
+            var counts = new int[45];
+            return MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) >= 0 &&
+                PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts);
         }
 
         // Advances past a MethodDefSig/StandAloneMethodSig (II.23.2.1): calling convention, the

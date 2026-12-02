@@ -1,0 +1,5593 @@
+{
+ "fixtureSources": "b3724fdf9697431e2ef83a29aea8f4bb8005ed68cf945b65326d2de98ce9fd7c",
+ "clr": "10.0.10",
+ "layout": "04090409",
+ "operations": [
+  {
+   "kind": "map",
+   "key": 65,
+   "expected": {
+    "scan": 30,
+    "back": 65,
+    "character": 65
+   }
+  },
+  {
+   "kind": "map",
+   "key": 66,
+   "expected": {
+    "scan": 48,
+    "back": 66,
+    "character": 66
+   }
+  },
+  {
+   "kind": "map",
+   "key": 67,
+   "expected": {
+    "scan": 46,
+    "back": 67,
+    "character": 67
+   }
+  },
+  {
+   "kind": "map",
+   "key": 68,
+   "expected": {
+    "scan": 32,
+    "back": 68,
+    "character": 68
+   }
+  },
+  {
+   "kind": "map",
+   "key": 69,
+   "expected": {
+    "scan": 18,
+    "back": 69,
+    "character": 69
+   }
+  },
+  {
+   "kind": "map",
+   "key": 70,
+   "expected": {
+    "scan": 33,
+    "back": 70,
+    "character": 70
+   }
+  },
+  {
+   "kind": "map",
+   "key": 71,
+   "expected": {
+    "scan": 34,
+    "back": 71,
+    "character": 71
+   }
+  },
+  {
+   "kind": "map",
+   "key": 72,
+   "expected": {
+    "scan": 35,
+    "back": 72,
+    "character": 72
+   }
+  },
+  {
+   "kind": "map",
+   "key": 73,
+   "expected": {
+    "scan": 23,
+    "back": 73,
+    "character": 73
+   }
+  },
+  {
+   "kind": "map",
+   "key": 74,
+   "expected": {
+    "scan": 36,
+    "back": 74,
+    "character": 74
+   }
+  },
+  {
+   "kind": "map",
+   "key": 75,
+   "expected": {
+    "scan": 37,
+    "back": 75,
+    "character": 75
+   }
+  },
+  {
+   "kind": "map",
+   "key": 76,
+   "expected": {
+    "scan": 38,
+    "back": 76,
+    "character": 76
+   }
+  },
+  {
+   "kind": "map",
+   "key": 77,
+   "expected": {
+    "scan": 50,
+    "back": 77,
+    "character": 77
+   }
+  },
+  {
+   "kind": "map",
+   "key": 78,
+   "expected": {
+    "scan": 49,
+    "back": 78,
+    "character": 78
+   }
+  },
+  {
+   "kind": "map",
+   "key": 79,
+   "expected": {
+    "scan": 24,
+    "back": 79,
+    "character": 79
+   }
+  },
+  {
+   "kind": "map",
+   "key": 80,
+   "expected": {
+    "scan": 25,
+    "back": 80,
+    "character": 80
+   }
+  },
+  {
+   "kind": "map",
+   "key": 81,
+   "expected": {
+    "scan": 16,
+    "back": 81,
+    "character": 81
+   }
+  },
+  {
+   "kind": "map",
+   "key": 82,
+   "expected": {
+    "scan": 19,
+    "back": 82,
+    "character": 82
+   }
+  },
+  {
+   "kind": "map",
+   "key": 83,
+   "expected": {
+    "scan": 31,
+    "back": 83,
+    "character": 83
+   }
+  },
+  {
+   "kind": "map",
+   "key": 84,
+   "expected": {
+    "scan": 20,
+    "back": 84,
+    "character": 84
+   }
+  },
+  {
+   "kind": "map",
+   "key": 85,
+   "expected": {
+    "scan": 22,
+    "back": 85,
+    "character": 85
+   }
+  },
+  {
+   "kind": "map",
+   "key": 86,
+   "expected": {
+    "scan": 47,
+    "back": 86,
+    "character": 86
+   }
+  },
+  {
+   "kind": "map",
+   "key": 87,
+   "expected": {
+    "scan": 17,
+    "back": 87,
+    "character": 87
+   }
+  },
+  {
+   "kind": "map",
+   "key": 88,
+   "expected": {
+    "scan": 45,
+    "back": 88,
+    "character": 88
+   }
+  },
+  {
+   "kind": "map",
+   "key": 89,
+   "expected": {
+    "scan": 21,
+    "back": 89,
+    "character": 89
+   }
+  },
+  {
+   "kind": "map",
+   "key": 90,
+   "expected": {
+    "scan": 44,
+    "back": 90,
+    "character": 90
+   }
+  },
+  {
+   "kind": "map",
+   "key": 48,
+   "expected": {
+    "scan": 11,
+    "back": 48,
+    "character": 48
+   }
+  },
+  {
+   "kind": "map",
+   "key": 49,
+   "expected": {
+    "scan": 2,
+    "back": 49,
+    "character": 49
+   }
+  },
+  {
+   "kind": "map",
+   "key": 50,
+   "expected": {
+    "scan": 3,
+    "back": 50,
+    "character": 50
+   }
+  },
+  {
+   "kind": "map",
+   "key": 51,
+   "expected": {
+    "scan": 4,
+    "back": 51,
+    "character": 51
+   }
+  },
+  {
+   "kind": "map",
+   "key": 52,
+   "expected": {
+    "scan": 5,
+    "back": 52,
+    "character": 52
+   }
+  },
+  {
+   "kind": "map",
+   "key": 53,
+   "expected": {
+    "scan": 6,
+    "back": 53,
+    "character": 53
+   }
+  },
+  {
+   "kind": "map",
+   "key": 54,
+   "expected": {
+    "scan": 7,
+    "back": 54,
+    "character": 54
+   }
+  },
+  {
+   "kind": "map",
+   "key": 55,
+   "expected": {
+    "scan": 8,
+    "back": 55,
+    "character": 55
+   }
+  },
+  {
+   "kind": "map",
+   "key": 56,
+   "expected": {
+    "scan": 9,
+    "back": 56,
+    "character": 56
+   }
+  },
+  {
+   "kind": "map",
+   "key": 57,
+   "expected": {
+    "scan": 10,
+    "back": 57,
+    "character": 57
+   }
+  },
+  {
+   "kind": "map",
+   "key": 96,
+   "expected": {
+    "scan": 82,
+    "back": 45,
+    "character": 48
+   }
+  },
+  {
+   "kind": "map",
+   "key": 97,
+   "expected": {
+    "scan": 79,
+    "back": 35,
+    "character": 49
+   }
+  },
+  {
+   "kind": "map",
+   "key": 98,
+   "expected": {
+    "scan": 80,
+    "back": 40,
+    "character": 50
+   }
+  },
+  {
+   "kind": "map",
+   "key": 99,
+   "expected": {
+    "scan": 81,
+    "back": 34,
+    "character": 51
+   }
+  },
+  {
+   "kind": "map",
+   "key": 100,
+   "expected": {
+    "scan": 75,
+    "back": 37,
+    "character": 52
+   }
+  },
+  {
+   "kind": "map",
+   "key": 101,
+   "expected": {
+    "scan": 76,
+    "back": 12,
+    "character": 53
+   }
+  },
+  {
+   "kind": "map",
+   "key": 102,
+   "expected": {
+    "scan": 77,
+    "back": 39,
+    "character": 54
+   }
+  },
+  {
+   "kind": "map",
+   "key": 103,
+   "expected": {
+    "scan": 71,
+    "back": 36,
+    "character": 55
+   }
+  },
+  {
+   "kind": "map",
+   "key": 104,
+   "expected": {
+    "scan": 72,
+    "back": 38,
+    "character": 56
+   }
+  },
+  {
+   "kind": "map",
+   "key": 105,
+   "expected": {
+    "scan": 73,
+    "back": 33,
+    "character": 57
+   }
+  },
+  {
+   "kind": "map",
+   "key": 106,
+   "expected": {
+    "scan": 55,
+    "back": 106,
+    "character": 42
+   }
+  },
+  {
+   "kind": "map",
+   "key": 107,
+   "expected": {
+    "scan": 78,
+    "back": 107,
+    "character": 43
+   }
+  },
+  {
+   "kind": "map",
+   "key": 108,
+   "expected": {
+    "scan": 0,
+    "back": 0,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 109,
+   "expected": {
+    "scan": 74,
+    "back": 109,
+    "character": 45
+   }
+  },
+  {
+   "kind": "map",
+   "key": 110,
+   "expected": {
+    "scan": 83,
+    "back": 46,
+    "character": 46
+   }
+  },
+  {
+   "kind": "map",
+   "key": 111,
+   "expected": {
+    "scan": 53,
+    "back": 191,
+    "character": 47
+   }
+  },
+  {
+   "kind": "map",
+   "key": 112,
+   "expected": {
+    "scan": 59,
+    "back": 112,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 113,
+   "expected": {
+    "scan": 60,
+    "back": 113,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 114,
+   "expected": {
+    "scan": 61,
+    "back": 114,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 115,
+   "expected": {
+    "scan": 62,
+    "back": 115,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 116,
+   "expected": {
+    "scan": 63,
+    "back": 116,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 117,
+   "expected": {
+    "scan": 64,
+    "back": 117,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 118,
+   "expected": {
+    "scan": 65,
+    "back": 118,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 119,
+   "expected": {
+    "scan": 66,
+    "back": 119,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 120,
+   "expected": {
+    "scan": 67,
+    "back": 120,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 121,
+   "expected": {
+    "scan": 68,
+    "back": 121,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 122,
+   "expected": {
+    "scan": 87,
+    "back": 122,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 123,
+   "expected": {
+    "scan": 88,
+    "back": 123,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 8,
+   "expected": {
+    "scan": 14,
+    "back": 8,
+    "character": 8
+   }
+  },
+  {
+   "kind": "map",
+   "key": 9,
+   "expected": {
+    "scan": 15,
+    "back": 9,
+    "character": 9
+   }
+  },
+  {
+   "kind": "map",
+   "key": 12,
+   "expected": {
+    "scan": 76,
+    "back": 12,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 13,
+   "expected": {
+    "scan": 28,
+    "back": 13,
+    "character": 13
+   }
+  },
+  {
+   "kind": "map",
+   "key": 16,
+   "expected": {
+    "scan": 42,
+    "back": 16,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 17,
+   "expected": {
+    "scan": 29,
+    "back": 17,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 18,
+   "expected": {
+    "scan": 56,
+    "back": 18,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 20,
+   "expected": {
+    "scan": 58,
+    "back": 20,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 27,
+   "expected": {
+    "scan": 1,
+    "back": 27,
+    "character": 27
+   }
+  },
+  {
+   "kind": "map",
+   "key": 32,
+   "expected": {
+    "scan": 57,
+    "back": 32,
+    "character": 32
+   }
+  },
+  {
+   "kind": "map",
+   "key": 33,
+   "expected": {
+    "scan": 73,
+    "back": 33,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 34,
+   "expected": {
+    "scan": 81,
+    "back": 34,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 35,
+   "expected": {
+    "scan": 79,
+    "back": 35,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 36,
+   "expected": {
+    "scan": 71,
+    "back": 36,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 37,
+   "expected": {
+    "scan": 75,
+    "back": 37,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 38,
+   "expected": {
+    "scan": 72,
+    "back": 38,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 39,
+   "expected": {
+    "scan": 77,
+    "back": 39,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 40,
+   "expected": {
+    "scan": 80,
+    "back": 40,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 45,
+   "expected": {
+    "scan": 82,
+    "back": 45,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 46,
+   "expected": {
+    "scan": 83,
+    "back": 46,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 144,
+   "expected": {
+    "scan": 69,
+    "back": 144,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 145,
+   "expected": {
+    "scan": 70,
+    "back": 145,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 160,
+   "expected": {
+    "scan": 42,
+    "back": 16,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 161,
+   "expected": {
+    "scan": 54,
+    "back": 16,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 162,
+   "expected": {
+    "scan": 29,
+    "back": 17,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 163,
+   "expected": {
+    "scan": 29,
+    "back": 17,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 164,
+   "expected": {
+    "scan": 56,
+    "back": 18,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 165,
+   "expected": {
+    "scan": 56,
+    "back": 18,
+    "character": 0
+   }
+  },
+  {
+   "kind": "map",
+   "key": 186,
+   "expected": {
+    "scan": 39,
+    "back": 186,
+    "character": 59
+   }
+  },
+  {
+   "kind": "map",
+   "key": 187,
+   "expected": {
+    "scan": 13,
+    "back": 187,
+    "character": 61
+   }
+  },
+  {
+   "kind": "map",
+   "key": 188,
+   "expected": {
+    "scan": 51,
+    "back": 188,
+    "character": 44
+   }
+  },
+  {
+   "kind": "map",
+   "key": 189,
+   "expected": {
+    "scan": 12,
+    "back": 189,
+    "character": 45
+   }
+  },
+  {
+   "kind": "map",
+   "key": 190,
+   "expected": {
+    "scan": 52,
+    "back": 190,
+    "character": 46
+   }
+  },
+  {
+   "kind": "map",
+   "key": 191,
+   "expected": {
+    "scan": 53,
+    "back": 191,
+    "character": 47
+   }
+  },
+  {
+   "kind": "map",
+   "key": 192,
+   "expected": {
+    "scan": 41,
+    "back": 192,
+    "character": 96
+   }
+  },
+  {
+   "kind": "map",
+   "key": 219,
+   "expected": {
+    "scan": 26,
+    "back": 219,
+    "character": 91
+   }
+  },
+  {
+   "kind": "map",
+   "key": 220,
+   "expected": {
+    "scan": 43,
+    "back": 220,
+    "character": 92
+   }
+  },
+  {
+   "kind": "map",
+   "key": 221,
+   "expected": {
+    "scan": 27,
+    "back": 221,
+    "character": 93
+   }
+  },
+  {
+   "kind": "map",
+   "key": 222,
+   "expected": {
+    "scan": 40,
+    "back": 222,
+    "character": 39
+   }
+  },
+  {
+   "kind": "map",
+   "key": 226,
+   "expected": {
+    "scan": 86,
+    "back": 226,
+    "character": 92
+   }
+  },
+  {
+   "kind": "set-keys",
+   "state": "none",
+   "down": 0,
+   "alsoDown": 0,
+   "toggled": 0,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "key-state",
+   "state": "none",
+   "expected": [
+    {
+     "key": 16,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 17,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 18,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 20,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 144,
+     "state": 0,
+     "snapshot": 0
+    }
+   ]
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 65,
+   "message": 256,
+   "lParam": 1966081,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 97,
+      "lParam": 1966081
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 90,
+   "message": 256,
+   "lParam": 2883585,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 122,
+      "lParam": 2883585
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 48,
+   "message": 256,
+   "lParam": 720897,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 48,
+      "lParam": 720897
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 49,
+   "message": 256,
+   "lParam": 131073,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 49,
+      "lParam": 131073
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 50,
+   "message": 256,
+   "lParam": 196609,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 50,
+      "lParam": 196609
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 54,
+   "message": 256,
+   "lParam": 458753,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 54,
+      "lParam": 458753
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 57,
+   "message": 256,
+   "lParam": 655361,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 57,
+      "lParam": 655361
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 32,
+   "message": 256,
+   "lParam": 3735553,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 32,
+      "lParam": 3735553
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 13,
+   "message": 256,
+   "lParam": 1835009,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 13,
+      "lParam": 1835009
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 8,
+   "message": 256,
+   "lParam": 917505,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 8,
+      "lParam": 917505
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 27,
+   "message": 256,
+   "lParam": 65537,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 27,
+      "lParam": 65537
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 9,
+   "message": 256,
+   "lParam": 983041,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 9,
+      "lParam": 983041
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 186,
+   "message": 256,
+   "lParam": 2555905,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 59,
+      "lParam": 2555905
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 187,
+   "message": 256,
+   "lParam": 851969,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 61,
+      "lParam": 851969
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 188,
+   "message": 256,
+   "lParam": 3342337,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 44,
+      "lParam": 3342337
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 189,
+   "message": 256,
+   "lParam": 786433,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 45,
+      "lParam": 786433
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 190,
+   "message": 256,
+   "lParam": 3407873,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 46,
+      "lParam": 3407873
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 191,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 47,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 192,
+   "message": 256,
+   "lParam": 2686977,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 96,
+      "lParam": 2686977
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 219,
+   "message": 256,
+   "lParam": 1703937,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 91,
+      "lParam": 1703937
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 220,
+   "message": 256,
+   "lParam": 2818049,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 92,
+      "lParam": 2818049
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 221,
+   "message": 256,
+   "lParam": 1769473,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 93,
+      "lParam": 1769473
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 222,
+   "message": 256,
+   "lParam": 2621441,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 39,
+      "lParam": 2621441
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 96,
+   "message": 256,
+   "lParam": 5373953,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 48,
+      "lParam": 5373953
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 101,
+   "message": 256,
+   "lParam": 4980737,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 53,
+      "lParam": 4980737
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 105,
+   "message": 256,
+   "lParam": 4784129,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 57,
+      "lParam": 4784129
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 106,
+   "message": 256,
+   "lParam": 3604481,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 42,
+      "lParam": 3604481
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 107,
+   "message": 256,
+   "lParam": 5111809,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 43,
+      "lParam": 5111809
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 109,
+   "message": 256,
+   "lParam": 4849665,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 45,
+      "lParam": 4849665
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 110,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 46,
+      "lParam": 5439489
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 111,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 47,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 112,
+   "message": 256,
+   "lParam": 3866625,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 37,
+   "message": 256,
+   "lParam": 4915201,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 46,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 16,
+   "message": 256,
+   "lParam": 2752513,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "none",
+   "key": 17,
+   "message": 256,
+   "lParam": 1900545,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "set-keys",
+   "state": "shift",
+   "down": 16,
+   "alsoDown": 0,
+   "toggled": 0,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "key-state",
+   "state": "shift",
+   "expected": [
+    {
+     "key": 16,
+     "state": -128,
+     "snapshot": 128
+    },
+    {
+     "key": 17,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 18,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 20,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 144,
+     "state": 0,
+     "snapshot": 0
+    }
+   ]
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 65,
+   "message": 256,
+   "lParam": 1966081,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 65,
+      "lParam": 1966081
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 90,
+   "message": 256,
+   "lParam": 2883585,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 90,
+      "lParam": 2883585
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 48,
+   "message": 256,
+   "lParam": 720897,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 41,
+      "lParam": 720897
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 49,
+   "message": 256,
+   "lParam": 131073,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 33,
+      "lParam": 131073
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 50,
+   "message": 256,
+   "lParam": 196609,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 64,
+      "lParam": 196609
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 54,
+   "message": 256,
+   "lParam": 458753,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 94,
+      "lParam": 458753
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 57,
+   "message": 256,
+   "lParam": 655361,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 40,
+      "lParam": 655361
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 32,
+   "message": 256,
+   "lParam": 3735553,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 32,
+      "lParam": 3735553
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 13,
+   "message": 256,
+   "lParam": 1835009,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 13,
+      "lParam": 1835009
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 8,
+   "message": 256,
+   "lParam": 917505,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 8,
+      "lParam": 917505
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 27,
+   "message": 256,
+   "lParam": 65537,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 27,
+      "lParam": 65537
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 9,
+   "message": 256,
+   "lParam": 983041,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 9,
+      "lParam": 983041
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 186,
+   "message": 256,
+   "lParam": 2555905,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 58,
+      "lParam": 2555905
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 187,
+   "message": 256,
+   "lParam": 851969,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 43,
+      "lParam": 851969
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 188,
+   "message": 256,
+   "lParam": 3342337,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 60,
+      "lParam": 3342337
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 189,
+   "message": 256,
+   "lParam": 786433,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 95,
+      "lParam": 786433
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 190,
+   "message": 256,
+   "lParam": 3407873,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 62,
+      "lParam": 3407873
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 191,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 63,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 192,
+   "message": 256,
+   "lParam": 2686977,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 126,
+      "lParam": 2686977
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 219,
+   "message": 256,
+   "lParam": 1703937,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 123,
+      "lParam": 1703937
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 220,
+   "message": 256,
+   "lParam": 2818049,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 124,
+      "lParam": 2818049
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 221,
+   "message": 256,
+   "lParam": 1769473,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 125,
+      "lParam": 1769473
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 222,
+   "message": 256,
+   "lParam": 2621441,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 34,
+      "lParam": 2621441
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 96,
+   "message": 256,
+   "lParam": 5373953,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 101,
+   "message": 256,
+   "lParam": 4980737,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 105,
+   "message": 256,
+   "lParam": 4784129,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 106,
+   "message": 256,
+   "lParam": 3604481,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 42,
+      "lParam": 3604481
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 107,
+   "message": 256,
+   "lParam": 5111809,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 43,
+      "lParam": 5111809
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 109,
+   "message": 256,
+   "lParam": 4849665,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 45,
+      "lParam": 4849665
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 110,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 46,
+      "lParam": 5439489
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 111,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 47,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 112,
+   "message": 256,
+   "lParam": 3866625,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 37,
+   "message": 256,
+   "lParam": 4915201,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 46,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 16,
+   "message": 256,
+   "lParam": 2752513,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "shift",
+   "key": 17,
+   "message": 256,
+   "lParam": 1900545,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "set-keys",
+   "state": "caps",
+   "down": 0,
+   "alsoDown": 0,
+   "toggled": 20,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "key-state",
+   "state": "caps",
+   "expected": [
+    {
+     "key": 16,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 17,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 18,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 20,
+     "state": 1,
+     "snapshot": 1
+    },
+    {
+     "key": 144,
+     "state": 0,
+     "snapshot": 0
+    }
+   ]
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 65,
+   "message": 256,
+   "lParam": 1966081,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 65,
+      "lParam": 1966081
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 90,
+   "message": 256,
+   "lParam": 2883585,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 90,
+      "lParam": 2883585
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 48,
+   "message": 256,
+   "lParam": 720897,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 48,
+      "lParam": 720897
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 49,
+   "message": 256,
+   "lParam": 131073,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 49,
+      "lParam": 131073
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 50,
+   "message": 256,
+   "lParam": 196609,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 50,
+      "lParam": 196609
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 54,
+   "message": 256,
+   "lParam": 458753,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 54,
+      "lParam": 458753
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 57,
+   "message": 256,
+   "lParam": 655361,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 57,
+      "lParam": 655361
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 32,
+   "message": 256,
+   "lParam": 3735553,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 32,
+      "lParam": 3735553
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 13,
+   "message": 256,
+   "lParam": 1835009,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 13,
+      "lParam": 1835009
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 8,
+   "message": 256,
+   "lParam": 917505,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 8,
+      "lParam": 917505
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 27,
+   "message": 256,
+   "lParam": 65537,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 27,
+      "lParam": 65537
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 9,
+   "message": 256,
+   "lParam": 983041,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 9,
+      "lParam": 983041
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 186,
+   "message": 256,
+   "lParam": 2555905,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 59,
+      "lParam": 2555905
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 187,
+   "message": 256,
+   "lParam": 851969,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 61,
+      "lParam": 851969
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 188,
+   "message": 256,
+   "lParam": 3342337,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 44,
+      "lParam": 3342337
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 189,
+   "message": 256,
+   "lParam": 786433,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 45,
+      "lParam": 786433
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 190,
+   "message": 256,
+   "lParam": 3407873,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 46,
+      "lParam": 3407873
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 191,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 47,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 192,
+   "message": 256,
+   "lParam": 2686977,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 96,
+      "lParam": 2686977
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 219,
+   "message": 256,
+   "lParam": 1703937,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 91,
+      "lParam": 1703937
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 220,
+   "message": 256,
+   "lParam": 2818049,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 92,
+      "lParam": 2818049
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 221,
+   "message": 256,
+   "lParam": 1769473,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 93,
+      "lParam": 1769473
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 222,
+   "message": 256,
+   "lParam": 2621441,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 39,
+      "lParam": 2621441
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 96,
+   "message": 256,
+   "lParam": 5373953,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 48,
+      "lParam": 5373953
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 101,
+   "message": 256,
+   "lParam": 4980737,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 53,
+      "lParam": 4980737
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 105,
+   "message": 256,
+   "lParam": 4784129,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 57,
+      "lParam": 4784129
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 106,
+   "message": 256,
+   "lParam": 3604481,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 42,
+      "lParam": 3604481
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 107,
+   "message": 256,
+   "lParam": 5111809,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 43,
+      "lParam": 5111809
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 109,
+   "message": 256,
+   "lParam": 4849665,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 45,
+      "lParam": 4849665
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 110,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 46,
+      "lParam": 5439489
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 111,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 47,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 112,
+   "message": 256,
+   "lParam": 3866625,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 37,
+   "message": 256,
+   "lParam": 4915201,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 46,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 16,
+   "message": 256,
+   "lParam": 2752513,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps",
+   "key": 17,
+   "message": 256,
+   "lParam": 1900545,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "set-keys",
+   "state": "caps-shift",
+   "down": 16,
+   "alsoDown": 0,
+   "toggled": 20,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "key-state",
+   "state": "caps-shift",
+   "expected": [
+    {
+     "key": 16,
+     "state": -128,
+     "snapshot": 128
+    },
+    {
+     "key": 17,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 18,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 20,
+     "state": 1,
+     "snapshot": 1
+    },
+    {
+     "key": 144,
+     "state": 0,
+     "snapshot": 0
+    }
+   ]
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 65,
+   "message": 256,
+   "lParam": 1966081,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 97,
+      "lParam": 1966081
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 90,
+   "message": 256,
+   "lParam": 2883585,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 122,
+      "lParam": 2883585
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 48,
+   "message": 256,
+   "lParam": 720897,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 41,
+      "lParam": 720897
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 49,
+   "message": 256,
+   "lParam": 131073,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 33,
+      "lParam": 131073
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 50,
+   "message": 256,
+   "lParam": 196609,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 64,
+      "lParam": 196609
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 54,
+   "message": 256,
+   "lParam": 458753,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 94,
+      "lParam": 458753
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 57,
+   "message": 256,
+   "lParam": 655361,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 40,
+      "lParam": 655361
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 32,
+   "message": 256,
+   "lParam": 3735553,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 32,
+      "lParam": 3735553
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 13,
+   "message": 256,
+   "lParam": 1835009,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 13,
+      "lParam": 1835009
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 8,
+   "message": 256,
+   "lParam": 917505,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 8,
+      "lParam": 917505
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 27,
+   "message": 256,
+   "lParam": 65537,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 27,
+      "lParam": 65537
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 9,
+   "message": 256,
+   "lParam": 983041,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 9,
+      "lParam": 983041
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 186,
+   "message": 256,
+   "lParam": 2555905,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 58,
+      "lParam": 2555905
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 187,
+   "message": 256,
+   "lParam": 851969,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 43,
+      "lParam": 851969
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 188,
+   "message": 256,
+   "lParam": 3342337,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 60,
+      "lParam": 3342337
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 189,
+   "message": 256,
+   "lParam": 786433,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 95,
+      "lParam": 786433
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 190,
+   "message": 256,
+   "lParam": 3407873,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 62,
+      "lParam": 3407873
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 191,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 63,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 192,
+   "message": 256,
+   "lParam": 2686977,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 126,
+      "lParam": 2686977
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 219,
+   "message": 256,
+   "lParam": 1703937,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 123,
+      "lParam": 1703937
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 220,
+   "message": 256,
+   "lParam": 2818049,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 124,
+      "lParam": 2818049
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 221,
+   "message": 256,
+   "lParam": 1769473,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 125,
+      "lParam": 1769473
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 222,
+   "message": 256,
+   "lParam": 2621441,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 34,
+      "lParam": 2621441
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 96,
+   "message": 256,
+   "lParam": 5373953,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 101,
+   "message": 256,
+   "lParam": 4980737,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 105,
+   "message": 256,
+   "lParam": 4784129,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 106,
+   "message": 256,
+   "lParam": 3604481,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 42,
+      "lParam": 3604481
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 107,
+   "message": 256,
+   "lParam": 5111809,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 43,
+      "lParam": 5111809
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 109,
+   "message": 256,
+   "lParam": 4849665,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 45,
+      "lParam": 4849665
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 110,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 46,
+      "lParam": 5439489
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 111,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 47,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 112,
+   "message": 256,
+   "lParam": 3866625,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 37,
+   "message": 256,
+   "lParam": 4915201,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 46,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 16,
+   "message": 256,
+   "lParam": 2752513,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "caps-shift",
+   "key": 17,
+   "message": 256,
+   "lParam": 1900545,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "set-keys",
+   "state": "control",
+   "down": 17,
+   "alsoDown": 0,
+   "toggled": 0,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "key-state",
+   "state": "control",
+   "expected": [
+    {
+     "key": 16,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 17,
+     "state": -128,
+     "snapshot": 128
+    },
+    {
+     "key": 18,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 20,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 144,
+     "state": 0,
+     "snapshot": 0
+    }
+   ]
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 65,
+   "message": 256,
+   "lParam": 1966081,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 1,
+      "lParam": 1966081
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 90,
+   "message": 256,
+   "lParam": 2883585,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 26,
+      "lParam": 2883585
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 48,
+   "message": 256,
+   "lParam": 720897,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 49,
+   "message": 256,
+   "lParam": 131073,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 50,
+   "message": 256,
+   "lParam": 196609,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 54,
+   "message": 256,
+   "lParam": 458753,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 57,
+   "message": 256,
+   "lParam": 655361,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 32,
+   "message": 256,
+   "lParam": 3735553,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 32,
+      "lParam": 3735553
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 13,
+   "message": 256,
+   "lParam": 1835009,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 10,
+      "lParam": 1835009
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 8,
+   "message": 256,
+   "lParam": 917505,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 127,
+      "lParam": 917505
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 27,
+   "message": 256,
+   "lParam": 65537,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 27,
+      "lParam": 65537
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 9,
+   "message": 256,
+   "lParam": 983041,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 186,
+   "message": 256,
+   "lParam": 2555905,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 187,
+   "message": 256,
+   "lParam": 851969,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 188,
+   "message": 256,
+   "lParam": 3342337,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 189,
+   "message": 256,
+   "lParam": 786433,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 190,
+   "message": 256,
+   "lParam": 3407873,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 191,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 192,
+   "message": 256,
+   "lParam": 2686977,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 219,
+   "message": 256,
+   "lParam": 1703937,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 27,
+      "lParam": 1703937
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 220,
+   "message": 256,
+   "lParam": 2818049,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 28,
+      "lParam": 2818049
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 221,
+   "message": 256,
+   "lParam": 1769473,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 29,
+      "lParam": 1769473
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 222,
+   "message": 256,
+   "lParam": 2621441,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 96,
+   "message": 256,
+   "lParam": 5373953,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 101,
+   "message": 256,
+   "lParam": 4980737,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 105,
+   "message": 256,
+   "lParam": 4784129,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 106,
+   "message": 256,
+   "lParam": 3604481,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 107,
+   "message": 256,
+   "lParam": 5111809,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 109,
+   "message": 256,
+   "lParam": 4849665,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 110,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 111,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 112,
+   "message": 256,
+   "lParam": 3866625,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 37,
+   "message": 256,
+   "lParam": 4915201,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 46,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 16,
+   "message": 256,
+   "lParam": 2752513,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control",
+   "key": 17,
+   "message": 256,
+   "lParam": 1900545,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "set-keys",
+   "state": "control-shift",
+   "down": 17,
+   "alsoDown": 16,
+   "toggled": 0,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "key-state",
+   "state": "control-shift",
+   "expected": [
+    {
+     "key": 16,
+     "state": -128,
+     "snapshot": 128
+    },
+    {
+     "key": 17,
+     "state": -128,
+     "snapshot": 128
+    },
+    {
+     "key": 18,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 20,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 144,
+     "state": 0,
+     "snapshot": 0
+    }
+   ]
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 65,
+   "message": 256,
+   "lParam": 1966081,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 1,
+      "lParam": 1966081
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 90,
+   "message": 256,
+   "lParam": 2883585,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 26,
+      "lParam": 2883585
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 48,
+   "message": 256,
+   "lParam": 720897,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 49,
+   "message": 256,
+   "lParam": 131073,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 50,
+   "message": 256,
+   "lParam": 196609,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 0,
+      "lParam": 196609
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 54,
+   "message": 256,
+   "lParam": 458753,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 30,
+      "lParam": 458753
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 57,
+   "message": 256,
+   "lParam": 655361,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 32,
+   "message": 256,
+   "lParam": 3735553,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 13,
+   "message": 256,
+   "lParam": 1835009,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 8,
+   "message": 256,
+   "lParam": 917505,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 27,
+   "message": 256,
+   "lParam": 65537,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 9,
+   "message": 256,
+   "lParam": 983041,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 186,
+   "message": 256,
+   "lParam": 2555905,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 187,
+   "message": 256,
+   "lParam": 851969,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 188,
+   "message": 256,
+   "lParam": 3342337,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 189,
+   "message": 256,
+   "lParam": 786433,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 31,
+      "lParam": 786433
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 190,
+   "message": 256,
+   "lParam": 3407873,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 191,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 192,
+   "message": 256,
+   "lParam": 2686977,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 219,
+   "message": 256,
+   "lParam": 1703937,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 220,
+   "message": 256,
+   "lParam": 2818049,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 221,
+   "message": 256,
+   "lParam": 1769473,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 222,
+   "message": 256,
+   "lParam": 2621441,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 96,
+   "message": 256,
+   "lParam": 5373953,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 101,
+   "message": 256,
+   "lParam": 4980737,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 105,
+   "message": 256,
+   "lParam": 4784129,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 106,
+   "message": 256,
+   "lParam": 3604481,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 107,
+   "message": 256,
+   "lParam": 5111809,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 109,
+   "message": 256,
+   "lParam": 4849665,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 110,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 111,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 112,
+   "message": 256,
+   "lParam": 3866625,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 37,
+   "message": 256,
+   "lParam": 4915201,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 46,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 16,
+   "message": 256,
+   "lParam": 2752513,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "control-shift",
+   "key": 17,
+   "message": 256,
+   "lParam": 1900545,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "set-keys",
+   "state": "numlock",
+   "down": 0,
+   "alsoDown": 0,
+   "toggled": 144,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "key-state",
+   "state": "numlock",
+   "expected": [
+    {
+     "key": 16,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 17,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 18,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 20,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 144,
+     "state": 1,
+     "snapshot": 1
+    }
+   ]
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 65,
+   "message": 256,
+   "lParam": 1966081,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 97,
+      "lParam": 1966081
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 90,
+   "message": 256,
+   "lParam": 2883585,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 122,
+      "lParam": 2883585
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 48,
+   "message": 256,
+   "lParam": 720897,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 48,
+      "lParam": 720897
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 49,
+   "message": 256,
+   "lParam": 131073,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 49,
+      "lParam": 131073
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 50,
+   "message": 256,
+   "lParam": 196609,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 50,
+      "lParam": 196609
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 54,
+   "message": 256,
+   "lParam": 458753,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 54,
+      "lParam": 458753
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 57,
+   "message": 256,
+   "lParam": 655361,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 57,
+      "lParam": 655361
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 32,
+   "message": 256,
+   "lParam": 3735553,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 32,
+      "lParam": 3735553
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 13,
+   "message": 256,
+   "lParam": 1835009,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 13,
+      "lParam": 1835009
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 8,
+   "message": 256,
+   "lParam": 917505,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 8,
+      "lParam": 917505
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 27,
+   "message": 256,
+   "lParam": 65537,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 27,
+      "lParam": 65537
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 9,
+   "message": 256,
+   "lParam": 983041,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 9,
+      "lParam": 983041
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 186,
+   "message": 256,
+   "lParam": 2555905,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 59,
+      "lParam": 2555905
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 187,
+   "message": 256,
+   "lParam": 851969,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 61,
+      "lParam": 851969
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 188,
+   "message": 256,
+   "lParam": 3342337,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 44,
+      "lParam": 3342337
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 189,
+   "message": 256,
+   "lParam": 786433,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 45,
+      "lParam": 786433
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 190,
+   "message": 256,
+   "lParam": 3407873,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 46,
+      "lParam": 3407873
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 191,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 47,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 192,
+   "message": 256,
+   "lParam": 2686977,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 96,
+      "lParam": 2686977
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 219,
+   "message": 256,
+   "lParam": 1703937,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 91,
+      "lParam": 1703937
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 220,
+   "message": 256,
+   "lParam": 2818049,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 92,
+      "lParam": 2818049
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 221,
+   "message": 256,
+   "lParam": 1769473,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 93,
+      "lParam": 1769473
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 222,
+   "message": 256,
+   "lParam": 2621441,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 39,
+      "lParam": 2621441
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 96,
+   "message": 256,
+   "lParam": 5373953,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 48,
+      "lParam": 5373953
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 101,
+   "message": 256,
+   "lParam": 4980737,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 53,
+      "lParam": 4980737
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 105,
+   "message": 256,
+   "lParam": 4784129,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 57,
+      "lParam": 4784129
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 106,
+   "message": 256,
+   "lParam": 3604481,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 42,
+      "lParam": 3604481
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 107,
+   "message": 256,
+   "lParam": 5111809,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 43,
+      "lParam": 5111809
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 109,
+   "message": 256,
+   "lParam": 4849665,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 45,
+      "lParam": 4849665
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 110,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 46,
+      "lParam": 5439489
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 111,
+   "message": 256,
+   "lParam": 3473409,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 258,
+      "wParam": 47,
+      "lParam": 3473409
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 112,
+   "message": 256,
+   "lParam": 3866625,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 37,
+   "message": 256,
+   "lParam": 4915201,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 46,
+   "message": 256,
+   "lParam": 5439489,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 16,
+   "message": 256,
+   "lParam": 2752513,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "numlock",
+   "key": 17,
+   "message": 256,
+   "lParam": 1900545,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "set-keys",
+   "state": "alt",
+   "down": 18,
+   "alsoDown": 0,
+   "toggled": 0,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "key-state",
+   "state": "alt",
+   "expected": [
+    {
+     "key": 16,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 17,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 18,
+     "state": -128,
+     "snapshot": 128
+    },
+    {
+     "key": 20,
+     "state": 0,
+     "snapshot": 0
+    },
+    {
+     "key": 144,
+     "state": 0,
+     "snapshot": 0
+    }
+   ]
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 65,
+   "message": 260,
+   "lParam": 538836993,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 97,
+      "lParam": 538836993
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 90,
+   "message": 260,
+   "lParam": 539754497,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 122,
+      "lParam": 539754497
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 48,
+   "message": 260,
+   "lParam": 537591809,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 48,
+      "lParam": 537591809
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 49,
+   "message": 260,
+   "lParam": 537001985,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 49,
+      "lParam": 537001985
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 50,
+   "message": 260,
+   "lParam": 537067521,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 50,
+      "lParam": 537067521
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 54,
+   "message": 260,
+   "lParam": 537329665,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 54,
+      "lParam": 537329665
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 57,
+   "message": 260,
+   "lParam": 537526273,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 57,
+      "lParam": 537526273
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 32,
+   "message": 260,
+   "lParam": 540606465,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 32,
+      "lParam": 540606465
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 13,
+   "message": 260,
+   "lParam": 538705921,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 13,
+      "lParam": 538705921
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 8,
+   "message": 260,
+   "lParam": 537788417,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 8,
+      "lParam": 537788417
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 27,
+   "message": 260,
+   "lParam": 536936449,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 27,
+      "lParam": 536936449
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 9,
+   "message": 260,
+   "lParam": 537853953,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 9,
+      "lParam": 537853953
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 186,
+   "message": 260,
+   "lParam": 539426817,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 59,
+      "lParam": 539426817
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 187,
+   "message": 260,
+   "lParam": 537722881,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 61,
+      "lParam": 537722881
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 188,
+   "message": 260,
+   "lParam": 540213249,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 44,
+      "lParam": 540213249
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 189,
+   "message": 260,
+   "lParam": 537657345,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 45,
+      "lParam": 537657345
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 190,
+   "message": 260,
+   "lParam": 540278785,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 46,
+      "lParam": 540278785
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 191,
+   "message": 260,
+   "lParam": 540344321,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 47,
+      "lParam": 540344321
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 192,
+   "message": 260,
+   "lParam": 539557889,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 96,
+      "lParam": 539557889
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 219,
+   "message": 260,
+   "lParam": 538574849,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 91,
+      "lParam": 538574849
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 220,
+   "message": 260,
+   "lParam": 539688961,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 92,
+      "lParam": 539688961
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 221,
+   "message": 260,
+   "lParam": 538640385,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 93,
+      "lParam": 538640385
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 222,
+   "message": 260,
+   "lParam": 539492353,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 39,
+      "lParam": 539492353
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 96,
+   "message": 260,
+   "lParam": 542244865,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 101,
+   "message": 260,
+   "lParam": 541851649,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 105,
+   "message": 260,
+   "lParam": 541655041,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 106,
+   "message": 260,
+   "lParam": 540475393,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 42,
+      "lParam": 540475393
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 107,
+   "message": 260,
+   "lParam": 541982721,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 43,
+      "lParam": 541982721
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 109,
+   "message": 260,
+   "lParam": 541720577,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 45,
+      "lParam": 541720577
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 110,
+   "message": 260,
+   "lParam": 542310401,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 46,
+      "lParam": 542310401
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 111,
+   "message": 260,
+   "lParam": 540344321,
+   "expected": {
+    "translated": 1,
+    "posted": [
+     {
+      "msg": 262,
+      "wParam": 47,
+      "lParam": 540344321
+     }
+    ]
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 112,
+   "message": 260,
+   "lParam": 540737537,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 37,
+   "message": 260,
+   "lParam": 541786113,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 46,
+   "message": 260,
+   "lParam": 542310401,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 16,
+   "message": 260,
+   "lParam": 539623425,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  },
+  {
+   "kind": "translate",
+   "state": "alt",
+   "key": 17,
+   "message": 260,
+   "lParam": 538771457,
+   "expected": {
+    "translated": 1,
+    "posted": []
+   }
+  }
+ ]
+}
