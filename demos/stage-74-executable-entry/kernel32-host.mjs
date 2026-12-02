@@ -265,6 +265,27 @@ export function createKernel32Registry({ windows, initialErrorMode = 0, culture 
             launchThread(thread, "SetIsBackground");
             background = value !== 0;
         },
+        // Decision 0172 (Stage 493): the other runtime thread QCalls on the launch's only thread.
+        // SpinWait(iterations) burns processor time and has no other effect, so it returns at once.
+        "qcall!ThreadNative_SpinWait": () => {},
+        // YieldThread() is SwitchToThread: TRUE only when another thread was ready to run. A launch has none.
+        "qcall!ThreadNative_YieldThread": () => 0,
+        // InformThreadNameChange(ThreadHandle, name, length) tells the runtime (and a debugger) the new name; CoreLib keeps
+        // the name itself, so the launch only checks the thread and the characters.
+        "qcall!ThreadNative_InformThreadNameChange": (state, thread, name, length) => {
+            launchThread(thread, "InformThreadNameChange");
+            if ((name >>> 0) !== 0 && length > 0) nativeBytes(state, name, 2 * length);
+        },
+        // StartInternal would create a second managed thread, which a launch can't run.
+        "qcall!ThreadNative_Start": () => {
+            throw new Error("StandardWasm: ThreadNative_Start (Thread.Start) is not modelled: a launch runs managed code on one thread.");
+        },
+        // DebugDebugger_Log(level, category, message): no debugger is attached to a launch, so the message is dropped, as on
+        // Windows without one.
+        "qcall!DebugDebugger_Log": (state, level, category, message) => {
+            if ((category >>> 0) !== 0) readUnits(state, category);
+            if ((message >>> 0) !== 0) readUnits(state, message);
+        },
         // SetConsoleCtrlHandler(HandlerRoutine, Add). A handler may be added more than once and each removal
         // removes one; removing one that isn't registered is ERROR_INVALID_PARAMETER. A null handler sets or
         // clears the process's Ctrl+C ignore flag (Stage 418 records all of these).
