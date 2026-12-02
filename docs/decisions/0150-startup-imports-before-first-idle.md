@@ -1,4 +1,4 @@
-# 0147 · Startup imports before the first idle
+# 0150 · Startup imports before the first idle
 
 Status: proposed by lane E of #329, Stage 418. It builds on decisions 0083 (typed native imports), 0113
 (launch platform services) and 0129 (OLE32 in a launch). The input is lane F's Stage 401 capture of the

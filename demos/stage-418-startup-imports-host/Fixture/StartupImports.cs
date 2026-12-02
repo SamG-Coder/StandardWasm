@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-// Stage 418 (lane E of #329, decision 0147): native entries the unchanged WinForms reference app binds
+// Stage 418 (lane E of #329, decision 0150): native entries the unchanged WinForms reference app binds
 // before its first idle (lane F's Stage 401 capture) that no launch registry answered. Each export forwards
 // one probe; the oracle and the Edge replay drive them in a fixed script. GUIDs are 16-byte buffers filled
 // from the hex in Guid's string order, so the fixture needs no System.Guid parsing.

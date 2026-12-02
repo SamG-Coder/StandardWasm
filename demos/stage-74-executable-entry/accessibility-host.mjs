@@ -1,4 +1,4 @@
-// Decision 0147 (Stage 418), lane E of #329: the accessibility entries the WinForms reference app binds before
+// Decision 0150 (Stage 418), lane E of #329: the accessibility entries the WinForms reference app binds before
 // its first idle (lane F's Stage 401 capture): OLEACC CreateStdAccessibleObject and LresultFromObject, and
 // UIAutomationCore UiaClientsAreListening and UiaRaiseAutomationEvent.
 //

@@ -12,7 +12,7 @@ import { createOleRegistry } from "../stage-74-executable-entry/ole-host.mjs";
 import { createAccessibilityRegistry } from "../stage-74-executable-entry/accessibility-host.mjs";
 import { createWindowState } from "../stage-74-executable-entry/window-state.mjs";
 
-// Stage 418 (lane E of #329, decision 0147): native entries the unchanged WinForms reference app binds before its
+// Stage 418 (lane E of #329, decision 0150): native entries the unchanged WinForms reference app binds before its
 // first idle (lane F's Stage 401 capture). The Windows x86 CLR ran a fixed script on an STA thread with a hidden
 // STATIC window (recorded in oracle.json; re-record with STANDARDWASM_RECORD_ORACLE=1). Edge compiles the same
 // fixture and replays the script through the Stage 74 launch host on a guest window.

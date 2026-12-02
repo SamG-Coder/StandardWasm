@@ -69,7 +69,7 @@ function deadlock(entry, detail) {
 export function createKernel32Registry({ windows, initialErrorMode = 0, culture = launchCulture() }) {
     let threadErrorMode = initialErrorMode;
     let background = false;
-    // Decision 0147 (Stage 418): SetConsoleCtrlHandler's handler list and the Ctrl+C ignore flag. A launch
+    // Decision 0150 (Stage 418): SetConsoleCtrlHandler's handler list and the Ctrl+C ignore flag. A launch
     // has no console, so no handler is ever invoked; registration and removal follow Windows.
     const consoleHandlers = [];
     let ignoreCtrlC = false;

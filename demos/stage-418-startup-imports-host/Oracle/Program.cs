@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
-// Stage 418 (lane E of #329, decision 0147). Run on the 32-bit CLR (record with STANDARDWASM_RECORD_ORACLE=1):
+// Stage 418 (lane E of #329, decision 0150). Run on the 32-bit CLR (record with STANDARDWASM_RECORD_ORACLE=1):
 // a fixed script through the fixture on an STA thread, with one hidden STATIC window that is never shown,
 // recording each result and last error. GetStartupInfoW is read in a child of this oracle started by
 // CreateProcessW with a zeroed STARTUPINFOW and CREATE_NO_WINDOW, as a plain launch, because the runner's

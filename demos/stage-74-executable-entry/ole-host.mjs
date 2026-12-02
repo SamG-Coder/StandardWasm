@@ -13,7 +13,7 @@ import { nativeBytes } from "../../scripts/native-imports.mjs";
 
 const sOk = 0, sFalse = 1, eInvalidArg = 0x80070057 | 0, rpcChangedMode = 0x80010106 | 0;
 const stgInvalidParameter = 0x80030057 | 0;
-// Decision 0147 (Stage 418): the class and type-library registries a launch can answer without modelling
+// Decision 0150 (Stage 418): the class and type-library registries a launch can answer without modelling
 // COM servers. GUID_NULL is never registered on Windows; any other CLSID or library is diagnosed, naming it.
 const classNotRegistered = 0x80040154 | 0, typeLibraryNotRegistered = 0x8002801d | 0;
 const isNullGuid = (state, address) => nativeBytes(state, address, 16).subarray(address >>> 0, (address >>> 0) + 16).every(b => b === 0);
@@ -65,7 +65,7 @@ export function createOleRegistry({ apartment = "sta" } = {}) {
             nativeBytes(state, guid, 16).set(bytes, guid >>> 0);
             return sOk;
         },
-        // Decision 0147 (Stage 418): CoCreateInstance(rclsid, pUnkOuter, dwClsContext, riid, ppv). A null
+        // Decision 0150 (Stage 418): CoCreateInstance(rclsid, pUnkOuter, dwClsContext, riid, ppv). A null
         // ppv is E_INVALIDARG; CLSID_NULL is REGDB_E_CLASSNOTREG with *ppv cleared. Other classes would need
         // their COM server and are diagnosed.
         "ole32!CoCreateInstance": (state, clsid, outer, context, iid, result) => {

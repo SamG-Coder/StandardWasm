@@ -5,7 +5,7 @@ runtime and Microsoft Edge, after building the compiler. Use `STANDARDWASM_COMPI
 compiler. The Windows oracle is recorded in `oracle.json`. Re-record it on Windows x86 with
 `STANDARDWASM_RECORD_ORACLE=1` after changing the fixture or the script.
 
-Lane E of #329 (decision 0147). These are the native entries that lane F's Stage 401 capture shows the
+Lane E of #329 (decision 0150). These are the native entries that lane F's Stage 401 capture shows the
 unchanged WinForms reference app binding before its first idle, and that no launch registry answered:
 - `kernel32!SetConsoleCtrlHandler` and `GetStartupInfoW` (`kernel32-host.mjs`).
 - `ole32!CoCreateInstance` and `oleaut32!LoadRegTypeLib` (`ole-host.mjs`).
