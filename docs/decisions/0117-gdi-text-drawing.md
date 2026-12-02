@@ -62,9 +62,10 @@ The glyph snapshot covers the faces that the metrics snapshot covers:
 - Microsoft Sans Serif regular and bold
 - Tahoma regular and bold
 
-Each face is captured at 8, 9, 10 and 12 pt at 96 DPI (−11, −12, −13 and −16), for the code
+Each face is captured at 8, 9, 10 and 12 pt at 96 DPI (−11, −12, −13 and −16) and at 9 pt at
+144 DPI (−18, the presenter's 150% scale), for the code
 points 0x20–0x7E and 0xA0–0xFF plus the common typographic punctuation. The file is about
-390 KB. If a text run falls outside the snapshot (another face, size or character), the call
+530 KB. If a text run falls outside the snapshot (another face, size or character), the call
 raises a located error naming the entry and the font. The host does not substitute browser
 glyphs. Higher-DPI sizes are added when the presenter needs them.
 
