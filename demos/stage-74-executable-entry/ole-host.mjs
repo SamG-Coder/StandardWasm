@@ -12,6 +12,20 @@
 import { nativeBytes } from "../../scripts/native-imports.mjs";
 
 const sOk = 0, sFalse = 1, eInvalidArg = 0x80070057 | 0, rpcChangedMode = 0x80010106 | 0;
+const stgInvalidParameter = 0x80030057 | 0;
+// Decision 0142 (Stage 416): PROPVARIANT types PropVariantClear frees nothing for. Clearing one zeroes the
+// whole 16-byte PROPVARIANT. VT_EMPTY, VT_NULL, I2, I4, R4, R8, CY, DATE, ERROR, BOOL, DECIMAL, I1, UI1,
+// UI2, UI4, I8, UI8, INT, UINT, FILETIME.
+const valueVariantTypes = new Set([0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 14, 16, 17, 18, 19, 20, 21, 22, 23, 64]);
+// Types that own memory or an interface (BSTR, DISPATCH, UNKNOWN, LPSTR, LPWSTR, BLOB, STREAM, STORAGE,
+// STREAMED_OBJECT, STORED_OBJECT, BLOB_OBJECT, CF, CLSID, VERSIONED_STREAM) and the VECTOR, ARRAY and
+// BYREF forms. Clearing them needs the owning allocator or a Release; it is diagnosed until modelled.
+const ownedVariantTypes = new Set([8, 9, 13, 30, 31, 65, 66, 67, 68, 69, 70, 71, 72, 73]);
+const vectorArrayByref = 0x1000 | 0x2000 | 0x4000;
+// Every base VARTYPE Windows defines (wtypes.h): 0-14, 16-31, 36-38, 64-73. A base type outside this set
+// is unknown to Windows (zeroed, STG_E_INVALIDPARAMETER; Stage 416 records 0x7fff); a defined type that is
+// neither a value type nor modelled above (VARIANT, VOID, HRESULT, PTR, SAFEARRAY, ...) is diagnosed.
+const isDefinedVariantType = vt => vt <= 14 || vt >= 16 && vt <= 31 || vt >= 36 && vt <= 38 || vt >= 64 && vt <= 73;
 
 export function createOleRegistry({ apartment = "sta" } = {}) {
     if (apartment !== "sta" && apartment !== "mta") throw new TypeError("The launch apartment must be \"sta\" or \"mta\".");
@@ -36,6 +50,27 @@ export function createOleRegistry({ apartment = "sta" } = {}) {
             bytes[7] = bytes[7] & 0x0f | 0x40; // Data3's top nibble: version 4 (little-endian high byte)
             bytes[8] = bytes[8] & 0x3f | 0x80; // Data4[0]'s top bits: variant 10
             nativeBytes(state, guid, 16).set(bytes, guid >>> 0);
+            return sOk;
+        },
+        // Decision 0142 (Stage 416): PropVariantClear(PROPVARIANT*). A null pointer is S_OK. A value type
+        // zeroes all 16 bytes; a type Windows doesn't know is STG_E_INVALIDPARAMETER, also zeroed.
+        "ole32!PropVariantClear": (state, variant) => {
+            if ((variant >>> 0) === 0) return sOk;
+            const bytes = nativeBytes(state, variant, 16);
+            const at = variant >>> 0;
+            const vt = bytes[at] | bytes[at + 1] << 8;
+            // Unknown to Windows first: a base type it doesn't define, or a flag outside VECTOR/ARRAY/BYREF.
+            // Windows zeroes the PROPVARIANT even then (Stage 416, VARTYPE 0x7fff).
+            if (!isDefinedVariantType(vt & 0xfff) || (vt & 0x8000) !== 0) {
+                bytes.fill(0, at, at + 16);
+                return stgInvalidParameter;
+            }
+            if ((vt & vectorArrayByref) !== 0 || ownedVariantTypes.has(vt))
+                throw new Error("StandardWasm: ole32 PropVariantClear of VARTYPE 0x" + vt.toString(16) +
+                    " is not modelled: it owns memory or an interface.");
+            if (!valueVariantTypes.has(vt))
+                throw new Error("StandardWasm: ole32 PropVariantClear of VARTYPE 0x" + vt.toString(16) + " is not modelled.");
+            bytes.fill(0, at, at + 16);
             return sOk;
         },
     };
