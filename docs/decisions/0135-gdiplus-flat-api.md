@@ -24,6 +24,12 @@ unchanged executable to draw what it draws on Windows, the browser needs GDI+'s 
 | `gdiplus-host.mjs` | The decision 0083 registry (`gdiplus!Gdip*`), handles, graphics state, matrices, regions, paths, brushes, pens and status codes |
 | `gdiplus-raster.mjs` | Geometry and pixels: Bezier flattening, coverage masks, thin lines, wide-pen outlines and compositing, with every measured rule documented in its header |
 
+- **Extensions:** `createGdiplusHost({ gdi, windowDC, extensions })` accepts extension modules.
+  Each one receives the host context and returns more entries. The context holds the handle table,
+  the `NotInitialized` and `ObjectBusy` wrappers, guest memory, `deviceMatrix`, shading and the
+  composite pipeline. An extension can't redefine an entry. Lane D's GDI+ text (fonts, families,
+  StringFormat, DrawString and MeasureString, agreed on #329, Stages 453–454) plugs in this way
+  from its own `gdiplus-text.mjs`. Images stay with lane D2 (Stage 452).
 - `resource-host.mjs` registers the host with one line next to lane D's GDI host.
 - `gdi-assets.mjs` serves both modules.
 - `gdi-host.mjs` gains one export, `drawingTarget(hdc)`. It returns the DC's backend surface, the

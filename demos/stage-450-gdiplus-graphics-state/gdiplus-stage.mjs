@@ -24,7 +24,12 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 //
 // browserExpected names kernels whose browser result deliberately differs from the CLR's, such as
 // a parameter combination the host reports as unimplemented (a named host error).
-export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExpected = {}, tolerances = {}, summary }) {
+//
+// extensions lists GDI+ host extension modules in demos/stage-74-executable-entry (file name and
+// export, for example { file: "gdiplus-text.mjs", export: "createGdiplusText" }). They are passed
+// to createGdiplusHost({ extensions }). assets lists the further host files they import.
+export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExpected = {}, tolerances = {}, summary,
+    extensions = [], assets = [] }) {
     const stageDirectory = join(root, "demos", stage);
     const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
     if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
@@ -56,6 +61,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         "/host/gdiplus-host.mjs": join(hostDirectory, "gdiplus-host.mjs"),
         "/host/gdiplus-raster.mjs": join(hostDirectory, "gdiplus-raster.mjs")
     };
+    for (const file of [...extensions.map(extension => extension.file), ...assets]) modules["/host/" + file] = join(hostDirectory, file);
     for (const name of [...Object.keys(browserExpected), ...Object.keys(tolerances)])
         assert.ok(oracle.cases.some(test => test.name === name), "the stage names an unknown kernel " + name);
     const browser = await chromium.launch({ channel: "msedge" });
@@ -69,10 +75,11 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
             return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
         });
         await page.goto("http://127.0.0.1/");
-        const results = await page.evaluate(async ({ cases, count, tolerant }) => {
+        const results = await page.evaluate(async ({ cases, count, tolerant, extensionModules }) => {
             const native = await import("/native-imports.mjs");
             const { createGdiHost } = await import("/host/gdi-host.mjs");
             const { createGdiplusHost } = await import("/host/gdiplus-host.mjs");
+            const extensions = await Promise.all(extensionModules.map(async ({ file, export: name }) => (await import("/host/" + file))[name]));
             const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
             const { instance: { exports: build } } = await WebAssembly.instantiate(bytes[0]);
             const capacity = 1 << 22;
@@ -105,7 +112,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                 const module = await WebAssembly.compile(code);
                 // A fresh GDI host, memory and last-error state per kernel: one launch each.
                 const gdi = createGdiHost();
-                const gdiplus = createGdiplusHost({ gdi });
+                const gdiplus = createGdiplusHost({ gdi, extensions });
                 const memory = new WebAssembly.Memory({ initial: 1 });
                 const state = { system: 0, pinvoke: 0, memory };
                 const imports = native.nativeImports(module, { ...native.windowsScalars, ...gdi.registry, ...gdiplus.registry }, state);
@@ -119,7 +126,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                     pixels: (value === test.expected && !tolerant.includes(test.name)) || !pixels ? undefined : { width: pixels.width, height: pixels.height, pixels: Array.from(pixels.pixels) } });
             }
             return results;
-        }, { cases, count: files.length, tolerant: Object.keys(tolerances) });
+        }, { cases, count: files.length, tolerant: Object.keys(tolerances), extensionModules: extensions });
 
         const failures = [];
         for (const [index, result] of results.entries()) {

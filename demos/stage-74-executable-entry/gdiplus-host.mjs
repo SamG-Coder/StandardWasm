@@ -29,7 +29,11 @@ const dpi = 96;
 // Curve flatness in device pixels (gdiplus-raster.mjs explains the two values).
 const aliasedFlatness = 1 / 4, antialiasedFlatness = 1 / 2;
 
-export function createGdiplusHost({ gdi, windowDC } = {}) {
+// extensions: functions that receive the host context below and return more entries
+// ({ GdipName: (state, ...args) => status }). Lane D's GDI+ text module plugs in this way, so it
+// shares the handles, graphics state and pixel pipeline without editing this file. An extension
+// may not replace an entry this host defines.
+export function createGdiplusHost({ gdi, windowDC, extensions = [] } = {}) {
     if (!gdi || typeof gdi.drawingTarget !== "function")
         throw Error("StandardWasm GDI+ needs lane D's GDI host with drawingTarget (decision 0116).");
     const objects = new Map();
@@ -952,6 +956,22 @@ export function createGdiplusHost({ gdi, windowDC } = {}) {
         return { points, types: points.map((_, i) => i ? 3 : 0), closed: true };
     }
 
+    // The context extensions share. Coordinates: deviceMatrix(graphics) maps world to GDI+ device
+    // pixels. compositeMask(graphics, mask, shade, fast) draws through the Graphics' target and
+    // clips. Statuses are the GpStatus values.
+    const context = {
+        gdi, Raster, Region, status: { Ok, GenericError, InvalidParameter, OutOfMemory, ObjectBusy, NotImplemented, WrongState },
+        entry, withGraphics, objectOf, mint, release: handle => objects.delete(handle >>> 0),
+        view, writeInt, writeUint, writeFloat, readFloats, readInts,
+        deviceMatrix, antialiased, pixelShift, targetBounds, clipTest, shaderOf,
+        compositeMask: (graphics, mask, shade, fast = false) => Raster.compositeMask(graphics.target, mask, shade, clipTest(graphics), fast)
+    };
+    for (const extend of extensions) {
+        for (const [name, fn] of Object.entries(extend(context))) {
+            if (Object.hasOwn(api, name)) throw Error("StandardWasm GDI+ extension redefines gdiplus!" + name);
+            api[name] = fn;
+        }
+    }
     const registry = Object.create(null);
     for (const [name, fn] of Object.entries(api)) registry["gdiplus!" + name] = fn;
     return { registry, debug: { objectCount: () => objects.size } };
