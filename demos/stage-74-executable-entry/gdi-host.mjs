@@ -1,6 +1,6 @@
 // gdi32 (and the drawing entries of user32) for the browser host: device contexts, GDI objects,
 // clipping, coordinate origins and the core raster primitives (lane D, issue #330,
-// decision 0116).
+// decision 0116), and text drawing from the Windows glyph snapshot (decision 0117).
 //
 // createGdiHost returns a decision 0083 registry ("gdi32!Entry" -> function(state, ...args)),
 // plus the window-DC interface lane C's BeginPaint/GetDC use (decision 0116, C<->D handoff).
@@ -24,7 +24,9 @@
 
 import { createCanvasBackend } from "./gdi-backend-canvas.mjs";
 import * as Region from "./gdi-region.mjs";
-import { createTextHost, describeLogFont, logFontBytes, stockLogFonts, textMetricBytes } from "./text-host.mjs";
+import { actualFace, createTextHost, describeLogFont, logFontBytes, stockLogFonts, textMetricBytes } from "./text-host.mjs";
+import { blendChannel, channelsOf, decorationOf, glyphSet, maxLevel } from "./gdi-glyphs.mjs";
+import { DT, layoutDrawText } from "./gdi-drawtext.mjs";
 
 // GetObjectType results.
 const objPen = 1, objBrush = 2, objDc = 3, objPal = 5, objFont = 6, objBitmap = 7, objRegion = 8, objMemDc = 10;
@@ -817,6 +819,17 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             writeInts(guest(state, "gdi32!GetTextExtentPoint32W", size, 8), count === 0 ? [0, 0] : text.extent(description, units));
             return 1;
         },
+        TextOutW(state, hdc, x, y, pointer, count) {
+            if (count < 0) return 0;
+            return extTextOut(state, "gdi32!TextOutW", hdc, x, y, 0, null, readUnits(state, "gdi32!TextOutW", pointer, count), null);
+        },
+        ExtTextOutW(state, hdc, x, y, options, rectPointer, pointer, count, dxPointer) {
+            const entry = "gdi32!ExtTextOutW";
+            if (count < 0) return 0;
+            const rect = (rectPointer >>> 0) !== 0 ? readInts(guest(state, entry, rectPointer, 16), 4) : null;
+            const dx = (dxPointer >>> 0) !== 0 && count > 0 ? readInts(guest(state, entry, dxPointer, count * 4), count) : null;
+            return extTextOut(state, entry, hdc, x, y, options, rect, readUnits(state, entry, pointer, count), dx);
+        },
         GetTextFaceW(state, hdc, count, pointer) {
             const dc = dcOf(hdc);
             if (!dc) return 0;
@@ -830,6 +843,215 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             return length + 1;
         }
     };
+
+    // ---------------------------------------------------------------- text drawing (decision 0117)
+
+    // lfQuality -> GDI rasterizer. DEFAULT, DRAFT and PROOF follow the system font smoothing,
+    // which is ClearType on a default Windows 11 install (Stage 383 checks all three).
+    function glyphMode(entry, description) {
+        switch (description.quality) {
+            case 3: return "mono";
+            case 4: return "gray";
+            case 0: case 1: case 2: case 5: return "clearType";
+        }
+        throw Error("StandardWasm " + entry + ": lfQuality " + description.quality + " is not implemented");
+    }
+
+    // The selected font, measurable and drawable, or a located error for what this milestone
+    // does not draw (the System bitmap font, rotated or width-scaled fonts).
+    function drawableFont(dc, entry) {
+        const { font, description } = fontDescription(dc.state.font);
+        if (font.textMetric) throw Error("StandardWasm " + entry + ": drawing with the stock " + description.face + " font is not implemented");
+        if (description.escapement !== 0 || description.orientation !== 0 || description.width !== 0)
+            throw Error("StandardWasm " + entry + ": rotated or width-scaled fonts are not implemented");
+        const metric = new DataView(text.textMetric(description).buffer);
+        return {
+            description, mode: glyphMode(entry, description),
+            height: metric.getInt32(0, true), ascent: metric.getInt32(4, true),
+            externalLeading: metric.getInt32(16, true), aveCharWidth: metric.getInt32(20, true)
+        };
+    }
+
+    // Draws one run of glyphs whose cell's top-left is the logical point (left, top), with the
+    // given integer advances. clip: an extra device rectangle (ETO_CLIPPED) or null. Fills the cell
+    // with the background colour in OPAQUE mode, blends the glyph coverage with the text colour,
+    // then draws underline and strike-out bars. Text ignores the ROP2 mix mode.
+    function drawGlyphRun(dc, entry, font, left, top, units, advances, clip) {
+        const width = advances.reduce((sum, value) => sum + value, 0);
+        const [deviceLeft, deviceTop] = toDevice(dc, left, top);
+        let region = effectiveClip(dc);
+        if (clip) region = Region.intersectRegions(region, Region.rectRegion(...clip));
+        const textPixel = pixelOf(entry, dc.state.textColor);
+        const { description, mode } = font;
+        const face = actualFace(description.face);
+        const glyphs = glyphSet(face, description.weight, description.italic, description.height, mode);
+        if (!glyphs) throw Error("StandardWasm " + entry + ": drawing " + face + " " + description.height + " (weight " +
+            description.weight + (description.italic ? ", italic" : "") + ") is outside the Windows glyph snapshot (decision 0117)");
+        const baseline = deviceTop + font.ascent;
+        // Coverage box of the whole run.
+        const placed = [];
+        let pen = deviceLeft, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        units.forEach((unit, i) => {
+            const glyph = glyphs.get(unit);
+            if (!glyph) throw Error("StandardWasm " + entry + ": U+" + unit.toString(16).padStart(4, "0") +
+                " in " + face + " is outside the Windows glyph snapshot (decision 0117)");
+            if (glyph.width) {
+                const x = pen + glyph.left, y = baseline + glyph.top;
+                placed.push([glyph, x, y]);
+                minX = Math.min(minX, x); minY = Math.min(minY, y);
+                maxX = Math.max(maxX, x + glyph.width); maxY = Math.max(maxY, y + glyph.height);
+            }
+            pen += advances[i];
+        });
+        // OPAQUE mode fills the text cell joined with the glyphs' coverage box, widened by one
+        // pixel on each side for ClearType (Stage 383).
+        if (dc.state.bkMode === 2) {
+            const box = [deviceLeft, deviceTop, deviceLeft + width, deviceTop + font.height];
+            if (placed.length) box.splice(0, 4, Math.min(box[0], minX), Math.min(box[1], minY), Math.max(box[2], maxX), Math.max(box[3], maxY));
+            if (mode === "clearType") { box[0]--; box[2]++; }
+            const rects = Region.clipRect(box, region);
+            if (rects.length) surfaceOf(dc, entry).patternBlt(onSurface(dc, rects), pixelOf(entry, dc.state.bkColor), 0xf0);
+        }
+        if (placed.length) {
+            const channels = channelsOf(mode), cap = maxLevel[mode];
+            const boxWidth = maxX - minX, boxHeight = maxY - minY;
+            const coverage = new Uint8Array(boxWidth * boxHeight * channels);
+            // Overlapping glyphs add their levels, clamped to the mode's maximum.
+            for (const [glyph, x, y] of placed)
+                for (let row = 0; row < glyph.height; row++)
+                    for (let column = 0; column < glyph.width * channels; column++) {
+                        const at = ((y - minY + row) * boxWidth + (x - minX)) * channels + column;
+                        coverage[at] = Math.min(cap, coverage[at] + glyph.levels[row * glyph.width * channels + column]);
+                    }
+            const surface = surfaceOf(dc, entry);
+            const [ox, oy] = dc.origin ?? [0, 0];
+            const text = [textPixel >>> 16 & 0xff, textPixel >>> 8 & 0xff, textPixel & 0xff];
+            for (const [l, t, r, b] of Region.clipRect([minX, minY, maxX, maxY], region)) {
+                const block = surface.read(l + ox, t + oy, r - l, b - t);
+                for (let y = t, k = 0; y < b; y++)
+                    for (let x = l; x < r; x++, k++) {
+                        const at = ((y - minY) * boxWidth + (x - minX)) * channels;
+                        const destination = block[k];
+                        const levels = channels === 3 ? [coverage[at], coverage[at + 1], coverage[at + 2]] : [coverage[at], coverage[at], coverage[at]];
+                        // Untouched pixels keep everything, including the high byte. Any other is
+                        // rewritten with a zero high byte, as GDI does; a fully covered ClearType
+                        // pixel gets the exact text colour.
+                        if (levels[0] === 0 && levels[1] === 0 && levels[2] === 0) continue;
+                        if (mode === "clearType" && levels[0] === 6 && levels[1] === 6 && levels[2] === 6) { block[k] = textPixel; continue; }
+                        let pixel = 0;
+                        for (let c = 0; c < 3; c++) {
+                            const shift = 16 - 8 * c;
+                            pixel |= blendChannel(mode, levels[c], text[c], destination >>> shift & 0xff) << shift;
+                        }
+                        block[k] = pixel >>> 0;
+                    }
+                surface.write(l + ox, t + oy, r - l, b - t, block);
+            }
+        }
+        if (description.underline || description.strikeOut) {
+            const decoration = decorationOf(face, description.weight, description.italic, description.height);
+            const bars = [];
+            if (description.underline) bars.push([baseline - decoration.underscorePosition, decoration.underscoreSize]);
+            if (description.strikeOut) bars.push([baseline - decoration.strikeoutPosition, decoration.strikeoutSize]);
+            for (const [y, size] of bars) {
+                const rects = Region.clipRect([deviceLeft, y, deviceLeft + width, y + size], region);
+                if (rects.length) surfaceOf(dc, entry).patternBlt(onSurface(dc, rects), textPixel, 0xf0);
+            }
+        }
+        return width;
+    }
+
+    // ExtTextOutW's work, shared by TextOutW and DrawTextW: alignment, TA_UPDATECP, ETO_OPAQUE
+    // and ETO_CLIPPED around drawGlyphRun. rect is a logical [l, t, r, b] or null.
+    function extTextOut(state, entry, hdc, x, y, options, rect, units, dx) {
+        const dc = dcOf(hdc);
+        if (!dc) return 0;
+        const known = 2 | 4; // ETO_OPAQUE | ETO_CLIPPED
+        if (options & ~known) throw Error("StandardWasm " + entry + ": options 0x" + (options & ~known).toString(16) + " are not implemented");
+        const deviceClip = rect ? deviceRect(dc, ...rect) : null;
+        if ((options & 2) && deviceClip && !Region.isEmptyRect(deviceClip)) {
+            const rects = Region.clipRect(deviceClip, effectiveClip(dc));
+            if (rects.length) surfaceOf(dc, entry).patternBlt(onSurface(dc, rects), pixelOf(entry, dc.state.bkColor), 0xf0);
+        }
+        if (units.length === 0) return 1;
+        const font = drawableFont(dc, entry);
+        const advances = dx ?? text.advances(font.description, units);
+        const width = advances.reduce((sum, value) => sum + value, 0);
+        const align = dc.state.textAlign;
+        if (align & ~(1 | 6 | 24)) throw Error("StandardWasm " + entry + ": text alignment 0x" + align.toString(16) + " is not implemented");
+        if (align & 1) [x, y] = dc.state.position;
+        const horizontal = align & 6, vertical = align & 24;
+        const left = horizontal === 2 ? x - width : horizontal === 6 ? x - Math.ceil(width / 2) : x;
+        const top = vertical === 8 ? y - font.height : vertical === 24 ? y - font.ascent : y;
+        drawGlyphRun(dc, entry, font, left, top, units, advances, (options & 4) && deviceClip ? deviceClip : null);
+        if (align & 1) dc.state.position = [horizontal === 2 ? x - width : horizontal === 6 ? x : x + width, y];
+        return 1;
+    }
+
+    function readUnits(state, entry, pointer, count) {
+        if (count === 0) return [];
+        if (count === -1) {
+            const units = [];
+            for (let at = pointer >>> 0; ; at += 2) {
+                const unit = guest(state, entry, at, 2).getUint16(0, true);
+                if (unit === 0) return units;
+                units.push(unit);
+            }
+        }
+        const view = guest(state, entry, pointer, count * 2);
+        return Array.from({ length: count }, (_, i) => view.getUint16(2 * i, true));
+    }
+
+    // DrawTextW / DrawTextExW: layout (gdi-drawtext.mjs), then one ExtTextOut per tab segment,
+    // clipped to the rectangle unless DT_NOCLIP, and the mnemonic underline.
+    function drawText(state, entry, hdc, pointer, count, rectPointer, format, paramsPointer) {
+        const dc = dcOf(hdc);
+        if (!dc) return 0;
+        const units = readUnits(state, entry, pointer, count);
+        const rectView = guest(state, entry, rectPointer, 16);
+        const rect = readInts(rectView, 4);
+        let params = null, paramsView = null;
+        if ((paramsPointer >>> 0) !== 0) {
+            paramsView = guest(state, entry, paramsPointer, 20);
+            const [size, tabLength, leftMargin, rightMargin] = readInts(paramsView, 4);
+            if (size !== 20) return 0;
+            params = { tabLength, leftMargin, rightMargin };
+        }
+        const font = drawableFont(dc, entry);
+        // DrawText kerns (Stage 383: "Tr" is a pixel tighter than TextOutW draws it).
+        const measure = run => run.length ? text.kernedAdvances(font.description, run).reduce((sum, value) => sum + value, 0) : 0;
+        const layout = layoutDrawText({ entry, units, format, rect, params, metric: font, measure });
+        const flags = format & DT.TABSTOP ? format & ~0xff00 : format;
+        if (!(flags & DT.CALCRECT)) {
+            if (dc.state.textAlign !== 0) throw Error("StandardWasm " + entry + ": drawing with a text alignment other than TA_TOP | TA_LEFT is not implemented");
+            const clip = flags & DT.NOCLIP ? null : deviceRect(dc, ...rect);
+            const hide = (flags & DT.HIDEPREFIX) !== 0, only = (flags & DT.PREFIXONLY) !== 0;
+            for (const line of layout.lines)
+                line.segments.forEach((segment, index) => {
+                    const advances = text.kernedAdvances(font.description, segment.units);
+                    if (!only && segment.units.length) drawGlyphRun(dc, entry, font, line.x + segment.offset, line.y, segment.units, advances, clip);
+                    if (!hide && line.prefix && line.prefix.segment === index) {
+                        // A one-pixel bar in the text colour under the mnemonic character, one pixel
+                        // below the baseline, spanning that character's advance.
+                        const start = advances.slice(0, line.prefix.index).reduce((sum, value) => sum + value, 0);
+                        const x = line.x + segment.offset + start;
+                        const [l, t] = toDevice(dc, x, line.y + font.ascent + 1);
+                        let region = effectiveClip(dc);
+                        if (clip) region = Region.intersectRegions(region, Region.rectRegion(...clip));
+                        const rects = Region.clipRect([l, t, l + advances[line.prefix.index], t + 1], region);
+                        if (rects.length) surfaceOf(dc, entry).patternBlt(onSurface(dc, rects), pixelOf(entry, dc.state.textColor), 0xf0);
+                    }
+                });
+        }
+        if (layout.calcRect) writeInts(rectView, layout.calcRect);
+        if (layout.modified && (flags & DT.MODIFYSTRING)) {
+            const view = guest(state, entry, pointer, (layout.modified.length + 1) * 2);
+            layout.modified.forEach((unit, i) => view.setUint16(2 * i, unit, true));
+            view.setUint16(2 * layout.modified.length, 0, true);
+        }
+        if (paramsView) paramsView.setInt32(16, layout.lengthDrawn, true);
+        return layout.value;
+    }
 
     function setOrigin(state, hdc, field, x, y, previous, relative, entry) {
         const dc = dcOf(hdc);
@@ -933,6 +1155,12 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
                 fillDevice(dc, "user32!FrameRect", edge, pixel, 0xf0, "rop3");
             return 1;
         },
+        DrawTextW(state, hdc, pointer, count, rect, format) {
+            return drawText(state, "user32!DrawTextW", hdc, pointer, count, rect, format, 0);
+        },
+        DrawTextExW(state, hdc, pointer, count, rect, format, params) {
+            return drawText(state, "user32!DrawTextExW", hdc, pointer, count, rect, format, params);
+        },
         GetSysColor(state, index) { return index >= 0 && index < systemColors.length ? systemColors[index] : 0; },
         GetSysColorBrush(state, index) { return systemBrush(index); }
     };
@@ -983,6 +1211,37 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             return { surface: surfaceOf(dc, "gdiplus!GdipCreateFromHDC"), origin: [...(dc.origin ?? [0, 0])],
                 clip: effectiveClip(dc).map(rect => [...rect]),
                 offset: [dc.state.viewportOrg[0] - dc.state.windowOrg[0], dc.state.viewportOrg[1] - dc.state.windowOrg[1]] };
+        },
+        // Premultiplied-alpha compositing for other drawing hosts (uxtheme, decision 0125).
+        // rect and clip are logical [l, t, r, b] (clip may be null); sample(x, y) gets the offset
+        // inside rect and returns a premultiplied 0xAARRGGBB pixel or null. Each channel, alpha
+        // included, becomes src + (dst * (255 - a) + 127) / 255, as AlphaBlend with AC_SRC_ALPHA
+        // does. Returns false for a handle that is not a live DC.
+        composite(hdc, entry, rect, clip, sample) {
+            const dc = dcOf(hdc);
+            if (!dc) return false;
+            const [left, top] = toDevice(dc, rect[0], rect[1]);
+            let region = Region.intersectRegions(Region.rectRegion(...deviceRect(dc, ...rect)), effectiveClip(dc));
+            if (clip) region = Region.intersectRegions(region, Region.rectRegion(...deviceRect(dc, ...clip)));
+            const surface = surfaceOf(dc, entry);
+            const [ox, oy] = dc.origin ?? [0, 0];
+            for (const [l, t, r, b] of region) {
+                const block = surface.read(l + ox, t + oy, r - l, b - t);
+                for (let y = t, k = 0; y < b; y++)
+                    for (let x = l; x < r; x++, k++) {
+                        const source = sample(x - left, y - top);
+                        if (source === null) continue;
+                        const alpha = source >>> 24, destination = block[k];
+                        let pixel = 0;
+                        for (let shift = 0; shift < 32; shift += 8) {
+                            const value = (source >>> shift & 0xff) + Math.floor(((destination >>> shift & 0xff) * (255 - alpha) + 127) / 255);
+                            pixel |= Math.min(255, value) << shift;
+                        }
+                        block[k] = pixel >>> 0;
+                    }
+                surface.write(l + ox, t + oy, r - l, b - t, block);
+            }
+            return true;
         },
         debug: { get lastDIBits() { return lastDIBits; }, objectCount: () => live }
     };

@@ -44,7 +44,12 @@ export async function runGdiStage({ stage, fixture, assemblyFile, browserExpecte
         "/host/gdi-backend-canvas.mjs": join(hostDirectory, "gdi-backend-canvas.mjs"),
         "/host/gdi-region.mjs": join(hostDirectory, "gdi-region.mjs"),
         "/host/text-host.mjs": join(hostDirectory, "text-host.mjs"),
-        "/host/gdi-font-metrics.json": join(hostDirectory, "gdi-font-metrics.json")
+        "/host/gdi-font-metrics.json": join(hostDirectory, "gdi-font-metrics.json"),
+        "/host/gdi-glyphs.mjs": join(hostDirectory, "gdi-glyphs.mjs"),
+        "/host/gdi-glyphs.json": join(hostDirectory, "gdi-glyphs.json"),
+        "/host/gdi-drawtext.mjs": join(hostDirectory, "gdi-drawtext.mjs"),
+        "/host/uxtheme-host.mjs": join(hostDirectory, "uxtheme-host.mjs"),
+        "/host/uxtheme-aero.json": join(hostDirectory, "uxtheme-aero.json")
     };
     const browser = await chromium.launch({ channel: "msedge" });
     try {
@@ -60,6 +65,7 @@ export async function runGdiStage({ stage, fixture, assemblyFile, browserExpecte
         const results = await page.evaluate(async ({ cases, count }) => {
             const native = await import("/native-imports.mjs");
             const { createGdiHost } = await import("/host/gdi-host.mjs");
+            const { createUxThemeHost } = await import("/host/uxtheme-host.mjs");
             const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
             const { instance: { exports: build } } = await WebAssembly.instantiate(bytes[0]);
             const capacity = 1 << 22;
@@ -92,9 +98,10 @@ export async function runGdiStage({ stage, fixture, assemblyFile, browserExpecte
                 const module = await WebAssembly.compile(code);
                 // A fresh GDI host, memory and last-error state per kernel: one launch each.
                 const gdi = createGdiHost();
+                const uxtheme = createUxThemeHost({ gdi });
                 const memory = new WebAssembly.Memory({ initial: 1 });
                 const state = { system: 0, pinvoke: 0, memory };
-                const imports = native.nativeImports(module, { ...native.windowsScalars, ...gdi.registry }, state);
+                const imports = native.nativeImports(module, { ...native.windowsScalars, ...gdi.registry, ...uxtheme.registry }, state);
                 if (WebAssembly.Module.imports(module).some(entry => entry.module === "standardwasm:resources" && entry.name === "memory"))
                     imports["standardwasm:resources"] = { memory };
                 const instance = await WebAssembly.instantiate(module, imports);

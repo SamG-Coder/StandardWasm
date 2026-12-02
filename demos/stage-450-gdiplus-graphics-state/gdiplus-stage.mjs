@@ -50,6 +50,9 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         "/host/gdi-region.mjs": join(hostDirectory, "gdi-region.mjs"),
         "/host/text-host.mjs": join(hostDirectory, "text-host.mjs"),
         "/host/gdi-font-metrics.json": join(hostDirectory, "gdi-font-metrics.json"),
+        "/host/gdi-glyphs.mjs": join(hostDirectory, "gdi-glyphs.mjs"),
+        "/host/gdi-glyphs.json": join(hostDirectory, "gdi-glyphs.json"),
+        "/host/gdi-drawtext.mjs": join(hostDirectory, "gdi-drawtext.mjs"),
         "/host/gdiplus-host.mjs": join(hostDirectory, "gdiplus-host.mjs"),
         "/host/gdiplus-raster.mjs": join(hostDirectory, "gdiplus-raster.mjs")
     };

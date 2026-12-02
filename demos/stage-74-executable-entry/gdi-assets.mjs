@@ -3,8 +3,9 @@ import { join } from "node:path";
 // The lane D drawing modules a launch serves beside resource-host.mjs (decisions 0116 and 0135).
 export function gdiAssets(route, stage) {
     return [
-        ...["gdi-host", "gdi-region", "gdi-backend-canvas", "text-host", "gdiplus-host", "gdiplus-raster"].map(name =>
+        ...["gdi-host", "gdi-region", "gdi-backend-canvas", "text-host", "gdi-glyphs", "gdi-drawtext", "uxtheme-host", "gdiplus-host", "gdiplus-raster"].map(name =>
             [route + "/" + name + ".mjs", ["text/javascript", join(stage, name + ".mjs")]]),
-        [route + "/gdi-font-metrics.json", ["application/json", join(stage, "gdi-font-metrics.json")]]
+        ...["gdi-font-metrics", "gdi-glyphs", "uxtheme-aero"].map(name =>
+            [route + "/" + name + ".json", ["application/json", join(stage, name + ".json")]])
     ];
 }
