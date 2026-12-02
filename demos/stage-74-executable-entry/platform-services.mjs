@@ -6,7 +6,8 @@
 // agree. apartment: the COM apartment the runtime gave the main thread, "sta" for an
 // [STAThread] Main such as WinForms (the default), "mta" otherwise. registry: the read-only
 // browser registry snapshot (advapi-host.mjs documents the default). filesystem: the launch's
-// platform.win32FileSystem, whose mount holds the files of file-host.mjs (decision 0119).
+// platform.win32FileSystem, whose mount holds the files of file-host.mjs (decision 0119). culture: the
+// launch culture { locale, uiLanguages } (decision 0124); by default the page's navigator languages.
 import { windowsPointers } from "../../scripts/native-imports.mjs";
 import { createAdvapiRegistry } from "./advapi-host.mjs";
 import { createCommonControlsRegistry } from "./comctl-host.mjs";
@@ -16,8 +17,8 @@ import { createKernel32Registry } from "./kernel32-host.mjs";
 import { createOleRegistry } from "./ole-host.mjs";
 export { createWindowState } from "./window-state.mjs";
 
-export function createPlatformServices({ windows, apartment = "sta", registry, filesystem }) {
-    return { ...windowsPointers, ...createKernel32Registry({ windows }), ...createOleRegistry({ apartment }),
+export function createPlatformServices({ windows, apartment = "sta", registry, filesystem, culture }) {
+    return { ...windowsPointers, ...createKernel32Registry({ windows, culture }), ...createOleRegistry({ apartment }),
         ...createAdvapiRegistry(registry ? { snapshot: registry } : {}), ...createFileRegistry({ filesystem }),
         ...createCommonControlsRegistry(), ...createImmRegistry({ windows }) };
 }
