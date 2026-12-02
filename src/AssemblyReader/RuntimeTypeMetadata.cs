@@ -55,7 +55,8 @@ namespace PeLibrary
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, coded >> 2, "System", "RuntimeType");
         }
 
-        internal const int GenericKind = 1, GenericDefinition = 2, GenericArguments = 3, EnumKind = 4, ValueKind = 5;
+        internal const int GenericKind = 1, GenericDefinition = 2, GenericArguments = 3, EnumKind = 4, ValueKind = 5,
+            GenericDefinitionKind = 6; // #315: Type.IsGenericTypeDefinition
 
         internal static bool IsValueKindCandidate(int flags) => (flags & 0x2857) == 0x0806;
 
@@ -70,6 +71,7 @@ namespace PeLibrary
             else if (access != 0x0046) return 0;
             else if ((flags & 0x0800) != 0)
                 operation = MatchesAscii(image, heaps, name, "get_IsGenericType") ? GenericKind :
+                    MatchesAscii(image, heaps, name, "get_IsGenericTypeDefinition") ? GenericDefinitionKind :
                     MatchesAscii(image, heaps, name, "get_IsEnum") ? EnumKind : 0;
             else operation = MatchesAscii(image, heaps, name, "GetGenericTypeDefinition") ? GenericDefinition :
                 MatchesAscii(image, heaps, name, "GetGenericArguments") ? GenericArguments : 0;
@@ -83,7 +85,7 @@ namespace PeLibrary
             int end = SignatureReader.ReadInstance(image, heaps, MethodDefinitions.ReadColumn(image, layout, row, 4), 0, cursor);
             if (end < 0) return 0;
             if (operation == GenericArguments && !SignatureReader.TakeElement(image, cursor, end, 0x1d)) return 0;
-            bool result = operation == GenericKind || operation == EnumKind || operation == ValueKind ?
+            bool result = operation == GenericKind || operation == GenericDefinitionKind || operation == EnumKind || operation == ValueKind ?
                 SignatureReader.TakeElement(image, cursor, end, SignatureReader.Boolean) :
                 SignatureReader.ReadClass(image, cursor, end) == declaring << 2;
             return result && cursor[0] == end &&
