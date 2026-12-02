@@ -17,6 +17,8 @@ namespace PortableCompiler
         internal readonly int[] TypeFullNameFixups = new int[1];
         // Decision 0110: the first Type-class receiver of a descriptor read (owner, row, IL offset).
         internal readonly int[] TypeClassRead = { -1, 0, 0 };
+        // #288: the first `isinst RuntimeAssembly`, located if the program allocates an Assembly subclass.
+        internal readonly int[] RuntimeAssemblyTest = { -1, 0, 0 };
         // Decision 0110: the first FullName read, located if a generic descriptor needs its text.
         internal readonly int[] FullNameRead = { -1, 0, 0 };
         internal readonly int[] TypeGenericKindFixups = new int[1];
