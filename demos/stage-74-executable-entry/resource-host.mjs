@@ -8,6 +8,7 @@ import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32Impo
 import { createWindowsVersionHost, windowsVersionModule } from "./windows-version.mjs";
 import { createPlatformServices } from "./platform-services.mjs";
 import { createGdiHost } from "./gdi-host.mjs";
+import { createGdiPalettes } from "./gdi-palettes.mjs";
 import { createGdiplusHost } from "./gdiplus-host.mjs";
 import { createUxThemeHost } from "./uxtheme-host.mjs";
 
@@ -259,7 +260,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         } : { ...windowsScalars, ...windowsClock, ...services };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
-        gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities });
+        gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities, extensions: [createGdiPalettes] });
         Object.assign(registry, gdi.registry);
         Object.assign(registry, createGdiplusHost({ gdi }).registry); // lane D2, decision 0135
         // Lane D, decision 0125: uxtheme draws through the same GDI host.

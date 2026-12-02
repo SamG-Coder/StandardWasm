@@ -11,11 +11,21 @@ Before this decision the GDI host had only a stock `DEFAULT_PALETTE` placeholder
 
 ## Decision
 
-`gdi-host.mjs` keeps palettes as `{ kind: "palette", entries: Uint8Array }`: PALETTEENTRY bytes
-(red, green, blue, flags), minted with the palette tag (0x08).
-- **New entries:** `CreatePalette`, `GetPaletteEntries`, `SetPaletteEntries`,
-  `GetNearestPaletteIndex`, `SelectPalette`, `RealizePalette` and `GetSystemPaletteEntries`.
-- **New exports:** `gdi.createPalette(values)` and `gdi.paletteEntries(handle)`.
+Palettes are gdi-host objects `{ kind: "palette", entries: Uint32Array }`, minted with the palette
+tag (0x08). Each entry is a PALETTEENTRY value: red | green << 8 | blue << 16 | flags << 24.
+- **The extension hook:** `createGdiHost({ extensions })` takes extensions, each
+  `context => ({ Entry: fn })`, registered as `gdi32!Entry`. An extension may not redefine an
+  entry. The context holds `mint`, `release`, `objectOf`, `dcOf`, `retain`, `guest`, `stock(index)`,
+  `clrInvalid` and the tags. This is the shape lane D agreed on #329.
+- **`gdi-palettes.mjs`:** the first extension. It holds `CreatePalette`, `GetPaletteEntries`,
+  `SetPaletteEntries`, `GetNearestPaletteIndex`, `SelectPalette` (its own semantics, not
+  gdi-host's `select()`), `RealizePalette` and `GetSystemPaletteEntries`. `resource-host.mjs`
+  passes it in.
+- **What stays in gdi-host:**
+  - `GetObject`'s palette branch
+  - `DEFAULT_PALETTE`'s measured entries
+  - the deletion rule for selected palettes, since an extension cannot redefine `DeleteObject`
+  - the `gdi.createPalette(values)` and `gdi.paletteEntries(handle)` exports
 - **GDI+:** `GdipCreateHalftonePalette` lives in `gdiplus-images.mjs`. It mints a new palette from
   `gdiplus-halftone.mjs`, a snapshot of the 256 entries Windows GDI+ returns.
 

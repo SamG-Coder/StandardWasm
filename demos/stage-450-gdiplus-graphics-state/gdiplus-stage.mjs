@@ -61,7 +61,8 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         "/host/gdiplus-host.mjs": join(hostDirectory, "gdiplus-host.mjs"),
         "/host/gdiplus-raster.mjs": join(hostDirectory, "gdiplus-raster.mjs"),
         "/host/gdiplus-images.mjs": join(hostDirectory, "gdiplus-images.mjs"),
-        "/host/gdiplus-halftone.mjs": join(hostDirectory, "gdiplus-halftone.mjs")
+        "/host/gdiplus-halftone.mjs": join(hostDirectory, "gdiplus-halftone.mjs"),
+        "/host/gdi-palettes.mjs": join(hostDirectory, "gdi-palettes.mjs")
     };
     for (const file of [...extensions.map(extension => extension.file), ...assets]) modules["/host/" + file] = join(hostDirectory, file);
     for (const name of [...Object.keys(browserExpected), ...Object.keys(tolerances)])
@@ -81,6 +82,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
             const native = await import("/native-imports.mjs");
             const { createGdiHost } = await import("/host/gdi-host.mjs");
             const { createGdiplusHost } = await import("/host/gdiplus-host.mjs");
+            const { createGdiPalettes } = await import("/host/gdi-palettes.mjs");
             const extensions = await Promise.all(extensionModules.map(async ({ file, export: name }) => (await import("/host/" + file))[name]));
             const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
             const { instance: { exports: build } } = await WebAssembly.instantiate(bytes[0]);
@@ -113,7 +115,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                 const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
                 const module = await WebAssembly.compile(code);
                 // A fresh GDI host, memory and last-error state per kernel: one launch each.
-                const gdi = createGdiHost();
+                const gdi = createGdiHost({ extensions: [createGdiPalettes] });
                 const gdiplus = createGdiplusHost({ gdi, extensions });
                 const memory = new WebAssembly.Memory({ initial: 1 });
                 const state = { system: 0, pinvoke: 0, memory };
