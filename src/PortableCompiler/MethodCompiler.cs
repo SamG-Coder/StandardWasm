@@ -947,6 +947,8 @@ namespace PortableCompiler
                         frame, records, objects, catchRegion);
                     CoreStringPointer.Lower(image, layout, heaps, source, body, records);
                     CoreStringConcat.Lower(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
+                    // Buffer.Memmove<char> into a fresh FastAllocateString result (String.Insert and friends).
+                    FreshStringMoves.Lower(image, layout, heaps, records, catchRegion);
                     CoreStringPointerConstructor.LowerCopy(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
                     if (falseBooleans.IsClone(bases[owner] + source, current))
                     {

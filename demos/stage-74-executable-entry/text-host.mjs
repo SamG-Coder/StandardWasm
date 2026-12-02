@@ -7,7 +7,8 @@
 // produce, gdi-font-metrics.json holds Windows-captured TEXTMETRICW records and advance widths
 // (tools/GdiFontMetrics). Those are exact. Other faces, weights or sizes fall back to the
 // backend's measurement rounded per glyph. That is not Windows parity, so the host reports each
-// such font once through onApproximateFont (a console warning by default).
+// such font once through onApproximateFont (a console warning by default). DrawText also kerns,
+// from the snapshot's printable-ASCII kerning pairs (decision 0117).
 
 import snapshot from "./gdi-font-metrics.json" with { type: "json" };
 
@@ -22,12 +23,21 @@ const rangeIndex = new Map();
     for (const [first, last] of snapshot.ranges) for (let unit = first; unit <= last; unit++) rangeIndex.set(unit, next++);
 }
 
+// Kerning pairs (printable ASCII only): (first << 16 | second) -> amount.
+function kerningPairs(base64) {
+    const bytes = decode(base64), pairs = new Map();
+    for (let at = 0; at < bytes.length; at += 5)
+        pairs.set((bytes[at] | bytes[at + 1] << 8) << 16 | (bytes[at + 2] | bytes[at + 3] << 8), (bytes[at + 4] << 24) >> 24);
+    return pairs;
+}
+
 const records = new Map(snapshot.fonts.map(font => [
     font.face.toLowerCase() + "|" + font.weight + "|" + font.italic + "|" + font.height,
-    { textMetric: decode(font.textMetric), advances: decode(font.advances) }
+    { textMetric: decode(font.textMetric), advances: decode(font.advances), kerning: kerningPairs(font.kerning) }
 ]));
 
-// LOGFONTW fields (x86): lfHeight at 0, lfWeight at 16, lfItalic at 20, lfFaceName at 28.
+// LOGFONTW fields (x86): lfHeight 0, lfWidth 4, lfEscapement 8, lfOrientation 12, lfWeight 16,
+// lfItalic 20, lfUnderline 21, lfStrikeOut 22, lfQuality 26, lfFaceName 28.
 export function describeLogFont(bytes) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let face = "";
@@ -36,7 +46,9 @@ export function describeLogFont(bytes) {
         if (unit === 0) break;
         face += String.fromCharCode(unit);
     }
-    return { height: view.getInt32(0, true), weight: view.getInt32(16, true), italic: bytes[20] !== 0, face };
+    return { height: view.getInt32(0, true), weight: view.getInt32(16, true), italic: bytes[20] !== 0, face,
+        width: view.getInt32(4, true), escapement: view.getInt32(8, true), orientation: view.getInt32(12, true),
+        underline: bytes[21] !== 0, strikeOut: bytes[22] !== 0, quality: bytes[26] };
 }
 
 function makeLogFont(height, weight, face) {
@@ -63,7 +75,7 @@ export const stockLogFonts = Object.freeze({
 // HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\FontSubstitutes entries for the logical
 // dialog faces, as Windows 11 ships them.
 const substitutes = new Map([["ms shell dlg", "Microsoft Sans Serif"], ["ms shell dlg 2", "Tahoma"]]);
-const actualFace = face => substitutes.get(face.toLowerCase()) ?? face;
+export const actualFace = face => substitutes.get(face.toLowerCase()) ?? face;
 
 export function createTextHost(backend, onApproximateFont = font =>
     console.warn("StandardWasm GDI: " + font.face + " " + font.height + " (weight " + font.weight +
@@ -115,7 +127,30 @@ export function createTextHost(backend, onApproximateFont = font =>
         return bytes;
     }
 
+    // DrawText's advances: GDI's widths adjusted by the font's kerning pairs (TextOutW and
+    // GetTextExtentPoint32W do not kern). The snapshot records printable ASCII pairs; a pair with
+    // another character is taken as unkerned and reported once per font.
+    function kernedAdvances(font, codeUnits) {
+        const result = advances(font, codeUnits);
+        const measured = record(font);
+        if (!measured) return result;
+        for (let i = 0; i + 1 < codeUnits.length; i++) {
+            const first = codeUnits[i], second = codeUnits[i + 1];
+            if (first < 0x20 || first > 0x7e || second < 0x20 || second > 0x7e) {
+                const name = "kerning|" + font.face + "|" + font.height + "|" + font.weight + "|" + font.italic;
+                if (!reported.has(name)) {
+                    reported.add(name);
+                    onApproximateFont({ ...font, reason: "kerning pairs with non-ASCII characters are outside the Windows metrics snapshot" });
+                }
+                continue;
+            }
+            result[i] += measured.kerning.get(first << 16 | second) ?? 0;
+        }
+        return result;
+    }
+
     return {
+        kernedAdvances,
         // A font object's measurable description from its LOGFONTW bytes.
         describe: describeLogFont,
         // GetTextFaceW reports the requested face for a substituted one ("MS Shell Dlg"), while
