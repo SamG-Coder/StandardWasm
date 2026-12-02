@@ -33,8 +33,24 @@ public static unsafe class FrameTracking
         return result;
     }
 
+    // A pump step for the browser run: PeekMessage(PM_REMOVE), then DispatchMessage.
+    private static readonly int[] taken = new int[7];
+    public static int TakenWord(int index) => taken[index];
+    public static int PumpOne()
+    {
+        int* message = stackalloc int[7];
+        if (PeekMessageW(message, default, 0, 0, 1).Value == 0) return 0;
+        for (int i = 0; i < 7; i++) taken[i] = message[i];
+        DispatchMessageW(message);
+        return 1;
+    }
+
     [DllImport("USER32.dll", ExactSpelling = true)]
     private static extern LRESULT DefWindowProcW(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam);
+    [DllImport("USER32.dll", ExactSpelling = true)]
+    private static extern BOOL PeekMessageW(int* message, HWND hwnd, uint minimum, uint maximum, uint flags);
+    [DllImport("USER32.dll", ExactSpelling = true)]
+    private static extern LRESULT DispatchMessageW(int* message);
 }
 
 namespace Windows.Win32.Foundation

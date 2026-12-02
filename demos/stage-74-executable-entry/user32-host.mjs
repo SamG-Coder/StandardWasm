@@ -120,6 +120,9 @@ export function createUser32Registry(windows) {
     const mouse = mouseState(windows);
     const show = createWindowShow(windows);
     const frame = createWindowFrame(windows);
+    // Stage 445: the move/size loop positions windows through the geometry host's SetWindowPos.
+    mouse.useSetWindowPosition((hwnd, x, y, width, height, flags) =>
+        geometry.entries["user32!SetWindowPos"]({ memory: windows.guestMemory(), system: 0 }, hwnd, 0, x, y, width, height, flags));
     return {
         ...geometry.entries,
         // Stage 440: mouse capture and tracking, coordinates, cursors and the mouse metrics.

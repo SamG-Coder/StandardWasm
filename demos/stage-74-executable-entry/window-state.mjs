@@ -218,6 +218,10 @@ export function createWindowState() {
         useMemory(guestMemory) {
             memory = guestMemory;
         },
+        // Stage 445: the move/size loop writes its RECT and MINMAXINFO there too.
+        guestMemory() {
+            return memory;
+        },
         // The launch stops being the foreground application (window-activation.mjs).
         deactivateThread() {
             if (activeWindow !== 0) deactivateThread();

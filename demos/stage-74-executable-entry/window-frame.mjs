@@ -288,8 +288,12 @@ export function createWindowFrame(windows) {
                     send(hwnd, close, 0, 0);
                     return 0;
                 }
+                // SC_MOVE and SC_SIZE run the move/size loop (mouse-input.mjs, Stage 445).
+                if ((wParam & 0xfff0) === 0xf010 || (wParam & 0xfff0) === 0xf000) return undefined;
                 throw Error(`StandardWasm: DefWindowProcW(WM_SYSCOMMAND 0x${(wParam & 0xfff0).toString(16)}) is not implemented by this host`);
             }
+            // Recorded (Stage 445): DefWindowProcW leaves a framed window's MINMAXINFO as proposed.
+            if (message === 0x0024 && familyOf(hwnd)) return 0;
             if (message === close) {
                 destroy(hwnd);
                 return 0;
