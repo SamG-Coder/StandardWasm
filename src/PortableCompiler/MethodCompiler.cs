@@ -948,6 +948,13 @@ namespace PortableCompiler
                         if (freshStringPin < 0) return freshStringPin;
                     }
                     // Decision 0138: a constant moveable-handle LocalAlloc request is diagnosed at the call.
+                    // A JIT-intrinsic placeholder that still calls itself would recurse forever.
+                    status = SelfCallPlaceholders.Check(image, layout, heaps, source, parameters, records, location);
+                    if (status < 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; }
+                        return status;
+                    }
                     status = NativeHeapImports.CheckConstantLocalAllocFlags(image, heaps, layout, records, catchRegion, location);
                     if (status < 0)
                     {
@@ -1106,7 +1113,8 @@ namespace PortableCompiler
                         }
                     }
 
-                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase) &&
+                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase,
+                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures)) &&
                         frameRoots != null)
                     {
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
@@ -4031,7 +4039,7 @@ namespace PortableCompiler
                             continue;
                         }
                         if (span == BranchIl.CharacterArrayAsSpan || span == BranchIl.ReadOnlyCharacterArraySpan ||
-                            span == BranchIl.Int32ArrayAsSpan ||
+                            span == BranchIl.Int32ArrayAsSpan || span == BranchIl.WritableByteArrayAsSpan ||
                             (span == BranchIl.SpanAsReadOnly || span == BranchIl.ByteSpanAsReadOnly) && opcode == 0x28 ||
                             span == BranchIl.ByteArrayAsSpan)
                         {

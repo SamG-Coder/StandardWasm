@@ -199,14 +199,13 @@ namespace PortableCompiler
                     spanType == SignatureTypes.ReadOnlyInt64Span ? 0x4c : 0;
                 // A ReadOnlySpan<uint> element is read with ldind.u4 (see ManagedReferenceSignatures).
                 bool unsignedWord = indirect == 0x4a && records[load] == LoadIndirect && records[load + 1] == 0x4b;
-                // A generic body reads the element with `ldobj T` (Number.TryParseBinaryIntegerStyle's
-                // ReadOnlySpan<TChar>); T must resolve to the span's own primitive element.
-                bool fused = indirect != 0
-                    ? records[load] == LoadIndirect && (records[load + 1] == indirect || unsignedWord) ||
-                        records[load] == LoadObject && PrimitiveBoxing.Element(bundle, image, layout, heaps, owner,
-                            records[load + 1], context, methodArguments, objects) == IndirectElement(indirect)
-                    : records[load] == LoadObjectIndirect;
-                if (!fused) return 0;
+                // #273: a generic body reads its element with ldobj !T (CoreLib's Any1SearchValues<T, TImpl>
+                // reads values[0] as ldobj TImpl). When the TypeSpec closes over the span's own primitive
+                // element, it is the same read as the matching ldind.
+                bool genericRead = indirect != 0 && records[load] == LoadObject &&
+                    ElementLoadObject(bundle, image, layout, heaps, owner, context, methodArguments, objects, records[load + 1], spanType);
+                if (indirect != 0 ? (records[load] != LoadIndirect || records[load + 1] != indirect && !unsignedWord) && !genericRead :
+                    records[load] != LoadObjectIndirect) return 0;
                 int vector = spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.ReadOnlyInt16Span ? SignatureTypes.Chars :
                     spanType == SignatureTypes.ReadOnlyByteSpan ? SignatureTypes.Bytes :
                     spanType == SignatureTypes.ReadOnlyInt32Span ? SignatureTypes.Ints :
@@ -230,11 +229,18 @@ namespace PortableCompiler
             return 1;
         }
 
-        // The CLI element type an ldind opcode reads: ldind.u2 char, ldind.u1 byte, ldind.i2 short,
-        // ldind.i4 int, ldind.i8 long.
-        private static int IndirectElement(int indirect) =>
-            indirect == 0x49 ? 0x03 : indirect == 0x47 ? 0x05 : indirect == 0x48 ? 0x06 : indirect == 0x4a ? 0x08 :
-            indirect == 0x4c ? 0x0a : 0;
+        // An ldobj TypeSpec token that names the read-only span's own primitive element type.
+        private static bool ElementLoadObject(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] objects, int token, int spanType)
+        {
+            if (((uint)token >> 24) != 0x1b) return false;
+            int location = ManagedReferenceSignatures.TypeSpecLocation(bundle, image, layout, heaps, owner, token & 0xffffff,
+                context, objects, methodArguments);
+            return spanType == SignatureTypes.ReadOnlyInt16Span ? location == SignatureTypes.Int16Location :
+                spanType == SignatureTypes.CharacterSpan ? location == SignatureTypes.CharacterLocation :
+                spanType == SignatureTypes.ReadOnlyInt32Span ? location == SignatureTypes.Int32Location :
+                spanType == SignatureTypes.ReadOnlyInt64Span && location == SignatureTypes.Int64Location;
+        }
 
         private static int[] FindSlice(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int context, int[] methodArguments, int[] records, int first, int spanType, int[] objects,
