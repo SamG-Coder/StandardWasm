@@ -84,6 +84,7 @@ and hands both to `GlobalizationNative_StartsWith`. The rule follows the coordin
   | `GlobalizationNative_StartsWith` | `lpTarget` (1), `lpSource` (3) | 46-52 |
   | `GlobalizationNative_EndsWith` | `lpTarget` (1), `lpSource` (3) | 54-60 |
   | `GlobalizationNative_GetSortKey` | `lpStr` (1) | 62-67 |
+  | `kernel32.dll!CompareStringEx` | `lpLocaleName` (0), `lpString1` (2), `lpString2` (4) | `winnls.h` `LPCWSTR`/`LPCWCH` |
 
   `pal_collation.c` only reads these through `ucol_strcoll`, `ucol_getSortKey`, collation element iterators and
   `usearch`. The search paths keep a `UStringSearch` in the sort handle's cache after the call, still pointing at
@@ -94,6 +95,13 @@ and hands both to `GlobalizationNative_StartsWith`. The rule follows the coordin
   Nothing may duplicate, store, advance or combine `p`. That load is then the pointer's only use, before or
   after the call. The rule is conservative: two loads on exclusive branches (`c ? IndexOf(p) : LastIndexOf(p)`)
   are rejected too.
+- **The NLS path.** `CompareInfo.NlsCompareString` passes its locale name and both strings to
+  `kernel32.dll!CompareStringEx`. Its `const` inputs only allow reads and are not retained after the call.
+  The approved key is the exact module, entry and argument index; the lengths, flags and reserved arguments
+  are excluded. The locale name's pin address stays on the stack (`ldloc P; conv.u`, consumed directly as
+  argument 0) instead of going through a pointer local. That form is accepted under the same direct-flow,
+  single-use rule. The browser host leaves `CompareStringEx` unregistered, so the NLS path compiles and
+  raises a located `EntryPointNotFoundException` if it is ever forced.
 - **Outputs stay -2:** `pMatchedLength`, `GetSortKey`'s `sortKey`, and every casing or normalization
   destination.
 

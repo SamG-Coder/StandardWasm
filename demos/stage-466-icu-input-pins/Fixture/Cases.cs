@@ -100,5 +100,23 @@ namespace IcuInputPins
             return Pack(Pack(Pack(0, Starts(h, "xxHello".AsSpan(2), "Hell", None)), Starts(h, native, "He", None)),
                 Ends(h, "say hello", native, IgnoreCase));
         }
+
+        // NlsCompareString's shape: the locale name and both spans pinned, passed straight to
+        // kernel32!CompareStringEx. Windows answers it; the browser host does not register the entry, so Edge
+        // reports a located EntryPointNotFoundException (a recorded difference in verify.mjs).
+        private static int NlsCompare(ReadOnlySpan<char> left, ReadOnlySpan<char> right)
+        {
+            fixed (char* name = "en-US")
+            fixed (char* pLeft = &MemoryMarshal.GetReference(left))
+            fixed (char* pRight = &MemoryMarshal.GetReference(right))
+                return Pal.CompareStringEx(name, 0, pLeft, left.Length, pRight, right.Length, null, null, (IntPtr)0);
+        }
+
+        // The pins live in NlsCompare, which has no exception clauses (decision 0112 skips methods that do).
+        public static long NlsShape()
+        {
+            try { return Pack(0, NlsCompare("apple", "Banana")); }
+            catch (EntryPointNotFoundException) { return Pack(0, 799); }
+        }
     }
 }
