@@ -149,9 +149,10 @@ namespace PortableCompiler
                 bool ranged = size == 8 && U32(image, (uint)start) == 0x1d010320 &&
                     U32(image, (uint)(start + 4)) == 0x08080013;
                 bool native = size == 6 && U32(image, (uint)start) == 0x0f010220 && U16(image, (uint)(start + 4)) == 0x0801;
-                if (type == WritableByteSpan)
-                    // #273: instance void .ctor(void*, int) gives a native byte view, as for characters.
-                    return ranged ? BranchIl.WritableByteArraySpan : native ? BranchIl.NativeByteSpan : 0;
+                // #273: instance void .ctor(void*, int) gives a native byte view, as for characters;
+                // .ctor(!0[]) falls through to the array conversion below.
+                if (type == WritableByteSpan && (ranged || native))
+                    return ranged ? BranchIl.WritableByteArraySpan : BranchIl.NativeByteSpan;
                 if (type == WritableInt32Span && native) return BranchIl.NativeInt32Span;
                 if (type == ReadOnlyByteSpan && ranged) return BranchIl.ReadOnlyByteArraySpan;
                 // instance void .ctor(void*, int), including ReadOnlySpan<char>'s native view (NativeSpanPins).
@@ -160,6 +161,7 @@ namespace PortableCompiler
                 return size == 6 && U32(image, (uint)start) == 0x1d010120 &&
                     U16(image, (uint)(start + 4)) == 0x0013
                     ? type == ReadOnlyByteSpan ? BranchIl.ByteArrayAsSpan : type == WritableInt32Span ? BranchIl.Int32ArrayAsSpan :
+                        type == WritableByteSpan ? BranchIl.WritableByteArrayAsSpan :
                         type == CharacterSpan ? BranchIl.ReadOnlyCharacterArraySpan : BranchIl.CharacterArrayAsSpan : 0;
             }
 
@@ -173,7 +175,9 @@ namespace PortableCompiler
                     // #273: ReadOnlySpan<char>.op_Implicit(char[]), for example from a null array.
                     type == CharacterSpan ? BranchIl.ReadOnlyCharacterArraySpan :
                     // #273: Span<int>.op_Implicit(int[]), as NumberToStringFormat grows thousandsSepPos.
-                    type == WritableInt32Span ? BranchIl.Int32ArrayAsSpan : 0;
+                    type == WritableInt32Span ? BranchIl.Int32ArrayAsSpan :
+                    // #273: Span<byte>/Span<bool>.op_Implicit(byte[]/bool[]), as TryGetSingleRange's new bool[range].
+                    type == WritableByteSpan ? BranchIl.WritableByteArrayAsSpan : 0;
             if (type == ReadOnlyByteSpan || type == CharacterSpan) return 0;
 
             int parameter = OpenSpan(image, layout, heaps, start + 2, end, next, false);

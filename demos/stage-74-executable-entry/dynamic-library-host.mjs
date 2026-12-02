@@ -138,9 +138,10 @@ export function createDynamicLibraryHost(errors) {
         return token;
     }
 
+    // An unknown handle, 0 included, is ERROR_MOD_NOT_FOUND, as Windows x86 reports it (Stage 419).
     function freeLibrary(handle) {
         const library = handles.get(handle);
-        if (!library || library.references === 0) return failure(invalidHandle);
+        if (!library || library.references === 0) return failure(moduleNotFound);
         if (--library.references === 0 && !library.resident) {
             for (const token of library.tokens.values()) targets.delete(token);
             library.tokens.clear();
