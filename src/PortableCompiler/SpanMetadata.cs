@@ -240,8 +240,9 @@ namespace PortableCompiler
         }
 
         // The value count of a character search, plus its CharacterSpanSearchWasm mode shifted by
-        // eight bits (#273): LastIndexOf forms scan backward, and EndsWith/StartsWith test one end.
-        internal const int SearchModes = 0x300;
+        // eight bits (#273): LastIndexOf forms scan backward, EndsWith/StartsWith test one end, and
+        // IndexOfAnyInRange matches an inclusive range.
+        internal const int SearchModes = 0x700;
 
         internal static int SearchMode(int arity) => (arity & SearchModes) >> 8;
 
@@ -251,7 +252,9 @@ namespace PortableCompiler
                 MatchesAscii(image, heaps, (uint)name, "LastIndexOf") ? CharacterSpanSearchWasm.Last << 8 | 2 :
                 MatchesAscii(image, heaps, (uint)name, "LastIndexOfAny") ? CharacterSpanSearchWasm.Last << 8 | 3 :
                 MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanSearchWasm.EndsWith << 8 | 2 :
-                MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanSearchWasm.StartsWith << 8 | 2 : 0;
+                MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanSearchWasm.StartsWith << 8 | 2 :
+                // #273: IndexOfAnyInRange(span, low, high), as TextInfo.ToLowerAsciiInvariant searches for 'A'..'Z'.
+                MatchesAscii(image, heaps, (uint)name, "IndexOfAnyInRange") ? CharacterSpanSearchWasm.InRange << 8 | 3 : 0;
 
         internal static bool IsCharacterCopyTo(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int member, int context, int[] methodArguments, int sourceType, int[] objects)
