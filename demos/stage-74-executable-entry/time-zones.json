@@ -311,6 +311,7 @@
     "Australia/Melbourne": "AUS Eastern Standard Time",
     "Australia/Perth": "W. Australia Standard Time",
     "Australia/Sydney": "AUS Eastern Standard Time",
+    "Etc/UTC": "UTC",
     "Europe/Amsterdam": "W. Europe Standard Time",
     "Europe/Andorra": "W. Europe Standard Time",
     "Europe/Astrakhan": "Astrakhan Standard Time",
@@ -417,7 +418,8 @@
     "Pacific/Tongatapu": "Tonga Standard Time",
     "Pacific/Truk": "West Pacific Standard Time",
     "Pacific/Wake": "UTC+12",
-    "Pacific/Wallis": "UTC+12"
+    "Pacific/Wallis": "UTC+12",
+    "UTC": "UTC"
   },
   "zones": {
     "AUS Central Standard Time": {

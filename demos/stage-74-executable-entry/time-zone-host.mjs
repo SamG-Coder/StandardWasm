@@ -69,11 +69,13 @@ function transition(rule, year) {
 
 const hasDaylight = rules => rules.daylightDate.month !== 0 && rules.standardDate.month !== 0;
 
-// Whether a local standard-time instant (ms, Date.UTC fields) of a year is daylight time: DaylightDate is in local
-// standard time, StandardDate in local daylight time (Windows' convention). Southern-hemisphere rules wrap the year.
-function inDaylight(rules, localStandard, year) {
+// Whether a local instant (ms, Date.UTC fields) of a year is daylight time: DaylightDate is in local standard time,
+// StandardDate in local daylight time (Windows' convention). Southern-hemisphere rules wrap the year. For a wall-clock
+// time (wall), daylight begins only once the clock has jumped, so a time in the skipped interval converts as standard
+// time, as Windows' TzSpecificLocalTimeToSystemTime does (Stage 491); a repeated time converts as daylight time.
+function inDaylight(rules, localStandard, year, wall = false) {
     if (!hasDaylight(rules)) return false;
-    const start = transition(rules.daylightDate, year);
+    const start = transition(rules.daylightDate, year) - (wall ? rules.daylightBias * 60000 : 0);
     const end = transition(rules.standardDate, year) - rules.daylightBias * 60000;
     return start < end ? localStandard >= start && localStandard < end : localStandard >= start || localStandard < end;
 }
@@ -144,7 +146,7 @@ export function createTimeZoneRegistry({ timeZone } = {}) {
             const { data } = zone();
             const localTime = readSystemTime(state, local), year = new Date(localTime).getUTCFullYear();
             const rules = rulesFor(data, year);
-            const daylight = inDaylight(rules, localTime, year);
+            const daylight = inDaylight(rules, localTime, year, true);
             writeSystemTime(state, universal, localTime + (rules.bias + (daylight ? rules.daylightBias : rules.standardBias)) * 60000);
             return 1;
         },

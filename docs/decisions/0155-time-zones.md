@@ -22,13 +22,20 @@ dependents), `GetDynamicTimeZoneInformation` (3,288) and `GetTimeZoneInformation
   - The TIME_ZONE_ID comes from the current time against those rules: DaylightDate in local standard time, StandardDate
     in local daylight time; southern-hemisphere rules wrap the year.
   - `TzSpecificLocalTimeToSystemTime` with a null `TIME_ZONE_INFORMATION` converts with the rules of the local time's
-    year. An explicit structure is diagnosed.
+    year. A time in the interval the clock skips converts as standard time; a time in the repeated interval converts as
+    daylight time, as Windows does. An explicit structure is diagnosed.
 
 ## Verification
 
-The oracle runs on the x86 CLR in the machine's zone (AUS Eastern Standard Time, so Australia/Sydney). Edge is pinned to
-the IANA id Windows maps it to. All five cases match, including conversions around the April, October and November 2026
-transitions. Stages 390, 391 (its snapshot assertion now covers the time zone keys) and 392 pass.
+Stage 491 covers a fixed list of zones: UTC, Pacific, GMT (London), AUS Eastern, India (+5:30) and Lord Howe (a 30-minute
+daylight shift). The x86 CLR oracle names each Windows key explicitly (`GetTimeZoneInformationForYear`,
+`TzSpecificLocalTimeToSystemTimeEx`), so the recording uses no local zone. Edge runs each zone
+pinned to its IANA id. All 18 cases match:
+- rules and names;
+- both seasons;
+- the skipped and repeated intervals of the year's transitions.
+
+Stages 390, 391 (its snapshot assertion now covers the time zone keys) and 392 pass.
 
 ## Limitations
 

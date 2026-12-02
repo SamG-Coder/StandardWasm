@@ -14,7 +14,9 @@ using System.Text.Json;
 // The source Windows build (CurrentBuild.UBR and DisplayVersion) is recorded in the file and in decision 0155.
 if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Run TimeZoneSnapshot on Windows.");
 string output = args.Length == 2 ? args[0] : throw new ArgumentException("Usage: TimeZoneSnapshot <output.json> <iana-ids.txt>");
-string[] ianaIds = File.ReadAllLines(args[1]).Select(line => line.Trim()).Where(line => line.Length > 0).Distinct().ToArray();
+// Intl.supportedValuesOf leaves out UTC itself, which a browser pinned to UTC reports, so it is always added.
+string[] ianaIds = File.ReadAllLines(args[1]).Select(line => line.Trim()).Where(line => line.Length > 0)
+    .Concat(new[] { "UTC", "Etc/UTC" }).Distinct().ToArray();
 
 using RegistryKey version = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")!;
 using RegistryKey root = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Time Zones")!;
