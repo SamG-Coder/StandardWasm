@@ -51,6 +51,4 @@ own assembly. That is family access restricted to the assembly, as ECMA-335 defi
 classes and the `private protected` generic base constructor with the x86 CLR in Node and Edge.
 Byte-lane arithmetic and a vector field used in a SIMD operation stay -2.
 
-In the WinForms entry, `SearchValues.Create` moves past IL 0x1BC to
-`Any1SearchValues<T, TImpl>::.ctor` IL 0x0F. That's `ldobj` through `ReadOnlySpan<TImpl>`'s
-indexer, which is #273.
+In the WinForms entry, the whole-program stop moves past `SearchValues.Create` to `System.String::Insert` IL 0x3E, `ldflda _firstChar` on a fresh string (lane B, proposed decision 0111). A library that compiles every branch of `SearchValues.Create` next reaches `Any1SearchValues<T, TImpl>::.ctor` IL 0x0F, which is `ldobj` through `ReadOnlySpan<TImpl>`'s indexer (#273).
