@@ -14,6 +14,7 @@ import { createWindowManagerAdapter } from "./window-adapter.mjs";
 import { createGdiPalettes } from "./gdi-palettes.mjs";
 import { createGdiplusHost } from "./gdiplus-host.mjs";
 import { createGdiplusCodecs } from "./gdiplus-codecs.mjs";
+import { createGdiplusFonts } from "./gdiplus-fonts.mjs";
 import { createMemoryStreams } from "./memory-streams.mjs";
 import { createIconHost } from "./icon-host.mjs";
 import { useIconImages } from "./window-cursor.mjs";
@@ -281,6 +282,10 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
+        // Decision 0152 (Stage 419): FreeLibrary releases the launch's dynamic-library handles. Without that
+        // host the launch holds no module handle, so every handle is ERROR_MOD_NOT_FOUND.
+        registry["kernel32!FreeLibrary"] = dynamicLibraries ? (state, module) => dynamicLibraries.freeLibrary(module)
+            : state => { state.system = 126; return 0; };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
         // Stage 441: activation writes WINDOWPOS into memory 0.
         if (memory) windows.useMemory(memory);
@@ -288,6 +293,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities, extensions: [createGdiPalettes] });
         Object.assign(registry, gdi.registry);
         windows.useGdi(gdi); // Stage 443: the browser-drawn frame draws through this GDI host.
+        windows.useDisplayCapabilities(platform?.displayCapabilities); // Stage 448: GetDpiForSystem
         // Lane D, decision 0128: a launch that can show windows (platform.present posts to the
         // page) presents each top-level window's surface. EndPaint and ReleaseDC are the paint
         // completion points; window-manager changes arrive through lane C3's adapter.
@@ -304,9 +310,10 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         const icons = createIconHost({ gdi, moduleImage: handle => imports[win32ImportModule]?.moduleImage(handle) });
         useIconImages(windows, icons.iconImage); // SetCursor shows created cursors (lane C3)
         Object.assign(registry, icons.registry);
-        // Lane D2, decision 0146: PNG/BMP decoding from host memory streams (SHCreateMemStream).
+        // Lane D2: PNG/BMP decoding from host memory streams (decision 0146), and GDI+ fonts and
+        // families over the captured design metrics (decision 0149).
         Object.assign(registry, createMemoryStreams().registry);
-        Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, extensions: [createGdiplusCodecs] }).registry);
+        Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, extensions: [createGdiplusCodecs, createGdiplusFonts] }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.
         Object.assign(registry, createUxThemeHost({ gdi, appThemed: platform?.visualStyles !== false,
             dpi: platform?.displayCapabilities?.[88] ?? 96, windows }).registry);

@@ -1106,7 +1106,8 @@ namespace PortableCompiler
                         }
                     }
 
-                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase) &&
+                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase,
+                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures)) &&
                         frameRoots != null)
                     {
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
@@ -3975,7 +3976,7 @@ namespace PortableCompiler
                             continue;
                         }
                         if (span == BranchIl.CharacterArrayAsSpan || span == BranchIl.ReadOnlyCharacterArraySpan ||
-                            span == BranchIl.Int32ArrayAsSpan ||
+                            span == BranchIl.Int32ArrayAsSpan || span == BranchIl.WritableByteArrayAsSpan ||
                             (span == BranchIl.SpanAsReadOnly || span == BranchIl.ByteSpanAsReadOnly) && opcode == 0x28 ||
                             span == BranchIl.ByteArrayAsSpan)
                         {

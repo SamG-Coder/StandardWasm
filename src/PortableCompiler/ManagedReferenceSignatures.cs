@@ -167,7 +167,9 @@ namespace PortableCompiler
                     return Vector128Layouts.ProvesWordStorage(bundle) ? Vector128Word : -2;
                 int type = arguments[0] == ObjectLayouts.ObjectReference ? ObjectSpan :
                     arguments[0] == GenericScalar.Key(3) ? CharacterSpan :
-                    arguments[0] == GenericScalar.Key(5) ? ReadOnlyByteSpan :
+                    // #273: bool[] is stored as Bytes (ArrayTypeRefs.Storage), so spans of bool are byte spans,
+                    // as in SearchValues.TryGetSingleRange's Span<bool> seen.
+                    arguments[0] == GenericScalar.Key(5) || arguments[0] == GenericScalar.Key(2) ? ReadOnlyByteSpan :
                     arguments[0] == GenericScalar.Key(6) ? ReadOnlyInt16Span :
                     // #401: ReadOnlySpan<uint> (DateTime's DaysToMonth tables) shares the int32
                     // representation: the same 4-byte elements, read with ldind.u4 instead of
