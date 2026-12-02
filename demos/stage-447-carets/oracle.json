@@ -1,0 +1,544 @@
+{
+ "fixtureSources": "43928f250305db99213ef7b8a483957577a15bb706859d823d603974f19cc522",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "position",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "zero"
+   },
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  },
+  {
+   "kind": "hide",
+   "args": {
+    "target": "zero"
+   },
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "invalid"
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "hide",
+   "args": {
+    "target": "B"
+   },
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  },
+  {
+   "kind": "move",
+   "args": {
+    "x": 1,
+    "y": 2
+   },
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  },
+  {
+   "kind": "destroy",
+   "args": {},
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  },
+  {
+   "kind": "blink",
+   "args": {},
+   "expected": {
+    "result": 530,
+    "error": 0
+   }
+  },
+  {
+   "kind": "create",
+   "args": {
+    "target": "invalid",
+    "bitmap": 0,
+    "width": 3,
+    "height": 10
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "create",
+   "args": {
+    "target": "zero",
+    "bitmap": 0,
+    "width": 3,
+    "height": 10
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "create",
+   "args": {
+    "target": "A",
+    "bitmap": 0,
+    "width": 3,
+    "height": 10
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "position",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "kind": "move",
+   "args": {
+    "x": 5,
+    "y": 6
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "position",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": 5,
+    "y": 6
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "B"
+   },
+   "expected": {
+    "result": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "invalid"
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "zero"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "hide",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "hide",
+   "args": {
+    "target": "zero"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "hide",
+   "args": {
+    "target": "B"
+   },
+   "expected": {
+    "result": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "hide",
+   "args": {
+    "target": "invalid"
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "hide",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "move",
+   "args": {
+    "x": -5,
+    "y": 70000
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "position",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": -5,
+    "y": 70000
+   }
+  },
+  {
+   "kind": "create",
+   "args": {
+    "target": "B",
+    "bitmap": 0,
+    "width": 0,
+    "height": 0
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "position",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": -5,
+    "y": 70000
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "hide",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "B"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "move",
+   "args": {
+    "x": 7,
+    "y": 8
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "create",
+   "args": {
+    "target": "B",
+    "bitmap": 0,
+    "width": 4,
+    "height": 4
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "position",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": 7,
+    "y": 8
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "B"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "create",
+   "args": {
+    "target": "C",
+    "bitmap": 0,
+    "width": 2,
+    "height": 12
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "move",
+   "args": {
+    "x": 9,
+    "y": 9
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "C"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "destroy-owner",
+   "args": {
+    "target": "C"
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "position",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": 9,
+    "y": 9
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "zero"
+   },
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  },
+  {
+   "kind": "move",
+   "args": {
+    "x": 3,
+    "y": 3
+   },
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  },
+  {
+   "kind": "destroy",
+   "args": {},
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  },
+  {
+   "kind": "create",
+   "args": {
+    "target": "A",
+    "bitmap": 0,
+    "width": 1,
+    "height": 16
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "move",
+   "args": {
+    "x": 11,
+    "y": 12
+   },
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "destroy",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "destroy",
+   "args": {},
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  },
+  {
+   "kind": "position",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": 11,
+    "y": 12
+   }
+  },
+  {
+   "kind": "show",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 0,
+    "error": 5
+   }
+  }
+ ]
+}
