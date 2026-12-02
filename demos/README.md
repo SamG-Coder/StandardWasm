@@ -382,6 +382,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [378 · Addresses of int64 locals](stage-378-wide-frame-addresses/README.md) | `npm run demo -- stage-378-wide-frame-addresses` | Pass `&longLocal` / `&ulongLocal` as pointers through an eight-byte native frame word (#342), matching the x86 CLR in Node and Edge |
 | [379 · Field stores into address-taken struct locals](stage-379-frame-struct-field-stores/README.md) | `npm run demo -- stage-379-frame-struct-field-stores` | Write `s.F = value` into a struct local whose address escapes, through its native frame slot (#343), matching the x86 CLR in Node and Edge |
 | [430 · CoreLib vectors as sized layouts](stage-430-core-vector-layouts/README.md) | `npm run demo -- stage-430-core-vector-layouts` | Store Vector64/128/256 fields as proven sized layouts (decision 0109) and call a private protected generic base constructor, matching the x86 CLR in Node and Edge; SIMD operations stay diagnosed |
+| [440 · Base64 pin shapes](stage-440-base64-strings/README.md) | `npm run demo -- stage-440-base64-strings` | Pin a span through `MemoryMarshal.GetReference` and a `u8` table in a callee, the shapes `Convert.ToBase64String` uses (#372), matching the x86 CLR in Edge |
 
 ## Adding a stage
 

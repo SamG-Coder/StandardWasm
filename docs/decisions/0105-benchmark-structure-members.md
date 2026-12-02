@@ -70,6 +70,12 @@ impossible.
   `Span<byte>` copies the span's own range. An empty span pins to null, as `GetPinnableReference`
   returns a null reference for it. Spans over module data keep the immutable path of
   `PinnedByteSpans`.
+  - **The GetReference form (#372, Stage 440):** CoreLib also pins with
+    `fixed (byte* p = &MemoryMarshal.GetReference(span))`, which loads the span by value. It is
+    lowered the same way, except for an empty span: `GetReference` returns null only for a default
+    span, so an empty span over an array pins to a one-byte block and its address is non-null.
+  - **Native spans in callees:** `ReadOnlySpan<T>(void*, int)`, and `GetPinnableReference` on such a
+    local, view native memory like `Span<T>(void*, int)`. Inside CoreLib these types are TypeDefs.
   - **Overlap:** two different byte pin locals in one frame could view overlapping ranges, which
     separate copies cannot model, so a span pin must be the frame's only byte pin.
 - **Diagnosed:** anything that fails the proof stays a located diagnostic, including a nested pin

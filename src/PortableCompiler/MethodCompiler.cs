@@ -1456,6 +1456,8 @@ namespace PortableCompiler
                             records.Length > slot + 2 * BranchIl.Width + 3 && records[slot + 2 * BranchIl.Width + 2] != 0 &&
                             IsNativeInteger(states[pc * maximum + depths[pc] - 1 - (fieldStore ? 2 : 1)]);
                         if (nativeField) linearMemory = true;
+                        // Decision 0105: a pin copies into the native heap even when its address is only compared.
+                        if (kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) linearMemory = true;
                         if (depths[pc] != 0 && (kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString))
                         {
                             linearMemory = true;
