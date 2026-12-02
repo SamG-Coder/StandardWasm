@@ -129,8 +129,10 @@ namespace PortableCompiler
                     AssemblyOf(objects, owner), next, end, owner, objects, 0);
                 if (type < 0) return type;
                 if (next[0] != end) return -2;
+                // int and uint share the Int32 location, as long and ulong share Int64 below
+                // (Lock._state passed to Interlocked.Decrement(ref uint)).
                 if (classStorage == I32)
-                    return (type == GenericScalar.Key(8) || IsEnumKey(type)) &&
+                    return (type == GenericScalar.Key(8) || type == GenericScalar.Key(9) || IsEnumKey(type)) &&
                         ManagedReferenceSignatures.ElementLocation(objects, type) == Int32Location ? Int32Location : -2;
                 // Boolean and Byte share the packed Wasm field but have
                 // distinct CLI signatures and byref semantics.
