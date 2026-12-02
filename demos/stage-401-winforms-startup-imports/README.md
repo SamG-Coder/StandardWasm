@@ -37,6 +37,7 @@ Each table row is one binding, with the last assembly that loaded before it. The
 - `registry`: typed native imports, decision 0083;
 - `win32`: the compiler's named `standardwasm:win32` imports;
 - `windows-version`: the CoreLib version leaf;
+- `compiler`: an allocator the compiler lowers onto the module's native heap (decision 0138), such as `_aligned_malloc`. Its bad-alignment trap matches ucrt's fast-fail on Windows x86 (`0xC0000409`);
 - **missing**: no host answers it yet.
 
 ## Limitations
