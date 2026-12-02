@@ -28,12 +28,14 @@ string Run(string name, ApartmentState apartment)
 var cases = new List<object>();
 foreach (string name in new[] { "PseudoHandles", "Identities", "Clocks", "SystemTimeFields", "ThreadErrorMode",
     "CriticalSections", "ConditionVariableTimeout", "AutoResetEvent", "ManualResetEvent", "TimedWait", "MultipleObjects",
-    "HandleErrors", "OleSingleThreaded", "OleMultithreaded" })
+    "HandleErrors", "OleSingleThreaded", "OleMultithreaded", "RuntimeIdentity" })
 {
     MethodInfo method = services.GetMethod(name)!;
     string apartment = name == "OleMultithreaded" ? "mta" : "sta";
-    cases.Add(new { name, apartment, row = method.MetadataToken & 0xffffff,
-        expected = Run(name, apartment == "mta" ? ApartmentState.MTA : ApartmentState.STA) });
+    // The launch's thread is the CLR's main thread, so its managed identity is read there.
+    string expected = name == "RuntimeIdentity" ? (string)method.Invoke(null, null)! :
+        Run(name, apartment == "mta" ? ApartmentState.MTA : ApartmentState.STA);
+    cases.Add(new { name, apartment, row = method.MetadataToken & 0xffffff, expected });
 }
 File.WriteAllText(Path.Combine(evidence, "oracle.json"), JsonSerializer.Serialize(new
 {

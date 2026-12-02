@@ -52,6 +52,9 @@ import.
   the default, or "mta". Windows (Stage 390) then answers `OleInitialize` with `S_OK` for the first
   OLE initialization in the STA, even though COM is already initialized, `S_FALSE` when nested,
   `E_INVALIDARG` for a reserved pointer, and `RPC_E_CHANGED_MODE` in an MTA.
+- **Runtime identity.** The launch thread is the CLR main thread: the InternalCall
+  `Environment.get_CurrentManagedThreadId` is 2, which .NET 10 gives the main thread on x86 and x64,
+  and `GC.GetMaxGeneration` is 2 (workstation GC).
 - **Clocks.** The host clock's origin is the launch's boot. `GetTickCount64` is whole
   milliseconds and `QueryUnbiasedInterruptTime` 100 ns units, both monotonic. `GetSystemTime` is
   the UTC wall clock with its weekday.

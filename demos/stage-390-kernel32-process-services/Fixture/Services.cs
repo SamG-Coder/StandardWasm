@@ -234,6 +234,9 @@ namespace ProcessServicesFixture
             return Join(first, second, reserved, again);
         }
 
+        // The main thread's managed ID and the GC's oldest generation (CoreLib InternalCalls).
+        public static string RuntimeIdentity() => Join(Environment.CurrentManagedThreadId, GC.MaxGeneration);
+
         // In the multithreaded apartment OLE cannot initialize.
         public static string OleMultithreaded() => Join(Native.OleInitialize(IntPtr.Zero));
     }

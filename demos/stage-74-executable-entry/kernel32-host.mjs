@@ -184,6 +184,12 @@ export function createKernel32Registry({ windows, initialErrorMode = 0 }) {
             if (milliseconds === infinite) throw deadlock("Thread.Sleep", "INFINITE");
             elapse(milliseconds >>> 0);
         },
+
+        // CoreLib InternalCalls with a fixed answer for the launch. Its only thread is the CLR's
+        // main thread, whose managed ID is 2 on .NET 10 (x86 and x64 alike; Stage 390 records it).
+        // The CLR's workstation GC has generations 0 to 2.
+        "internalcall!System.Environment::get_CurrentManagedThreadId": () => 2,
+        "internalcall!System.GC::GetMaxGeneration": () => 2,
     };
 
     function setSignal(state, handle, signaled) {

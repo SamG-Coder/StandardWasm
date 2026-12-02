@@ -28,6 +28,7 @@ never a raw ID or clock value:
 | HandleErrors | closed and wrong-type handles = error 6, invalid flags = error 87, closing a pseudo handle succeeds |
 | OleSingleThreaded | in the runtime's STA: `S_OK`, nested `S_FALSE`, reserved pointer `E_INVALIDARG`, balanced uninitialize |
 | OleMultithreaded | in an MTA: `RPC_E_CHANGED_MODE` |
+| RuntimeIdentity | CoreLib InternalCalls on the main thread: `Environment.CurrentManagedThreadId` = 2, `GC.MaxGeneration` = 2 |
 
 The oracle runs every case on a fresh thread in the apartment the browser launch is configured
 with (`apartment`, "sta" for an `[STAThread]` Main such as WinForms).

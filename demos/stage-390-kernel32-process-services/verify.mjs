@@ -38,4 +38,4 @@ import { prepareOracle, verifyInEdge } from "./platform-cases.mjs";
 
 const stage = join(root, "demos", "stage-390-kernel32-process-services");
 await verifyInEdge(prepareOracle(stage, "Fixture", "ProcessServicesFixture", "kernel32-process-services"),
-    ["kernel32", "ole32"], "KERNEL32 and OLE32 process-service results");
+    ["kernel32", "ole32", "internalcall"], "KERNEL32, OLE32 and runtime process-service results");
