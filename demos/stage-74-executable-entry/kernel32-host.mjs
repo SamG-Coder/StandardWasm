@@ -13,6 +13,7 @@
 //   entering one that was never initialized) throws rather than guessing.
 import { nativeBytes } from "../../scripts/native-imports.mjs";
 import { currentProcess, currentThread, kernelHandleTable } from "./thread-handle-host.mjs";
+import { systemMessageRanges, systemMessages } from "./system-messages.mjs";
 
 const errorInvalidHandle = 6, errorNotEnoughMemory = 8, errorInvalidParameter = 87, errorTimeout = 1460;
 const waitObject0 = 0, waitTimeout = 0x102, waitFailed = -1, infinite = -1;
@@ -29,6 +30,8 @@ function elapse(milliseconds) {
 }
 
 const localeSName = 0x5c, muiLanguageName = 0x8, errorInsufficientBuffer = 122;
+// FORMAT_MESSAGE_FROM_SYSTEM; ALLOCATE_BUFFER | FROM_STRING | FROM_HMODULE | MAX_WIDTH_MASK are not modelled.
+const formatFromSystem = 0x1000, formatUnmodelled = 0x100 | 0x400 | 0x800 | 0xff, errorMessageNotFound = 317;
 
 // The page's culture: navigator.language and navigator.languages, else en-US (decision 0124).
 function launchCulture() {
@@ -224,6 +227,30 @@ export function createKernel32Registry({ windows, initialErrorMode = 0, culture 
         // GetUserPreferredUILanguages(dwFlags, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer):
         // a double-NUL-terminated list. Without a buffer it reports the size; a short buffer fails with
         // ERROR_INSUFFICIENT_BUFFER and still reports the size.
+        // Decision 0127 (Stage 414): FormatMessageW as CoreLib's GetMessage calls it, answered from the
+        // system message table recorded on Windows (system-messages.mjs). An id Windows has no message
+        // for is ERROR_MR_MID_NOT_FOUND; an id Windows has a message for that was not recorded, module or
+        // string sources, allocated buffers, line-width formatting and other languages are diagnosed.
+        "kernel32!FormatMessageW": (state, flags, source, id, language, buffer, size) => {
+            if ((flags & formatFromSystem) === 0 || (flags & formatUnmodelled) !== 0 || language !== 0)
+                throw new Error("StandardWasm: kernel32 FormatMessageW is modelled only for FROM_SYSTEM | IGNORE_INSERTS text " +
+                    "in the default language (flags 0x" + (flags >>> 0).toString(16) + ", language " + language + ").");
+            const key = String(id >>> 0);
+            if (!Object.hasOwn(systemMessages, key)) {
+                const code = id >>> 0;
+                if (code <= 20000 && !systemMessageRanges.some(([first, last]) => code >= first && code <= last)) {
+                    state.system = errorMessageNotFound;
+                    return 0;
+                }
+                throw new Error("StandardWasm: kernel32 FormatMessageW has no recorded system message for id " + code +
+                    "; record it with STANDARDWASM_RECORD_MESSAGES=1 (Stage 414).");
+            }
+            const text = systemMessages[key];
+            // The text and its NUL must fit.
+            if ((size >>> 0) < text.length + 1) { state.system = errorInsufficientBuffer; return 0; }
+            writeUnits(state, text + "\0", buffer, text.length + 1);
+            return text.length;
+        },
         "kernel32!GetUserPreferredUILanguages": (state, flags, count, buffer, size) => {
             if (flags !== muiLanguageName)
                 throw new Error("StandardWasm: kernel32 GetUserPreferredUILanguages is modelled only for MUI_LANGUAGE_NAME.");
