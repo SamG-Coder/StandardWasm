@@ -13,7 +13,7 @@ One `Cases.cs` runs in two places:
 - **Edge:** against a launch snapshot built from that recorded tree, under `HKEY_CURRENT_USERSoftwareStandardWasmStage426`.
 
 The tree has subkeys `Beta`, `alpha` and `Gamma`, created in that order, and the values `Zeta` (DWORD 7), `Alpha` ("one")
-and `mid` ("x2y`).
+and `mid` ("x2y").
 
 | Case | Windows x86 result |
 | --- | --- |
