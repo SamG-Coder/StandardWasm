@@ -24,6 +24,22 @@ namespace PortableCompiler
                 records[call + 3] = spanType;
                 return 1;
             }
+            if (!field && (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan))
+            {
+                // #288: source.CopyTo(new Span<char>(pointer, length)), as in CoreLib's
+                // TextInfo.ToLowerAsciiInvariant. The descriptor is only read; the destination is
+                // a native character view whose extent is checked by the copy.
+                int copy = NativeDestinationCopy(bundle, image, layout, heaps, owner, context, methodArguments,
+                    records, call, frame, objects, clauses, spanType);
+                if (copy >= 0)
+                {
+                    records[address] = Load;
+                    records[copy] = CopyCharacterSpan;
+                    records[copy + 3] = spanType;
+                    hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                    return 1;
+                }
+            }
             if (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan)
             {
                 int copy = records[call] == Load ? Next(records, call, clauses) : -1;
@@ -279,6 +295,35 @@ namespace PortableCompiler
             var streams = new int[8];
             return CompressedTables.FindWithHeaps(core, methods, streams) >= 0 &&
                 RuntimeTypeMetadata.IsCoreObjectToString(core, streams, methods, declaration[1]);
+        }
+
+        // pointer [+/- constant]; length; newobj Span<char>(void*, int); call CopyTo. The length is a constant,
+        // a local, or a CoreLib string's Length. Returns the CopyTo slot after lowering the
+        // constructor to NativeCharacterSpan, or -1 without changing any record.
+        private static int NativeDestinationCopy(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] records, int pointer, int[] frame, int[] objects, int[] clauses, int spanType)
+        {
+            if (records[pointer] != Load || !SignatureTypes.IsNativeInteger(frame[records[pointer + 1]])) return -1;
+            int size = Next(records, pointer, clauses);
+            // An optional constant byte offset: pointer + k or pointer - k.
+            int offset = size >= 0 && records[size] == Constant ? Next(records, size, clauses) : -1;
+            if (offset >= 0 && records[offset] == Binary && (records[offset + 1] == 0x6a || records[offset + 1] == 0x6b))
+                size = Next(records, offset, clauses);
+            if (size < 0 || records[size] != Constant && records[size] != Load) return -1;
+            int constructor = Next(records, size, clauses);
+            if (constructor >= 0 && records[size] == Load && records[constructor] == Call && records[constructor + 3] != 0 &&
+                StringMetadata.AccessorDefinition(image, heaps, layout, records[constructor + 1]) == StringMetadata.Length)
+                constructor = Next(records, constructor, clauses);
+            if (constructor < 0 || records[constructor] != MemberCall || records[constructor + 3] != 0x73 ||
+                SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
+                    context, methodArguments, objects, constructor: true) != NativeCharacterSpan) return -1;
+            int copy = Next(records, constructor, clauses);
+            if (copy < 0 || !IsDirectMemberCall(records, copy) ||
+                !SpanMetadata.IsCharacterCopyTo(bundle, image, layout, heaps, owner, records[copy + 1],
+                    context, methodArguments, spanType, objects)) return -1;
+            records[constructor] = NativeCharacterSpan;
+            records[constructor + 3] = 0;
+            return copy;
         }
 
         private static int Next(int[] records, int slot, int[] clauses)
