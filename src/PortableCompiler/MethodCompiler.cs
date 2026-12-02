@@ -2988,8 +2988,10 @@ namespace PortableCompiler
                         var targetLayout = new int[4];
                         var targetHeaps = new int[8];
                         if (CompressedTables.FindWithHeaps(implementationImage, targetLayout, targetHeaps) < 0) return -1;
+                        // A static virtual default body (decision 0148) is itself flagged virtual; it
+                        // is called directly here, with the closed interface as its context.
                         functions = Register(bundle, implementationImage, targetLayout, targetHeaps, targetOwner, row, targetContext,
-                            owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions);
+                            owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions, allowVirtual: true);
                         if (functions < 0) return functions;
                         function = functions - 1;
                     }

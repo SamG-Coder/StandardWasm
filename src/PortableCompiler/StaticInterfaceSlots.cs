@@ -82,10 +82,108 @@ namespace PortableCompiler
             if (CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps) < 0) return -1;
             int body = FindImplementation(bundle, objects, contract, declared, declaredLayout, declaredHeaps,
                 slot, target, targetLayout, targetHeaps, definition[0], definition[1], targetContext);
-            if (body <= 0) return body < 0 ? body : -2;
+            if (body < 0) return body;
+            if (body == 0)
+                return DefaultBody(bundle, objects, contract, declared, declaredLayout, declaredHeaps, slot,
+                    target, targetLayout, targetHeaps, definition[0], definition[1], targetContext, result);
             result[0] = definition[0];
             result[1] = body;
             result[2] = ObjectLayouts.HasArguments(objects, targetContext) ? targetContext : 0;
+            return 0;
+        }
+
+        // Decision 0148. The closed type has no MethodImpl for the slot. A static abstract slot
+        // then has no body (-2). A static virtual slot runs its own default body, with the closed
+        // interface (for example INumber<char>, so TSelf = char) as its generic context.
+        // ECMA-335 II.12.2 picks the most specific implementation: an interface the type also
+        // implements that re-implements the slot would win, so that case is a located -2 rather
+        // than a choice between defaults.
+        private static int DefaultBody(BundleImages bundle, int[] objects, int[] contract,
+            byte[] declared, int[] layout, int[] heaps, int slot,
+            byte[] target, int[] targetLayout, int[] targetHeaps, int targetOwner, int targetType, int targetContext, int[] result)
+        {
+            if ((MethodDefinitions.ReadColumn(declared, layout, slot, 2) & 0x400) != 0) return -2;
+            int overridden = HasInterfaceOverride(bundle, objects, contract, declared, layout, heaps, slot,
+                target, targetLayout, targetHeaps, targetOwner, targetType, targetContext);
+            if (overridden != 0) return overridden < 0 ? overridden : -2;
+            int context = 0;
+            if (contract.Length > 2)
+            {
+                var arguments = new int[contract.Length - 2];
+                for (int i = 0; i < arguments.Length; i++) arguments[i] = contract[i + 2];
+                context = BundleLayouts.RegisterClosedInterface(bundle, declared, layout, heaps, contract[0], contract[1],
+                    objects, arguments);
+                if (context < 0) return context;
+            }
+            result[0] = contract[0];
+            result[1] = slot;
+            result[2] = context;
+            return 0;
+        }
+
+        // Whether another interface that the closed type implements names this slot in a
+        // MethodImpl, as `static T IBase<T>.M(...)` inside a derived interface does. The type's
+        // InterfaceImpl rows list every implemented interface. Matching inside such an interface
+        // is by name, conservatively: its override's parent is open over its own type parameters.
+        private static int HasInterfaceOverride(BundleImages bundle, int[] objects, int[] contract,
+            byte[] declared, int[] declaredLayout, int[] declaredHeaps, int slot,
+            byte[] image, int[] layout, int[] heaps, int owner, int type, int context)
+        {
+            var table = new int[3];
+            int count = InterfaceImplementations.ReadTable(image, heaps, layout, table);
+            if (count < 0) return count;
+            int name = MethodDefinitions.ReadColumn(declared, declaredLayout, slot, 3);
+            for (int index = 0; index < count; index++)
+            {
+                int coded = InterfaceImplementations.Read(image, table, index, type);
+                if (coded == 0) continue;
+                if (coded < 0) return coded;
+                int[] implemented = BundleConstraints.ReadInterface(bundle, image, layout, heaps, owner, objects, coded, null, context);
+                if (implemented[0] < 0) return 1; // an interface we cannot identify might be more specific
+                if (implemented[0] == contract[0] && implemented[1] == contract[1]) continue;
+                byte[] candidate = bundle.Get(implemented[0]);
+                var candidateLayout = new int[4];
+                var candidateHeaps = new int[8];
+                if (CompressedTables.FindWithHeaps(candidate, candidateLayout, candidateHeaps) < 0) return -1;
+                int found = OverridesByName(candidate, candidateLayout, candidateHeaps, implemented[1], declared, declaredHeaps, name);
+                if (found != 0) return found;
+            }
+            return 0;
+        }
+
+        private static int OverridesByName(byte[] image, int[] layout, int[] heaps, int type,
+            byte[] declared, int[] declaredHeaps, int name)
+        {
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return -1;
+            if (counts[25] == 0) return 0;
+            int table = MetadataTableRows.TableStart(heaps, layout, counts, 25);
+            if (table < 0) return -1;
+            int classWidth = counts[2] < 65536 ? 2 : 4;
+            int methodWidth = MetadataTableRows.MethodRefWidth(counts);
+            int width = classWidth + 2 * methodWidth;
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            for (int i = 0; i < counts[25]; i++)
+            {
+                uint at = (uint)(table + i * width);
+                if (Index(image, at, classWidth) != type) continue;
+                int token = Index(image, at + (uint)(classWidth + methodWidth), methodWidth);
+                int declaredName;
+                if ((token & 1) == 0)
+                {
+                    if (token >> 1 < 1 || token >> 1 > counts[6]) return -1;
+                    declaredName = MethodDefinitions.ReadColumn(image, layout, token >> 1, 3);
+                }
+                else
+                {
+                    int status = AssemblyReferences.ReadMember(image, heaps, layout, token >> 1, reference,
+                        allowClosedParent: true, allowLocalParent: true);
+                    if (status == -2) return 1;
+                    if (status < 0) return status;
+                    declaredName = reference[4];
+                }
+                if (AssemblyReferences.SameString(image, heaps, declaredName, declared, declaredHeaps, name)) return 1;
+            }
             return 0;
         }
 
@@ -119,7 +217,9 @@ namespace PortableCompiler
         private static bool IsStaticDeclaration(byte[] image, int[] layout, int row, bool sameAssembly)
         {
             int flags = MethodDefinitions.ReadColumn(image, layout, row, 2), access = flags & 7;
-            return (flags & 0x450) == 0x450 && (access == 6 || sameAssembly && access == 3);
+            // static (0x10) and virtual (0x40). A static abstract slot also sets 0x400; a static
+            // virtual slot (C# 11 `static virtual`, such as INumber<TSelf>.Min) has a default body.
+            return (flags & 0x50) == 0x50 && (access == 6 || sameAssembly && access == 3);
         }
 
         private static int FindImplementation(BundleImages bundle, int[] objects, int[] contract,

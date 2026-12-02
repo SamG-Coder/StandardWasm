@@ -469,6 +469,19 @@ namespace PeLibrary
             return 0;
         }
 
+        // The TypeDef Flags column (TypeAttributes), without reading the type's fields.
+        internal static int TypeDefinitionFlags(byte[] image, int[] streams, int[] methods, int row)
+        {
+            var counts = new int[45];
+            int start = MetadataTableRows.ReadCounts(image, streams[4], streams[5], counts);
+            if (start < 0 || row < 1 || row > counts[2]) return -1;
+            int strings = methods[2];
+            int refs = TypeRefStart(image, streams, counts, start, strings);
+            int defs = refs + counts[1] * (ResolutionWidth(counts) + 2 * strings);
+            int width = 4 + 2 * strings + CodedWidth(counts[2], counts[1], counts[27]) + IndexWidth(counts[4]) + IndexWidth(counts[6]);
+            return (int)(U32(image, (uint)(defs + (row - 1) * width)) & 0x7fffffff);
+        }
+
         // Raw TypeDef.Extends retains the exact base token for reflection.
         // ReadShape discards the ValueType/Enum edge after choosing storage.
         internal static int TypeDefinitionBase(byte[] image, int[] streams, int[] methods, int row)
