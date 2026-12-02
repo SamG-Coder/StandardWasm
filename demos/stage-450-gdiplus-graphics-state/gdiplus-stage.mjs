@@ -17,8 +17,8 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 //
 // Exact kernels mix the GetDIBits pixel hash into their result, so their tolerance is 0.
 // `tolerances` names the kernels whose pixels decision 0135 compares with a measured tolerance:
-// { kernel: { pixels, delta } }, meaning at most `pixels` pixels differ, each channel by at most
-// `delta`. Those kernels return only their status hash, and the runner compares the GetDIBits
+// { kernel: { delta, outliers } }. Every pixel's channels must lie within `delta` of Windows,
+// except at most `outliers` pixels, which may differ arbitrarily. Those kernels return only their status hash, and the runner compares the GetDIBits
 // pixels the CLR and Edge captured. On a mismatch the runner writes the browser's pixels next to
 // the CLR's and reports the first differing pixels.
 //
@@ -125,17 +125,21 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
             if (result.value === test.expected && tolerance) {
                 const windows = JSON.parse(readFileSync(join(evidence, test.name + ".pixels.json"), "utf8"));
                 const browserPixels = result.pixels?.pixels ?? [];
-                let differing = 0, worst = 0;
+                let differing = 0, worst = 0, outliers = 0;
                 windows.pixels.forEach((pixel, i) => {
                     const a = pixel >>> 0, b = browserPixels[i] >>> 0;
                     if (a === b) return;
                     differing++;
-                    for (const shift of [0, 8, 16, 24]) worst = Math.max(worst, Math.abs((a >>> shift & 0xff) - (b >>> shift & 0xff)));
+                    let delta = 0;
+                    for (const shift of [0, 8, 16, 24]) delta = Math.max(delta, Math.abs((a >>> shift & 0xff) - (b >>> shift & 0xff)));
+                    if (delta > tolerance.delta) outliers++;
+                    else worst = Math.max(worst, delta);
                 });
-                result.tolerance = { differing, worst, allowed: tolerance };
-                if (browserPixels.length === windows.pixels.length && differing <= tolerance.pixels && worst <= tolerance.delta) continue;
+                result.tolerance = { differing, worst, outliers, allowed: tolerance };
                 writeFileSync(join(evidence, test.name + ".browser.json"), JSON.stringify(result.pixels));
-                failures.push(test.name + ": " + differing + " pixels differ by up to " + worst + ", allowed " + tolerance.pixels + " by " + tolerance.delta);
+                if (browserPixels.length === windows.pixels.length && outliers <= tolerance.outliers) continue;
+                failures.push(test.name + ": " + differing + " pixels differ, " + outliers + " by more than " + tolerance.delta +
+                    " (allowed " + tolerance.outliers + ")");
                 continue;
             }
             if (result.value === test.expected) continue;
@@ -162,8 +166,8 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         if (failures.length) throw Error(failures.length + " of " + cases.length + " kernels differ from Windows (evidence in " + evidence + "):\n  " + failures.join("\n  "));
         console.log("Compiler SHA-256 " + sha256(files[0]) + ".");
         for (const result of results.filter(r => r.tolerance))
-            console.log("  " + result.name + ": " + result.tolerance.differing + " pixels differ, by up to " + result.tolerance.worst +
-                " (allowed " + result.tolerance.allowed.pixels + " by " + result.tolerance.allowed.delta + ").");
+            console.log("  " + result.name + ": " + result.tolerance.differing + " pixels differ; " + result.tolerance.outliers +
+                " by more than " + result.tolerance.allowed.delta + " (allowed " + result.tolerance.allowed.outliers + ").");
         console.log("Edge " + browser.version() + " matched " + cases.length + " kernels with the x86 CLR " + oracle.runtime +
             " on Windows " + oracle.windows + ": " + summary + ".");
         return { results, evidence };

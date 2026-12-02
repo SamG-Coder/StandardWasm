@@ -26,6 +26,8 @@ const UnitWorld = 0, UnitDisplay = 1, UnitPixel = 2, UnitPoint = 3, UnitInch = 4
 // GDI+'s infinite region spans these world coordinates (GdipGetRegionBounds reports them).
 const infiniteRect = [-4194304, -4194304, 4194304, 4194304];
 const dpi = 96;
+// Curve flatness in device pixels (gdiplus-raster.mjs explains the two values).
+const aliasedFlatness = 1 / 4, antialiasedFlatness = 1 / 2;
 
 export function createGdiplusHost({ gdi, windowDC } = {}) {
     if (!gdi || typeof gdi.drawingTarget !== "function")
@@ -264,16 +266,17 @@ export function createGdiplusHost({ gdi, windowDC } = {}) {
     }
 
     // Strokes polylines given in world coordinates: [{ points, closed }].
-    function strokeFigures(graphics, pen, figures, entryName) {
+    // figures are in world coordinates, or in device coordinates when inDevice is set.
+    function strokeFigures(graphics, pen, figures, entryName, inDevice = false) {
         if (pen.dashStyle !== 0)
             throw Error("StandardWasm gdiplus!" + entryName + ": dashed pens (DashStyle " + pen.dashStyle + ") are not implemented");
         const matrix = deviceMatrix(graphics);
         const width = penWidth(graphics, pen, matrix);
         if (pen.alignment !== 0 && width > 1)
-            throw Error("StandardWasm gdiplus!" + entryName + ": inset pens wider than one pixel are not implemented");
+            throw Error("StandardWasm gdiplus!" + entryName + ": pen alignment " + pen.alignment + " wider than one pixel is not implemented");
         const shift = pixelShift(graphics);
         const device = figures.map(({ points, closed }) => ({ closed,
-            points: points.map(([x, y]) => { const [dx, dy] = Raster.apply(matrix, x, y); return [dx + shift, dy + shift]; }) }));
+            points: points.map(([x, y]) => { const [dx, dy] = inDevice ? [x, y] : Raster.apply(matrix, x, y); return [dx + shift, dy + shift]; }) }));
         const bounds = targetBounds(graphics, entryName);
         let mask;
         if (width <= 1 && !antialiased(graphics)) {
@@ -282,7 +285,7 @@ export function createGdiplusHost({ gdi, windowDC } = {}) {
                 const count = closed ? points.length : points.length - 1;
                 for (let i = 0; i < count; i++) {
                     const [x0, y0] = points[i], [x1, y1] = points[(i + 1) % points.length];
-                    Raster.thinLinePixels(x0, y0, x1, y1, pixels);
+                    Raster.thinLinePixels(x0, y0, x1, y1, pixels, opaqueSolid(pen.brush));
                 }
             }
             mask = Raster.pixelSetMask(pixels, bounds);
@@ -298,7 +301,11 @@ export function createGdiplusHost({ gdi, windowDC } = {}) {
         [[x, y], [x + width, y], [x + width, y + height], [x, y + height]].map(([px, py]) => Raster.apply(matrix, px, py));
 
     // A path's figures flattened in world coordinates.
-    const flattenPath = path => path.figures.filter(f => f.points.length).map(f => ({ points: Raster.flattenFigure(f), closed: f.closed }));
+    // A path's figures in device coordinates: Beziers are affine-invariant, so the control points
+    // are transformed first and the curves flattened in device space.
+    const flattenTolerance = graphics => antialiased(graphics) ? antialiasedFlatness : aliasedFlatness;
+    const flattenPath = (path, matrix, tolerance) => path.figures.filter(f => f.points.length).map(f => ({
+        points: Raster.flattenFigure({ ...f, points: f.points.map(([x, y]) => Raster.apply(matrix, x, y)) }, tolerance), closed: f.closed }));
 
     function isRectanglePath(path) {
         if (path.figures.length !== 1) return false;
@@ -638,9 +645,10 @@ export function createGdiplusHost({ gdi, windowDC } = {}) {
         GdipCreateLineBrushFromRect: entry("GdipCreateLineBrushFromRect", (state, rect, color1, color2, mode, wrap, out) => {
             if ((rect >>> 0) === 0 || (out >>> 0) === 0) return InvalidParameter;
             const [x, y, width, height] = readFloats(state, "GdipCreateLineBrushFromRect", rect, 4);
-            if (mode < 0 || mode > 3 || wrap < 0 || wrap > 4) return InvalidParameter;
-            if (wrap === 4) return InvalidParameter;
-            if (width === 0 || height === 0) return OutOfMemory;
+            // Windows' order and codes: a clamping wrap is invalid; a bad mode or an empty
+            // rectangle fails creation with OutOfMemory.
+            if (wrap < 0 || wrap > 3) return InvalidParameter;
+            if (mode < 0 || mode > 3 || width === 0 || height === 0) return OutOfMemory;
             if (wrap !== 0)
                 throw Error("StandardWasm gdiplus!GdipCreateLineBrushFromRect: wrap mode " + wrap + " (flipped tiling) is not implemented");
             writeUint(state, "GdipCreateLineBrushFromRect", out, mint({ kind: "linear", rect: [x, y, width, height],
@@ -677,9 +685,10 @@ export function createGdiplusHost({ gdi, windowDC } = {}) {
         }),
         GdipSetPenDashStyle: entry("GdipSetPenDashStyle", (state, handle, style) => {
             const pen = objectOf(handle, "pen");
-            if (!pen || style < 0 || style > 5) return InvalidParameter;
-            pen.dashStyle = style;
-            pen.dashArray = [[], [3, 1], [1, 1], [3, 1, 1, 1], [3, 1, 1, 1, 1, 1], pen.dashArray][style];
+            // Windows accepts any style from Custom (5) up and keeps the custom dash array for it.
+            if (!pen || style < 0) return InvalidParameter;
+            pen.dashStyle = Math.min(style, 5);
+            pen.dashArray = [[], [3, 1], [1, 1], [3, 1, 1, 1], [3, 1, 1, 1, 1, 1], pen.dashArray][pen.dashStyle];
             return Ok;
         }),
         GdipSetPenDashArray: entry("GdipSetPenDashArray", (state, handle, dashes, count) => {
@@ -705,7 +714,8 @@ export function createGdiplusHost({ gdi, windowDC } = {}) {
         }),
         GdipSetPenMode: entry("GdipSetPenMode", (state, handle, mode) => {
             const pen = objectOf(handle, "pen");
-            if (!pen || (mode !== 0 && mode !== 1)) return InvalidParameter;
+            // Center, Inset, Outset, Left and Right are all accepted; only Center draws yet.
+            if (!pen || mode < 0 || mode > 4) return InvalidParameter;
             pen.alignment = mode;
             return Ok;
         }),
@@ -735,15 +745,14 @@ export function createGdiplusHost({ gdi, windowDC } = {}) {
         GdipFillEllipse: withGraphics("GdipFillEllipse", (state, graphics, brushHandle, x, y, width, height) => {
             const brush = objectOf(brushHandle, "solid", "linear");
             if (!brush) return InvalidParameter;
-            const m = deviceMatrix(graphics);
-            const figure = ellipseFigure(x, y, width, height);
-            return fillPolygons(graphics, brush, [Raster.flattenFigure(figure).map(([px, py]) => Raster.apply(m, px, py))], false, "GdipFillEllipse", false);
+            const polygons = flattenPath({ figures: [ellipseFigure(x, y, width, height)] }, deviceMatrix(graphics), flattenTolerance(graphics));
+            return fillPolygons(graphics, brush, polygons.map(f => f.points), false, "GdipFillEllipse", false);
         }),
         GdipFillPath: withGraphics("GdipFillPath", (state, graphics, brushHandle, pathHandle) => {
             const brush = objectOf(brushHandle, "solid", "linear"), path = objectOf(pathHandle, "path");
             if (!brush || !path) return InvalidParameter;
             const m = deviceMatrix(graphics);
-            const polygons = flattenPath(path).map(f => f.points.map(([x, y]) => Raster.apply(m, x, y)));
+            const polygons = flattenPath(path, m, flattenTolerance(graphics)).map(f => f.points);
             return fillPolygons(graphics, brush, polygons, path.fillMode === 1, "GdipFillPath", Raster.isAxisAligned(m) && isRectanglePath(path));
         }),
         GdipDrawLine: withGraphics("GdipDrawLine", (state, graphics, penHandle, x1, y1, x2, y2) => {
@@ -758,19 +767,21 @@ export function createGdiplusHost({ gdi, windowDC } = {}) {
         GdipDrawRectangle: withGraphics("GdipDrawRectangle", (state, graphics, penHandle, x, y, width, height) => {
             const pen = objectOf(penHandle, "pen");
             if (!pen) return InvalidParameter;
-            if (width < 0 || height < 0) return Ok;
+            // An empty or inverted rectangle draws nothing.
+            if (!(width > 0 && height > 0)) return Ok;
             return strokeFigures(graphics, pen, [{ points: [[x, y], [x + width, y], [x + width, y + height], [x, y + height]], closed: true }],
                 "GdipDrawRectangle");
         }),
         GdipDrawEllipse: withGraphics("GdipDrawEllipse", (state, graphics, penHandle, x, y, width, height) => {
             const pen = objectOf(penHandle, "pen");
             if (!pen) return InvalidParameter;
-            return strokeFigures(graphics, pen, [{ points: Raster.flattenFigure(ellipseFigure(x, y, width, height)), closed: true }], "GdipDrawEllipse");
+            return strokeFigures(graphics, pen, flattenPath({ figures: [ellipseFigure(x, y, width, height)] }, deviceMatrix(graphics),
+                flattenTolerance(graphics)), "GdipDrawEllipse", true);
         }),
         GdipDrawPath: withGraphics("GdipDrawPath", (state, graphics, penHandle, pathHandle) => {
             const pen = objectOf(penHandle, "pen"), path = objectOf(pathHandle, "path");
             if (!pen || !path) return InvalidParameter;
-            return strokeFigures(graphics, pen, flattenPath(path), "GdipDrawPath");
+            return strokeFigures(graphics, pen, flattenPath(path, deviceMatrix(graphics), flattenTolerance(graphics)), "GdipDrawPath", true);
         }),
 
         // ---------------------------------------------------- paths

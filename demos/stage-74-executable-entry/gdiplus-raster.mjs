@@ -9,19 +9,28 @@
 // - **Sample points.** With PixelOffsetMode None/Default/HighSpeed, pixel (x, y) is sampled at
 //   the integer point (x, y). Half/HighQuality samples at (x + 0.5, y + 0.5). The host applies
 //   the latter by shifting the geometry by -0.5.
-// - **Fixed point.** Device coordinates are rounded to 1/16 (28.4 fixed point) before
-//   rasterizing.
+// - **Precision.** Aliased fills round device coordinates to 28.4 fixed point (an edge at
+//   17.007 is 17). Antialiased fills keep 28.4 precision in the oversampled grid, so 1/128 pixel
+//   across and 1/64 down: an edge at 22.9 still covers the sample at 22.875.
+// - **Curves.** Beziers flatten to chords in device space: within 1/4 pixel for aliased drawing,
+//   where a finer flattening would put chord vertices on a curve's extreme rows and admit pixels
+//   GDI+ leaves out, and within 1/2 pixel for antialiased drawing, the flatness that came closest
+//   to GDI+'s coverage. GDI+'s own flattener isn't reproduced, so curves have a measured
+//   tolerance (decision 0135).
 // - **Aliased fills.** A sample is inside when left <= x < right on its scanline, the edges being
 //   the polygon's crossings of that scanline. A crossing counts on [ymin, ymax) of its edge.
 //   Fill modes are alternate (even-odd) and winding (nonzero).
 // - **Antialiased fills.** Each pixel has an 8 x 4 sample grid at x - 1/2 + i/8 and
 //   y - 1/2 + j/4, with the same inclusion rule. Coverage is 8 x the sample count, from 0
 //   to 256.
-// - **Thin lines.** Pens no wider than one device pixel, aliased, draw from the endpoint with the
-//   smaller major coordinate. They cover every major coordinate in [ceil(a0), floor(a1)], so both
-//   integer endpoints are included and a zero-length line draws nothing. The minor coordinate
-//   rounds half toward negative when it increases along the major axis, and half toward
-//   positive when it decreases.
+// - **Thin lines.** Pens no wider than one device pixel, aliased, cover every major coordinate
+//   in [ceil(a0), floor(a1)], so both integer endpoints are included and a zero-length line draws
+//   nothing. Endpoint order never matters. A half-way minor coordinate depends on the pen:
+//     opaque solid color: rounds toward the endpoint with the smaller major coordinate
+//                         (the left end of an x-major line, the top of a y-major one);
+//     anything else:      an x-major line rounds toward its right end, a y-major line rounds
+//                         half down.
+//   A constant minor coordinate rounds half down in both cases.
 // - **Compositing.** Premultiplied source-over with exact /255 rounding:
 //   out = div255(src * a) + div255(dst * (255 - a)), the destination's high byte included.
 //   Coverage c scales the brush alpha as (a * c + 128) >> 8.
@@ -61,7 +70,7 @@ export const isAxisAligned = m => m[1] === 0 && m[2] === 0;
 // A path is a list of figures: { points: [[x, y], ...], types: [...], closed }. A point type is
 // 0 for a start, 1 for a line and 3 for a cubic Bezier control or end point (PathPointType).
 // Flattening turns each figure into a polyline in the space of its points.
-export function flattenFigure(figure, tolerance = 1 / 64) {
+export function flattenFigure(figure, tolerance = 1 / 4) {
     const out = [figure.points[0]];
     for (let i = 1; i < figure.points.length;) {
         if (figure.types[i] === 3) {
@@ -171,7 +180,11 @@ function scanSpans(edges, y, winding) {
 // Fills polygons (device coordinates) into a mask limited to `clipBounds` (integer device
 // rectangle). antialias selects the 8 x 4 sample grid.
 export function fillMask(polygons, { winding = false, antialias = false, clipBounds }) {
-    const fixedPolygons = polygons.map(polygon => polygon.map(([x, y]) => [fixed(x), fixed(y)])).filter(p => p.length >= 3);
+    // Fixed-point rounding (see Precision above) also absorbs float noise such as a miter corner
+    // at 0.9999999.
+    const [sx, sy] = antialias ? [128, 64] : [16, 16];
+    const fixedPolygons = polygons.filter(p => p.length >= 3)
+        .map(p => p.map(([x, y]) => [Math.floor(x * sx + 0.5) / sx, Math.floor(y * sy + 0.5) / sy]));
     const [minX, minY, maxX, maxY] = polygonBounds(fixedPolygons);
     if (!Number.isFinite(minX)) return createMask([0, 0, 0, 0]);
     const bounds = intersectBounds([Math.floor(minX) - 1, Math.floor(minY) - 1, Math.ceil(maxX) + 2, Math.ceil(maxY) + 2], clipBounds);
@@ -203,18 +216,19 @@ export function fillMask(polygons, { winding = false, antialias = false, clipBou
 }
 
 // Pixels of an aliased one-pixel line between device points, following the rules above.
-export function thinLinePixels(x0, y0, x1, y1, out) {
+export function thinLinePixels(x0, y0, x1, y1, out, opaque) {
     [x0, y0, x1, y1] = [fixed(x0), fixed(y0), fixed(x1), fixed(y1)];
     const dx = x1 - x0, dy = y1 - y0;
     if (dx === 0 && dy === 0) return;
     const xMajor = Math.abs(dx) >= Math.abs(dy);
     let [a0, b0, a1, b1] = xMajor ? [x0, y0, x1, y1] : [y0, x0, y1, x1];
     if (a0 > a1) [a0, b0, a1, b1] = [a1, b1, a0, b0];
-    const slope = (b1 - b0) / (a1 - a0);
+    const halfDown = b => Math.ceil(b - 0.5), halfUp = b => Math.floor(b + 0.5);
+    // Rounding toward the start (a0) means down when the minor coordinate grows from it.
+    const round = opaque ? (b1 >= b0 ? halfDown : halfUp)
+        : xMajor ? (b1 > b0 ? halfUp : halfDown) : halfDown;
     for (let a = Math.ceil(a0); a <= Math.floor(a1); a++) {
-        const b = b0 + (a - a0) * slope;
-        // Half rounds toward negative when the minor coordinate increases, toward positive otherwise.
-        const minor = slope >= 0 ? Math.ceil(b - 0.5) : Math.floor(b + 0.5);
+        const minor = round(b0 + (a - a0) * (b1 - b0) / (a1 - a0));
         out.add(xMajor ? key(a, minor) : key(minor, a));
     }
 }
