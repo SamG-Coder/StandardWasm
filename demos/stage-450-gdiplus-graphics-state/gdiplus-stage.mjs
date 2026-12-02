@@ -60,7 +60,14 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         "/host/gdi-drawtext.mjs": join(hostDirectory, "gdi-drawtext.mjs"),
         "/host/gdiplus-host.mjs": join(hostDirectory, "gdiplus-host.mjs"),
         "/host/gdiplus-raster.mjs": join(hostDirectory, "gdiplus-raster.mjs"),
-        "/host/gdiplus-images.mjs": join(hostDirectory, "gdiplus-images.mjs")
+        "/host/gdiplus-images.mjs": join(hostDirectory, "gdiplus-images.mjs"),
+        "/host/gdiplus-halftone.mjs": join(hostDirectory, "gdiplus-halftone.mjs"),
+        "/host/gdi-palettes.mjs": join(hostDirectory, "gdi-palettes.mjs"),
+        "/host/icon-host.mjs": join(hostDirectory, "icon-host.mjs"),
+        "/host/system-icons.json": join(hostDirectory, "system-icons.json"),
+        "/host/window-cursor.mjs": join(hostDirectory, "window-cursor.mjs"),
+        // icon-host reads module resources with the Stage 73 PE reader.
+        "/stage-73-executable-intake/loader/pe.mjs": join(root, "demos", "stage-73-executable-intake", "loader", "pe.mjs")
     };
     for (const file of [...extensions.map(extension => extension.file), ...assets]) modules["/host/" + file] = join(hostDirectory, file);
     for (const name of [...Object.keys(browserExpected), ...Object.keys(tolerances)])
@@ -76,10 +83,14 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
             return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
         });
         await page.goto("http://127.0.0.1/");
-        const results = await page.evaluate(async ({ cases, count, tolerant, extensionModules }) => {
+        const results = await page.evaluate(async ({ cases, count, tolerant, extensionModules, assemblyFile }) => {
             const native = await import("/native-imports.mjs");
             const { createGdiHost } = await import("/host/gdi-host.mjs");
             const { createGdiplusHost } = await import("/host/gdiplus-host.mjs");
+            const { createGdiPalettes } = await import("/host/gdi-palettes.mjs");
+            const { createIconHost } = await import("/host/icon-host.mjs");
+            // Lane C3's system cursors (decision 0126); the window state only keys its cursor state.
+            const { createCursorRegistry } = await import("/host/window-cursor.mjs");
             const extensions = await Promise.all(extensionModules.map(async ({ file, export: name }) => (await import("/host/" + file))[name]));
             const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
             const { instance: { exports: build } } = await WebAssembly.instantiate(bytes[0]);
@@ -112,11 +123,27 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                 const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
                 const module = await WebAssembly.compile(code);
                 // A fresh GDI host, memory and last-error state per kernel: one launch each.
-                const gdi = createGdiHost();
-                const gdiplus = createGdiplusHost({ gdi, extensions });
+                const gdi = createGdiHost({ extensions: [createGdiPalettes] });
+                // The fixture as a loaded module (#417): on Windows the CLR maps the fixture DLL
+                // through the loader, so GetModuleHandleW(<assembly file>) finds it and LoadIconW
+                // reads its Win32 resources. In a launch, win32-host answers GetModuleHandleW and
+                // moduleImage; this stands in for it with that one module.
+                const fixtureModule = 0x10000000;
+                const modules = {
+                    "kernel32!GetModuleHandleW"(state, name) {
+                        const view = new DataView(state.memory.buffer);
+                        let text = "";
+                        for (let at = name >>> 0; at && view.getUint16(at, true); at += 2) text += String.fromCharCode(view.getUint16(at, true));
+                        if ((name >>> 0) !== 0 && text.toLowerCase() === assemblyFile.toLowerCase()) return fixtureModule;
+                        throw Error("StandardWasm stage harness: GetModuleHandleW(" + ((name >>> 0) ? JSON.stringify(text) : "NULL") + ") is not the fixture module");
+                    }
+                };
+                const icons = createIconHost({ gdi, moduleImage: handle => handle === fixtureModule ? parts[0] : undefined });
+                const gdiplus = createGdiplusHost({ gdi, extensions, iconImage: icons.iconImage });
                 const memory = new WebAssembly.Memory({ initial: 1 });
                 const state = { system: 0, pinvoke: 0, memory };
-                const imports = native.nativeImports(module, { ...native.windowsScalars, ...gdi.registry, ...gdiplus.registry }, state);
+                const imports = native.nativeImports(module, { ...native.windowsScalars, ...modules, ...createCursorRegistry({}), ...gdi.registry, ...icons.registry,
+                    ...gdiplus.registry }, state);
                 if (WebAssembly.Module.imports(module).some(entry => entry.module === "standardwasm:resources" && entry.name === "memory"))
                     imports["standardwasm:resources"] = { memory };
                 const instance = await WebAssembly.instantiate(module, imports);
@@ -127,7 +154,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                     pixels: (value === test.expected && !tolerant.includes(test.name)) || !pixels ? undefined : { width: pixels.width, height: pixels.height, pixels: Array.from(pixels.pixels) } });
             }
             return results;
-        }, { cases, count: files.length, tolerant: Object.keys(tolerances), extensionModules: extensions });
+        }, { cases, count: files.length, tolerant: Object.keys(tolerances), extensionModules: extensions, assemblyFile });
 
         const failures = [];
         for (const [index, result] of results.entries()) {

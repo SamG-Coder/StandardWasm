@@ -297,17 +297,31 @@ namespace PortableCompiler
             for (int i = constructed; i < arity; i++)
             {
                 int argument = stack[start + i - constructed];
-                // #273: an unmanaged pointer passed where a managed byref is expected is valid but
-                // unverifiable IL, as in CoreLib's Number.WriteTwoDigits passing
-                // its TChar* to Unsafe.CopyBlockUnaligned(ref byte, ...). A native address cannot become
-                // a managed location here, so it is an unsupported operation, not malformed IL.
-                if (!Assignable(argument, types[offset + 1 + i], objects))
-                    return argument == ReadOnlyCharacterLocation ||
-                        IsNativeInteger(argument) && IsManagedLocation(types[offset + 1 + i]) ? -2 : -1;
+                // #273 (lane B) and #401: an unmanaged pointer passed where a managed byref is expected
+                // is valid but unverifiable IL, as in CoreLib's Number.WriteTwoDigits passing its
+                // TChar* to Unsafe.CopyBlockUnaligned(ref byte, ...). A native address cannot become a
+                // managed location here, so it is unsupported, not malformed. PointerByrefMix also
+                // covers a byref to a pointer parameter and a byref of another element type.
+                int parameter = types[offset + 1 + i];
+                if (!Assignable(argument, parameter, objects))
+                    return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
+        }
+
+        // An unmanaged pointer passed where a managed byref is expected (`ref *p`), a byref where a
+        // pointer is expected, or a byref of another element type (`ref Unsafe.As<int, byte>(...)`
+        // style punning, or an array element passed to Unsafe's `ref byte`) is valid unverifiable IL
+        // (ECMA-335 III.1.8.1.2.3). Managed locations here are typed GC carriers with no native
+        // address, so these are unsupported, not malformed.
+        private static bool PointerByrefMix(int argument, int parameter)
+        {
+            bool pointerArgument = IsNativeInteger(argument) || argument == I32;
+            bool byrefArgument = IsManagedLocation(argument) || IsValueLocation(argument);
+            bool byrefParameter = IsManagedLocation(parameter) || IsValueLocation(parameter);
+            return (pointerArgument || byrefArgument) && byrefParameter || byrefArgument && IsNativeInteger(parameter);
         }
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
@@ -359,7 +373,13 @@ namespace PortableCompiler
             // A proven null (NativeZero) spills as Native and raises NullReferenceException
             // at run time, as on the CLR. A managed byref stays a diagnostic.
             if (kind == Monitor)
-                return depth > 0 && Assignable(stack[depth - 1], ObjectReference, objects) ? depth - 1 : -2;
+            {
+                // The object, then a timeout for the timed members; TryEnter and Wait push a bool (0144).
+                int popped = MonitorWasm.Operands(extra);
+                if (depth < popped || !Assignable(stack[depth - popped], ObjectReference, objects) ||
+                    popped == 2 && !Match(stack, depth, I32)) return -2;
+                return MonitorWasm.Pushes(extra) ? Push(stack, allocated, depth - popped, I32) : depth - popped;
+            }
             if (kind == Win32Error)
                 return PeLibrary.MarshalErrorMetadata.IsSetter(operand)
                     ? Match(stack, depth, I32) ? depth - 1 : -1
@@ -410,15 +430,20 @@ namespace PortableCompiler
                 return Push(stack, allocated, depth - operand - 1, kind == ReadOnlyByteArraySpan ? ReadOnlyByteSpan :
                     bytes ? WritableByteSpan : CharacterSpan);
             }
-            if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan)
+            if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan ||
+                kind == Int32ArrayAsSpan)
             {
-                bool bytes = kind == ByteArrayAsSpan;
-                if (!Match(stack, depth, bytes ? Bytes : Chars)) return -2;
-                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan : WritableCharacterSpan) : depth - 1;
+                bool bytes = kind == ByteArrayAsSpan, ints = kind == Int32ArrayAsSpan;
+                if (!Match(stack, depth, bytes ? Bytes : ints ? Ints : Chars)) return -2;
+                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
+                    kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan) : depth - 1;
             }
-            if (kind == NativeCharacterSpan)
+            if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32
-                    ? extra == 0 ? Push(stack, allocated, depth - 2, operand == 1 ? CharacterSpan : WritableCharacterSpan) : depth - 2 : -2;
+                    ? extra == 0 ? Push(stack, allocated, depth - 2, kind == NativeByteSpan ? WritableByteSpan :
+                        kind == NativeInt32Span ? WritableInt32Span :
+                        // NativeSpanPins: operand 1 marks a ReadOnlySpan<char>(void*, int) view.
+                        operand == 1 ? CharacterSpan : WritableCharacterSpan) : depth - 2 : -2;
             if (kind == SpanAsReadOnly)
             {
                 bool signed = extra == ReadOnlyInt16Span;
@@ -429,7 +454,7 @@ namespace PortableCompiler
                 return Match(stack, depth, WritableByteSpan) ? Push(stack, allocated, depth - 1, ReadOnlyByteSpan) : -2;
             if (kind == SpanAddress)
                 return IsWritableSpan(extra) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
-                    ? Push(stack, allocated, depth - 2, extra == WritableByteSpan ? WritableByteLocation : CharacterLocation) : -2;
+                    ? Push(stack, allocated, depth - 2, ElementLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == ArrayClear)
@@ -631,7 +656,12 @@ namespace PortableCompiler
             if (kind == PinScopedValue)
                 return Match(stack, depth, frame[0]) && frame[operand] == Native ? depth - 1 : -2;
             if (kind == CopyCharacterSpan)
-                return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra) ? depth - 2 : -2;
+                return Match(stack, depth, extra == WritableInt32Span ? WritableInt32Span : WritableCharacterSpan) &&
+                    Match(stack, depth - 1, extra) ? depth - 2 : -2;
+            if (kind == CompareCharacterSpans)
+                return depth >= 2 && (Match(stack, depth, CharacterSpan) || Match(stack, depth, WritableCharacterSpan)) &&
+                    (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan))
+                    ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == FindCharacterInSpan)
                 return Match(stack, depth - operand + 1, CharacterSpan) && Match(stack, depth, I32) &&
                     (operand == 2 || operand == 3 && Match(stack, depth - 1, I32))
@@ -643,6 +673,11 @@ namespace PortableCompiler
                 return Match(stack, depth, Chars) ? Push(stack, allocated, depth - 1, String) : -1;
             if (kind == StringFromSpan)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, String) : -1;
+            if (kind == CopyBlockUnaligned)
+                return depth >= 3 && IsNativeInteger(stack[depth - 3]) && stack[depth - 1] == I32 &&
+                    (IsNativeInteger(stack[depth - 2]) || stack[depth - 2] == StaticByteLocation) ? depth - 3 : -2;
+            if (kind == PinCharacterSpan)
+                return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == AllocateString)
                 return Match(stack, depth, Native) || Match(stack, depth, I32) ? Push(stack, allocated, depth - 1, String) : -1;
             if (kind == NativeUtf16Length)
@@ -755,7 +790,10 @@ namespace PortableCompiler
                 // pinning semantics before it can be exposed to memory 0.
                 if (extra == PinnedLocals.Character && (source == CharacterLocation || source == ReadOnlyCharacterLocation)) return -2;
                 if (source == ReadOnlyCharacterLocation && frame[operand] != ReadOnlyCharacterLocation) return -2;
-                return Assignable(source, frame[operand], objects) ? depth - 1 : -1;
+                // `fixed (T* p = &byrefParameter)` stores a managed byref into a pinned local; pinning
+                // a general managed location needs native-backed byrefs, like the call case.
+                if (Assignable(source, frame[operand], objects)) return depth - 1;
+                return PointerByrefMix(source, frame[operand]) ? -2 : -1;
             }
             if (kind == CheckedConversion)
             {
@@ -985,8 +1023,9 @@ namespace PortableCompiler
                     !IsValueType(objects, stack[depth - 1]) ? depth - 1 : -1;
             if (kind == StaticFieldAddress) return Push(stack, allocated, depth, Native);
             if (kind == StaticInt32)
-                return extra == StaticInt32Wasm.Write ? Match(stack, depth, I32) ? depth - 1 : -1 :
-                    Push(stack, allocated, depth, extra == StaticInt32Wasm.Address ? Int32Location : I32);
+                return StaticInt32Wasm.Action(extra) == StaticInt32Wasm.Write ?
+                    Match(stack, depth, StaticInt32Wasm.StackType(extra)) ? depth - 1 : -1 :
+                    Push(stack, allocated, depth, StaticInt32Wasm.StackType(extra));
             if (kind == LoadStaticField || kind == LoadNativeStatic) return Push(stack, allocated, depth, StackType(extra));
             if (kind == StoreStaticField || kind == StoreNativeStatic)
                 return depth > 0 && Assignable(stack[depth - 1], extra, objects) ? depth - 1 : -1;
@@ -1156,6 +1195,17 @@ namespace PortableCompiler
             return depth + 1;
         }
 
+        // The nearest proper base class of `left` that `right` is assignable to, or 0. Interfaces
+        // and non-class types have no class chain to merge along.
+        private static int CommonBaseClass(int[] objects, int left, int right)
+        {
+            if (left < FirstClass || right < FirstClass || IsInterface(objects, left) || IsInterface(objects, right))
+                return 0;
+            for (int type = Parent(objects, left); type >= FirstClass; type = Parent(objects, type))
+                if (Assignable(right, type, objects)) return type;
+            return 0;
+        }
+
         private static int Edge(int pc, int count, int maximum, int[] stack, int[] depths,
             int[] states, int[] pending, int head, int[] objects, byte[] allocated, byte[] allocatedStates)
         {
@@ -1196,7 +1246,13 @@ namespace PortableCompiler
                         // if the new predecessor widens its verified input.
                         if (!IsReference(current) || !IsReference(incoming)) return -1;
                         if (Assignable(incoming, current, objects)) continue;
-                        if (!Assignable(current, incoming, objects)) return -1;
+                        // Sibling classes (`c ? new A() : new B()`) merge to their closest common
+                        // base class (ECMA-335 III.1.8.1.3), the type consumers then verify against.
+                        if (!Assignable(current, incoming, objects))
+                        {
+                            incoming = CommonBaseClass(objects, current, incoming);
+                            if (incoming == 0) return -1;
+                        }
                     }
                     states[offset + i] = incoming;
                     changed = true;

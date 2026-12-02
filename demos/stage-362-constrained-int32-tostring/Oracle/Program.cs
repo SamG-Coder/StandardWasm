@@ -43,11 +43,14 @@ var cases = checks.Select(run => (object)new
 // The constrained and boxed Int32 ToString calls now link to the original
 // Int32.ToString override. Decision 0111 compiles its fresh-string pins, and decision 0112 lowers
 // String.FastAllocateString directly (CoreCLR's wrapper went through TypeHandle.TypeHandleOf; Mono's
-// is an internal call). The formatting closure now stops in Number.WriteTwoDigits<TChar>, which passes
-// its TChar* destination to Unsafe.CopyBlockUnaligned(ref byte, ref byte, uint): a native address
-// where a managed byref is expected, reported as unsupported at that call. Both CoreLib profiles share
-// this source. Bundle index 2 is the linked CoreLib.
-int[] formatting = CopyBlockInWriteTwoDigits(linkedCore);
+// is an internal call). Number.WriteTwoDigits' Unsafe.CopyBlockUnaligned into the caller's TChar*
+// now lowers too (Stage 464), and the two profiles' closures stop in different places:
+// - CoreCLR: MemoryMarshal.AsBytes<T>, whose newobj Span<byte>(ref byte, int) reinterprets a span;
+// - Mono: Number's static constructor, at its first ldloca.s.
+// Both are reported as unsupported at that instruction. Bundle index 2 is the linked CoreLib.
+int[] formatting = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") is null
+    ? FirstOpcode(linkedCore, "System.Runtime.InteropServices", "MemoryMarshal", "AsBytes", 0x73, "ReadOnlySpan`1")
+    : FirstOpcode(linkedCore, "System", "Number", ".cctor", 0x12, null);
 foreach (Func<int> run in new Func<int>[] { Probe.Zero, Probe.Positive, Probe.Minimum, Probe.Maximum,
     Probe.BoxedPositive, Probe.BoxedMinimum, Probe.UpdatedLocal })
     cases.Add(new
@@ -73,9 +76,10 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
     cases
 }));
 
-// Returns [MethodDef row, IL offset] of the call to Unsafe.CopyBlockUnaligned in
-// Number.WriteTwoDigits of the CoreLib image used for linking.
-static int[] CopyBlockInWriteTwoDigits(string path)
+// Returns [MethodDef row, IL offset] of the first one-byte opcode in the named method's IL body, found by
+// decoding instruction lengths (so operand bytes never match). Only the opcodes these bodies use are sized.
+// returns, when given, names the generic type the method returns (to pick one overload).
+static int[] FirstOpcode(string path, string space, string type, string name, byte opcode, string? returns)
 {
     using var pe = new PEReader(File.OpenRead(path));
     MetadataReader md = pe.GetMetadataReader();
@@ -83,17 +87,29 @@ static int[] CopyBlockInWriteTwoDigits(string path)
     {
         MethodDefinition definition = md.GetMethodDefinition(handle);
         TypeDefinition owner = md.GetTypeDefinition(definition.GetDeclaringType());
-        if (md.GetString(owner.Namespace) != "System" || md.GetString(owner.Name) != "Number" ||
-            md.GetString(definition.Name) != "WriteTwoDigits" || definition.RelativeVirtualAddress == 0) continue;
-        byte[] il = pe.GetMethodBody(definition.RelativeVirtualAddress).GetILBytes()!;
-        for (int at = 0; at + 5 <= il.Length; at++)
+        if (md.GetString(owner.Namespace) != space || md.GetString(owner.Name) != type ||
+            md.GetString(definition.Name) != name || definition.RelativeVirtualAddress == 0) continue;
+        if (returns != null)
         {
-            if (il[at] != 0x28) continue; // call
-            var target = MetadataTokens.EntityHandle(BitConverter.ToInt32(il, at + 1));
-            if (target.Kind == HandleKind.MethodDefinition &&
-                md.GetString(md.GetMethodDefinition((MethodDefinitionHandle)target).Name) == "CopyBlockUnaligned")
-                return [MetadataTokens.GetRowNumber(handle), at];
+            // generic method signature: [0x10, arity, count, 0x15 GENERICINST, 0x11, TypeDefOrRef...]
+            BlobReader blob = md.GetBlobReader(definition.Signature);
+            blob.ReadByte(); blob.ReadCompressedInteger(); blob.ReadCompressedInteger();
+            if (blob.ReadByte() != 0x15 || blob.ReadByte() != 0x11) continue;
+            EntityHandle returned = blob.ReadTypeHandle();
+            if (returned.Kind != HandleKind.TypeDefinition ||
+                md.GetString(md.GetTypeDefinition((TypeDefinitionHandle)returned).Name) != returns) continue;
+        }
+        byte[] il = pe.GetMethodBody(definition.RelativeVirtualAddress).GetILBytes()!;
+        for (int at = 0; at < il.Length;)
+        {
+            byte op = il[at];
+            if (op == opcode) return [MetadataTokens.GetRowNumber(handle), at];
+            at += op == 0xfe ? 2 + (il[at + 1] == 0x1c || il[at + 1] == 0x15 ? 4 : il[at + 1] == 0x16 ? 4 : 0) :
+                op == 0x1f || op == 0x12 || op == 0x13 || op == 0x11 || (op >= 0x2b && op <= 0x37) ? 2 :
+                op == 0x20 || op == 0x28 || op == 0x6f || op == 0x73 || op == 0x72 || op == 0x80 || op == 0x7e ||
+                op == 0x7b || op == 0x7d || op == 0x8d || op == 0xd0 || op == 0x8c || op == 0x71 || op == 0x81 ||
+                (op >= 0x38 && op <= 0x44) ? 5 : 1;
         }
     }
-    throw new InvalidDataException("The linked CoreLib has no Number.WriteTwoDigits call to Unsafe.CopyBlockUnaligned.");
+    throw new InvalidDataException("The linked CoreLib has no " + type + "." + name + " with that opcode.");
 }
