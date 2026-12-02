@@ -134,5 +134,73 @@ export function createAdvapiRegistry({ snapshot = browserRegistrySnapshot } = {}
         // RegCloseKey(hKey): predefined keys close successfully and stay usable.
         "advapi32!RegCloseKey": (state, handle) =>
             predefined.has(handle) || open.delete(handle) ? errorSuccess : errorInvalidHandle,
+        ...createEventTracing(),
+    };
+}
+
+// Decision 0115: the event tracing (ETW) provider API as on a Windows machine where no trace
+// session enables the launch's providers. Providers register and get a REGHANDLE, writes succeed
+// with nobody listening, and the enable callback is never called, because no session exists to
+// call it. Nothing written is kept. The thread's activity ID is real state.
+const errorNotSupported = 50;
+const eventProviderSetTraits = 2, maxEventInfo = 4;
+const activityGetId = 1, activitySetId = 2, activityCreateId = 3, activityGetSetId = 4, activityCreateSetId = 5;
+let nextRegistration = 0x51000001n;
+
+function createEventTracing() {
+    const registrations = new Set();
+    // The launch thread's activity ID: 16 bytes, zero until set.
+    let activity = new Uint8Array(16);
+    const readGuid = (state, address) => nativeBytes(state, address, 16).slice(address >>> 0, (address >>> 0) + 16);
+    const writeGuid = (state, address, bytes) => nativeBytes(state, address, 16).set(bytes, address >>> 0);
+    // A fresh locally unique ID: random, as a version 4 GUID. Windows documents only uniqueness.
+    function createGuid() {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        bytes[7] = bytes[7] & 0x0f | 0x40;
+        bytes[8] = bytes[8] & 0x3f | 0x80;
+        return bytes;
+    }
+
+    return {
+        // EventRegister(ProviderId, EnableCallback, CallbackContext, RegHandle*)
+        "advapi32!EventRegister": (state, provider, callback, context, result) => {
+            if ((provider >>> 0) === 0 || (result >>> 0) === 0) return errorInvalidParameter;
+            nativeBytes(state, provider, 16);
+            const handle = nextRegistration++;
+            registrations.add(handle);
+            new DataView(nativeBytes(state, result, 8).buffer).setBigInt64(result >>> 0, handle, true);
+            return errorSuccess;
+        },
+        "advapi32!EventUnregister": (state, handle) => registrations.delete(handle) ? errorSuccess : errorInvalidHandle,
+        // No session listens, so a write to a live registration succeeds and is dropped.
+        "advapi32!EventWriteTransfer": (state, handle, descriptor, activityId, relatedActivityId, count, data) =>
+            registrations.has(handle) ? errorSuccess : errorInvalidHandle,
+        // EventSetInformation(RegHandle, InformationClass, EventInformation, InformationLength)
+        "advapi32!EventSetInformation": (state, handle, informationClass, information, length) => {
+            if (!registrations.has(handle)) return errorInvalidHandle;
+            if (informationClass === eventProviderSetTraits) return errorSuccess;
+            if (informationClass < 0 || informationClass >= maxEventInfo) return errorNotSupported;
+            throw new Error("StandardWasm: advapi32 EventSetInformation information class " + informationClass + " is not modelled.");
+        },
+        // EventActivityIdControl(ControlCode, ActivityId*) on the launch's only thread.
+        "advapi32!EventActivityIdControl": (state, control, address) => {
+            switch (control) {
+                case activityGetId: writeGuid(state, address, activity); return errorSuccess;
+                case activitySetId: activity = readGuid(state, address); return errorSuccess;
+                case activityCreateId: writeGuid(state, address, createGuid()); return errorSuccess;
+                case activityGetSetId: {
+                    const next = readGuid(state, address);
+                    writeGuid(state, address, activity);
+                    activity = next;
+                    return errorSuccess;
+                }
+                case activityCreateSetId: {
+                    writeGuid(state, address, activity);
+                    activity = createGuid();
+                    return errorSuccess;
+                }
+                default: return errorInvalidParameter;
+            }
+        },
     };
 }

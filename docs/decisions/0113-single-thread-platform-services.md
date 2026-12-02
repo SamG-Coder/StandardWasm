@@ -63,7 +63,7 @@ import.
 
 The Stage 117 census registry coverage (`demos/stage-117-winforms-census/run.mjs`) now counts every
 registry a launch registers. With this step it moves from 2 to 31 of the 773 reached DLL entry
-points (lane A's census on main `fa4ef5ca`), and to 34 with the decision 0114 registry reads.
+points (lane A's census on main `fa4ef5ca`), and to 34 with the decision 0114 registry reads, and to 39 with the decision 0115 event tracing entries.
 
 ## Limitations and next steps
 
