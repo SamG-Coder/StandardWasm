@@ -1,0 +1,20 @@
+{
+  "description": "Type past MaxLength, Backspace, multiline Enter, Tab out of a multiline box, password text, typing into a read-only box.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "single", "until": "MouseUp:single" },
+    { "type": "hello world", "until": "KeyUp:single", "count": 11 },
+    { "key": "Back", "until": "KeyUp:single" },
+    { "key": "Tab", "down": "Enter:multi", "until": "KeyUp:multi" },
+    { "type": "ab", "until": "KeyUp:multi", "count": 2 },
+    { "key": "Enter", "until": "KeyUp:multi" },
+    { "type": "cd", "until": "KeyUp:multi", "count": 2 },
+    { "key": "Tab", "down": "Enter:password", "until": "KeyUp:password" },
+    { "type": "pw1", "until": "KeyUp:password", "count": 3 },
+    { "click": "readonly", "until": "MouseUp:readonly" },
+    { "type": "x", "until": "KeyUp:readonly" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

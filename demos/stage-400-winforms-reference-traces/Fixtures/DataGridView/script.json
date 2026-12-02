@@ -1,0 +1,16 @@
+{
+  "description": "Select a cell, move with arrows, start an edit by typing, commit with Enter, toggle a check box cell with Space and commit it by leaving the cell.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "grid.1.0", "until": "MouseUp:grid" },
+    { "key": "Down", "until": "KeyUp:grid" },
+    { "type": "7", "down": "CellBeginEdit:grid", "until": "CellBeginEdit:grid" },
+    { "key": "Enter", "down": "CellEndEdit:grid", "until": "CurrentCellChanged:grid" },
+    { "key": "Right", "until": "KeyUp:grid" },
+    { "key": "Space", "until": "KeyUp:grid" },
+    { "key": "Left", "until": "KeyUp:grid" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

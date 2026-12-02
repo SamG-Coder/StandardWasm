@@ -1,0 +1,12 @@
+{
+  "description": "Change label text and alignment twice; AutoSize and wrapped labels resize.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "change", "until": "Click:change" },
+    { "capture": "changed" },
+    { "click": "change", "until": "Click:change" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

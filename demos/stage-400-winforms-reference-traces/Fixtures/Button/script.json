@@ -1,0 +1,17 @@
+{
+  "description": "Click, Tab, Space, Enter on the focused button, AcceptButton from a non-button, a click on a disabled button.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "first", "until": "Click:first" },
+    { "key": "Tab", "down": "Enter:second", "until": "KeyUp:second" },
+    { "key": "Space", "until": "Click:second" },
+    { "key": "Tab", "down": "Enter:flat", "until": "KeyUp:flat" },
+    { "key": "Enter", "down": "Click:flat", "until": "KeyUp:flat" },
+    { "click": "disabled" },
+    { "click": "auto", "until": "Click:auto" },
+    { "click": "first", "until": "Click:first" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "description": "Step the progress bar and status text twice.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "step", "until": "Click:step" },
+    { "click": "step", "until": "Click:step" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

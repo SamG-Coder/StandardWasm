@@ -1,0 +1,14 @@
+{
+  "description": "Open the message box, move to No with Tab and accept with Enter; open it again and cancel with Escape.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "ask", "until": "MessageBoxShowing:ask" },
+    { "key": "Tab", "down": null },
+    { "key": "Enter", "down": "MessageBoxResult:ask", "until": "MouseUp:ask" },
+    { "click": "ask", "until": "MessageBoxShowing:ask" },
+    { "key": "Escape", "down": "MessageBoxResult:ask", "until": "MouseUp:ask" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

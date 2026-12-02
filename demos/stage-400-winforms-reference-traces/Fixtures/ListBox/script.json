@@ -1,0 +1,16 @@
+{
+  "description": "Click an item, arrow down past the visible rows so the list scrolls, check items with clicks and Space.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "single.item1", "until": "MouseUp:single" },
+    { "key": "Down", "until": "KeyUp:single" },
+    { "key": "End", "until": "KeyUp:single" },
+    { "key": "Up", "until": "KeyUp:single" },
+    { "click": "checks.item2", "until": "MouseUp:checks" },
+    { "click": "checks.item0", "until": "MouseUp:checks" },
+    { "key": "Space", "until": "KeyUp:checks" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

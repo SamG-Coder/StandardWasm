@@ -1,0 +1,17 @@
+<Project>
+  <!-- Every Stage 400 fixture is an ordinary WinForms executable. The shared
+       sources are compiled into each app, so a publish has no extra managed
+       companion beyond what the SDK itself produces. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>StandardWasm.ReferenceTraces</RootNamespace>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/*.cs" />
+  </ItemGroup>
+</Project>

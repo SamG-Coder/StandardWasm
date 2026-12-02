@@ -1,0 +1,15 @@
+{
+  "description": "Open the common file dialog and cancel it with Escape, twice. Choosing a file by typing is not scripted: the shell's autocomplete list appears asynchronously and changes what Enter does.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "open", "until": "DialogShowing:open" },
+    { "dialog": true },
+    { "key": "Escape", "down": "DialogResult:open", "until": "MouseUp:open" },
+    { "click": "open", "until": "DialogShowing:open" },
+    { "dialog": true },
+    { "key": "Escape", "down": "DialogResult:open", "until": "MouseUp:open" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

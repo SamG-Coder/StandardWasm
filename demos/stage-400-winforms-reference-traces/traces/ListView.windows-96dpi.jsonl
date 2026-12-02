@@ -1,0 +1,36 @@
+{"event":"Main"}
+{"event":"Resize","target":"form","client":[300,144],"focus":null}
+{"event":"Run","client":[300,144],"focus":null}
+{"event":"HandleCreated","target":"form","client":[300,144],"focus":null}
+{"event":"ItemChecked","target":"view","client":[300,144],"focus":null,"item":"readme","checked":false}
+{"event":"ItemChecked","target":"view","client":[300,144],"focus":null,"item":"logo","checked":false}
+{"event":"ItemChecked","target":"view","client":[300,144],"focus":null,"item":"setup","checked":false}
+{"event":"ItemChecked","target":"view","client":[300,144],"focus":null,"item":"notes","checked":false}
+{"event":"Load","target":"form","client":[300,144],"focus":null,"dpi":96,"font":"Segoe UI","fontPoints":900,"bounds":[0,0,316,183]}
+{"event":"Enter","target":"view","client":[300,144],"focus":"view"}
+{"event":"Shown","target":"form","client":[300,144],"focus":"view"}
+{"event":"Layout","target":"form","client":[300,144],"focus":"view","controls":[{"name":"view","bounds":[12,12,276,120],"text":""},{"name":"view.item0","bounds":[34,38,100,19]},{"name":"view.check0","bounds":[34,38,0,19]},{"name":"view.item1","bounds":[34,57,100,19]},{"name":"view.check1","bounds":[34,57,0,19]},{"name":"view.item2","bounds":[34,76,100,19]},{"name":"view.check2","bounds":[34,76,0,19]},{"name":"view.item3","bounds":[34,95,100,19]},{"name":"view.check3","bounds":[34,95,0,19]}]}
+{"event":"BeginInvoke","target":"form","client":[300,144],"focus":"view"}
+{"event":"Timer","target":"form","client":[300,144],"focus":"view"}
+{"event":"KeyDown","target":"view","client":[300,144],"focus":"view","key":40}
+{"event":"SelectedIndexChanged","target":"view","client":[300,144],"focus":"view","selected":"logo"}
+{"event":"KeyUp","target":"view","client":[300,144],"focus":"view","key":40}
+{"event":"KeyDown","target":"view","client":[300,144],"focus":"view","key":40}
+{"event":"SelectedIndexChanged","target":"view","client":[300,144],"focus":"view","selected":""}
+{"event":"SelectedIndexChanged","target":"view","client":[300,144],"focus":"view","selected":"setup"}
+{"event":"KeyUp","target":"view","client":[300,144],"focus":"view","key":40}
+{"event":"KeyDown","target":"view","client":[300,144],"focus":"view","key":32}
+{"event":"ItemChecked","target":"view","client":[300,144],"focus":"view","item":"setup","checked":true}
+{"event":"KeyPress","target":"view","client":[300,144],"focus":"view","char":" "}
+{"event":"KeyUp","target":"view","client":[300,144],"focus":"view","key":32}
+{"event":"KeyDown","target":"view","client":[300,144],"focus":"view","key":35}
+{"event":"SelectedIndexChanged","target":"view","client":[300,144],"focus":"view","selected":""}
+{"event":"SelectedIndexChanged","target":"view","client":[300,144],"focus":"view","selected":"notes"}
+{"event":"KeyUp","target":"view","client":[300,144],"focus":"view","key":35}
+{"event":"KeyDown","target":"view","client":[300,144],"focus":"view","key":36}
+{"event":"SelectedIndexChanged","target":"view","client":[300,144],"focus":"view","selected":""}
+{"event":"SelectedIndexChanged","target":"view","client":[300,144],"focus":"view","selected":"readme"}
+{"event":"KeyUp","target":"view","client":[300,144],"focus":"view","key":36}
+{"event":"FormClosing","target":"form","client":[300,144],"focus":"view","reason":3}
+{"event":"FormClosed","target":"form","client":[300,144],"focus":"view","reason":3}
+{"event":"Exit","client":[300,144],"focus":null}
