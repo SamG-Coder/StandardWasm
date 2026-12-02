@@ -17,7 +17,8 @@ namespace PortableCompiler
     //
     // The pass follows the fresh string through this straight-line code. Each &R becomes a writable
     // character location over R's Chars array (TakeFreshCharacterLocation). Each other &S becomes
-    // the existing read-only location over S's Chars (TakeReadOnlyCharacterLocation). The move becomes
+    // the existing read-only location over S's Chars (TakeReadOnlyCharacterLocation), and the allocation
+    // becomes AllocateString. The move becomes
     // one array.copy between the two arrays (MoveCharacters), which is exact for overlapping ranges
     // as well. Unsafe.Add<char> keeps its existing element-offset lowering (OffsetCharacterLocation).
     //
@@ -122,6 +123,12 @@ namespace PortableCompiler
                 at = records[at + 2] * Width;
             }
             if (!moved || Tracked(stack, depth)) return;
+            // The allocation itself becomes the compiler's own fresh string (AllocateString, as the
+            // Concat and creation recognizers do). CoreLib's managed FastAllocateString body takes the
+            // string's TypeHandle and calls the runtime allocator, which has no Wasm equivalent.
+            records[allocation] = AllocateString;
+            records[allocation + 1] = 0;
+            records[allocation + 3] = 0;
             for (int pc = 0; pc < length; pc++)
             {
                 int slot = pc * Width;
