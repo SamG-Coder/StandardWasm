@@ -23,6 +23,11 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--describe")
+        {
+            Console.WriteLine(DescribeMethod(args[1], int.Parse(args[2])));
+            return 0;
+        }
         if (args.Length != 3) throw new ArgumentException("Usage: WindowsCapture <apphost.exe> <script.json> <output directory>");
         string exe = Path.GetFullPath(args[0]), output = Path.GetFullPath(args[2]);
         var script = JsonNode.Parse(File.ReadAllText(args[1]))!["steps"]!.AsArray();
@@ -273,6 +278,25 @@ internal static class Program
             return false;
         }, 0);
         return result != 0 ? result : throw new InvalidOperationException("The fixture window was not found.");
+    }
+
+    /// <summary>Names a compiler diagnostic's MethodDef row as Namespace.Type::Method.</summary>
+    private static string DescribeMethod(string assembly, int row)
+    {
+        using var stream = File.OpenRead(assembly);
+        using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+        var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+        var method = metadata.GetMethodDefinition(System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDefinitionHandle(row));
+        var type = metadata.GetTypeDefinition(method.GetDeclaringType());
+        string name = metadata.GetString(type.Name);
+        for (var outer = type; outer.GetDeclaringType() is { IsNil: false } declaring; )
+        {
+            outer = metadata.GetTypeDefinition(declaring);
+            name = metadata.GetString(outer.Name) + "+" + name;
+            type = outer;
+        }
+        string space = metadata.GetString(type.Namespace);
+        return (space.Length > 0 ? space + "." : "") + name + "::" + metadata.GetString(method.Name);
     }
 
     private static string Hash(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));

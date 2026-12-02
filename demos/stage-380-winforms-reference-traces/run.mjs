@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { win32DesktopRuntime } from "../../scripts/runtime-packs.mjs";
@@ -102,6 +102,8 @@ async function replayAll() {
                 browser, launchUrl: url + "/?run", publish: result.publish, files: readdirSync(result.publish),
                 framework, script, reference, dpi: environment.dpi, output: join(evidence, result.fixture, "edge")
             });
+            result.edge.stopMethod = describeStop(result, framework);
+            if (result.edge.stopMethod) result.edge.stop += " (" + result.edge.stopMethod + ")";
             console.log(result.fixture + " in Edge: " + gateNames.map(name => name + " " + result.edge.gates[name]).join(", ") +
                 (result.edge.stop ? " — " + result.edge.stop : ""));
         }
@@ -109,6 +111,18 @@ async function replayAll() {
         await browser.close();
         await close();
     }
+}
+
+// The compiler's diagnostic names an assembly by its bundle index: the entry assembly first,
+// then the supplied framework files in the order the page received them (companions.mjs).
+function describeStop(result, framework) {
+    const diagnostic = result.edge.launcher.diagnostic;
+    if (!diagnostic || diagnostic[1] <= 0) return null;
+    const assembly = diagnostic[0] === 0 ? join(result.publish, result.exe.replace(/\.exe$/i, ".dll")) : framework[diagnostic[0] - 1];
+    if (!assembly) return null;
+    const described = spawnSync("dotnet", [capture, "--describe", assembly, String(diagnostic[1])], { encoding: "utf8" });
+    if (described.status !== 0) return null;
+    return basename(assembly) + " " + described.stdout.trim();
 }
 
 // The framework files Stage 74 supplies for the desktop publish (demos/stage-74-executable-entry/run.mjs):
