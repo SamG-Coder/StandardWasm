@@ -9,11 +9,13 @@ public sealed class Probe
 
     private Probe(int value) => this.value = value;
 
+    // Rank-3 arrays are still unsupported (rank-2 arrays compile since #328), so this body stays a
+    // located -2 that only the true path reaches.
     private static int Unsupported()
     {
-        var matrix = new int[1, 1];
-        matrix[0, 0] = 73;
-        return matrix[0, 0];
+        var cube = new int[1, 1, 1];
+        cube[0, 0, 0] = 73;
+        return cube[0, 0, 0];
     }
 
     private static int Guard(bool include) => include ? Unsupported() : 17;
