@@ -80,6 +80,42 @@ namespace StaticVirtualMath
         static int IDigitParser<TInteger>.Count<TItem>(TItem[] items) => items.Length * 100;
     }
 
+    // The Number.UInt32ToDecChars<TChar> shape (TChar = char or byte through CoreLib's internal
+    // IUtfChar<TSelf>): overloaded static abstract CastFrom slots, written through a TChar*.
+    public interface IUnitChar<TSelf> where TSelf : unmanaged, IUnitChar<TSelf>
+    {
+        static abstract TSelf CastFrom(byte value);
+        static abstract TSelf CastFrom(char value);
+        static abstract TSelf CastFrom(int value);
+        static abstract TSelf CastFrom(uint value);
+        static abstract TSelf CastFrom(ulong value);
+        static abstract uint CastToUInt32(TSelf value);
+    }
+
+    public readonly struct Utf16Unit : IUnitChar<Utf16Unit>
+    {
+        private readonly char value;
+        private Utf16Unit(char value) { this.value = value; }
+        static Utf16Unit IUnitChar<Utf16Unit>.CastFrom(byte value) => new Utf16Unit((char)value);
+        static Utf16Unit IUnitChar<Utf16Unit>.CastFrom(char value) => new Utf16Unit(value);
+        static Utf16Unit IUnitChar<Utf16Unit>.CastFrom(int value) => new Utf16Unit((char)value);
+        static Utf16Unit IUnitChar<Utf16Unit>.CastFrom(uint value) => new Utf16Unit((char)value);
+        static Utf16Unit IUnitChar<Utf16Unit>.CastFrom(ulong value) => new Utf16Unit((char)value);
+        static uint IUnitChar<Utf16Unit>.CastToUInt32(Utf16Unit value) => value.value;
+    }
+
+    public readonly struct Utf8Unit : IUnitChar<Utf8Unit>
+    {
+        private readonly byte value;
+        private Utf8Unit(byte value) { this.value = value; }
+        static Utf8Unit IUnitChar<Utf8Unit>.CastFrom(byte value) => new Utf8Unit(value);
+        static Utf8Unit IUnitChar<Utf8Unit>.CastFrom(char value) => new Utf8Unit((byte)value);
+        static Utf8Unit IUnitChar<Utf8Unit>.CastFrom(int value) => new Utf8Unit((byte)value);
+        static Utf8Unit IUnitChar<Utf8Unit>.CastFrom(uint value) => new Utf8Unit((byte)value);
+        static Utf8Unit IUnitChar<Utf8Unit>.CastFrom(ulong value) => new Utf8Unit((byte)value);
+        static uint IUnitChar<Utf8Unit>.CastToUInt32(Utf8Unit value) => value.value;
+    }
+
     // Each kernel calls generic math on a closed type argument; the compiler must select the
     // closed type's own implementation (explicit, implicit or the interface default).
     public static class Kernels
@@ -135,6 +171,43 @@ namespace StaticVirtualMath
             TInteger.CreateTruncating(value);
         public static int CreateTruncatingInt() => Truncate<int>(0xfffffff0u);
         public static int CreateTruncatingShort() => Truncate<short>(0x12345u);
+        // Writes the decimal digits of value backwards from end, as UInt32ToDecChars does through a
+        // TChar*. CoreLib's TChar is char or byte; a library cannot implement the internal IUtfChar
+        // on them, so the units here are wrapper structs in an array (struct loads through native
+        // pointers are a separate capability).
+        private static int DecimalDigits<TChar>(TChar[] buffer, int end, uint value) where TChar : unmanaged, IUnitChar<TChar>
+        {
+            do
+            {
+                uint digit = value % 10;
+                value /= 10;
+                buffer[--end] = TChar.CastFrom(digit + '0');
+            }
+            while (value != 0);
+            return end;
+        }
+
+        // Reads the units back as a number with a digit-count marker.
+        private static int Digits<TChar>(uint value) where TChar : unmanaged, IUnitChar<TChar>
+        {
+            var buffer = new TChar[12];
+            int start = DecimalDigits(buffer, buffer.Length, value);
+            int result = 0;
+            for (int i = start; i < buffer.Length; i++) result = result * 10 + (int)(TChar.CastToUInt32(buffer[i]) - '0');
+            return result * 100 + (buffer.Length - start);
+        }
+
+        // CoreLib's own UInt32ToDecChars<char> (IL 0x6D: constrained. TChar call IUtfChar<TChar>.CastFrom).
+        public static int CoreUInt32ToString()
+        {
+            string text = 4096001u.ToString();
+            int sum = 0;
+            foreach (char c in text) sum = sum * 3 + (c - '0');
+            return sum * 10 + text.Length;
+        }
+        public static int Utf16DecimalDigits() => Digits<Utf16Unit>(4096001u);
+        public static int Utf8DecimalDigits() => Digits<Utf8Unit>(70707u);
+        public static int ZeroDigits() => Digits<Utf8Unit>(0u);
         public static int GenericStaticMethodImplicit() => CountItems<DecimalParser<int>, int>(new[] { 1, 2, 1, 3 });
         public static int GenericStaticMethodExplicit() => CountItems<OctalParser<int>, long>(new long[] { 1, 2 });
         // Narrow out-locals: Number.ParseBinaryInteger<char, short> passes `out TInteger` for a

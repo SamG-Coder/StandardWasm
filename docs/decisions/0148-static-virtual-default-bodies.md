@@ -82,6 +82,10 @@ Resolution follows ECMA-335 II.12.2 for a closed constraint type:
     the narrow out-local.
   - Both `int.Parse` and `short.Parse` now get through the whole binary-integer chain. They stop
     at `Number.TryStringToNumber`, a method-level -2 outside static dispatch.
+- **Number formatting.** `uint.ToString()` compiles and matches the CLR through
+  `Number.UInt32ToDecChars<char>` IL 0x6D, `constrained. TChar call IUtfChar<TChar>.CastFrom(uint)`.
+  `int.ToString(IFormatProvider)` stops earlier, at `NumberBuffer.get_DigitsPtr`
+  (`Unsafe.AsPointer<T>`), which is outside static dispatch.
 - **Other stops, outside this change.**
   - `SearchValues.Create("aeiou")` stops at `Any1SearchValues<T,U>..ctor` IL 0x0f (`ldobj`).
   - A constrained instance `IEquatable<T>.Equals` on a primitive `T` remains unsupported.

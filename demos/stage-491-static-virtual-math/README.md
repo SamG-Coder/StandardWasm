@@ -36,6 +36,13 @@ and Edge must return the same value:
 - `short` out-locals, as `Number.ParseBinaryInteger<char, short>` passes them. They are written by
   a generic and a plain method, read back sign-extended, and incremented across wrap-around.
 
+- the `Number.UInt32ToDecChars<TChar>` shape: overloaded static abstract `CastFrom` slots on a
+  UTF-16 and a UTF-8 unit, writing digits backwards
+  - the units are wrapper structs in an array, because a library can't implement CoreLib's
+    internal `IUtfChar` on `char` or `byte`
+  - CoreLib's own `uint.ToString()` runs as a kernel too, through `UInt32ToDecChars<char>` IL
+    0x6D
+
 `RejectMoreSpecificDefault` must be diagnosed (-2). There, `Quarters` implements a derived
 interface that re-implements the default. The CLR would pick that more specific body, and this
 compiler doesn't select between defaults yet. See
