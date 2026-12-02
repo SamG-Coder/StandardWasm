@@ -1,0 +1,1015 @@
+{
+ "operations": [
+  {
+   "call": "Init",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Create",
+   "args": [
+    0,
+    1342242816,
+    0,
+    101,
+    10,
+    10,
+    75,
+    23,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Create",
+   "args": [
+    0,
+    1342242827,
+    0,
+    102,
+    10,
+    40,
+    75,
+    23,
+    2
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Create",
+   "args": [
+    0,
+    1342259200,
+    0,
+    103,
+    10,
+    70,
+    75,
+    23,
+    3
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Create",
+   "args": [
+    1,
+    1342177280,
+    0,
+    104,
+    10,
+    100,
+    100,
+    20,
+    5
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Create",
+   "args": [
+    1,
+    1342177536,
+    0,
+    105,
+    10,
+    125,
+    100,
+    20,
+    5
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Focus",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Long",
+   "args": [
+    1,
+    -16
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    1,
+    -20
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    1,
+    -12
+   ]
+  },
+  {
+   "call": "ClassName",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    135,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    240,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    2,
+    -16
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    2,
+    -20
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    2,
+    -12
+   ]
+  },
+  {
+   "call": "ClassName",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    135,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    240,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    3,
+    -16
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    3,
+    -20
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    3,
+    -12
+   ]
+  },
+  {
+   "call": "ClassName",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    135,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    240,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    4,
+    -16
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    4,
+    -20
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    4,
+    -12
+   ]
+  },
+  {
+   "call": "ClassName",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    4,
+    135,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    4,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    4,
+    240,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    5,
+    -16
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    5,
+    -20
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    5,
+    -12
+   ]
+  },
+  {
+   "call": "ClassName",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    5,
+    135,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    5,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    5,
+    240,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    1,
+    12,
+    0
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    2,
+    12,
+    0
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    4,
+    12,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    243,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    243,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    241,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    240,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    513,
+    1,
+    327685
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    514,
+    0,
+    327685
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    513,
+    1,
+    327685
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    512,
+    1,
+    13107400
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    514,
+    0,
+    13107400
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    256,
+    32,
+    3735553
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    257,
+    32,
+    -1069940735
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    256,
+    13,
+    1835009
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    258,
+    13,
+    1835009
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    257,
+    13,
+    -1071906815
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Focus",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    243,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    243,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    513,
+    1,
+    327685
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    514,
+    0,
+    327685
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Paint",
+   "args": [
+    2,
+    12,
+    75,
+    23
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    8,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Focus",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    515,
+    1,
+    327685
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    514,
+    0,
+    327685
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Focus",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    245,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    244,
+    1,
+    1
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    1,
+    -16
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    135,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    244,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    1,
+    -16
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Enable",
+   "args": [
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    242,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    245,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Enable",
+   "args": [
+    1,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "SendText",
+   "args": [
+    1,
+    12,
+    0,
+    2
+   ]
+  },
+  {
+   "call": "GetText",
+   "args": [
+    1,
+    64
+   ]
+  },
+  {
+   "call": "GetText",
+   "args": [
+    1,
+    3
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    14,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "SendText",
+   "args": [
+    4,
+    12,
+    0,
+    6
+   ]
+  },
+  {
+   "call": "GetText",
+   "args": [
+    4,
+    64
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    4,
+    132,
+    0,
+    7208980
+   ]
+  },
+  {
+   "call": "Paint",
+   "args": [
+    1,
+    12,
+    75,
+    23
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    243,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Paint",
+   "args": [
+    1,
+    12,
+    75,
+    23
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    243,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Paint",
+   "args": [
+    4,
+    12,
+    100,
+    20
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  }
+ ]
+}

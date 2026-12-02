@@ -658,15 +658,41 @@ export function createWindowClassState(memory, isProcedure, setError) {
             if (!name) return null;
             entry = atomsByName.get(classKey(name));
         }
-        const record = entry?.modules.get(instance >>> 0);
+        // An instance's own class first, then a system class (decision 0156): Windows finds the
+        // system classes for any hInstance.
+        const record = entry?.modules.get(instance >>> 0) ?? entry?.system;
         const fields = classFields.get(record);
         if (!fields) { fail(missingError); return null; }
         return { atom: entry.atom, name, fields, record };
     }
 
+    const systemRecords = new WeakSet();
     return {
         style(record) {
             return classFields.get(record)?.[0] ?? 0;
+        },
+        // A system class (BUTTON, STATIC, ...; lane D2, decision 0156): a global class every
+        // hInstance finds after its own classes, case-insensitively by name or by its atom. Its
+        // procedure is a host WNDPROC token (dynamicLibraries), so CreateWindowExW, GetClassInfoW,
+        // GetWindowLong(GWL_WNDPROC), subclassing and CallWindowProcW treat it like any other.
+        registerSystemClass(name, { procedure, style = 0, extraBytes = 0, cursor = 0, background = 0 }) {
+            if (!isProcedure(procedure)) throw TypeError("StandardWasm: a system class needs a registered window procedure");
+            const key = classKey(name);
+            let entry = atomsByName.get(key);
+            if (entry?.system) throw TypeError("StandardWasm: system class " + name + " is already registered");
+            if (!entry) {
+                entry = { atom: nextAtom++, modules: new Map() };
+                atomsByName.set(key, entry);
+                atomsByValue.set(entry.atom, entry);
+            }
+            // WNDCLASSW's fixed fields: style, lpfnWndProc, cbClsExtra, cbWndExtra, hInstance, hIcon,
+            // hCursor, hbrBackground, lpszMenuName.
+            const fields = Int32Array.of(style, procedure, 0, extraBytes, 0, 0, cursor, background, 0);
+            const record = {};
+            classFields.set(record, fields);
+            systemRecords.add(record);
+            entry.system = record;
+            return entry.atom;
         },
         findClass(instance, identifier) {
             const found = findClass(new DataView(memory.buffer), instance, identifier >>> 0, cannotFindWindowClass);
@@ -680,6 +706,8 @@ export function createWindowClassState(memory, isProcedure, setError) {
         setClassProcedure(record, index, procedure) {
             const fields = classFields.get(record);
             if (!fields) return fail(invalidWindow);
+            if (systemRecords.has(record))
+                throw Error("StandardWasm user32!SetClassLongW: replacing a system class's window procedure (superclassing BUTTON, STATIC, ...) is not implemented");
             if ((index | 0) !== classProcedureIndex) return fail(invalidIndex);
             if (!isProcedure(procedure)) return fail(invalidParameter);
             // Windows snapshots its starting WNDPROC at creation. Update the
