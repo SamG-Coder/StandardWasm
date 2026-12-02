@@ -1,5 +1,7 @@
 # Stage 340 · Window paint delivery
 
+The Windows results are checked in as `oracle.json`, so a routine run opens no windows (owner direction on #329). The oracle shows two popups, so re-record it only deliberately, on Windows x86 with `STANDARDWASM_RECORD_ORACLE=1`. The runner refuses a recording whose fixture sources or `operations.json` have since changed.
+
 Run `npm run demo -- stage-340-window-paint-delivery` on Windows with the .NET 10 SDK, the x86 runtime, Node and Microsoft Edge. Build the self-hosted compiler first.
 
 The same managed fixture runs on the Windows x86 CLR and through the StandardWasm launch host in Node and Edge. It uses the WinForms SDK shapes: `HWND`, `HDC` and `BOOL` handle structs, `RECT`, and the 64-byte x86 `PAINTSTRUCT` with its fixed-buffer `rgbReserved`. `operations.json` lists 106 operations. The Windows oracle replays them on real desktop windows, two visible tool popups and one hidden one. The runner replays them on guest windows with the same styles, client sizes and window-procedure results.

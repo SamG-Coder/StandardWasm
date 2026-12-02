@@ -1,0 +1,1777 @@
+{
+ "fixtureSources": "d9e51fde7776118c02846b3f0cc80248b8a2a6490caa1f81cf1b0933334bfee8",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "rect": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "minimum": 15,
+    "maximum": 15,
+    "flags": 1
+   },
+   "expected": {
+    "result": 0,
+    "target": "unchanged",
+    "msg": 4294967295,
+    "wParam": -1,
+    "lParam": -1,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     10,
+     10,
+     50,
+     40
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     10,
+     10,
+     50,
+     40
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     30,
+     20,
+     80,
+     60
+    ],
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     10,
+     10,
+     80,
+     60
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "A",
+    "rect": [
+     10,
+     10,
+     80,
+     30
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     10,
+     30,
+     80,
+     60
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "post-thread",
+    "payload": 1
+   },
+   "expected": {
+    "result": 1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 1,
+    "target": "zero",
+    "msg": 32849,
+    "wParam": 1,
+    "lParam": -100,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 1,
+    "target": "A",
+    "msg": 15,
+    "wParam": 0,
+    "lParam": 0,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 1,
+    "target": "A",
+    "msg": 15,
+    "wParam": 0,
+    "lParam": 0,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 524289
+   },
+   "expected": {
+    "result": 0,
+    "target": "unchanged",
+    "msg": 4294967295,
+    "wParam": -1,
+    "lParam": -1,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 2097153
+   },
+   "expected": {
+    "result": 1,
+    "target": "A",
+    "msg": 15,
+    "wParam": 0,
+    "lParam": 0,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "minimum": 16,
+    "maximum": 65535,
+    "flags": 1
+   },
+   "expected": {
+    "result": 0,
+    "target": "unchanged",
+    "msg": 4294967295,
+    "wParam": -1,
+    "lParam": -1,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "B",
+    "flags": 1
+   },
+   "expected": {
+    "result": 0,
+    "target": "unchanged",
+    "msg": 4294967295,
+    "wParam": -1,
+    "lParam": -1,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "thread",
+    "flags": 1
+   },
+   "expected": {
+    "result": 0,
+    "target": "unchanged",
+    "msg": 4294967295,
+    "wParam": -1,
+    "lParam": -1,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "A",
+    "minimum": 15,
+    "maximum": 15,
+    "flags": 0
+   },
+   "expected": {
+    "result": 1,
+    "target": "A",
+    "msg": 15,
+    "wParam": 0,
+    "lParam": 0,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 1,
+    "rcPaint": [
+     10,
+     30,
+     80,
+     60
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": [
+    {
+     "window": "A",
+     "message": 20,
+     "lParam": 0,
+     "context": "paint"
+    }
+   ]
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A"
+   },
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "rect": null
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 0,
+    "target": "unchanged",
+    "msg": 4294967295,
+    "wParam": -1,
+    "lParam": -1,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "B",
+    "rect": [
+     0,
+     0,
+     5,
+     5
+    ],
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 1,
+    "target": "B",
+    "msg": 15,
+    "wParam": 0,
+    "lParam": 0,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     0,
+     0,
+     200,
+     100
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "B",
+    "output": true,
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     0,
+     0,
+     5,
+     5
+    ]
+   },
+   "messages": [
+    {
+     "window": "B",
+     "message": 20,
+     "lParam": 0,
+     "context": "other"
+    }
+   ]
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "B",
+    "buffer": "second"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 0,
+    "rcPaint": [
+     0,
+     0,
+     5,
+     5
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "B",
+    "buffer": "second"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 1,
+    "target": "A",
+    "msg": 15,
+    "wParam": 0,
+    "lParam": 0,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 0,
+    "target": "unchanged",
+    "msg": 4294967295,
+    "wParam": -1,
+    "lParam": -1,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     300,
+     300,
+     400,
+     400
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "rect": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     50,
+     50,
+     10,
+     10
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     10,
+     10,
+     50,
+     50
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     -20,
+     -20,
+     20,
+     20
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     0,
+     0,
+     50,
+     50
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 1,
+    "rcPaint": [
+     0,
+     0,
+     50,
+     50
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 1,
+    "rcPaint": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 1,
+    "rcPaint": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     10,
+     10
+    ],
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true,
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     0,
+     0,
+     10,
+     10
+    ]
+   },
+   "messages": [
+    {
+     "window": "A",
+     "message": 20,
+     "lParam": 0,
+     "context": "other"
+    }
+   ]
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true,
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     0,
+     0,
+     10,
+     10
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 1,
+    "rcPaint": [
+     0,
+     0,
+     10,
+     10
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "B",
+    "rect": [
+     0,
+     0,
+     5,
+     5
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     5,
+     5
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 1,
+    "target": "B",
+    "msg": 15,
+    "wParam": 0,
+    "lParam": 0,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "B"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 1,
+    "target": "A",
+    "msg": 15,
+    "wParam": 0,
+    "lParam": 0,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "erase-result",
+    "target": "A",
+    "payload": 1
+   },
+   "expected": {
+    "result": 1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 1,
+    "rcPaint": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     4,
+     4
+    ],
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 0,
+    "rcPaint": [
+     0,
+     0,
+     4,
+     4
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": [
+    {
+     "window": "A",
+     "message": 20,
+     "lParam": 0,
+     "context": "paint"
+    }
+   ]
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 0,
+    "rcPaint": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "erase-result",
+    "target": "A",
+    "payload": 0
+   },
+   "expected": {
+    "result": 1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     4,
+     4
+    ],
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 0,
+    "rcPaint": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     4,
+     4
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 0,
+    "rcPaint": [
+     0,
+     0,
+     4,
+     4
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     50,
+     10,
+     10,
+     40
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     10,
+     10,
+     50,
+     40
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "A",
+    "rect": [
+     50,
+     25,
+     10,
+     0
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "A",
+    "output": true
+   },
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "rect": [
+     10,
+     25,
+     50,
+     40
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "A"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "erase-result",
+    "target": "A",
+    "payload": 1
+   },
+   "expected": {
+    "result": 1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     300,
+     300,
+     400,
+     400
+    ],
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     2,
+     2
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 0,
+    "rcPaint": [
+     0,
+     0,
+     2,
+     2
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     4,
+     4
+    ],
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     4,
+     4
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     2,
+     2
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 0,
+    "rcPaint": [
+     0,
+     0,
+     2,
+     2
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     4,
+     4
+    ],
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "A",
+    "rect": [
+     0,
+     0,
+     2,
+     4
+    ]
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 0,
+    "rcPaint": [
+     2,
+     0,
+     4,
+     4
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": [
+    {
+     "window": "A",
+     "message": 20,
+     "lParam": 0,
+     "context": "paint"
+    }
+   ]
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "A",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "H",
+    "erase": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "H",
+    "output": true
+   },
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "rect": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "H",
+    "buffer": "hidden"
+   },
+   "expected": {
+    "live": true,
+    "stored": true,
+    "fErase": 0,
+    "rcPaint": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fRestore": 0,
+    "fIncUpdate": 0,
+    "reserved": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "H",
+    "buffer": "hidden"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "invalid",
+    "output": true
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "rect": [
+     -7,
+     -7,
+     -7,
+     -7
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "invalid"
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "begin",
+    "target": "invalid",
+    "buffer": "bad"
+   },
+   "expected": {
+    "live": false,
+    "stored": false,
+    "fErase": -842150451,
+    "rcPaint": [
+     -842150451,
+     -842150451,
+     -842150451,
+     -842150451
+    ],
+    "fRestore": -842150451,
+    "fIncUpdate": -842150451,
+    "reserved": "CDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCD",
+    "error": 1400
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "end",
+    "target": "invalid",
+    "buffer": "first"
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "invalidate",
+    "target": "B"
+   },
+   "expected": {
+    "result": 1,
+    "error": 789
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "destroy",
+    "target": "B"
+   },
+   "expected": {
+    "result": 1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "peek",
+    "target": "zero",
+    "flags": 1
+   },
+   "expected": {
+    "result": 0,
+    "target": "unchanged",
+    "msg": 4294967295,
+    "wParam": -1,
+    "lParam": -1,
+    "guard": -1
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "update",
+    "target": "B",
+    "output": true
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "rect": [
+     -7,
+     -7,
+     -7,
+     -7
+    ]
+   },
+   "messages": []
+  },
+  {
+   "operation": {
+    "kind": "validate",
+    "target": "B"
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400
+   },
+   "messages": []
+  }
+ ],
+ "fixedBuffers": {
+  "sizes": 5056,
+  "fieldOffsets": 3153928,
+  "element": -1234567,
+  "tag": 7,
+  "afterText": -2,
+  "afterWide": 9,
+  "last": 168496141
+ }
+}
