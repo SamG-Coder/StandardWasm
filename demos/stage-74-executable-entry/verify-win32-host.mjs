@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { chromium } from "playwright-core";
 import { instantiateManagedModule } from "./resource-host.mjs";
 import { createWindowState } from "./window-state.mjs";
+import { createWin32Host } from "./win32-host.mjs";
 
 const methods = [
     ["getModuleHandleW", 0], ["getLastSystemError", 1], ["setLastSystemError", 2],
@@ -401,6 +402,23 @@ assert.deepEqual(node, { activationContext: {
     isolated: [0, 0, true], pathMatches: true, otherPath: 0, pathError: 126,
     invalidAddress: 0, pointerError: 998, nonzeroProcessHandle: true, frameworkLookup: oracle.frameworkLookup,
     stableFrameworkHandle: true, embeddedFramework: [0,126] });
+// Lane D2 (#417): moduleImage maps the executable and the manifested DLLs to their file images,
+// and returns undefined for handles this host did not return.
+{
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    const executableImage = Uint8Array.of(0x4d, 0x5a);
+    const frameworkAsset = { path: "framework/" + framework.name, bytes: new Uint8Array(framework.bytes) };
+    const host = createWin32Host(memory, "apps/" + oracle.executable,
+        [{ path: "apps/" + oracle.executable, bytes: executableImage }, frameworkAsset]);
+    const view = new DataView(memory.buffer);
+    [...framework.name].forEach((c, i) => view.setUint16(64 + 2 * i, c.charCodeAt(0), true));
+    view.setUint16(64 + 2 * framework.name.length, 0, true);
+    const frameworkHandle = host.getModuleHandleW(64);
+    assert.equal(host.moduleImage(1), executableImage);
+    assert.equal(host.moduleImage(frameworkHandle), frameworkAsset.bytes);
+    assert.equal(host.moduleImage(0x7fff0000), undefined);
+    assert.equal(createWin32Host(memory, "apps/" + oracle.executable, [frameworkAsset]).moduleImage(1), undefined);
+}
 
 const browser = await chromium.launch({ channel: "msedge" });
 try {
@@ -485,6 +503,7 @@ try {
     }
     console.log("Node and Edge rejected invalid native helpers and incomplete native import tables.");
     console.log("Node and Edge matched 6 CLR module lookups and both last-error slots. Memory growth and host isolation passed.");
+    console.log("moduleImage returned the executable's and the manifested framework DLL's images, and nothing for unknown handles.");
     console.log("Node and Edge matched the WinForms manifest activation lifecycle and Windows error results.");
     console.log("Nested activation, browser instance isolation, and Wasm32 request bounds passed.");
 } finally {

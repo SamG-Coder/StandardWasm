@@ -7,7 +7,7 @@ import { serveIntake } from "./server.mjs";
 import { join } from "node:path";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { openExecutable } from "./loader/intake.mjs";
-import { readPeResource } from "./loader/pe.mjs";
+import { readPeResource, readPeResourceLanguages } from "./loader/pe.mjs";
 
 const serve = process.argv.includes("--serve");
 if (!serve && process.platform !== "win32") throw Error("The Stage 72 fixture requires Windows.");
@@ -75,8 +75,26 @@ async function verify() {
         assert.equal(resource.length, size);
         assert.equal(hash(resource), sha256);
         assert.equal(readPeResource(files[index], type, 0xffff, language), null);
+        // readPeResourceLanguages (#417) lists the same resource among its languages.
+        const languages = readPeResourceLanguages(files[index], type, id);
+        assert.deepEqual(languages.find(entry => entry.language === language)?.bytes, resource);
+        assert.deepEqual(readPeResourceLanguages(files[index], type, 0xffff), []);
         return { type, id, language, size, sha256 };
     });
+    // A resource directory whose root table claims more entries than it holds is reported with its
+    // level and offset, never read as absent.
+    const corrupted = Uint8Array.from(files[0]);
+    const pe = new DataView(corrupted.buffer);
+    const header = pe.getUint32(60, true), optional = header + 24;
+    const resourceRva = pe.getUint32(optional + (pe.getUint16(optional, true) === 0x10b ? 96 : 112) + 2 * 8, true);
+    const sections = optional + pe.getUint16(header + 20, true);
+    for (let i = 0; i < pe.getUint16(header + 6, true); i++) {
+        const section = sections + 40 * i, start = pe.getUint32(section + 12, true);
+        if (resourceRva >= start && resourceRva < start + pe.getUint32(section + 16, true))
+            pe.setUint16(pe.getUint32(section + 20, true) + resourceRva - start + 14, 0xffff, true);
+    }
+    assert.throws(() => readPeResourceLanguages(corrupted, oracle[0].type, oracle[0].id),
+        /malformed type directory at resource offset 0x0: its entries run past the directory/);
 
     const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
     const browser = await chromium.launch({

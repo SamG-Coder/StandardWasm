@@ -40,10 +40,13 @@ namespace PortableCompiler
                     return 1;
                 }
             }
-            if (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan)
+            // #273: Int32 spans copy into an int[] destination, as NumberToStringFormat does when it
+            // grows thousandsSepPos: span.CopyTo(newArray).
+            bool ints = spanType == SignatureTypes.WritableInt32Span;
+            if (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan || ints)
             {
                 int copy = records[call] == Load ? Next(records, call, clauses) : -1;
-                if (copy >= 0 && records[copy] == FieldAddress)
+                if (copy >= 0 && records[copy] == FieldAddress && !ints)
                 {
                     // The destination's descriptor lives in a field. Its
                     // load and Slice are lowered when that address is visited.
@@ -54,7 +57,7 @@ namespace PortableCompiler
                 }
                 else if (copy >= 0 && IsDirectMemberCall(records, copy) &&
                     SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[copy + 1],
-                        context, methodArguments, objects, constructor: false) == CharacterArrayAsSpan)
+                        context, methodArguments, objects, constructor: false) == (ints ? Int32ArrayAsSpan : CharacterArrayAsSpan))
                 {
                     copy = Next(records, copy, clauses);
                 }
@@ -94,7 +97,10 @@ namespace PortableCompiler
                     return 1;
                 }
             }
-            if (!field && (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.CharacterSpan) &&
+            // ldloca span; pointer; length; call .ctor(void*, int): a native view stored to the local.
+            // ReadOnlySpan<char> views (NativeSpanPins) and (#273) byte and Int32 views take the same form.
+            if (!field && (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.CharacterSpan ||
+                spanType == SignatureTypes.WritableByteSpan || spanType == SignatureTypes.WritableInt32Span) &&
                 records[call] == Load &&
                 SignatureTypes.IsNativeInteger(frame[records[call + 1]]))
             {
@@ -102,16 +108,17 @@ namespace PortableCompiler
                 if (size >= 0 && (records[size] == Constant || records[size] == Load))
                 {
                     int constructor = Next(records, size, clauses);
-                    if (constructor >= 0 && IsDirectMemberCall(records, constructor) &&
-                        SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
-                            context, methodArguments, objects, constructor: true) == NativeCharacterSpan)
+                    int native = constructor >= 0 && IsDirectMemberCall(records, constructor)
+                        ? SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
+                            context, methodArguments, objects, constructor: true) : 0;
+                    if (native == NativeCharacterSpan || native == NativeByteSpan || native == NativeInt32Span)
                     {
                         // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (the operand held the member row).
                         bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
                             owner, records[constructor + 1], context, methodArguments, objects);
                         records[address] = Nop;
-                        records[constructor] = NativeCharacterSpan;
-                        records[constructor + 1] = readOnlyView ? 1 : 0;
+                        records[constructor] = native;
+                        records[constructor + 1] = native == NativeCharacterSpan && readOnlyView ? 1 : 0;
                         records[constructor + 3] = records[address + 1] + 1;
                         hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                         return 1;
