@@ -351,6 +351,10 @@ namespace PortableCompiler
             bool externalObjects = false, externalVectors = false;
             // Any reachable ldind/stind needs the host-lent memory 0 (decision 0060).
             bool linearMemory = false;
+            // Decision 0104's platform exception trap applies only without a bundled CoreLib, whose
+            // exception classes otherwise throw as ordinary catchable objects.
+            var coreLibFound = new int[1];
+            bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             for (int export = 0; export < exportCount; export++)
             {
@@ -863,7 +867,7 @@ namespace PortableCompiler
                     // Decision 0104: constant-false hardware feature queries prune accelerated paths first.
                     IsaFolding.Lower(image, layout, heaps, records, catchRegion, parameters);
                     WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
-                    PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion);
+                    PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion, coreLibBundled);
                     UnsafeCalls.Lower(image, layout, heaps, records, catchRegion);
                     SimdVectors.Lower(image, layout, heaps, records);
                     ArrayClone.Lower(image, layout, heaps, records);
@@ -1466,6 +1470,8 @@ namespace PortableCompiler
                             records.Length > slot + 2 * BranchIl.Width + 3 && records[slot + 2 * BranchIl.Width + 2] != 0 &&
                             IsNativeInteger(states[pc * maximum + depths[pc] - 1 - (fieldStore ? 2 : 1)]);
                         if (nativeField) linearMemory = true;
+                        // Decision 0105: a pin copies into the native heap even when its address is only compared.
+                        if (kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) linearMemory = true;
                         if (depths[pc] != 0 && (kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString))
                         {
                             linearMemory = true;
@@ -1744,6 +1750,14 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - CharacterSpanCopyWasm.Capacity) return -3;
                                 capacity += CharacterSpanCopyWasm.Capacity;
                             }
+                            else if (kind == BranchIl.CompareCharacterSpans)
+                            {
+                                // The narrowing Slice is in range by construction but keeps its checks.
+                                tags = ExceptionTypes.ArgumentOutOfRange;
+                                if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags |= ExceptionTypes.NullReference;
+                                if (capacity > int.MaxValue - CharacterSpanCompareWasm.Capacity) return -3;
+                                capacity += CharacterSpanCompareWasm.Capacity;
+                            }
                             else if (kind == BranchIl.FindCharacterInSpan)
                             {
                                 if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags = ExceptionTypes.NullReference;
@@ -1892,7 +1906,8 @@ namespace PortableCompiler
                             kind == BranchIl.StringContainsCodeUnit || kind == BranchIl.StringFromSpan || kind == BranchIl.ConsoleWrite ||
                             kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString ||
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
-                            kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString) frameShape[5] |= 1;
+                            kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
+                            kind == BranchIl.CompareCharacterSpans) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
@@ -2551,8 +2566,11 @@ namespace PortableCompiler
                         if (IsObjectReference(type) && !ObjectLayouts.IsValueType(objects, type))
                         {
                             // A closed reference T is already a CLR object. box T widens it and preserves identity.
+                            // The result is still typed T, so `box !T; callvirt Base::M` under a class
+                            // constraint (decision 0137) passes the receiver check.
                             records[slot] = BranchIl.WidenReference;
                             records[slot + 1] = type;
+                            records[slot + 3] = type;
                             continue;
                         }
                     }
@@ -2989,6 +3007,22 @@ namespace PortableCompiler
                             if (alias < 0) return alias;
                             if (alias > 0) continue;
                         }
+                        int comparison = spec[MethodSpecifications.Arity] == 1
+                            ? SpanMetadata.ReadOnlySpanComparison(image, layout, heaps, counts, spec[MethodSpecifications.Target]) : 0;
+                        if (comparison != 0)
+                        {
+                            var compared = new int[1];
+                            status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
+                                context, objects, methodArguments, spec, compared);
+                            if (status < 0) return status;
+                            if (compared[0] == GenericScalar.Key(3))
+                            {
+                                records[slot] = BranchIl.CompareCharacterSpans; // #273
+                                records[slot + 1] = comparison - 1;
+                                records[slot + 3] = 0;
+                                continue;
+                            }
+                        }
                         int searchArity = spec[MethodSpecifications.Arity] == 1
                             ? SpanMetadata.ReadOnlySearchArity(image, layout, heaps, counts, spec[MethodSpecifications.Target]) : 0;
                         if (searchArity != 0)
@@ -3234,7 +3268,7 @@ namespace PortableCompiler
                             type = BundleLayouts.RegisterValue(bundle, image, layout, heaps, owner, fieldOwner, objects);
                         if (type < 0) return type;
                         int fieldIndex = ObjectLayouts.FieldOrdinal(objects, type, field);
-                        if (fieldIndex < 0) return -1;
+                        if (fieldIndex < 0) return fieldIndex == -2 ? -2 : -1; // -2: an unrepresented explicit member
                         if (initializesField && !ValueOperands.IsWritableInteriorField(image, layout, heaps, field,
                             initializesConstructorField && frame[0] == type)) return -2;
                         records[slot + 1] = fieldIndex;
@@ -3765,9 +3799,11 @@ namespace PortableCompiler
                         // A primitive native integer has scalar storage. The
                         // wide constructors still perform their original overflow check.
                         bool identity = conversion == NativePointerMetadata.IdentityConstructor;
-                        records[slot] = identity ? BranchIl.NativePointerConstructor : BranchIl.CheckedConversion;
+                        bool plain = NativePointerMetadata.IsPlainConversion(conversion);
+                        records[slot] = identity ? BranchIl.NativePointerConstructor :
+                            plain ? BranchIl.ConvertInteger : BranchIl.CheckedConversion;
                         records[slot + 1] = conversion;
-                        records[slot + 3] = identity ? 0 : I64;
+                        records[slot + 3] = identity || plain ? 0 : I64;
                         continue;
                     }
                 }

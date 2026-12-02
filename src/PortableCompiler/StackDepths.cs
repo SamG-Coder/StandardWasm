@@ -646,6 +646,10 @@ namespace PortableCompiler
                 return Match(stack, depth, frame[0]) && frame[operand] == Native ? depth - 1 : -2;
             if (kind == CopyCharacterSpan)
                 return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra) ? depth - 2 : -2;
+            if (kind == CompareCharacterSpans)
+                return depth >= 2 && (Match(stack, depth, CharacterSpan) || Match(stack, depth, WritableCharacterSpan)) &&
+                    (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan))
+                    ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == FindCharacterInSpan)
                 return Match(stack, depth - operand + 1, CharacterSpan) && Match(stack, depth, I32) &&
                     (operand == 2 || operand == 3 && Match(stack, depth - 1, I32))

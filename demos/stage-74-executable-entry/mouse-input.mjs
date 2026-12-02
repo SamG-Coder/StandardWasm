@@ -1,4 +1,5 @@
 import { attachCursor, defaultSetCursor } from "./window-cursor.mjs";
+import { createWindowFrame } from "./window-frame.mjs";
 import { doubleClickTime, systemMetric, systemParameter } from "./system-metrics.mjs";
 import { threadMessageQueue } from "./window-messages.mjs";
 
@@ -97,6 +98,12 @@ function createMouseState(windows) {
     let hoverTimer, hoverOrigin;
     let lastClick = null;
     let keys = 0;
+    // Stage 445: the move/size loop or caption-button tracking in progress (see beginLoop).
+    let loop = null;
+    let loopWarned = false;
+    let strictLoops = false;
+    let setPosition = null;
+    let loopScratch = 0;
 
     const live = hwnd => hwnd !== 0 && windows.hasWindow(hwnd);
     const getCapture = () => live(capture) ? capture : 0;
@@ -187,6 +194,9 @@ function createMouseState(windows) {
             moveOver(0, nowhere, entry.pt);
             return false;
         }
+        // Inside Windows' modal loop the loop itself reads the mouse; the window gets no mouse
+        // messages until it ends.
+        if (loop) return loopStep(entry);
         const captured = getCapture();
         const found = captured ? { target: captured, hit: client } : hitTest(x, y);
         if (entry.kind !== "wheel") moveOver(found?.target ?? 0, found?.hit ?? nowhere, entry.pt);
@@ -243,13 +253,190 @@ function createMouseState(windows) {
                 const answer = send(entry.hwnd, mouseActivate, top, pack(entry.hit, entry.clientMessage));
                 if (answer < 1 || answer > 4)
                     throw Error(`StandardWasm: WM_MOUSEACTIVATE returned ${answer}, which is not an MA_* value`);
-                if (answer === 1 || answer === 2) windows.setActiveWindow(top, () => {});
+                if (answer === 1 || answer === 2) windows.activateTopLevel(top, 2); // WA_CLICKACTIVE
                 if (answer === 2 || answer === 4) return false;
                 if (!live(entry.hwnd)) return false;
             }
         }
         send(entry.hwnd, setCursor, entry.hwnd, pack(entry.hit, entry.clientMessage));
         return true;
+    }
+
+    // ---- Stage 445 (decision 0134): the move/size loop and caption-button tracking ----
+    //
+    // Windows runs these as modal loops inside DefWindowProcW, which returns only when the button
+    // is released. The host cannot block there (#420), so DefWindowProcW starts a tracking mode and
+    // returns at once; input retrieval then produces the loop's messages, in the order Microsoft
+    // documents, from the pointer events (documented, not recorded: the live loop reads only
+    // hardware input and would take over the owner's real cursor). The deviation (code after
+    // DefWindowProcW runs before the interaction ends) is reported once per launch, or throws in
+    // strict mode (configureModalLoops).
+    //   start   WM_ENTERSIZEMOVE; for SC_SIZE, WM_GETMINMAXINFO (the track limits); capture
+    //   moves   SC_MOVE: WM_MOVING(RECT), then SetWindowPos (WM_WINDOWPOSCHANGING/CHANGED, WM_MOVE)
+    //           SC_SIZE: WM_SIZING(edge, RECT) clamped to the track size, then SetWindowPos
+    //           (WM_WINDOWPOSCHANGING, WM_NCCALCSIZE, WM_NCPAINT, WM_WINDOWPOSCHANGED, WM_SIZE/MOVE)
+    //   release WM_CAPTURECHANGED (capture released), WM_EXITSIZEMOVE
+    // Caption buttons: the box is tracked with capture; a release over the same box releases capture
+    // and sends WM_SYSCOMMAND (SC_CLOSE, SC_MINIMIZE or SC_MAXIMIZE).
+    const enterSizeMove = 0x0231, exitSizeMove = 0x0232, moving = 0x0216, sizing = 0x0214, getMinMaxInfo = 0x0024;
+    const sysCommandMessage = 0x0112;
+    function warnLoop(what) {
+        if (strictLoops)
+            throw Error(`StandardWasm: ${what} is a modal loop on Windows; DefWindowProcW would return before it ends (#420, strict mode)`);
+        if (!loopWarned) {
+            loopWarned = true;
+            console.warn(`StandardWasm: ${what} runs as a tracking mode: DefWindowProcW returns before the interaction ends, ` +
+                "unlike Windows' modal loop (decision 0134, #420). Reported once per launch.");
+        }
+    }
+    function scratch() {
+        const memory = windows.guestMemory();
+        if (!(memory instanceof WebAssembly.Memory)) throw Error("StandardWasm: the move/size loop needs the guest memory");
+        if (!loopScratch) loopScratch = memory.grow(1) * 65536;
+        return { memory, at: loopScratch };
+    }
+    const readRect = ({ memory, at }) => [0, 4, 8, 12].map(offset => new DataView(memory.buffer).getInt32(at + offset, true));
+    function writeWords({ memory, at }, values) {
+        const view = new DataView(memory.buffer);
+        values.forEach((value, index) => view.setInt32(at + 4 * index, value, true));
+    }
+
+    // WM_SYSCOMMAND SC_MOVE / SC_SIZE from DefWindowProcW.
+    function beginSizeMove(hwnd, command) {
+        const size = (command & 0xfff0) === 0xf000;
+        warnLoop(size ? "WM_SYSCOMMAND(SC_SIZE)" : "WM_SYSCOMMAND(SC_MOVE)");
+        if ((keys & 0x01) === 0)
+            throw Error("StandardWasm: SC_MOVE/SC_SIZE without the left button down (the keyboard move/size loop) is not implemented by this host");
+        if (!setPosition) throw Error("StandardWasm: the move/size loop needs the window geometry host");
+        send(hwnd, enterSizeMove, 0, 0);
+        if (!live(hwnd)) return;
+        let minTrack = [1, 1], maxTrack = [0x7fff, 0x7fff];
+        if (size) {
+            // The track limits as Windows proposes them (SM_CXMINTRACK, the virtual screen), then
+            // whatever the window procedure sets.
+            const width = globalThis.screen?.width || 1024, height = globalThis.screen?.height || 768;
+            const buffer = scratch();
+            writeWords(buffer, [0, 0, width, height, 0, 0, systemMetric(34), systemMetric(35), width + 16, height + 16]);
+            send(hwnd, getMinMaxInfo, 0, buffer.at);
+            if (!live(hwnd)) return;
+            const view = new DataView(buffer.memory.buffer);
+            minTrack = [view.getInt32(buffer.at + 24, true), view.getInt32(buffer.at + 28, true)];
+            maxTrack = [view.getInt32(buffer.at + 32, true), view.getInt32(buffer.at + 36, true)];
+        }
+        setCapture({ system: 0 }, hwnd);
+        loop = { mode: size ? "size" : "move", hwnd, edge: command & 0xf, start: queue.cursorPosition(),
+            startOuter: geometry(hwnd).outer, minTrack, maxTrack };
+    }
+
+    // WM_NCLBUTTONDOWN on a caption box.
+    function beginButton(hwnd, hit) {
+        warnLoop("caption button tracking");
+        setCapture({ system: 0 }, hwnd);
+        loop = { mode: "button", hwnd, hit };
+    }
+
+    function loopStep(entry) {
+        if (!live(loop.hwnd)) {
+            loop = null;
+            return false;
+        }
+        if (entry.kind === "move" && loop.mode !== "button") stepLoop(entry.pt);
+        else if (entry.kind === "up" && entry.button === 0) finishLoop(entry.pt);
+        // Other buttons and the wheel are swallowed by the loop.
+        return false;
+    }
+
+    function stepLoop([x, y]) {
+        const { hwnd, start, startOuter, edge } = loop;
+        const dx = x - start[0], dy = y - start[1];
+        const buffer = scratch();
+        if (loop.mode === "move") {
+            writeWords(buffer, [startOuter[0] + dx, startOuter[1] + dy, startOuter[2] + dx, startOuter[3] + dy]);
+            send(hwnd, moving, 0, buffer.at);
+            if (!live(hwnd)) return;
+            const [left, top] = readRect(buffer);
+            const outer = geometry(hwnd).outer;
+            if (left !== outer[0] || top !== outer[1]) setPosition(hwnd, left, top, 0, 0, 0x1 | 0x4 | 0x10);
+            return;
+        }
+        let [left, top, right, bottom] = startOuter;
+        const leftEdge = edge === 1 || edge === 4 || edge === 7, rightEdge = edge === 2 || edge === 5 || edge === 8;
+        const topEdge = edge >= 3 && edge <= 5, bottomEdge = edge >= 6 && edge <= 8;
+        if (leftEdge) left += dx;
+        if (rightEdge) right += dx;
+        if (topEdge) top += dy;
+        if (bottomEdge) bottom += dy;
+        const clamp = (low, high, minimum, maximum, anchorLow) => {
+            const extent = Math.min(Math.max(high - low, minimum), maximum);
+            return anchorLow ? [low, low + extent] : [high - extent, high];
+        };
+        [left, right] = clamp(left, right, loop.minTrack[0], loop.maxTrack[0], !leftEdge);
+        [top, bottom] = clamp(top, bottom, loop.minTrack[1], loop.maxTrack[1], !topEdge);
+        writeWords(buffer, [left, top, right, bottom]);
+        send(hwnd, sizing, edge, buffer.at);
+        if (!live(hwnd)) return;
+        [left, top, right, bottom] = readRect(buffer);
+        const outer = geometry(hwnd).outer;
+        if (left !== outer[0] || top !== outer[1] || right !== outer[2] || bottom !== outer[3])
+            setPosition(hwnd, left, top, right - left, bottom - top, 0x4 | 0x10);
+    }
+
+    function finishLoop([x, y]) {
+        const current = loop;
+        if (current.mode !== "button") stepLoop([x, y]);
+        loop = null;
+        if (current.mode === "button") {
+            const hit = live(current.hwnd) ? frame.hitTest(current.hwnd, x, y) : nowhere;
+            releaseCapture();
+            const command = { 20: 0xf060, 8: 0xf020, 9: (style(current.hwnd) & 0x01000000) !== 0 ? 0xf120 : 0xf030 }[current.hit];
+            if (hit === current.hit && live(current.hwnd)) send(current.hwnd, sysCommandMessage, command, pack(x, y));
+            return;
+        }
+        releaseCapture();
+        if (live(current.hwnd)) send(current.hwnd, exitSizeMove, 0, 0);
+    }
+
+    function releaseCapture() {
+        const previous = getCapture();
+        capture = 0;
+        if (previous !== 0) send(previous, captureChanged, 0, 0);
+    }
+
+    // DefWindowProcW's non-client button defaults (Stage 445). Recorded: WM_NCMOUSEMOVE,
+    // WM_NCLBUTTONUP and WM_NCRBUTTONUP answer 0 and do nothing (for a hidden window not even
+    // WM_CONTEXTMENU). Documented, not recorded (DefWindowProcW waits on real input before acting):
+    // a press on the caption or a sizing edge sends WM_SYSCOMMAND SC_MOVE | HTCAPTION or
+    // SC_SIZE | WMSZ_*, a press on a caption box tracks it, and a double click on the caption sends
+    // SC_MAXIMIZE/SC_RESTORE (on the system menu box, SC_CLOSE).
+    function defaultNonClient(hwnd, message, hit, lParam) {
+        switch (message) {
+            case 0x00a0: case 0x00a2: case 0x00a4: case 0x00a5:
+                return 0;
+            case 0x00a1:
+                // A caption or frame press activates its window here: WM_MOUSEACTIVATE answered
+                // MA_NOACTIVATE for it (recorded, Stage 440), as Microsoft documents.
+                if ((hit === caption || (hit >= 10 && hit <= 17) || hit === 20 || hit === 8 || hit === 9) &&
+                    windows.getActiveWindow() !== topLevel(hwnd)) {
+                    windows.activateTopLevel(hwnd, 2);
+                    if (!live(hwnd)) return 0;
+                }
+                if (hit === caption) return send(hwnd, sysCommandMessage, 0xf012, lParam), 0;
+                if (hit >= 10 && hit <= 17) return send(hwnd, sysCommandMessage, 0xf000 + hit - 9, lParam), 0;
+                if (hit === 20 || hit === 8 || hit === 9) {
+                    const present = hit === 20 || (style(hwnd) & (hit === 8 ? 0x00020000 : 0x00010000)) !== 0;
+                    if (present) beginButton(hwnd, hit);
+                    return 0;
+                }
+                if (hit === 3) throw Error("StandardWasm: the system menu (WM_NCLBUTTONDOWN on HTSYSMENU) is not implemented by this host");
+                return 0;
+            case 0x00a3:
+                if (hit === 3) return send(hwnd, sysCommandMessage, 0xf060, lParam), 0;
+                if (hit === caption && (style(hwnd) & 0x00010000) !== 0)
+                    return send(hwnd, sysCommandMessage, (style(hwnd) & 0x01000000) !== 0 ? 0xf120 : 0xf030, lParam), 0;
+                return 0;
+            default:
+                return undefined;
+        }
     }
 
     function requireTrackable(hwnd, nonClient) {
@@ -391,7 +578,19 @@ function createMouseState(windows) {
             case 0x0200: case 0x0201: case 0x0202: case 0x0203: case 0x0204: case 0x0206:
             case 0x0207: case 0x0208: case 0x0209: case mouseHover: case mouseLeave: case captureChanged:
                 return 0;
-            default:
+            // The loop's own messages (recorded: 0, and WM_MOVING/WM_SIZING leave the RECT as is).
+            case enterSizeMove: case exitSizeMove: case moving: case sizing:
+                return 0;
+            case sysCommandMessage:
+                if ((wParam & 0xfff0) === 0xf010 || (wParam & 0xfff0) === 0xf000) {
+                    beginSizeMove(hwnd, wParam);
+                    return 0;
+                }
+                return undefined;
+            default: {
+                const nonClient = defaultNonClient(hwnd, message, wParam | 0, lParam);
+                if (nonClient !== undefined) return nonClient;
+            }
                 if ((message >= 0x00a0 && message <= 0x00ad) || (message >= 0x020b && message <= 0x020d) ||
                     message === ncMouseHover || message === ncMouseLeave)
                     throw Error(`StandardWasm: DefWindowProcW for mouse message 0x${message.toString(16)} is not implemented by this host`);
@@ -399,7 +598,11 @@ function createMouseState(windows) {
         }
     }
 
+    const frame = createWindowFrame(windows);
     function defaultHitTest(hwnd, x, y) {
+        // Stage 443: a captioned top-level window's frame has the recorded zones.
+        const framed = frame.hitTest(hwnd, x, y);
+        if (framed !== undefined) return framed;
         const { outer, client: clientRect } = geometry(hwnd);
         const windowStyle = style(hwnd);
         const attributes = windows.getWindowAttributes(hwnd);
@@ -413,12 +616,16 @@ function createMouseState(windows) {
         if (!contains(outer, x, y)) return nowhere;
         if (contains(clientRect, x, y)) return client;
         if ((windowStyle & nonClientStyles) !== 0 || (windows.getWindowLong(hwnd, -20, () => {}) & 0x00020201) !== 0)
-            throw Error("StandardWasm: DefWindowProcW(WM_NCHITTEST) in a non-client frame is not implemented by this host yet (Stage 443)");
+            throw Error("StandardWasm: DefWindowProcW(WM_NCHITTEST) in this non-client frame style is not implemented by this host");
         return client;
     }
 
     return {
         queue, resolve, deliver, defaultMessage, getCapture, trackMouseEvent, setCapture, translate, origin,
+        // Stage 445: the geometry host's SetWindowPos (user32-host.mjs), and strict mode.
+        useSetWindowPosition(fn) { setPosition = fn; },
+        setStrictModalLoops(strict) { strictLoops = strict === true; },
+        inModalLoop: () => loop !== null,
         releaseCapture(state) {
             const previous = getCapture();
             capture = 0;
@@ -427,6 +634,12 @@ function createMouseState(windows) {
             return 1;
         }
     };
+}
+
+// Stage 445: strict mode makes the move/size loop and caption-button tracking throw instead of
+// running as a tracking mode (decision 0134).
+export function configureModalLoops(windows, { strict = false } = {}) {
+    mouseState(windows).setStrictModalLoops(strict);
 }
 
 export function createMouseRegistry(windows) {

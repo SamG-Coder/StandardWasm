@@ -34,7 +34,14 @@ namespace PortableCompiler
                     method ? null : arguments, context, method ? arguments : null);
                 if (required[0] < 0) return required[0];
                 int valid = ValidateInterface(bundle, objects, required, 0);
-                if (valid <= 0) return valid < 0 ? valid : -2;
+                if (valid == 0)
+                {
+                    // A class constraint (`where T : Base<K, T>`) holds when T derives from exactly
+                    // that closed base.
+                    if (!DerivesFrom(bundle, objects, argument, required)) return -2;
+                    continue;
+                }
+                if (valid < 0) return valid;
                 int implemented = Implements(bundle, objects, argument, required, 0);
                 if (implemented <= 0) return implemented < 0 ? implemented : -2;
             }
@@ -125,6 +132,23 @@ namespace PortableCompiler
                 if (status != 0) return status;
             }
             return 0;
+        }
+
+        private static bool DerivesFrom(BundleImages bundle, int[] objects, int argument, int[] required)
+        {
+            // The CRTP placeholder's only base is the closed type being reserved for it.
+            if (argument != 0 && argument == bundle.SelfPlaceholder)
+            {
+                int[] identity = bundle.SelfBaseIdentity;
+                if (identity == null || identity.Length != required.Length) return false;
+                for (int i = 0; i < identity.Length; i++) if (identity[i] != required[i]) return false;
+                return true;
+            }
+            if (argument < ObjectLayouts.FirstClass || argument - ObjectLayouts.FirstClass >= objects[0] ||
+                ObjectLayouts.IsValueType(objects, argument) || ObjectLayouts.IsInterface(objects, argument)) return false;
+            for (int source = argument; source != 0; source = ObjectLayouts.Parent(objects, source))
+                if (MatchesLayout(objects, source, required)) return true;
+            return false;
         }
 
         private static bool MatchesLayout(int[] objects, int argument, int[] required)

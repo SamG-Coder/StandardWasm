@@ -39,6 +39,8 @@ try {
         windows.setWindowGeometry(b, [30, 20, 150, 90], [30, 20, 150, 90]);
         windows.setWindowGeometry(b, [0, 0, 10, 10], [0, 0, 10, 10]);
         windows.setWindowGeometry(b, [0, 0, 10, 10], [0, 0, 10, 10]);
+        // A client-only change (as after WM_NCCALCSIZE) is reported as a size change.
+        windows.setWindowGeometry(b, [0, 0, 10, 10], [1, 2, 9, 9]);
         const changed = events.splice(0);
         const order = adapter.topLevelWindows();
         const info = [adapter.windowInfo(a), adapter.windowInfo(b), adapter.windowInfo(child)];
@@ -57,10 +59,10 @@ try {
     // Creation: only top-level windows notify, each on top of the order when it is told.
     assert.deepEqual(result.created, [[a, "create", [a]], [b, "create", [b, a]]]);
     // Geometry: a move, a size, both at once, and nothing for an unchanged rectangle.
-    assert.deepEqual(result.changed.map(([hwnd, kind]) => [hwnd, kind]), [[b, "move"], [b, "size"], [b, "move"], [b, "size"]]);
+    assert.deepEqual(result.changed.map(([hwnd, kind]) => [hwnd, kind]), [[b, "move"], [b, "size"], [b, "move"], [b, "size"], [b, "size"]]);
     assert.deepEqual(result.order, [b, a]);
     assert.deepEqual(result.info[0], { visible: false, outer: [0, 0, 100, 50], client: [0, 0, 100, 50] });
-    assert.deepEqual(result.info[1], { visible: true, outer: [0, 0, 10, 10], client: [0, 0, 10, 10] });
+    assert.deepEqual(result.info[1], { visible: true, outer: [0, 0, 10, 10], client: [1, 2, 9, 9] });
     assert.equal(result.info[2].visible, true, "a child reports IsWindowVisible");
     assert.ok(result.sameSurface, "windowSurface is the surface the client DCs draw on");
     assert.ok(result.beforeDraw, "no surface before anything draws");

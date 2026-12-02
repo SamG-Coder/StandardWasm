@@ -57,8 +57,8 @@ namespace FieldlessExplicitSize
             return PaddingWithStatic.Count;
         }
 
-        // This requires the layout of the whole enclosing struct, including
-        // addressable padding. The managed field representation cannot do it.
+        // The layout of the whole enclosing struct, including the padding's declared
+        // size. It compiles since #328 and matches the CLR.
         public static unsafe int EnclosingSize() => sizeof(Record);
 
         public static unsafe int ByteAddress()

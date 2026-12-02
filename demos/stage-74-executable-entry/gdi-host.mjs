@@ -64,9 +64,18 @@ function pixelOf(entry, color) {
 }
 const colorOf = pixel => ((pixel & 0xff) << 16 | (pixel & 0xff00) | (pixel >>> 16 & 0xff)) >>> 0;
 
+// DEFAULT_PALETTE's 20 PALETTEENTRY values (red | green << 8 | blue << 16 | flags << 24), as Windows
+// 11 reports them (Stage 482, decision 0141).
+const defaultPaletteEntries = [0x000000, 0x000080, 0x008000, 0x008080, 0x800000, 0x800080, 0x808000, 0xc0c0c0, 0xc0dcc0,
+    0xf0caa6, 0xf0fbff, 0xa4a0a0, 0x808080, 0x0000ff, 0x00ff00, 0x00ffff, 0xff0000, 0xff00ff, 0xffff00, 0xffffff];
+// Palette objects hold PALETTEENTRY values as a Uint32Array (red | green << 8 | blue << 16 |
+// flags << 24, lane D's shape on #329).
+const paletteValues = values => Uint32Array.from(values, value => value >>> 0);
+
 export function createGdiHost({ backend = createCanvasBackend(), displayCapabilities, systemColors = windowsSystemColors,
-    onApproximateFont } = {}) {
+    onApproximateFont, extensions = [] } = {}) {
     const text = createTextHost(backend, onApproximateFont);
+    let windowDCReleased;
     const objects = new Map();
     const freeIndices = [];
     const reuse = new Map(); // index -> last uniqueness byte
@@ -116,12 +125,12 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
     addStock(13, 0x028a06ef, { kind: "font", logFont: stockLogFonts[13](), textMetric: systemTextMetric });
     addStock(16, 0x028a06b2, { kind: "font", logFont: stockLogFonts[16]() });
     addStock(17, 0x018a06b4, { kind: "font", logFont: stockLogFonts[17]() });
-    addStock(15, 0x0088000b, { kind: "palette", entries: 20 });
+    addStock(15, 0x0088000b, { kind: "palette", entries: paletteValues(defaultPaletteEntries) });
     addStock(18, 0x0190001c, { kind: "brush", style: 0, color: 0xffffff, dcColor: true });
     addStock(19, 0x00b00019, { kind: "pen", style: 0, width: 0, color: 0x000000, dcColor: true });
     // The 1x1 monochrome bitmap every memory DC starts with.
     const defaultBitmap = 0x0085000f;
-    addStock(21, defaultBitmap, { kind: "bitmap", width: 1, height: 1, bitsPerPixel: 1, surface: null });
+    addStock(21, defaultBitmap, { kind: "bitmap", width: 1, height: 1, bitsPerPixel: 1, rows: new Uint8Array(2), surface: null });
 
     // System color brushes: stable handles that ignore deletion, like stock objects.
     const systemBrushes = new Map();
@@ -338,17 +347,34 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
 
     // ---------------------------------------------------------------- objects
 
+    // A 1-bpp bitmap's WORD-aligned row stride, as CreateBitmap(w, h, 1, 1, bits) reads it.
+    const monochromeStride = width => ((width + 15) >> 4) * 2;
+
+    // 32-bpp bitmaps hold a backend surface. 1-bpp bitmaps (lane D2, decision 0139) hold
+    // top-down WORD-aligned rows; they can be selected, read (GetObject, GetDIBits) and used as a
+    // BitBlt/StretchBlt source, while drawing into them stays a named error (surfaceOf).
     function createBitmapObject(entry, width, height, bitsPerPixel) {
         if (width === 0 || height === 0) return defaultBitmap;
         if (width < 0 || height < 0) return 0;
+        if (bitsPerPixel === 1)
+            return mint(tagBitmap, { kind: "bitmap", width, height, bitsPerPixel, rows: new Uint8Array(monochromeStride(width) * height), surface: null });
         if (bitsPerPixel !== 32) throw Error("StandardWasm " + entry + ": " + bitsPerPixel + "-bpp bitmaps are not implemented");
         return mint(tagBitmap, { kind: "bitmap", width, height, bitsPerPixel, surface: backend.createSurface(width, height) });
     }
+
+    // Whether any live DC, or a state it saved, selects the palette.
+    const paletteSelected = handle => [...objects.values()].some(object => object.kind === "dc" &&
+        (object.state.palette === handle || object.saved.some(saved => saved.palette === handle)));
+    // A 1-bpp bitmap's bit at (x, y).
+    const monochromeBit = (bitmap, x, y) => (bitmap.rows[y * monochromeStride(bitmap.width) + (x >> 3)] >> (7 - (x & 7))) & 1;
 
     function deleteObject(handle) {
         const object = objectOf(handle);
         if (!object || object.kind === "dc" || object.kind === "dead-dc") return 0;
         if (object.stock) return 1;
+        // Unlike pens, brushes, fonts and bitmaps, a selected palette is not deleted: DeleteObject
+        // fails (measured, Stage 482).
+        if (object.kind === "palette" && paletteSelected(handle >>> 0)) return 0;
         if (object.deleteRequested) return 0;
         if ((object.selections ?? 0) > 0) {
             object.deleteRequested = true;
@@ -450,7 +476,7 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
                 }
                 case "palette": {
                     if (buffer === 0) return 2;
-                    guest(state, "gdi32!GetObjectW", buffer, 2).setUint16(0, object.entries, true);
+                    guest(state, "gdi32!GetObjectW", buffer, 2).setUint16(0, object.entries.length, true);
                     return 2;
                 }
                 default: return 0;
@@ -479,7 +505,11 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         CreateBitmap(state, width, height, planes, bitsPerPixel, bits) {
             if (planes !== 1) throw Error("StandardWasm gdi32!CreateBitmap: " + planes + " planes are not implemented");
             const handle = createBitmapObject("gdi32!CreateBitmap", width, height, bitsPerPixel);
-            if (handle && handle !== defaultBitmap && bits !== 0) {
+            if (handle && handle !== defaultBitmap && bits !== 0 && bitsPerPixel === 1) {
+                const rows = objectOf(handle).rows;
+                const view = guest(state, "gdi32!CreateBitmap", bits, rows.length);
+                rows.set(new Uint8Array(view.buffer, view.byteOffset, rows.length));
+            } else if (handle && handle !== defaultBitmap && bits !== 0) {
                 const view = guest(state, "gdi32!CreateBitmap", bits, width * height * 4);
                 const pixels = new Uint32Array(width * height);
                 for (let i = 0; i < pixels.length; i++) pixels[i] = view.getUint32(4 * i, true);
@@ -500,14 +530,19 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             const header = guest(state, "gdi32!GetDIBits", info, 40);
             const [size, width, height] = readInts(header, 3);
             const bitCount = header.getUint16(14, true), compression = header.getInt32(16, true);
-            if (size < 40 || bits === 0 || usage !== 0 || bitCount !== 32 || compression !== 0 || bitmap.bitsPerPixel !== 32)
-                throw Error("StandardWasm gdi32!GetDIBits: only 32-bpp BI_RGB scanlines of 32-bpp bitmaps are implemented");
+            const monochrome = bitmap.bitsPerPixel === 1 && bitmap.rows;
+            if (size < 40 || bits === 0 || usage !== 0 || bitCount !== 32 || compression !== 0 || (bitmap.bitsPerPixel !== 32 && !monochrome))
+                throw Error("StandardWasm gdi32!GetDIBits: only 32-bpp BI_RGB scanlines of 32-bpp and 1-bpp bitmaps are implemented");
             if (width !== bitmap.width) throw Error("StandardWasm gdi32!GetDIBits: a different scanline width is not implemented");
             const rows = Math.abs(height), topDown = height < 0;
             const first = Math.max(0, start), count = Math.max(0, Math.min(lines, Math.min(rows, bitmap.height) - first));
             if (count === 0) return 0;
             const out = guest(state, "gdi32!GetDIBits", bits, count * width * 4);
-            const pixels = bitmap.surface.read(0, 0, bitmap.width, bitmap.height);
+            // A 1-bpp bitmap reads through the default monochrome palette: 1 is white
+            // (0x00FFFFFF), 0 black (measured, Stage 480).
+            const pixels = monochrome
+                ? Uint32Array.from({ length: bitmap.width * bitmap.height }, (_, i) => monochromeBit(bitmap, i % bitmap.width, Math.floor(i / bitmap.width)) ? 0x00ffffff : 0)
+                : bitmap.surface.read(0, 0, bitmap.width, bitmap.height);
             for (let line = 0; line < count; line++) {
                 // Scanline n of a bottom-up DIB is the bitmap's row (height - 1 - n).
                 const scan = first + line;
@@ -1085,6 +1120,19 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         return previous;
     }
 
+    // A memory DC's 1-bpp bitmap as a 32-bpp source for a color destination: 0 bits take the
+    // destination DC's text color, 1 bits its background color, before the raster operation
+    // (measured, Stage 480).
+    function monochromeSource(source, destination, entry) {
+        const bitmap = source.memory ? objectOf(source.state.bitmap) : null;
+        if (!bitmap || bitmap.bitsPerPixel !== 1 || !bitmap.rows) return null;
+        const zero = pixelOf(entry, destination.state.textColor), one = pixelOf(entry, destination.state.bkColor);
+        const surface = backend.createSurface(bitmap.width, bitmap.height);
+        surface.write(0, 0, bitmap.width, bitmap.height, Uint32Array.from({ length: bitmap.width * bitmap.height },
+            (_, i) => monochromeBit(bitmap, i % bitmap.width, Math.floor(i / bitmap.width)) ? one : zero));
+        return surface;
+    }
+
     function blit(entry, hdc, x, y, width, height, sourceHandle, sx, sy, sourceWidth, sourceHeight, rop) {
         const dc = dcOf(hdc);
         if (!dc) return 0;
@@ -1106,7 +1154,7 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         const [sl, st] = toDevice(source, sx, sy);
         const sourceBounds = Region.intersectRegions(Region.rectRegion(sl, st, sl + sourceWidth, st + sourceHeight),
             Region.rectRegion(...deviceBounds(source)));
-        const sourceSurface = surfaceOf(source, entry);
+        const sourceSurface = monochromeSource(source, dc, entry) ?? surfaceOf(source, entry);
         const [sox, soy] = source.origin ?? [0, 0];
         const scaleX = width / (sourceWidth || 1), scaleY = height / (sourceHeight || 1);
         // Destination pixels whose source pixel lies outside the source bitmap stay unchanged.
@@ -1185,6 +1233,21 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         return 1;
     }
 
+    // Extensions (lane D2's gdi-palettes.mjs, decision 0141) add gdi32 entries over this host's
+    // handle table and DC state: each is context => ({ Entry: (state, ...args) => result }),
+    // registered as "gdi32!Entry". An extension may not redefine an entry.
+    const context = {
+        mint, release, objectOf, dcOf, retain, guest, readInts, writeInts,
+        stock: index => stock.get(index), clrInvalid,
+        tags: { dc: tagDc, region: tagRegion, bitmap: tagBitmap, palette: tagPalette, font: tagFont, brush: tagBrush, pen: tagPen }
+    };
+    for (const extend of extensions) {
+        for (const [name, entry] of Object.entries(extend(context))) {
+            if (Object.hasOwn(gdi, name) || Object.hasOwn(user, name))
+                throw Error("StandardWasm GDI extension redefines gdi32!" + name);
+            gdi[name] = entry;
+        }
+    }
     const registry = Object.create(null);
     for (const [name, entry] of Object.entries(gdi)) registry["gdi32!" + name] = entry;
     for (const [name, entry] of Object.entries(user)) registry["user32!" + name] = entry;
@@ -1200,8 +1263,14 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         releaseWindowDC(hdc) {
             const dc = dcOf(hdc);
             if (!dc || dc.memory) return 0;
-            return gdi.DeleteDC({}, hdc);
+            const surface = dc.surface;
+            const result = gdi.DeleteDC({}, hdc);
+            // Paint completion for the presenter (decision 0128): EndPaint and ReleaseDC end here.
+            windowDCReleased?.(surface);
+            return result;
         },
+        // Registers the presenter's listener for released window DCs (one listener).
+        onWindowDCReleased(listener) { windowDCReleased = listener; },
         // HBITMAP pixel access for lane D2's GDI+ images (decision 0135): a bitmap handle's
         // surface (32-bpp 0x00RRGGBB, live, also while selected into a DC), or undefined for a
         // handle that is not a bitmap. Other depths, including the 1x1 monochrome default bitmap,
@@ -1209,9 +1278,31 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         bitmapPixels(hbitmap) {
             const bitmap = objectOf(hbitmap);
             if (!bitmap || bitmap.kind !== "bitmap") return undefined;
+            // 1-bpp bitmaps (decision 0139) answer with their rows, not a surface.
+            if (bitmap.bitsPerPixel === 1 && bitmap.rows)
+                return { width: bitmap.width, height: bitmap.height, bitsPerPixel: 1, rows: bitmap.rows };
             if (bitmap.bitsPerPixel !== 32)
                 throw Error("StandardWasm GDI: pixels of a " + bitmap.bitsPerPixel + "-bpp bitmap are not implemented");
             return { width: bitmap.width, height: bitmap.height, surface: bitmap.surface };
+        },
+        // A new HPALETTE holding PALETTEENTRY values (red | green << 8 | blue << 16 | flags << 24),
+        // and a palette's entries as bytes (decision 0141); GDI+'s halftone palette uses these.
+        createPalette(values) {
+            if (!values.length) throw RangeError("StandardWasm GDI: createPalette needs at least one entry");
+            return mint(tagPalette, { kind: "palette", entries: paletteValues(values) });
+        },
+        paletteEntries(handle) {
+            const palette = objectOf(handle);
+            return palette && palette.kind === "palette" ? palette.entries.slice() : undefined;
+        },
+        // A new 1-bpp HBITMAP holding a copy of rows (top-down, WORD-aligned, as
+        // CreateBitmap(width, height, 1, 1, rows) takes them), for GetIconInfo's masks (decision 0139).
+        createMonochromeBitmap(width, height, rows) {
+            if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || rows.length < monochromeStride(width) * height)
+                throw RangeError("StandardWasm GDI: createMonochromeBitmap needs positive integer sizes and WORD-aligned rows");
+            const handle = createBitmapObject("createMonochromeBitmap", width, height, 1);
+            if (handle) objectOf(handle).rows.set(rows.subarray(0, monochromeStride(width) * height));
+            return handle;
         },
         // A new 32-bpp HBITMAP holding a copy of pixels (width * height 0x00RRGGBB words, rows
         // top-down), as CreateBitmap(width, height, 1, 32, bits) makes. 0 at the GDI handle quota.
