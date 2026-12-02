@@ -10,9 +10,9 @@ which browser host answers the entry ([registry-keys.mjs](registry-keys.mjs)): `
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (370, 616, 469 ms). App SHA-256 `4396f631001e4bd5…`.
 
-151 bindings of 146 distinct entries: 133 answered by a browser host, **13 missing**.
+151 bindings of 146 distinct entries: 145 answered by a browser host, **1 missing**.
 
-Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHostingBehavior`, `user32!SetThreadDpiHostingBehavior`, `user32!SetWindowTextW`, `user32!GetSystemMetricsForDpi`, `user32!GetSystemMenu`, `user32!GetWindowPlacement`, `user32!EnableMenuItem`, `user32!GetWindowTextLengthW`, `user32!GetWindowTextW`, `user32!GetWindow`, `user32!GetKeyboardLayout`, `ucrtbase!_aligned_malloc`.
+Missing, in first-use order: `ucrtbase!_aligned_malloc`.
 
 | # | Entry | Found on Windows | Browser host | After |
 | ---: | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 | 7 | `user32!RegisterWindowMessageW` | yes | win32 | System.Collections.Specialized |
 | 8 | `ntdll!RtlGetVersion` | yes | windows-version | System.Collections.Specialized |
 | 9 | `shcore!GetProcessDpiAwareness` | yes | win32 | System.Collections.Specialized |
-| 10 | `user32!GetDpiForSystem` | yes | **missing** | System.Collections.Specialized |
+| 10 | `user32!GetDpiForSystem` | yes | registry | System.Collections.Specialized |
 | 11 | `user32!SetProcessDpiAwarenessContext` | yes | win32 | System.Collections.Specialized |
 | 12 | `user32!GetThreadDpiAwarenessContext` | yes | win32 | System.Drawing.Common |
 | 13 | `kernel32!LoadLibraryExW` | yes | win32 | Microsoft.Win32.Primitives |
@@ -38,8 +38,8 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 | 20 | `kernel32!GetProcAddress` | yes | win32 | System.Threading.Thread |
 | 21 | `user32!RegisterClassW` | yes | win32 | System.Threading.Thread |
 | 22 | `user32!AreDpiAwarenessContextsEqual` | yes | win32 | System.Threading.Thread |
-| 23 | `user32!GetThreadDpiHostingBehavior` | yes | **missing** | System.Threading.Thread |
-| 24 | `user32!SetThreadDpiHostingBehavior` | yes | **missing** | System.Threading.Thread |
+| 23 | `user32!GetThreadDpiHostingBehavior` | yes | registry | System.Threading.Thread |
+| 24 | `user32!SetThreadDpiHostingBehavior` | yes | registry | System.Threading.Thread |
 | 25 | `user32!CreateWindowExW` | yes | win32 | System.Threading.Thread |
 | 26 | `user32!SetWindowLongPtrW` | yes | win32 | System.Threading.Thread |
 | 27 | `user32!GetWindowLongPtrW` | yes | win32 | System.Threading.Thread |
@@ -84,24 +84,24 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 | 66 | `uxtheme!IsAppThemed` | yes | registry | Microsoft.Win32.SystemEvents |
 | 67 | `uxtheme!GetThemeAppProperties` | yes | registry | Microsoft.Win32.SystemEvents |
 | 68 | `uxtheme!OpenThemeData` | yes | registry | Microsoft.Win32.SystemEvents |
-| 69 | `user32!SetWindowTextW` | yes | **missing** | Microsoft.Win32.SystemEvents |
+| 69 | `user32!SetWindowTextW` | yes | registry | Microsoft.Win32.SystemEvents |
 | 70 | `kernel32!GetStartupInfoW` | yes | registry | Microsoft.Win32.SystemEvents |
 | 71 | `gdi32!GetDeviceCaps` | yes | registry | Microsoft.Win32.SystemEvents |
 | 72 | `user32!CreateIconFromResourceEx` | yes | registry | Microsoft.Win32.SystemEvents |
-| 73 | `user32!GetSystemMetricsForDpi` | yes | **missing** | Microsoft.Win32.SystemEvents |
+| 73 | `user32!GetSystemMetricsForDpi` | yes | registry | Microsoft.Win32.SystemEvents |
 | 74 | `user32!GetIconInfo` | yes | registry | Microsoft.Win32.SystemEvents |
 | 75 | `gdi32!GetObjectW` | yes | registry | Microsoft.Win32.SystemEvents |
 | 76 | `gdi32!DeleteObject` | yes | registry | Microsoft.Win32.SystemEvents |
 | 77 | `user32!SendMessageW` | yes | registry | Microsoft.Win32.SystemEvents |
-| 78 | `user32!GetSystemMenu` | yes | **missing** | Microsoft.Win32.SystemEvents |
-| 79 | `user32!GetWindowPlacement` | yes | **missing** | Microsoft.Win32.SystemEvents |
-| 80 | `user32!EnableMenuItem` | yes | **missing** | Microsoft.Win32.SystemEvents |
-| 81 | `user32!GetWindowTextLengthW` | yes | **missing** | Microsoft.Win32.SystemEvents |
-| 82 | `user32!GetWindowTextW` | yes | **missing** | Microsoft.Win32.SystemEvents |
+| 78 | `user32!GetSystemMenu` | yes | registry | Microsoft.Win32.SystemEvents |
+| 79 | `user32!GetWindowPlacement` | yes | registry | Microsoft.Win32.SystemEvents |
+| 80 | `user32!EnableMenuItem` | yes | registry | Microsoft.Win32.SystemEvents |
+| 81 | `user32!GetWindowTextLengthW` | yes | registry | Microsoft.Win32.SystemEvents |
+| 82 | `user32!GetWindowTextW` | yes | registry | Microsoft.Win32.SystemEvents |
 | 83 | `user32!SetWindowPos` | yes | registry | Microsoft.Win32.SystemEvents |
 | 84 | `user32!RedrawWindow` | yes | win32 | Microsoft.Win32.SystemEvents |
 | 85 | `user32!ShowWindow` | yes | registry | Microsoft.Win32.SystemEvents |
-| 86 | `user32!GetWindow` | yes | **missing** | Microsoft.Win32.SystemEvents |
+| 86 | `user32!GetWindow` | yes | registry | Microsoft.Win32.SystemEvents |
 | 87 | `user32!MapWindowPoints` | yes | registry | Microsoft.Win32.SystemEvents |
 | 88 | `user32!GetClassInfoW` | yes | win32 | Microsoft.Win32.SystemEvents |
 | 89 | `gdiplus!GdipGetLogFontW` | yes | registry | Microsoft.Win32.SystemEvents |
@@ -110,7 +110,7 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 | 92 | `user32!GetFocus` | yes | registry | System.Collections.NonGeneric |
 | 93 | `user32!SetFocus` | yes | registry | System.Collections.NonGeneric |
 | 94 | `ole32!OleInitialize` | yes | registry | System.Collections.NonGeneric |
-| 95 | `user32!GetKeyboardLayout` | yes | **missing** | System.Collections.NonGeneric |
+| 95 | `user32!GetKeyboardLayout` | yes | registry | System.Collections.NonGeneric |
 | 96 | `oleaut32!LoadRegTypeLib` | yes | registry | System.Collections.NonGeneric |
 | 97 | `oleacc!CreateStdAccessibleObject` | yes | registry | System.Collections.NonGeneric |
 | 98 | `ole32!CoCreateInstance` | yes | registry | System.Collections.NonGeneric |
@@ -172,9 +172,9 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (805, 398, 356 ms). App SHA-256 `8b538358a8e17849…`.
 
-152 bindings of 147 distinct entries: 134 answered by a browser host, **13 missing**.
+152 bindings of 147 distinct entries: 146 answered by a browser host, **1 missing**.
 
-Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHostingBehavior`, `user32!SetThreadDpiHostingBehavior`, `user32!SetWindowTextW`, `user32!GetSystemMetricsForDpi`, `user32!GetSystemMenu`, `user32!GetWindowPlacement`, `user32!EnableMenuItem`, `user32!GetWindowTextLengthW`, `user32!GetWindowTextW`, `user32!GetWindow`, `user32!GetKeyboardLayout`, `ucrtbase!_aligned_malloc`.
+Missing, in first-use order: `ucrtbase!_aligned_malloc`.
 
 | # | Entry | Found on Windows | Browser host | After |
 | ---: | --- | --- | --- | --- |
@@ -187,7 +187,7 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 | 7 | `user32!RegisterWindowMessageW` | yes | win32 | System.Collections.Specialized |
 | 8 | `ntdll!RtlGetVersion` | yes | windows-version | System.Collections.Specialized |
 | 9 | `shcore!GetProcessDpiAwareness` | yes | win32 | System.Collections.Specialized |
-| 10 | `user32!GetDpiForSystem` | yes | **missing** | System.Collections.Specialized |
+| 10 | `user32!GetDpiForSystem` | yes | registry | System.Collections.Specialized |
 | 11 | `user32!SetProcessDpiAwarenessContext` | yes | win32 | System.Collections.Specialized |
 | 12 | `user32!GetThreadDpiAwarenessContext` | yes | win32 | System.Drawing.Common |
 | 13 | `kernel32!LoadLibraryExW` | yes | win32 | Microsoft.Win32.Primitives |
@@ -201,8 +201,8 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 | 21 | `kernel32!GetProcAddress` | yes | win32 | System.Threading.Thread |
 | 22 | `user32!RegisterClassW` | yes | win32 | System.Threading.Thread |
 | 23 | `user32!AreDpiAwarenessContextsEqual` | yes | win32 | System.Threading.Thread |
-| 24 | `user32!GetThreadDpiHostingBehavior` | yes | **missing** | System.Threading.Thread |
-| 25 | `user32!SetThreadDpiHostingBehavior` | yes | **missing** | System.Threading.Thread |
+| 24 | `user32!GetThreadDpiHostingBehavior` | yes | registry | System.Threading.Thread |
+| 25 | `user32!SetThreadDpiHostingBehavior` | yes | registry | System.Threading.Thread |
 | 26 | `user32!CreateWindowExW` | yes | win32 | System.Threading.Thread |
 | 27 | `user32!SetWindowLongW` | yes | win32 | System.Threading.Thread |
 | 28 | `user32!GetWindowLongW` | yes | win32 | System.Threading.Thread |
@@ -247,24 +247,24 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 | 67 | `uxtheme!IsAppThemed` | yes | registry | Microsoft.Win32.SystemEvents |
 | 68 | `uxtheme!GetThemeAppProperties` | yes | registry | Microsoft.Win32.SystemEvents |
 | 69 | `uxtheme!OpenThemeData` | yes | registry | Microsoft.Win32.SystemEvents |
-| 70 | `user32!SetWindowTextW` | yes | **missing** | Microsoft.Win32.SystemEvents |
+| 70 | `user32!SetWindowTextW` | yes | registry | Microsoft.Win32.SystemEvents |
 | 71 | `kernel32!GetStartupInfoW` | yes | registry | Microsoft.Win32.SystemEvents |
 | 72 | `gdi32!GetDeviceCaps` | yes | registry | Microsoft.Win32.SystemEvents |
 | 73 | `user32!CreateIconFromResourceEx` | yes | registry | Microsoft.Win32.SystemEvents |
-| 74 | `user32!GetSystemMetricsForDpi` | yes | **missing** | Microsoft.Win32.SystemEvents |
+| 74 | `user32!GetSystemMetricsForDpi` | yes | registry | Microsoft.Win32.SystemEvents |
 | 75 | `user32!GetIconInfo` | yes | registry | Microsoft.Win32.SystemEvents |
 | 76 | `gdi32!GetObjectW` | yes | registry | Microsoft.Win32.SystemEvents |
 | 77 | `gdi32!DeleteObject` | yes | registry | Microsoft.Win32.SystemEvents |
 | 78 | `user32!SendMessageW` | yes | registry | Microsoft.Win32.SystemEvents |
-| 79 | `user32!GetSystemMenu` | yes | **missing** | Microsoft.Win32.SystemEvents |
-| 80 | `user32!GetWindowPlacement` | yes | **missing** | Microsoft.Win32.SystemEvents |
-| 81 | `user32!EnableMenuItem` | yes | **missing** | Microsoft.Win32.SystemEvents |
-| 82 | `user32!GetWindowTextLengthW` | yes | **missing** | Microsoft.Win32.SystemEvents |
-| 83 | `user32!GetWindowTextW` | yes | **missing** | Microsoft.Win32.SystemEvents |
+| 79 | `user32!GetSystemMenu` | yes | registry | Microsoft.Win32.SystemEvents |
+| 80 | `user32!GetWindowPlacement` | yes | registry | Microsoft.Win32.SystemEvents |
+| 81 | `user32!EnableMenuItem` | yes | registry | Microsoft.Win32.SystemEvents |
+| 82 | `user32!GetWindowTextLengthW` | yes | registry | Microsoft.Win32.SystemEvents |
+| 83 | `user32!GetWindowTextW` | yes | registry | Microsoft.Win32.SystemEvents |
 | 84 | `user32!SetWindowPos` | yes | registry | Microsoft.Win32.SystemEvents |
 | 85 | `user32!RedrawWindow` | yes | win32 | Microsoft.Win32.SystemEvents |
 | 86 | `user32!ShowWindow` | yes | registry | Microsoft.Win32.SystemEvents |
-| 87 | `user32!GetWindow` | yes | **missing** | Microsoft.Win32.SystemEvents |
+| 87 | `user32!GetWindow` | yes | registry | Microsoft.Win32.SystemEvents |
 | 88 | `user32!MapWindowPoints` | yes | registry | Microsoft.Win32.SystemEvents |
 | 89 | `user32!GetClassInfoW` | yes | win32 | Microsoft.Win32.SystemEvents |
 | 90 | `gdiplus!GdipGetLogFontW` | yes | registry | Microsoft.Win32.SystemEvents |
@@ -273,7 +273,7 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 | 93 | `user32!GetFocus` | yes | registry | System.Collections.NonGeneric |
 | 94 | `user32!SetFocus` | yes | registry | System.Collections.NonGeneric |
 | 95 | `ole32!OleInitialize` | yes | registry | System.Collections.NonGeneric |
-| 96 | `user32!GetKeyboardLayout` | yes | **missing** | System.Collections.NonGeneric |
+| 96 | `user32!GetKeyboardLayout` | yes | registry | System.Collections.NonGeneric |
 | 97 | `oleaut32!LoadRegTypeLib` | yes | registry | System.Collections.NonGeneric |
 | 98 | `oleacc!CreateStdAccessibleObject` | yes | registry | System.Collections.NonGeneric |
 | 99 | `ole32!CoCreateInstance` | yes | registry | System.Collections.NonGeneric |

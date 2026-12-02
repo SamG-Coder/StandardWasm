@@ -6,6 +6,9 @@
 
 const states = new WeakMap();
 
+// Stage 448: GetKeyboardLayout's HKL for this layout (language and device 0409), as recorded.
+export const usKeyboardLayout = 0x04090409;
+
 // The launch's one GUI thread keyboard state: 256 bytes, 0x80 = down, 0x01 = toggled.
 export function keyboardState(windows) {
     let state = states.get(windows);
