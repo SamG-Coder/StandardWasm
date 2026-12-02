@@ -543,7 +543,10 @@ namespace PortableCompiler
                         uint member = ImageBytes.U32(image, (uint)(start + pc));
                         pc += 4;
                         uint table = member >> 24;
-                        if ((member & 0xffffff) == 0 || (table != 0x0a && table != 6)) return -2;
+                        // A static call may name a generic static-abstract method through a MethodSpec
+                        // (`constrained. TInteger call INumberBase<TInteger>::CreateTruncating<uint>`).
+                        if ((member & 0xffffff) == 0 || (table != 0x0a && table != 6 && !(table == 0x2b && call == 0x28)))
+                            return -2;
                         kind = call == 0x28 ? ConstrainedStatic : ConstrainedInstance;
                         comparison = (int)member;
                     }

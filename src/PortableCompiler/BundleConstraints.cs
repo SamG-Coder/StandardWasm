@@ -348,8 +348,15 @@ namespace PortableCompiler
                 if (dependent != 0) continue;
                 int[] required = ReadInterface(bundle, image, layout, heaps, identity[0], objects, coded, args, 0);
                 if (required[0] < 0) return required[0];
-                if (!Same(required, identity)) return 0;
-                int proof = Implements(bundle, objects, args[parameter[0]], identity, depth + 1);
+                // Any other interface bound on this interface's parameter (IHexOrBinaryParser<TInteger>
+                // requires TInteger : IBinaryIntegerParseAndFormatInfo<TInteger>) is validated in
+                // turn, within the same depth bound, and the argument must implement it.
+                if (!Same(required, identity))
+                {
+                    int nested = ValidateInterface(bundle, objects, required, depth + 1);
+                    if (nested <= 0) return nested;
+                }
+                int proof = Implements(bundle, objects, args[parameter[0]], required, depth + 1);
                 if (proof <= 0) return proof;
             }
             return 1;

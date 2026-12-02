@@ -99,6 +99,9 @@ namespace PortableCompiler
             var range = new int[2];
             status = VirtualSlotMetadata.ReadMethodRange(declared, heaps, layout, type, range);
             if (status < 0) return status;
+            // A generic static-abstract method (CreateTruncating<TOther>) matches with its own arity.
+            int arity = GenericArity(caller, callerHeaps, reference[5]);
+            if (arity < 0) return arity;
             int slot = 0;
             for (int row = range[0]; row < range[1]; row++)
             {
@@ -107,7 +110,7 @@ namespace PortableCompiler
                 if (!AssemblyReferences.SameString(caller, callerHeaps, reference[4], declared, heaps, name)) continue;
                 int signature = MethodDefinitions.ReadColumn(declared, layout, row, 4);
                 status = GenericMethodSignatures.Match(bundle, caller, callerLayout, callerHeaps, callerOwner, reference[5],
-                    declared, layout, heaps, owner, signature, 0);
+                    declared, layout, heaps, owner, signature, arity);
                 if (status < 0) return status;
                 if (status == 0) continue;
                 if (slot != 0) return -5;
@@ -116,10 +119,40 @@ namespace PortableCompiler
             return slot;
         }
 
+        private static int SameShape(byte[] image, int[] heaps, int bodySignature,
+            byte[] declared, int[] declaredHeaps, int signature, int arity)
+        {
+            var left = new int[1];
+            var right = new int[1];
+            int leftEnd = GenericMethodSignatures.Start(declared, declaredHeaps, signature, left, arity);
+            int rightEnd = GenericMethodSignatures.Start(image, heaps, bodySignature, right, arity);
+            if (leftEnd <= 0 || rightEnd <= 0) return 0;
+            int count = CompressedUnsigned(declared, left[0], leftEnd, left);
+            return count >= 0 && count == CompressedUnsigned(image, right[0], rightEnd, right) ? 1 : 0;
+        }
+
+        // The generic parameter count of a method signature blob, 0 when it is not generic.
+        private static int GenericArity(byte[] image, int[] heaps, int index)
+        {
+            if (index <= 0 || index >= heaps[1]) return -1;
+            var next = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + index, limit, next);
+            if (size < 2 || size > limit - next[0]) return -1;
+            if ((image[next[0]] & 0x10) == 0) return 0;
+            int count = CompressedUnsigned(image, next[0] + 1, next[0] + size, next);
+            return count < 1 ? -1 : count;
+        }
+
         private static bool IsStaticDeclaration(byte[] image, int[] layout, int row, bool sameAssembly)
         {
+            // static abstract, or static virtual with a default body (INumberBase<TSelf>.CreateTruncating).
+            // A type that relies on that default body has no MethodImpl, which FindImplementation
+            // still reports as unresolved.
             int flags = MethodDefinitions.ReadColumn(image, layout, row, 2), access = flags & 7;
-            return (flags & 0x450) == 0x450 && (access == 6 || sameAssembly && access == 3);
+            // Within one assembly, family access (protected static abstract TryConvertToTruncating)
+            // is also callable: the verified caller implements the interface.
+            return (flags & 0x50) == 0x50 && (access == 6 || sameAssembly && access >= 3 && access <= 5);
         }
 
         private static int FindImplementation(BundleImages bundle, int[] objects, int[] contract,
@@ -136,6 +169,8 @@ namespace PortableCompiler
             int width = classWidth + 2 * methodWidth;
             int name = MethodDefinitions.ReadColumn(declared, declaredLayout, slot, 3);
             int signature = MethodDefinitions.ReadColumn(declared, declaredLayout, slot, 4);
+            int arity = GenericArity(declared, declaredHeaps, signature);
+            if (arity < 0) return arity;
             int selected = 0;
             var reference = new int[AssemblyReferences.SymbolWidth];
             for (int i = 0; i < counts[25]; i++)
@@ -157,7 +192,7 @@ namespace PortableCompiler
                         reference[AssemblyReferences.ParentType], null, context);
                     if (!BundleConstraints.Same(candidate, contract)) continue;
                     status = GenericMethodSignatures.Match(bundle, image, layout, heaps, owner, reference[5],
-                        declared, declaredLayout, declaredHeaps, contract[0], signature, 0);
+                        declared, declaredLayout, declaredHeaps, contract[0], signature, arity);
                     if (status < 0) return status;
                     if (status == 0) continue;
                 }
@@ -167,8 +202,13 @@ namespace PortableCompiler
                 if (ObjectLayouts.Owner(image, heaps, layout, row, false) != type) return -2;
                 if ((MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x450) != 0x10) return -2;
                 int bodySignature = MethodDefinitions.ReadColumn(image, layout, row, 4);
-                int match = MatchBody(bundle, objects, contract, declared, declaredLayout, declaredHeaps, signature,
-                    image, layout, heaps, owner, bodySignature, context);
+                // A generic method's signatures mention open method variables, which MatchBody cannot
+                // instantiate. The MethodImpl row is the binding the CLR loader verifies, so require
+                // only the same generic arity and parameter count of the body.
+                int match = arity != 0
+                    ? SameShape(image, heaps, bodySignature, declared, declaredHeaps, signature, arity)
+                    : MatchBody(bundle, objects, contract, declared, declaredLayout, declaredHeaps, signature,
+                        image, layout, heaps, owner, bodySignature, context);
                 if (match <= 0) return match < 0 ? match : -2;
                 if (selected != 0) return -5;
                 selected = row;

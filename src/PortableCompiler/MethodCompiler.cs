@@ -2970,10 +2970,62 @@ namespace PortableCompiler
                 if (kind == BranchIl.ConstrainedStatic)
                 {
                     var symbol = new int[3];
+                    int member = records[slot + 3];
+                    int[] methodTypes = null;
+                    if ((int)((uint)member >> 24) == 0x2b)
+                    {
+                        // A generic static-abstract method: resolve the slot of its MethodDefOrRef, then
+                        // instantiate the implementation with this call's method arguments.
+                        var memberCounts = new int[45];
+                        if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], memberCounts) < 0) return -1;
+                        var memberSpec = new int[MethodSpecifications.Width];
+                        int read = MethodSpecifications.Read(image, heaps, layout, memberCounts, member & 0xffffff, memberSpec);
+                        if (read < 0) return read;
+                        int memberTarget = memberSpec[MethodSpecifications.Target];
+                        member = ((memberTarget & 1) != 0 ? 0x0a000000 : 0x06000000) | (memberTarget >> 1);
+                        methodTypes = new int[memberSpec[MethodSpecifications.Arity]];
+                        read = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
+                            context, objects, methodArguments, memberSpec, methodTypes);
+                        if (read < 0) return read;
+                    }
                     int status = StaticInterfaceSlots.Resolve(bundle, image, layout, heaps, owner, records[slot + 1],
-                        records[slot + 3], context, methodArguments, objects, symbol);
+                        member, context, methodArguments, objects, symbol);
                     if (status < 0) return status;
                     int targetOwner = symbol[0], row = symbol[1], targetContext = symbol[2];
+                    if (methodTypes != null)
+                    {
+                        byte[] genericImage = bundle.Get(targetOwner);
+                        var genericLayout = new int[4];
+                        var genericHeaps = new int[8];
+                        if (CompressedTables.FindWithHeaps(genericImage, genericLayout, genericHeaps) < 0) return -1;
+                        var genericDeferred = new int[8];
+                        var genericConstructors = new int[methodTypes.Length];
+                        int genericConstraints = GenericParameters.Check(genericImage, genericHeaps, genericLayout, row,
+                            methodTypes, objects, genericDeferred, method: true, constructors: genericConstructors);
+                        if (genericConstraints < 0) return genericConstraints;
+                        status = GenericConstructorConstraints.Check(bundle, objects, methodTypes, genericConstructors);
+                        if (status < 0) return status;
+                        if (genericConstraints != 0)
+                        {
+                            genericConstraints = BundleConstraints.Check(bundle, genericImage, genericLayout, genericHeaps,
+                                targetOwner, objects, methodTypes, genericDeferred, method: true, context: targetContext);
+                            if (genericConstraints < 0) return genericConstraints;
+                        }
+                        int generic = instantiations.Find(owners, rows, contexts, functions, targetOwner, row, targetContext, methodTypes);
+                        if (generic < 0)
+                        {
+                            functions = Register(bundle, genericImage, genericLayout, genericHeaps, targetOwner, row, targetContext,
+                                owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
+                                methodArguments: methodTypes);
+                            if (functions < 0) return functions;
+                            generic = functions - 1;
+                            instantiations.Record(generic, owners.Length, methodTypes);
+                        }
+                        records[slot] = BranchIl.Call;
+                        records[slot + 1] = generic;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     if (parameterCount == 0 && result == Native)
                     {
                         int pointer = StaticRvaPointers.Lower(bundle, image, layout, heaps, owner, context, methodArguments,

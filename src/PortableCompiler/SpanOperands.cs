@@ -197,8 +197,14 @@ namespace PortableCompiler
                     spanType == SignatureTypes.ReadOnlyInt16Span ? 0x48 :
                     spanType == SignatureTypes.ReadOnlyInt32Span ? 0x4a :
                     spanType == SignatureTypes.ReadOnlyInt64Span ? 0x4c : 0;
-                if (indirect != 0 ? records[load] != LoadIndirect || records[load + 1] != indirect :
-                    records[load] != LoadObjectIndirect) return 0;
+                // A generic body reads the element with `ldobj T` (Number.TryParseBinaryIntegerStyle's
+                // ReadOnlySpan<TChar>); T must resolve to the span's own primitive element.
+                bool fused = indirect != 0
+                    ? records[load] == LoadIndirect && records[load + 1] == indirect ||
+                        records[load] == LoadObject && PrimitiveBoxing.Element(bundle, image, layout, heaps, owner,
+                            records[load + 1], context, methodArguments, objects) == IndirectElement(indirect)
+                    : records[load] == LoadObjectIndirect;
+                if (!fused) return 0;
                 int vector = spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.ReadOnlyInt16Span ? SignatureTypes.Chars :
                     spanType == SignatureTypes.ReadOnlyByteSpan ? SignatureTypes.Bytes :
                     spanType == SignatureTypes.ReadOnlyInt32Span ? SignatureTypes.Ints :
@@ -221,6 +227,12 @@ namespace PortableCompiler
             }
             return 1;
         }
+
+        // The CLI element type an ldind opcode reads: ldind.u2 char, ldind.u1 byte, ldind.i2 short,
+        // ldind.i4 int, ldind.i8 long.
+        private static int IndirectElement(int indirect) =>
+            indirect == 0x49 ? 0x03 : indirect == 0x47 ? 0x05 : indirect == 0x48 ? 0x06 : indirect == 0x4a ? 0x08 :
+            indirect == 0x4c ? 0x0a : 0;
 
         private static int[] FindSlice(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int context, int[] methodArguments, int[] records, int first, int spanType, int[] objects,
