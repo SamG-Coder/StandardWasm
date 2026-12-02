@@ -12,12 +12,12 @@ export function launchAssets(compiler, route) {
         ["/stage-73-executable-intake/loader/pe.mjs", ["text/javascript",
             join(root, "demos/stage-73-executable-intake/loader/pe.mjs")]],
         ...["launch", "launch-worker", "companions", "resource-host", "fatal-host", "com-host",
-            "dynamic-library-host", "callback-host", "icu-sidecar", "mono-locale-host", "temp-path-host", "full-path-host", "long-path-host", "win32-path-input", "win32-upcase",
+            "dynamic-library-host", "callback-host", "native-call-host", "icu-sidecar", "mono-locale-host", "temp-path-host", "full-path-host", "long-path-host", "win32-path-input", "win32-upcase",
             "frameworks", "win32-host", "activation-context", "dpi-awareness", "display-context", "windows-version",
             "window-state", "window-adapter", "window-rect", "window-messages", "window-events", "window-send", "window-paint",
             "thread-handle-host", "window-station-host", "user32-host", "window-geometry", "keyboard-layout", "keyboard-input",
             "mouse-input", "message-waits", "window-caret", "dpi-metrics", "system-metrics-dpi", "window-text", "window-relations", "system-menu", "window-cursor", "icon-host", "system-metrics", "window-activation", "window-show", "window-frame",
-            "window-surfaces", "platform-services", "kernel32-host", "ole-host", "advapi-host", "file-host", "comctl-host", "imm-host", "system-messages", "wtsapi-host", "globalization-host", "eventpipe-host", "shell-host", "accessibility-host", "time-zone-host", "code-page-host"].map(name => [
+            "window-surfaces", "platform-services", "kernel32-host", "ole-host", "advapi-host", "file-host", "comctl-host", "imm-host", "system-messages", "wtsapi-host", "globalization-host", "eventpipe-host", "shell-host", "accessibility-host", "time-zone-host", "system-classes", "control-colors", "ui-state", "window-class-queries", "code-page-host"].map(name => [
             route + "/" + name + ".mjs", ["text/javascript", join(stage, name + ".mjs")]
         ]),
         ...gdiAssets(route, stage),

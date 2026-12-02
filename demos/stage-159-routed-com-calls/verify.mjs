@@ -78,7 +78,7 @@ const caseRows = [[oracle.scalarRow, "scalar"], [oracle.wrappedRow, "wrapped"], 
 const node = await exercise(compiler, assembly, caseRows, instantiateManagedModule);
 assert.deepEqual(node, { scalar: oracle.scalar, wrapped: oracle.wrapped, calls: oracle.calls, nullReceiver: oracle.nullReceiver,
     clear: oracle.clear, volatilePointer: oracle.volatilePointer, imports: [
-    ["standardwasm:resources", "memory", "memory"], ["standardwasm:com", "stdcall:i32(p32)", "function"]
+    ["standardwasm:resources", "memory", "memory"], ["standardwasm:native-call", "stdcall:i32(i32)", "function"] // decision 0148
 ] });
 const server = await serveLaunch(0, compilerPath);
 const browser = await chromium.launch({ channel: "msedge" });

@@ -25,7 +25,7 @@ const assembly = readFileSync(oracle.assembly);
 const framework = ["System.Private.CoreLib.dll", "System.Runtime.dll", "System.Runtime.InteropServices.dll", "netstandard.dll"]
     .map(path => ({ path, bytes: readFileSync(join(runtime.directory, path)) }));
 
-async function exercise(compilerBytes, assemblyBytes, { row, unsupportedRow, pinnedEntryRow, arrayRow, stackRow }, instantiate) {
+async function exercise(compilerBytes, assemblyBytes, { row, signedRow, unsupportedRow, pinnedEntryRow, arrayRow, stackRow }, instantiate) {
     const { instance: { exports: tool } } = await WebAssembly.instantiate(compilerBytes);
     function upload(bytes) {
         const managed = tool.CreateBytes(bytes.length);
@@ -40,7 +40,7 @@ async function exercise(compilerBytes, assemblyBytes, { row, unsupportedRow, pin
     const pinnedReject = tool.CompileDetailed(image, pinnedEntryRow, output, diagnostic);
     const pinnedLocation = [0, 1, 2].map(index => tool.ReadDiagnostic(diagnostic, index));
     const manifest = [];
-    for (const [method, name] of [[row, "run"], [arrayRow, "pinnedArray"], [stackRow, "pinnedStack"]]) {
+    for (const [method, name] of [[row, "run"], [signedRow, "signed"], [arrayRow, "pinnedArray"], [stackRow, "pinnedStack"]]) {
         const bytes = new TextEncoder().encode(name);
         manifest.push(method & 255, method >>> 8 & 255, method >>> 16 & 255, 0, bytes.length, 0, 0, 0, ...bytes);
     }
@@ -82,6 +82,8 @@ async function exercise(compilerBytes, assemblyBytes, { row, unsupportedRow, pin
     });
     const first = exports.run(write, -7, address) >>> 0;
     const second = exports.run(other, 17, address) >>> 0;
+    // Decision 0148: a signed result is a plain word-ABI call through standardwasm:native-call.
+    const signed = exports.signed(other, 17, address) | 0;
     const nullPointer = exports.run(write, 5, 0) >>> 0;
     const pinnedArray = exports.pinnedArray(write, 1) >>> 0;
     const pinnedStack = exports.pinnedStack(write, 1) >>> 0;
@@ -94,7 +96,7 @@ async function exercise(compilerBytes, assemblyBytes, { row, unsupportedRow, pin
     let staleRejected = false;
     try { exports.run(write, -7, address); }
     catch (error) { staleRejected = /unregistered dynamic export token/.test(error.message); }
-    return { first, second, nullPointer, units: [buffer.getUint16(address, true), buffer.getUint16(address + 2, true)],
+    return { first, second, signed, nullPointer, units: [buffer.getUint16(address, true), buffer.getUint16(address + 2, true)],
         pinnedArray, pinnedStack, extents, retry, unconfiguredScopeRejected, staleRejected, reject, location, pinnedReject, pinnedLocation, imports };
 }
 
@@ -274,17 +276,18 @@ async function exerciseResolver(instantiate, createTempPath, variants, signature
 }
 
 assert.equal(oracle.pinnedResult, 0xf1234568);
-const rows = { row: oracle.row, unsupportedRow: oracle.unsupportedRow, pinnedEntryRow: oracle.pinnedEntryRow,
+const rows = { row: oracle.row, signedRow: oracle.signedRow, unsupportedRow: oracle.unsupportedRow, pinnedEntryRow: oracle.pinnedEntryRow,
     arrayRow: oracle.arrayRow, stackRow: oracle.stackRow };
 const result = await exercise(compiler, assembly, rows, instantiateManagedModule);
 assert.deepEqual(result, {
-    first: oracle.first, second: oracle.second, nullPointer: oracle.nullPointer, units: oracle.units, staleRejected: true,
+    first: oracle.first, second: oracle.second, signed: oracle.signed, nullPointer: oracle.nullPointer, units: oracle.units, staleRejected: true,
     pinnedArray: oracle.pinnedArray, pinnedStack: oracle.pinnedStack, extents: [2, -1, 2],
     retry: oracle.pinnedArray, unconfiguredScopeRejected: true,
     reject: -2, location: [0, oracle.unsupportedRow, oracle.callOffset],
     pinnedReject: -2, pinnedLocation: [0, oracle.pinnedRow, 1],
     imports: [["standardwasm:resources", "memory", "memory"],
         ["standardwasm:native-indirect", "platform:u32(i32,p32)", "function"],
+        ["standardwasm:native-call", "platform:i32(i32,i32)", "function"],
         ["standardwasm:native-indirect", "platform:u32(i32,p32):scoped-utf16", "function"]]
 });
 

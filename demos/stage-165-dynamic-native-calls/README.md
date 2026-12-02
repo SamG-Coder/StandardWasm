@@ -12,8 +12,10 @@ the CLR's signed argument, 32-bit unsigned result, UTF-16 buffer write,
 unchanged neighboring code unit, and null data pointer value.
 
 The verification also checks stale token rejection and diagnostics located
-at an unsupported signed-result signature and at a fixed pointer passed
-through a managed helper. The compiler supports a proven fixed character
+at an unsupported 64-bit-result signature and at a fixed pointer passed
+through a managed helper. A signed-result call site (`SignedResult`) is a
+plain word-ABI call since [decision 0148](../../docs/decisions/0148-unmanaged-vtable-calls.md)
+and matches the CLR's reading of the same result word as `int`. The compiler supports a proven fixed character
 alias used by one direct synchronous indirect call. The fixture uses one
 call site for an offset into a managed array and a stack buffer. It checks
 writes through the original alias, the untouched neighboring units, and

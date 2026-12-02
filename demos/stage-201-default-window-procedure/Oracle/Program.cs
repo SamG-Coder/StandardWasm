@@ -45,10 +45,12 @@ try
     if (hwnd == 0) throw new Win32Exception(Marshal.GetLastPInvokeError());
     var text = new StringBuilder(80);
     Win.GetWindowTextW(hwnd, text, text.Capacity);
+    // A class-private message (WM_USER and above): DefWindowProc processes none of them.
+    int privateMessage = (int)Win.CallWindowProcW(address, hwnd, 0x1234, 0, 0);
     var result = new
     {
         moduleLoaded = module != 0, moduleStable = module == sameModule, procedureStable = address == sameAddress,
-        wrongCase = (int)absent, wrongCaseError, title = text.ToString(), messages
+        wrongCase = (int)absent, wrongCaseError, title = text.ToString(), messages, privateMessage
     };
     File.WriteAllText(args[0], JsonSerializer.Serialize(result));
 }
