@@ -245,7 +245,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         if (memory) errors.memory = memory;
         // Lane E platform services; the window state they create is the one the USER32 host gets below.
         const services = createPlatformServices({ windows: windows ??= createWindowState(), apartment: platform?.apartment,
-            filesystem: platform?.win32FileSystem });
+            filesystem: platform?.win32FileSystem, icu: platform?.icu });
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
