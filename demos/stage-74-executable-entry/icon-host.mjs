@@ -255,9 +255,50 @@ export function createIconHost({ gdi, systemMetric = () => defaultIconSize } = {
             if (!(flags & LR_SHARED)) { state.system = resourceTypeNotFound; return 0; }
             return sharedSystemIcon(state, name);
         },
+        // Picks an RT_ICON id from an RT_GROUP_ICON directory (GRPICONDIR) as Windows does,
+        // fitted to every Stage 483 probe:
+        //   - The target size is cx x cy. Zero means SM_CXICON/SM_CYICON (32) with LR_DEFAULTSIZE,
+        //     and the first entry's size without it.
+        //   - Size cost per axis: larger entries cost their excess, smaller ones twice their
+        //     shortfall. The lowest total wins; ties keep the earlier entry.
+        //   - Among entries with that cost, LR_MONOCHROME takes the lowest bit depth; otherwise
+        //     the highest depth up to 32. A zero wBitCount means log2(bColorCount), or 8 with no
+        //     color count.
+        LookupIconIdFromDirectoryEx(state, directory, isIcon, cx, cy, flags) {
+            return lookupIconId(state, "LookupIconIdFromDirectoryEx", directory, isIcon, cx, cy, flags);
+        },
+        LookupIconIdFromDirectory(state, directory, isIcon) {
+            return lookupIconId(state, "LookupIconIdFromDirectory", directory, isIcon, 0, 0, 0);
+        },
         DestroyIcon(state, handle) { return destroy(state, handle); },
         DestroyCursor(state, handle) { return destroy(state, handle); }
     };
+
+    function lookupIconId(state, entry, directory, isIcon, cx, cy, flags) {
+        if (!isIcon) throw Error("StandardWasm user32!" + entry + ": cursor directories (RT_GROUP_CURSOR) are not implemented");
+        const header = view(state, entry, directory, 6);
+        const count = header.getUint16(4, true);
+        if (header.getUint16(2, true) !== 1 || count === 0) { state.system = invalidParameter; return 0; }
+        const data = view(state, entry, directory, 6 + 14 * count);
+        const entries = Array.from({ length: count }, (_, i) => {
+            const at = 6 + 14 * i;
+            const width = data.getUint8(at) || 256, height = data.getUint8(at + 1) || 256, colors = data.getUint8(at + 2);
+            const bits = data.getUint16(at + 6, true) || (colors ? Math.ceil(Math.log2(colors)) : 8);
+            return { width, height, bits, id: data.getUint16(at + 12, true) };
+        });
+        const targetWidth = cx || (flags & 0x40 ? systemMetric(11) : entries[0].width);
+        const targetHeight = cy || (flags & 0x40 ? systemMetric(12) : entries[0].height);
+        const cost = (size, target) => size < target ? 2 * (target - size) : size - target;
+        const sizeCost = e => cost(e.width, targetWidth) + cost(e.height, targetHeight);
+        const best = Math.min(...entries.map(sizeCost));
+        let pick = null, pickCost = Infinity;
+        for (const e of entries) {
+            if (sizeCost(e) !== best) continue;
+            const colorCost = flags & 1 ? e.bits : e.bits <= 32 ? 32 - e.bits : 1000 + e.bits;
+            if (colorCost < pickCost) { pick = e; pickCost = colorCost; }
+        }
+        return pick.id;
+    }
 
     const systemIcons = new Map();
     function sharedSystemIcon(state, name) {
