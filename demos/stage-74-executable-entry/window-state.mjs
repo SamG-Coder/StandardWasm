@@ -33,7 +33,9 @@ export const windowImportNames = [
 
 export function createWindowState() {
     const windows = new Map();
-    let nextHandle = 1;
+    // HWND 0 is NULL and HWND_TOP and 1 is HWND_BOTTOM in SetWindowPos (Stage 494), so the launch's
+    // handles start at 2, as Windows never issues either value.
+    let nextHandle = 2;
     let activeWindow = 0;
     let reorderedWindows = false;
     let focusedWindow = 0;
@@ -281,11 +283,14 @@ export function createWindowState() {
         return null;
     }
 
+    let nextOrder = 0;
     function register(style, dispatch, attributes = {}) {
         if (nextHandle > 0xffffffff) throw new Error("Win32 window handle space is exhausted.");
         const handle = nextHandle++;
+        // order: the window's place among its siblings (Stage 494). A new child goes below the
+        // children its parent already has, as the oracle records.
         const window = { style: style | 0, dispatch, title: "", attributes: { ...attributes },
-            extra: new DataView(new ArrayBuffer(attributes.extraBytes ?? 0)) };
+            extra: new DataView(new ArrayBuffer(attributes.extraBytes ?? 0)), order: nextOrder++ };
         windows.set(handle, window);
         if (isTopLevel(handle, window)) {
             zOrder.unshift(handle);
@@ -442,14 +447,26 @@ export function createWindowState() {
             }
             return false;
         },
-        // WS_CHILD windows of parent in creation order, which is the order DestroyWindow
-        // visits siblings in the Stage 371 oracle.
+        // WS_CHILD windows of parent, top of the sibling z-order first. That is creation order until
+        // SetWindowPos restacks them (Stage 494); DestroyWindow visits siblings in it (Stage 371).
         childWindows(parent) {
             parent >>>= 0;
             const children = [];
             for (const [handle, window] of windows)
                 if ((window.style & childStyle) !== 0 && (window.attributes.parent >>> 0) === parent) children.push(handle);
-            return children;
+            return children.sort((a, b) => windows.get(a).order - windows.get(b).order);
+        },
+        // Stage 494: SetWindowPos z-order for a child among its siblings. insertAfter is HWND_TOP (0),
+        // HWND_BOTTOM (1) or a sibling. Returns false when the window is already there.
+        restackChild(handle, insertAfter) {
+            const window = windows.get(handle >>> 0);
+            const siblings = this.childWindows(window.attributes.parent);
+            const rest = siblings.filter(sibling => sibling !== (handle >>> 0));
+            const at = insertAfter === 0 ? 0 : insertAfter === 1 ? rest.length : rest.indexOf(insertAfter >>> 0) + 1;
+            rest.splice(at, 0, handle >>> 0);
+            if (rest.every((sibling, index) => sibling === siblings[index])) return false;
+            rest.forEach((sibling, index) => { windows.get(sibling).order = index; });
+            return true;
         },
         getWindowAttributes(handle) {
             return windows.get(handle >>> 0)?.attributes;
@@ -771,6 +788,11 @@ const popupStyle = 0x80000000, clipSiblingsStyle = 0x04000000, captionStyle = 0x
 const windowEdgeStyle = 0x00000100;
 const supportedFramedStyles = 0x00cf0000 | clipSiblingsStyle | 0x02000000 | disabledStyle;
 const supportedFramedExtendedStyles = windowEdgeStyle | 0x00010000 | 0x00040000; // WS_EX_CONTROLPARENT, WS_EX_APPWINDOW
+// Stage 494: what a child of a guest-registered class may carry. The low word is the class's own.
+const supportedChildStyles = (childStyle | 0x10000000 | 0x08000000 | 0x04000000 | 0x02000000 | 0x00800000 | 0x00020000 | 0x00010000 | 0xffff) >>> 0;
+// WS_EX_NOPARENTNOTIFY, WS_EX_CLIENTEDGE, WS_EX_STATICEDGE, WS_EX_CONTROLPARENT.
+const supportedChildExtendedStyles = 0x4 | 0x200 | 0x20000 | 0x10000;
+const noParentNotifyStyle = 0x4, topLevelWithChildStyle = 1406, parentNotifyMessage = 0x0210, showWindowMessage = 0x0018;
 const useDefault = -0x80000000;
 const messageParent = -3; // HWND_MESSAGE
 const createMessage = 0x0001, destroyMessage = 0x0002, moveMessage = 0x0003, sizeMessage = 0x0005;
@@ -853,8 +875,31 @@ export function createDefaultWindowProcedure(memory, windows) {
         const style = windows.getWindowLong(hwnd, -16, () => {});
         const extendedStyle = windows.getWindowLong(hwnd, -20, () => {});
         const framed = windows.isMessageOnlyWindow(hwnd) || windows.hasFramedWindow(hwnd);
-        if (!framed && (((style & ~clipSiblingsStyle) >>> 0) !== popupStyle || extendedStyle !== 0))
-            throw new Error("StandardWasm: default window procedure currently supports hidden borderless popups.");
+        // Stage 494: child windows. Their non-client area is WS_BORDER (1), WS_EX_CLIENTEDGE (2) and
+        // WS_EX_STATICEDGE (1) on each side, as the oracle records.
+        const childWindow = (style & childStyle) !== 0 && (style & ~supportedChildStyles) === 0 &&
+            (extendedStyle & ~supportedChildExtendedStyles) === 0;
+        if (childWindow) {
+            if (message === ncCreateMessage || message === createMessage) {
+                if (message === ncCreateMessage) windows.setWindowTitle(hwnd, creationTitle(memory, lparam));
+                return message === ncCreateMessage ? 1 : 0;
+            }
+            if (message === ncCalcSizeMessage && wparam === 0) {
+                const inset = ((style & 0x00800000) !== 0 ? 1 : 0) + ((extendedStyle & 0x200) !== 0 ? 2 : 0) +
+                    ((extendedStyle & 0x20000) !== 0 ? 1 : 0);
+                const address = lparam >>> 0;
+                if (address === 0 || address > memory.buffer.byteLength - rectBytes)
+                    throw new Error("StandardWasm: invalid guest RECT for the default window procedure.");
+                const view = new DataView(memory.buffer);
+                const [left, top, right, bottom] = [0, 4, 8, 12].map(offset => view.getInt32(address + offset, true));
+                writeInts(memory, address, [left + inset, top + inset, Math.max(left + inset, right - inset), Math.max(top + inset, bottom - inset)]);
+                return 0;
+            }
+            if (message === showWindowMessage) return 0;
+        }
+        if (!framed && !childWindow && (((style & ~clipSiblingsStyle) >>> 0) !== popupStyle || extendedStyle !== 0))
+            throw new Error("StandardWasm: default window procedure currently supports hidden borderless popups and child windows.");
+        if (childWindow) throw new Error("StandardWasm: unsupported default window message 0x" + message.toString(16) + " for a child window.");
 
         // The hidden-popup defaults leave their incoming structures unchanged.
         // WM_NCCREATE copies the text before the creation lease is released.
@@ -888,6 +933,17 @@ export function createDefaultWindowProcedure(memory, windows) {
         windows.setWindowTitle(hwnd, title);
         return 1;
     };
+}
+
+// The window text a CREATESTRUCT names (lpszName at +36), or "" for none.
+function creationTitle(memory, pointer) {
+    const view = new DataView(memory.buffer);
+    const caption = view.getUint32((pointer >>> 0) + 36, true);
+    if (captionError(view, caption) !== 0)
+        throw new Error("StandardWasm: invalid creation caption for the default window procedure.");
+    let title = "";
+    if (caption) for (let offset = caption, unit; (unit = view.getUint16(offset, true)) !== 0; offset += 2) title += String.fromCharCode(unit);
+    return title;
 }
 
 function captionError(view, address) {
@@ -948,6 +1004,11 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
         if (!windowClass) return 0;
         const messageOnly = parent === messageParent;
         const popup = (style >>> 0) === popupStyle;
+        // Stage 494: a WS_CHILD window needs a live parent: none fails with ERROR_TLW_WITH_WSCHILD,
+        // an invalid one with ERROR_INVALID_WINDOW_HANDLE. Its hMenu is its control ID.
+        const child = !messageOnly && (style & childStyle) !== 0;
+        if (child && parent === 0) return fail(topLevelWithChildStyle);
+        if (child && !windows.hasWindow(parent)) return fail(invalidWindow);
         // Stage 449: a non-child window created with a parent is owned. The owner is the parent's
         // top-level window (a child parent resolves to it), while CREATESTRUCT keeps the parent as
         // given. An invalid parent fails with ERROR_INVALID_WINDOW_HANDLE.
@@ -961,13 +1022,20 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
         const framed = (parent === 0 || owned) && (style & captionStyle) === captionStyle && (style & ~supportedFramedStyles) === 0;
         const supportedStyle = messageOnly
             ? (style & (visibleOrChildStyle | popupStyle)) === 0
+            : child ? (style & ~supportedChildStyles) === 0
             : (parent === 0 || owned) && (framed || popup || style === 0 && trackDefaults !== null);
-        const extendedStyleMask = framed ? supportedFramedExtendedStyles : 0;
+        const extendedStyleMask = framed ? supportedFramedExtendedStyles : child ? supportedChildExtendedStyles : 0;
+        // A child's CW_USEDEFAULT position or size is zero (Stage 494 oracle).
+        if (child && x === useDefault) x = y = 0;
+        if (child && width === useDefault) width = height = 0;
         const defaultPosition = x === useDefault;
-        if ((exStyle & ~extendedStyleMask) !== 0 || menu !== 0 || !supportedStyle ||
+        if ((exStyle & ~extendedStyleMask) !== 0 || (menu !== 0 && !child) || !supportedStyle ||
             (defaultPosition && !framed) || (!defaultPosition && y === useDefault) ||
             width === useDefault || height === useDefault)
             return fail(notSupported);
+        // Showing a child inside a shown window needs child painting and clipping, which come next.
+        if (child && (style & visibleStyle) !== 0 && windows.isWindowVisible(parent))
+            throw Error("StandardWasm: CreateWindowExW of a WS_VISIBLE child inside a shown window is not implemented by this host yet");
         if (width < 0 || height < 0) return fail(invalidParameter);
         const captionStatus = captionError(new DataView(memory.buffer), caption >>> 0);
         if (captionStatus !== 0) return fail(captionStatus);
@@ -983,17 +1051,18 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
         }
         depth++;
         try {
-            const liveStyle = style | clipSiblingsStyle | (popup ? 0 : captionStyle);
-            const liveExStyle = popup ? exStyle : exStyle | windowEdgeStyle;
+            const liveStyle = child ? style : style | clipSiblingsStyle | (popup ? 0 : captionStyle);
+            const liveExStyle = popup || child ? exStyle : exStyle | windowEdgeStyle;
             let actualParent;
             try {
-                actualParent = messageOnly ? windows.getMessageRoot() : 0;
+                actualParent = messageOnly ? windows.getMessageRoot() : child ? parent >>> 0 : 0;
                 handle = windows.register(liveStyle, (message, wparam, lparam) => dispatch(handle, message, wparam, lparam), {
                     procedure: windowClass.procedure, instance, extendedStyle: liveExStyle, parent: actualParent, owner, messageOnly, framed,
+                    ...(child ? { id: menu | 0 } : {}),
                     extraBytes: windowClass.extraBytes, classRecord: windowClass.record,
                     classStyle: windowClass.style, classCursor: windowClass.cursor,
                     // Stage 442: an overlapped window gets WM_SIZE and WM_MOVE on its first show.
-                    sizeMoveSent: popup || messageOnly
+                    sizeMoveSent: popup || messageOnly || child
                 });
             } catch (error) {
                 if (!(error instanceof RangeError)) throw error;
@@ -1014,7 +1083,10 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
             // Win32 publishes each side of the geometry before its next callback.
             // Both are empty in WM_GETMINMAXINFO. The client is empty until WM_NCCALCSIZE returns.
             windows.setWindowGeometry(handle, emptyWindowEdges, emptyWindowEdges);
-            if (!popup) {
+            // A child's rectangle is relative to its parent's client area; it gets no WM_GETMINMAXINFO.
+            const origin = child ? (windows.getWindowGeometry(parent)?.client ?? emptyWindowEdges) : [0, 0];
+            if (child) { x += origin[0]; y += origin[1]; }
+            if (!popup && !child) {
                 const metrics = trackDefaults ?? virtualWindowMetrics();
                 if (defaultPosition) x = y = defaultWindowOffset(width, height, metrics);
                 writeInts(memory, track, metrics);
@@ -1027,7 +1099,7 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
             }
             const outer = [x, y, x + outerWidth, y + outerHeight];
             windows.setWindowGeometry(handle, outer, emptyWindowEdges);
-            const parameters = [param, instance, menu, owned ? parent : actualParent, height, width, y, x, style, caption, classPointer,
+            const parameters = [param, instance, menu, owned ? parent : actualParent, height, width, y - origin[1], x - origin[0], style, caption, classPointer,
                 framed ? liveExStyle : exStyle];
             writeInts(memory, frame, parameters);
             if (!send(ncCreateMessage, frame)) {
@@ -1049,11 +1121,16 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
                 send(ncDestroyMessage);
                 return 0;
             }
-            if (popup && windows.hasWindow(handle)) {
+            if ((popup || child) && windows.hasWindow(handle)) {
                 const [left, top, right, bottom] = client;
                 send(sizeMessage, packPair(Math.max(0, right - left), Math.max(0, bottom - top)));
-                send(moveMessage, packPair(left, top));
+                send(moveMessage, packPair(left - origin[0], top - origin[1]));
             }
+            // Stage 494: the parent learns of the child unless WS_EX_NOPARENTNOTIFY, then a WS_VISIBLE
+            // child gets WM_SHOWWINDOW. Only the immediate parent is notified (oracle).
+            if (child && windows.hasWindow(handle) && (exStyle & noParentNotifyStyle) === 0 && windows.hasWindow(parent))
+                windows.dispatchWindowMessage(parent >>> 0, parentNotifyMessage, packPair(createMessage, menu), handle);
+            if (child && windows.hasWindow(handle) && (style & visibleStyle) !== 0) windows.dispatchWindowMessage(handle, showWindowMessage, 1, 0);
             committed = windows.hasWindow(handle);
             return committed ? handle : 0;
         } finally {
