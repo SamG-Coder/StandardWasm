@@ -1,3 +1,5 @@
+import { caretState } from "./window-caret.mjs";
+
 // Win32 update regions and paint delivery for the launch's guest windows.
 //
 // Windows keeps one update region per window. It is the union of invalidated
@@ -196,6 +198,8 @@ export function createWindowPaint(memory, windows, contexts, setError) {
         if (!windows.hasWindow(hwnd)) return fail(invalidWindow);
         if (!inBounds(paint, paintStructBytes)) return fail(noAccess);
         const state = stateOf(hwnd);
+        // Stage 447: BeginPaint hides the window's caret until EndPaint.
+        caretState(windows).paintBegins(hwnd);
         // The paint DC is clipped to the update region (decision 0116 handoff).
         const context = contexts.getDC(hwnd, state.region.map(rect => [...rect]));
         // BeginPaint takes the update region before it erases, so it validates
@@ -216,6 +220,7 @@ export function createWindowPaint(memory, windows, contexts, setError) {
         const context = new DataView(memory.buffer).getUint32(paint >>> 0, true);
         // A context that does not belong to this window is ignored, as with ReleaseDC.
         contexts.releaseDC(hwnd, context);
+        caretState(windows).paintEnds(hwnd);
         return 1;
     }
 
@@ -238,8 +243,16 @@ export function createWindowPaint(memory, windows, contexts, setError) {
         return Math.max(...dirty);
     }
 
+    // Stage 446: whether any live window has an update region, the queue's QS_PAINT wake bit.
+    function paintPending() {
+        for (const [handle, state] of states)
+            if (state.region.length !== 0 && windows.hasWindow(handle)) return true;
+        return false;
+    }
+
     return {
         imports: { invalidateRect, validateRect, getUpdateRect, beginPaint, endPaint },
-        nextPaint
+        nextPaint,
+        paintPending
     };
 }
