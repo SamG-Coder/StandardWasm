@@ -1130,15 +1130,35 @@ namespace PortableCompiler
                         }
                         // Decision 0110 (#315): no descriptor demand applies. Verify once more with
                         // descriptors widened to the linked Type class, which shares their eqref.
-                        if (status != -1 || (ObjectLayouts.DescriptorWidening(objects) & ObjectLayouts.WideningAllowed) != 0 ||
-                            !ObjectLayouts.HasDescriptorReference(objects))
+                        int widening = ObjectLayouts.DescriptorWidening(objects);
+                        if (status != -1 || (widening & (ObjectLayouts.WideningAllowed | ObjectLayouts.RepresentationProbe)) != 0 ||
+                            !ObjectLayouts.HasTypeReferenceClass(objects))
                             return resourceOpen && status == -1 ? -2 : status;
-                        ObjectLayouts.SetDescriptorWidening(objects, ObjectLayouts.DescriptorWidening(objects) | ObjectLayouts.WideningAllowed);
-                        for (int i = 0; i < depths.Length; i++) depths[i] = 0;
-                        for (int i = 0; i < allocatedStates.Length; i++) allocatedStates[i] = 0;
-                        status = StackDepths.Analyze(records, depths, states, maximum, frame,
-                            result, signatures, offsets, arities, location, catchRegion, outgoingNulls, outgoingReferences,
-                            objects, virtualTypes, allocatedStates, descriptorMismatch, contexts);
+                        int failedAt = location.Length != 0 ? location[2] : -1;
+                        if (ObjectLayouts.HasDescriptorReference(objects))
+                        {
+                            ObjectLayouts.SetDescriptorWidening(objects, widening | ObjectLayouts.WideningAllowed);
+                            status = AnalyzeAgain(records, depths, states, maximum, frame, result, signatures, offsets, arities,
+                                location, catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates,
+                                descriptorMismatch, contexts);
+                            if (status != -1) widening = widening | ObjectLayouts.WideningAllowed;
+                        }
+                        if (status == -1)
+                        {
+                            // The body may be valid IL that needs a descriptor as a Type class with its
+                            // own struct (Mono's Type stores _impl). That conversion is unsupported, so
+                            // report it at the original failure.
+                            ObjectLayouts.SetDescriptorWidening(objects, widening | ObjectLayouts.RepresentationProbe);
+                            status = AnalyzeAgain(records, depths, states, maximum, frame, result, signatures, offsets, arities,
+                                location, catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates,
+                                descriptorMismatch, contexts);
+                            ObjectLayouts.SetDescriptorWidening(objects, widening);
+                            if (status >= 0)
+                            {
+                                if (location.Length != 0) location[2] = failedAt;
+                                return -2;
+                            }
+                        }
                         if (status < 0) return resourceOpen && status == -1 ? -2 : status;
                         if (!typeCalls.DescriptorsWidened)
                         {
@@ -5081,6 +5101,17 @@ namespace PortableCompiler
             for (int function = 0; function < functions; function++)
                 if (contexts[function] == context && rows[function] == row && owners[function] == owner) return function;
             return -1;
+        }
+
+        // Decision 0110: rerun stack analysis from a clean state under a changed widening mode.
+        private static int AnalyzeAgain(int[] records, int[] depths, int[] states, int maximum, int[] frame, int result,
+            int[] signatures, int[] offsets, int[] arities, int[] location, int[] catchRegion, byte[] outgoingNulls,
+            int[] outgoingReferences, int[] objects, int[] virtualTypes, byte[] allocatedStates, int[] descriptorMismatch, int[] contexts)
+        {
+            for (int i = 0; i < depths.Length; i++) depths[i] = 0;
+            for (int i = 0; i < allocatedStates.Length; i++) allocatedStates[i] = 0;
+            return StackDepths.Analyze(records, depths, states, maximum, frame, result, signatures, offsets, arities, location,
+                catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates, descriptorMismatch, contexts);
         }
 
         internal static int Register(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int row,

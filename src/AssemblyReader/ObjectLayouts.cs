@@ -26,7 +26,9 @@ namespace PeLibrary
         // Type class. Bit 1 records that some method in the program did, so a Type-class value
         // may hold a descriptor.
         private const int DescriptorWideningSlot = 5;
-        internal const int WideningAllowed = 1, DescriptorsWidened = 2;
+        // Bit 2 is a verification-only probe for a Type class that cannot share the descriptor's
+        // representation (Mono): a method that verifies under it fails only on that representation.
+        internal const int WideningAllowed = 1, DescriptorsWidened = 2, RepresentationProbe = 4;
         internal const int FieldMapStart = Header + MaxClasses * Width;
 
         // The header stores the type count, occupied field and auxiliary slots,
@@ -574,7 +576,18 @@ namespace PeLibrary
         // The verifier accepts a descriptor where a linked Type class is expected only in the
         // fallback analysis of a method that no descriptor demand could otherwise satisfy.
         internal static bool WidensDescriptorTo(int[] registry, int type) =>
-            (registry[DescriptorWideningSlot] & WideningAllowed) != 0 && IsDescriptorReference(registry, type);
+            (registry[DescriptorWideningSlot] & WideningAllowed) != 0 && IsDescriptorReference(registry, type) ||
+            (registry[DescriptorWideningSlot] & RepresentationProbe) != 0 && IsTypeReferenceClass(registry, type);
+
+        internal static bool IsTypeReferenceClass(int[] registry, int type) =>
+            type >= FirstClass && type - FirstClass < registry[0] && (registry[Slot(type) + ShapeFlags] & TypeReferenceShape) != 0;
+
+        internal static bool HasTypeReferenceClass(int[] registry)
+        {
+            for (int index = 0; index < registry[0]; index++)
+                if (IsTypeReferenceClass(registry, FirstClass + index)) return true;
+            return false;
+        }
 
         // A Type-class value may be a descriptor. Operations that need a real Type subclass
         // instance (dispatch, subclass casts, GetType) cannot handle it and are diagnosed.

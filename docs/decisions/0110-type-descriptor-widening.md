@@ -15,8 +15,9 @@ A CoreLib `System.Type` or `System.Reflection.MemberInfo` class that stores no i
 uses `eqref`, as interfaces do (`ObjectLayouts.Representation`). CoreCLR's classes meet this
 condition. Type subclasses such as `RuntimeType` and `TypeInfo` keep their own structs, which are
 `eqref` subtypes, so they still widen to Type without a conversion. Mono's `System.Type` stores
-`_impl`, so it keeps its struct. Descriptors never widen to it, and a remaining mismatch there is a
-located -2.
+`_impl`, so it keeps its struct and descriptors never widen to it. A method that verifies only if a
+descriptor is accepted as that struct is valid IL that needs an unsupported conversion. It is
+reported as -2 at its first failing instruction, found by a verification-only probe.
 
 ## Verification
 

@@ -64,7 +64,7 @@ namespace PortableCompiler
                     if (depth == 1 && stack[0] == ReadOnlyCharacterLocation) return -2;
                     // Decision 0110: a demanded descriptor result read from a Type-class slot.
                     if (result == PeLibrary.RuntimeTypeMetadata.Type && depth == 1 &&
-                        PeLibrary.ObjectLayouts.IsDescriptorReference(objects, stack[0]))
+                        PeLibrary.ObjectLayouts.IsTypeReferenceClass(objects, stack[0]))
                     {
                         descriptorMismatch[RuntimeTypeCalls.RefusedResult] = 1;
                         return -2;
@@ -229,7 +229,7 @@ namespace PortableCompiler
                                     break;
                                 }
                                 if (expected == PeLibrary.RuntimeTypeMetadata.Type &&
-                                    PeLibrary.ObjectLayouts.IsDescriptorReference(objects, stack[start + i]))
+                                    PeLibrary.ObjectLayouts.IsTypeReferenceClass(objects, stack[start + i]))
                                 {
                                     // Decision 0110: a Type-class argument for a descriptor parameter.
                                     descriptorMismatch[RuntimeTypeCalls.RefusedTarget] = operand + 1;
