@@ -56,6 +56,9 @@ const types = new Map([
     ["void", value => value === undefined ? value : invalidValue]
 ]);
 
+// The 32-bit word types a retained managed callback accepts (decision 0107 words).
+const wordTypes = new Set(["i32", "u32", "p32"].map(name => types.get(name)));
+
 function unsigned32(value) {
     return Number.isInteger(value) && value >= -0x80000000 && value <= 0xffffffff ? value >>> 0 : invalidValue;
 }
@@ -147,9 +150,38 @@ export function createDynamicLibraryHost(errors) {
         return 1;
     }
 
+    // Decision 0130: a managed delegate retained for the launch. It answers to any stdcall (or
+    // platform, which is stdcall on Windows x86) signature of the same word count and result kind:
+    // every word is 32 bits wide, and the guest entry reinterprets the bits as its own types.
+    function retainCallback(words, returns, call) {
+        if (!Number.isInteger(words) || words < 0 || typeof returns !== "boolean" || typeof call !== "function")
+            throw new TypeError("StandardWasm: invalid managed callback registration");
+        const token = id();
+        targets.set(token, { retained: { words, returns, call }, library: "managed", entry: "delegate" });
+        return token;
+    }
+
+    function retainedShape(retained, signature) {
+        if (typeof signature !== "string" || !/^(?:platform|stdcall):/u.test(signature)) return undefined;
+        const shape = parseSignature(signature);
+        if (!shape || shape.parameters.length !== retained.words ||
+            !shape.parameters.every(parameter => wordTypes.has(parameter)) ||
+            (retained.returns ? !wordTypes.has(shape.result) : shape.result !== types.get("void"))) return undefined;
+        return shape;
+    }
+
     function dispatch(token, signature, args, units) {
         const target = targets.get(token);
         if (!target) throw new Error("StandardWasm: unregistered dynamic export token");
+        if (target.retained) {
+            const shape = retainedShape(target.retained, signature);
+            if (!shape || units !== undefined || args.length !== shape.parameters.length)
+                throw new TypeError("StandardWasm: managed callback signature mismatch for " + signature);
+            const values = args.map((argument, index) => shape.parameters[index](argument));
+            if (values.includes(invalidValue)) throw new TypeError("StandardWasm: invalid managed callback argument");
+            const value = target.retained.call(...values);
+            return target.retained.returns ? shape.result(value) : undefined;
+        }
         const label = target.library + "!" + target.entry;
         const { parameters, result } = target.shape;
         if (target.signature !== signature || args.length !== parameters.length)
@@ -177,7 +209,11 @@ export function createDynamicLibraryHost(errors) {
         return dispatch(token, nativeIndirectSignature, [input, pointer], availableUnits);
     }
 
-    const hasTarget = (token, signature) => targets.get(token)?.signature === signature;
+    const hasTarget = (token, signature) => {
+        const target = targets.get(token);
+        return target?.retained ? retainedShape(target.retained, signature) !== undefined : target?.signature === signature;
+    };
     const hasLibrary = name => libraries.has(libraryKey(name));
-    return { registerLibrary, loadLibrary, getModuleHandle, getProcAddress, freeLibrary, invoke, invokeScoped, hasTarget, hasLibrary };
+    return { registerLibrary, loadLibrary, getModuleHandle, getProcAddress, freeLibrary, invoke, invokeScoped, hasTarget, hasLibrary,
+        retainCallback };
 }

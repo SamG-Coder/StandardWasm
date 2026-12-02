@@ -1,0 +1,407 @@
+{
+ "fixtureSources": "614023975d0394494df1fc99472521357c1330c99185a621fdc52aaf5ddbd329",
+ "clr": ".NET 10.0.10 X86",
+ "os": "Microsoft Windows 10.0.26300",
+ "operations": [
+  {
+   "call": "Register",
+   "args": [],
+   "expected": 1
+  },
+  {
+   "call": "SamePointer",
+   "args": [],
+   "expected": 3
+  },
+  {
+   "call": "DistinctPointer",
+   "args": [],
+   "expected": 7
+  },
+  {
+   "call": "NullDelegate",
+   "args": [],
+   "expected": 1
+  },
+  {
+   "call": "ClassInfoProcedure",
+   "args": [],
+   "expected": 1
+  },
+  {
+   "call": "Create",
+   "args": [
+    1
+   ],
+   "expected": 1
+  },
+  {
+   "call": "Create",
+   "args": [
+    2
+   ],
+   "expected": 1
+  },
+  {
+   "call": "log",
+   "args": [],
+   "expected": [
+    [
+     1,
+     0,
+     36,
+     0,
+     1
+    ],
+    [
+     1,
+     0,
+     129,
+     0,
+     1
+    ],
+    [
+     1,
+     0,
+     131,
+     0,
+     1
+    ],
+    [
+     1,
+     0,
+     1,
+     0,
+     1
+    ],
+    [
+     1,
+     0,
+     36,
+     0,
+     1
+    ],
+    [
+     1,
+     0,
+     129,
+     0,
+     1
+    ],
+    [
+     1,
+     0,
+     131,
+     0,
+     1
+    ],
+    [
+     1,
+     0,
+     1,
+     0,
+     1
+    ]
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32769,
+    20,
+    0
+   ],
+   "expected": 41
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    32770,
+    30,
+    0
+   ],
+   "expected": 163
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32773,
+    1,
+    2
+   ],
+   "expected": 0
+  },
+  {
+   "call": "log",
+   "args": [],
+   "expected": [
+    [
+     1,
+     1,
+     32769,
+     20,
+     0
+    ],
+    [
+     1,
+     2,
+     32770,
+     30,
+     0
+    ],
+    [
+     1,
+     1,
+     32769,
+     31,
+     0
+    ],
+    [
+     1,
+     1,
+     32773,
+     1,
+     2
+    ]
+   ]
+  },
+  {
+   "call": "Post",
+   "args": [
+    1,
+    32769,
+    4,
+    0
+   ],
+   "expected": 1
+  },
+  {
+   "call": "PumpOne",
+   "args": [],
+   "expected": 9
+  },
+  {
+   "call": "Post",
+   "args": [
+    2,
+    32771,
+    2,
+    0
+   ],
+   "expected": 1
+  },
+  {
+   "call": "PumpOne",
+   "args": [],
+   "expected": 7
+  },
+  {
+   "call": "PumpOne",
+   "args": [],
+   "expected": 15
+  },
+  {
+   "call": "PumpOne",
+   "args": [],
+   "expected": -1
+  },
+  {
+   "call": "log",
+   "args": [],
+   "expected": [
+    [
+     1,
+     1,
+     32769,
+     4,
+     0
+    ],
+    [
+     1,
+     2,
+     32771,
+     2,
+     0
+    ],
+    [
+     1,
+     2,
+     32769,
+     7,
+     0
+    ]
+   ]
+  },
+  {
+   "call": "Subclass",
+   "args": [
+    1
+   ],
+   "expected": 3
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32769,
+    1,
+    0
+   ],
+   "expected": 1023
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32772,
+    0,
+    0
+   ],
+   "expected": 77
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32773,
+    0,
+    0
+   ],
+   "expected": 0
+  },
+  {
+   "call": "Post",
+   "args": [
+    1,
+    32769,
+    2,
+    0
+   ],
+   "expected": 1
+  },
+  {
+   "call": "PumpOne",
+   "args": [],
+   "expected": 1025
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    32770,
+    5,
+    0
+   ],
+   "expected": 1133
+  },
+  {
+   "call": "log",
+   "args": [],
+   "expected": [
+    [
+     2,
+     1,
+     32769,
+     1,
+     0
+    ],
+    [
+     1,
+     1,
+     32769,
+     11,
+     0
+    ],
+    [
+     2,
+     1,
+     32772,
+     0,
+     0
+    ],
+    [
+     2,
+     1,
+     32773,
+     0,
+     0
+    ],
+    [
+     1,
+     1,
+     32773,
+     0,
+     0
+    ],
+    [
+     2,
+     1,
+     32769,
+     2,
+     0
+    ],
+    [
+     1,
+     1,
+     32769,
+     12,
+     0
+    ],
+    [
+     1,
+     2,
+     32770,
+     5,
+     0
+    ],
+    [
+     2,
+     1,
+     32769,
+     6,
+     0
+    ],
+    [
+     1,
+     1,
+     32769,
+     16,
+     0
+    ]
+   ]
+  },
+  {
+   "call": "Unsubclass",
+   "args": [
+    1
+   ],
+   "expected": 1
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32769,
+    1,
+    0
+   ],
+   "expected": 3
+  },
+  {
+   "call": "log",
+   "args": [],
+   "expected": [
+    [
+     1,
+     1,
+     32769,
+     1,
+     0
+    ]
+   ]
+  }
+ ]
+}

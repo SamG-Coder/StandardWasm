@@ -12,10 +12,12 @@ namespace PortableCompiler
     // The message and parameter name are not carried. A typed catch observes the same type,
     // but not Message or ParamName.
     //
-    // InvalidOperationException and OutOfMemoryException have no fixed tag. The throw traps
-    // (`unreachable`). The CLR terminates the process on an unhandled exception without running
-    // finally blocks, so this is the same outcome unless a caller would catch it; such a catch is
-    // the documented CLR-to-Wasm difference of this lowering.
+    // InvalidOperationException and OutOfMemoryException have no fixed tag. Without a bundled
+    // CoreLib their classes cannot be constructed, so the throw traps (`unreachable`): the CLR
+    // terminates the process on an unhandled exception without running finally blocks, which is
+    // the same outcome unless a caller would catch it. With a bundled CoreLib the newobj and throw
+    // stay ordinary managed code, so a catch (including the TypeInitializationException that
+    // wraps a failing static constructor) observes the exception exactly as on the CLR.
     internal static class PlatformExceptionThrows
     {
         internal const int Trap = -1;
@@ -23,7 +25,7 @@ namespace PortableCompiler
         // constructor arguments, which the throw discards instead of an int32 operand.
         internal const int DiscardsArguments = 1;
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
+        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses, bool coreLibBundled)
         {
             for (int slot = 0; slot < records.Length; slot += Width)
             {
@@ -32,7 +34,7 @@ namespace PortableCompiler
                 if (next >= records.Length || records[next] != ThrowNull ||
                     ValueOperands.Entry(records, next / Width, clauses)) continue;
                 int tag = Tag(image, layout, heaps, records[slot + 1]);
-                if (tag == 0) continue;
+                if (tag == 0 || tag == Trap && coreLibBundled) continue;
                 // [arguments...] stays on the stack, never deeper than before the newobj (so the
                 // body's maxstack still holds); ThrowFrameworkArgument ends the block and drops it.
                 records[slot] = Nop;

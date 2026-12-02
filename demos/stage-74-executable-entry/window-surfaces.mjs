@@ -17,8 +17,9 @@ const childStyle = 0x40000000, clipChildrenStyle = 0x02000000;
 
 const shared = new WeakMap();
 
-// The launch's one set of window surfaces, so the client DCs (display-context.mjs), the presenter
-// (decision 0128, window-adapter.mjs) and later the browser-drawn frame use the same pixels.
+// The launch's one set of window surfaces, so the client DCs (display-context.mjs), lane D's presenter
+// (decision 0128, window-adapter.mjs) and the browser-drawn frame (window-frame.mjs, Stage 443) use
+// the same pixels.
 export function sharedWindowSurfaces(windows) {
     let surfaces = shared.get(windows);
     if (!surfaces) shared.set(windows, surfaces = createWindowSurfaces(windows));
@@ -83,6 +84,21 @@ export function createWindowSurfaces(windows, backend = createCanvasBackend()) {
                 [Math.max(0, x0), Math.max(0, y0), Math.min(width, x1), Math.min(height, y1)])
                 .filter(([x0, y0, x1, y1]) => x0 < x1 && y0 < y1);
             return { surface, origin, visible };
+        },
+        // Stage 443: a DC over a top-level window's non-client area (the window rectangle minus the
+        // client) in window coordinates, or null for a window that is not visible.
+        frameDC(hwnd) {
+            hwnd >>>= 0;
+            if ((style(hwnd) & childStyle) !== 0) throw Error("StandardWasm: a frame DC for a child window is not implemented by this host");
+            const geometry = windows.getWindowGeometry(hwnd);
+            if (!geometry || !windows.isWindowVisible(hwnd)) return null;
+            const [left, top, right, bottom] = geometry.outer;
+            const width = right - left, height = bottom - top;
+            const surface = surfaceOf(hwnd, width, height);
+            const [cl, ct, cr, cb] = geometry.client.map((value, index) => value - (index % 2 === 0 ? left : top));
+            const visible = [[0, 0, width, ct], [0, ct, cl, cb], [cr, ct, width, cb], [0, cb, width, height]]
+                .filter(([x0, y0, x1, y1]) => x0 < x1 && y0 < y1);
+            return { surface, origin: [0, 0], visible };
         },
         // The backing surface of a top-level window, for lane D's presenter.
         windowSurface(hwnd) {
