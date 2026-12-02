@@ -3780,6 +3780,7 @@ namespace PortableCompiler
                     bool addressed = address != 0;
                     int laneCount = !addressed && opcode == 0x28 ? VectorLaneCount.Identify(bundle, image, layout, heaps,
                         owner, member, context, methodArguments, objects) : 0;
+                    if (laneCount < 0) return laneCount;
                     if (laneCount != 0)
                     {
                         records[slot] = BranchIl.Constant;

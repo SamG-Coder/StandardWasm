@@ -32,14 +32,19 @@ namespace PortableCompiler
                 !IsVector128(image, layout, heaps, head[0])) return 0;
             int lane = ManagedReferenceSignatures.Read(bundle, image, layout, heaps, owner, cursor, end,
                 context, objects, 0, methodArguments: methodArguments);
-            if (cursor[0] != end || !GenericScalar.IsScalar(lane)) return 0;
+            if (cursor[0] != end) return 0;
+            // Vector128<T>.Count of any other lane (char, bool, an enum, a struct) throws the CLR's
+            // NotSupportedException through a resource path that is still pending (Stage 320), so it
+            // stays a located diagnostic. Decision 0109 admits Vector128<T>'s layout for every T, so
+            // this can no longer rely on a layout rejection.
+            if (!GenericScalar.IsScalar(lane)) return -2;
             switch (GenericScalar.Element(lane))
             {
                 case 4: case 5: return 16;
                 case 6: case 7: return 8;
                 case 8: case 9: case 0x0c: case 0x18: case 0x19: return 4;
                 case 0x0a: case 0x0b: case 0x0d: return 2;
-                default: return 0;
+                default: return -2;
             }
         }
 
