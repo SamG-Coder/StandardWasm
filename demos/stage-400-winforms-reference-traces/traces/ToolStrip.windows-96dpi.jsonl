@@ -1,0 +1,29 @@
+{"event":"Main"}
+{"event":"Resize","target":"form","client":[300,80],"focus":null}
+{"event":"Run","client":[300,80],"focus":null}
+{"event":"HandleCreated","target":"form","client":[300,80],"focus":null}
+{"event":"Load","target":"form","client":[300,80],"focus":null,"dpi":96,"font":"Segoe UI","fontPoints":900,"bounds":[0,0,316,119]}
+{"event":"Shown","target":"form","client":[300,80],"focus":null}
+{"event":"Layout","target":"form","client":[300,80],"focus":null,"controls":[{"name":"output","bounds":[12,40,0,15],"text":""},{"name":"tools","bounds":[0,0,300,25],"text":""},{"name":"ToolStripTextBoxControl","bounds":[77,1,90,23],"text":""},{"name":"tools.new","bounds":[0,1,35,22]},{"name":"tools.bold","bounds":[35,1,35,22]},{"name":"tools.search","bounds":[77,0,90,25]},{"name":"tools.count","bounds":[168,1,45,22]}]}
+{"event":"BeginInvoke","target":"form","client":[300,80],"focus":null}
+{"event":"Timer","target":"form","client":[300,80],"focus":null}
+{"event":"Click","target":"tools","client":[300,80],"focus":null}
+{"event":"ItemClicked","target":"tools","client":[300,80],"focus":null,"item":"new"}
+{"event":"TextChanged","target":"output","client":[300,80],"focus":null,"text":"Created 1"}
+{"event":"Click","target":"tools","client":[300,80],"focus":null}
+{"event":"ItemClicked","target":"tools","client":[300,80],"focus":null,"item":"bold"}
+{"event":"CheckedChanged","target":"tools","client":[300,80],"focus":null,"item":"bold","checked":true}
+{"event":"Click","target":"tools","client":[300,80],"focus":null}
+{"event":"ItemClicked","target":"tools","client":[300,80],"focus":null,"item":"new"}
+{"event":"TextChanged","target":"output","client":[300,80],"focus":null,"text":"Created 2"}
+{"event":"Click","target":"tools","client":[300,80],"focus":null}
+{"event":"ItemClicked","target":"tools","client":[300,80],"focus":null,"item":"bold"}
+{"event":"CheckedChanged","target":"tools","client":[300,80],"focus":null,"item":"bold","checked":false}
+{"event":"Enter","target":"tools","client":[300,80],"focus":"ToolStripTextBoxControl"}
+{"event":"TextChanged","target":"tools","client":[300,80],"focus":"ToolStripTextBoxControl","item":"search","text":"f"}
+{"event":"TextChanged","target":"tools","client":[300,80],"focus":"ToolStripTextBoxControl","item":"search","text":"fi"}
+{"event":"TextChanged","target":"tools","client":[300,80],"focus":"ToolStripTextBoxControl","item":"search","text":"fin"}
+{"event":"TextChanged","target":"tools","client":[300,80],"focus":"ToolStripTextBoxControl","item":"search","text":"find"}
+{"event":"FormClosing","target":"form","client":[300,80],"focus":"ToolStripTextBoxControl","reason":3}
+{"event":"FormClosed","target":"form","client":[300,80],"focus":"ToolStripTextBoxControl","reason":3}
+{"event":"Exit","client":[300,80],"focus":null}

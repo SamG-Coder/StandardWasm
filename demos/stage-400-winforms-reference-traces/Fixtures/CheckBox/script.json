@@ -1,0 +1,17 @@
+{
+  "description": "Mouse toggle, Space toggle, three clicks through the three-state cycle, a pushbutton-style check box.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "plain", "until": "CheckStateChanged:plain" },
+    { "key": "Space", "until": "CheckStateChanged:plain" },
+    { "key": "Tab", "down": "Enter:three", "until": "KeyUp:three" },
+    { "click": "three", "until": "CheckStateChanged:three" },
+    { "click": "three", "until": "CheckStateChanged:three" },
+    { "click": "three", "until": "CheckStateChanged:three" },
+    { "click": "push", "until": "CheckStateChanged:push" },
+    { "click": "right", "until": "CheckStateChanged:right" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

@@ -340,6 +340,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [380 · GDI device contexts and objects](stage-380-gdi-device-contexts/README.md) | `npm run demo -- stage-380-gdi-device-contexts` | Match the x86 CLR's gdi32 results for memory DCs, stock and created objects, deferred deletion, SaveDC/RestoreDC, origins, regions and clipping in Edge through the browser GDI host |
 | [381 · GDI fills, blits, lines and pixels](stage-381-gdi-fills-and-blits/README.md) | `npm run demo -- stage-381-gdi-fills-and-blits` | Reproduce Windows GDI pixels bit for bit for FillRect, PatBlt/BitBlt raster operations, StretchBlt, Rectangle, cosmetic lines, Polyline, FrameRect and clipping |
 | [382 · GDI text metrics](stage-382-gdi-text-metrics/README.md) | `npm run demo -- stage-382-gdi-text-metrics` | Match GetTextMetricsW and GetTextExtentPoint32W exactly for Segoe UI 9 pt at 96–192 DPI, Microsoft Sans Serif and Tahoma |
+| [400 · WinForms reference traces](stage-400-winforms-reference-traces/README.md) | `npm run demo -- stage-400-winforms-reference-traces --no-rebuild` | Capture 18 unchanged WinForms fixtures on Windows, replay them in Edge through the Stage 74 launcher, and write the gate summary to results.md |
 
 ## Adding a stage
 
