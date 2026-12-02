@@ -386,6 +386,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [379 · Field stores into address-taken struct locals](stage-379-frame-struct-field-stores/README.md) | `npm run demo -- stage-379-frame-struct-field-stores` | Write `s.F = value` into a struct local whose address escapes, through its native frame slot (#343), matching the x86 CLR in Node and Edge |
 | [430 · CoreLib vectors as sized layouts](stage-430-core-vector-layouts/README.md) | `npm run demo -- stage-430-core-vector-layouts` | Store Vector64/128/256 fields as proven sized layouts (decision 0109) and call a private protected generic base constructor, matching the x86 CLR in Node and Edge; SIMD operations stay diagnosed |
 | [431 · Constrained calls on UInt32](stage-431-unsigned-constrained-calls/README.md) | `npm run demo -- stage-431-unsigned-constrained-calls` | Call UInt32 CompareTo/Equals through `constrained.` on a generic T (CoreLib argument guards), matching the x86 CLR in Node and Edge; Int64 stays diagnosed |
+| [432 · Pinning native spans](stage-432-native-span-pins/README.md) | `npm run demo -- stage-432-native-span-pins` | Pin stackalloc and pointer-backed Span<char> to their linear-memory address and build ReadOnlySpan<char>(void*, int) views (Kernel32.GetMessage), matching the x86 CLR in Node and Edge; array-backed pins stay diagnosed |
 
 ## Adding a stage
 

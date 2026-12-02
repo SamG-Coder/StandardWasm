@@ -94,7 +94,8 @@ namespace PortableCompiler
                     return 1;
                 }
             }
-            if (!field && spanType == SignatureTypes.WritableCharacterSpan && records[call] == Load &&
+            if (!field && (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.CharacterSpan) &&
+                records[call] == Load &&
                 SignatureTypes.IsNativeInteger(frame[records[call + 1]]))
             {
                 int size = Next(records, call, clauses);
@@ -105,8 +106,12 @@ namespace PortableCompiler
                         SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
                             context, methodArguments, objects, constructor: true) == NativeCharacterSpan)
                     {
+                        // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (the operand held the member row).
+                        bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
+                            owner, records[constructor + 1], context, methodArguments, objects);
                         records[address] = Nop;
                         records[constructor] = NativeCharacterSpan;
+                        records[constructor + 1] = readOnlyView ? 1 : 0;
                         records[constructor + 3] = records[address + 1] + 1;
                         hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                         return 1;
