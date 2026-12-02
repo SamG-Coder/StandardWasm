@@ -13,6 +13,14 @@ import { verifyBrowserSuite } from "./verify-browser-suite.mjs";
 import { compareRuntimeVersions } from "./runtime-packs.mjs";
 
 process.chdir(root);
+// Whole-suite watchdog: several agents share one machine, and a hung suite blocks the rest.
+// Exiting also ends Playwright's Edge, which Playwright kills on process exit.
+// STANDARDWASM_TEST_TIMEOUT (seconds, default 1200) changes the limit; 0 disables it.
+const suiteLimit = Number(process.env.STANDARDWASM_TEST_TIMEOUT ?? 1200);
+if (suiteLimit > 0) setTimeout(() => {
+    console.error(`npm test exceeded ${suiteLimit}s (STANDARDWASM_TEST_TIMEOUT) and was stopped.`);
+    process.exit(124);
+}, suiteLimit * 1000).unref();
 // Wall-clock time per phase, printed as it ends and summarized at exit (#316).
 const suiteStart = performance.now();
 const timings = [];

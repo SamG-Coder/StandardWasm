@@ -76,7 +76,24 @@ namespace PortableCompiler
                 return ObjectLayouts.Parent(objects, known) == parent && ObjectLayouts.IsValueType(objects, known) == valueType ? known : -2;
 
             // Reserve the parent before the child in the Wasm recursive type group.
-            return ObjectLayouts.Reserve(objects, owner, row, shape, parent, arguments);
+            int reserved = ObjectLayouts.Reserve(objects, owner, row, shape, parent, arguments);
+            int descriptor = reserved >= ObjectLayouts.FirstClass && arguments.Length == 0 ? CoreDescriptorKind(image, heaps, layout, row) : 0;
+            if (descriptor != 0) ObjectLayouts.MarkTypeReference(objects, reserved, descriptor);
+            return reserved;
+        }
+
+        // Decision 0110 (#315): the CoreLib classes a runtime descriptor can widen to.
+        private static int CoreDescriptorKind(byte[] image, int[] heaps, int[] layout, int row)
+        {
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0) return 0;
+            int kind = ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System", "Type") ||
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "MemberInfo")
+                ? RuntimeTypeMetadata.Type :
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "Module")
+                ? RuntimeTypeMetadata.Module : 0;
+            return kind != 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ? kind : 0;
         }
 
         internal static int ReserveParent(BundleImages bundle, byte[] image,

@@ -51,6 +51,15 @@ namespace PortableCompiler
             allocations[allocationsCount++] = type;
         }
 
+        // Decision 0110: whether any allocated class derives from CoreLib Type or MemberInfo.
+        internal bool AllocatesTypeSubclass(int[] objects)
+        {
+            for (int index = 0; index < allocationsCount; index++)
+                for (int type = allocations[index]; type != 0; type = Parent(objects, type))
+                    if (IsTypeReferenceClass(objects, type)) return true;
+            return false;
+        }
+
         internal void AddBox(int element)
         {
             if (BoxedEnums.IsTag(element)) enumBoxes = true;
@@ -104,6 +113,12 @@ namespace PortableCompiler
             for (int site = 0; site < sitesUsed; site += SiteWidth)
             {
                 int receiver = sites[site + Receiver], dispatcher = sites[site + Function];
+                // Decision 0110: a widened descriptor has no Type subclass slot bodies to select.
+                if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver))
+                {
+                    CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                    return -2;
+                }
                 if (receiver == ObjectReference)
                 {
                     CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);

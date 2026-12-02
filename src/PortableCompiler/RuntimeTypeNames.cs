@@ -7,7 +7,9 @@ namespace PortableCompiler
     // from linked metadata and cache the formatted String for each descriptor.
     internal static class RuntimeTypeNames
     {
-        internal const int Display = 0, Simple = 1, Namespace = 2;
+        // FullName equals the display text for a type with no generic arguments. A closed generic
+        // FullName uses assembly-qualified arguments, which is not implemented (decision 0110).
+        internal const int Display = 0, Simple = 1, Namespace = 2, FullName = 3;
         private const int CacheOwner = int.MaxValue - 1;
 
         internal static int Write(BundleImages bundle, byte[] code, int used, int[] objects,
@@ -26,6 +28,7 @@ namespace PortableCompiler
                 int end = form == Namespace ? AppendNamespace(bundle, objects, module, row, literals, start, 0) :
                     AppendIdentity(bundle, objects, module, row, literals, start, 0, form == Simple);
                 if (end < 0) return end;
+                if (form == FullName && HasGenericArguments(literals, start, end)) return -2;
                 if (code.Length - used < 76) return -3;
                 used = Local(code, used, 0x20, 0);
                 used = Global(code, used, 0x23, index);
@@ -63,6 +66,14 @@ namespace PortableCompiler
             code[used++] = 0; // only linker-owned Type descriptors can use the helper
             code[used++] = 0x0b;
             return used;
+        }
+
+        // Display text lists generic arguments in brackets; "[]" alone is an array rank.
+        private static bool HasGenericArguments(byte[] data, int start, int end)
+        {
+            for (int at = start; at + 3 < end; at += 2)
+                if (data[at] == (byte)'[' && data[at + 1] == 0 && (data[at + 2] != (byte)']' || data[at + 3] != 0)) return true;
+            return false;
         }
 
         private static int Global(byte[] code, int used, byte op, int slot)
