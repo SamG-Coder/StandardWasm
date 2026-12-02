@@ -326,6 +326,13 @@ namespace PortableCompiler
             if (kind == TakeReadOnlyCharacterLocation)
                 return Match(stack, depth, extra == String ? String : CharacterSpan)
                     ? Push(stack, allocated, depth - 1, ReadOnlyCharacterLocation) : -2;
+            // FreshStringMoves: the fresh string's writable characters, and a move between locations.
+            if (kind == TakeFreshCharacterLocation)
+                return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, CharacterLocation) : -2;
+            if (kind == MoveCharacters)
+                return depth >= 3 && stack[depth - 3] == CharacterLocation &&
+                    (stack[depth - 2] == CharacterLocation || stack[depth - 2] == ReadOnlyCharacterLocation) &&
+                    (IsNativeInteger(stack[depth - 1]) || stack[depth - 1] == I32) ? depth - 3 : -2;
             if (kind == OffsetStaticByteLocation || kind == OffsetCharacterLocation)
             {
                 if (depth < 2) return -2;

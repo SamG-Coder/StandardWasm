@@ -583,6 +583,17 @@ namespace PortableCompiler
                         SpanWasm.TakeLocation(code, used, view, locationType);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, locationType, top));
                 }
+                else if (kind == TakeFreshCharacterLocation)
+                {
+                    // [fresh String] -> [CharacterLocation (Chars, 0)]. The string came from
+                    // FastAllocateString in this method, so it is not null.
+                    used = StringWasm.FreshCharacters(code, used, Spill(spills, maximum, spillFlags, String, top));
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, CharacterLocation, top));
+                }
+                else if (kind == MoveCharacters)
+                    used = StringWasm.MoveCharacters(code, used, Spill(spills, maximum, spillFlags, CharacterLocation, top - 2),
+                        Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),
+                        Spill(spills, maximum, spillFlags, states[state + top], top));
                 else if (kind == Vector128WordCall)
                 {
                     bool broadcast = operand == Vector128Operations.Broadcast;
