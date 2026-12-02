@@ -1,0 +1,75 @@
+{
+ "fixtureSources": "36408ad6fa663b01065173d88277a9250c92152b208838e7ddbee65126f53d17",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "exists",
+   "target": "A",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "A",
+   "expected": {
+    "parent": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "send",
+   "target": "A",
+   "expected": {
+    "result": 41,
+    "error": 0
+   }
+  },
+  {
+   "kind": "exists",
+   "target": "C",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "C",
+   "expected": {
+    "parent": "A",
+    "error": 0
+   }
+  },
+  {
+   "kind": "send",
+   "target": "C",
+   "expected": {
+    "result": 41,
+    "error": 0
+   }
+  },
+  {
+   "kind": "exists",
+   "target": "invalid",
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "invalid",
+   "expected": {
+    "parent": "zero",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "send",
+   "target": "invalid",
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  }
+ ]
+}
