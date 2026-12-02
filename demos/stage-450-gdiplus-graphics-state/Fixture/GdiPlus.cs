@@ -87,6 +87,34 @@ namespace GdiFixture
         [DllImport("gdiplus")] public static extern int GdipGetRegionBounds(IntPtr region, IntPtr graphics, float* rect);
         [DllImport("gdiplus")] public static extern int GdipGetRegionHRgn(IntPtr region, IntPtr graphics, IntPtr* hrgn);
 
+        // Images (Stage 452).
+        [DllImport("gdiplus")] public static extern int GdipCreateBitmapFromScan0(int width, int height, int stride, int format, byte* scan0, IntPtr* bitmap);
+        [DllImport("gdiplus")] public static extern int GdipDisposeImage(IntPtr image);
+        [DllImport("gdiplus")] public static extern int GdipCloneImage(IntPtr image, IntPtr* clone);
+        [DllImport("gdiplus")] public static extern int GdipImageForceValidation(IntPtr image);
+        [DllImport("gdiplus")] public static extern int GdipGetImageWidth(IntPtr image, int* width);
+        [DllImport("gdiplus")] public static extern int GdipGetImageHeight(IntPtr image, int* height);
+        [DllImport("gdiplus")] public static extern int GdipGetImagePixelFormat(IntPtr image, int* format);
+        [DllImport("gdiplus")] public static extern int GdipGetImageType(IntPtr image, int* type);
+        [DllImport("gdiplus")] public static extern int GdipGetImageFlags(IntPtr image, int* flags);
+        [DllImport("gdiplus")] public static extern int GdipGetImageRawFormat(IntPtr image, byte* guid);
+        [DllImport("gdiplus")] public static extern int GdipImageGetFrameDimensionsCount(IntPtr image, int* count);
+        [DllImport("gdiplus")] public static extern int GdipImageGetFrameDimensionsList(IntPtr image, byte* guids, int count);
+        [DllImport("gdiplus")] public static extern int GdipImageGetFrameCount(IntPtr image, byte* guid, int* count);
+        [DllImport("gdiplus")] public static extern int GdipImageSelectActiveFrame(IntPtr image, byte* guid, int index);
+        [DllImport("gdiplus")] public static extern int GdipBitmapGetPixel(IntPtr bitmap, int x, int y, int* argb);
+        [DllImport("gdiplus")] public static extern int GdipBitmapSetPixel(IntPtr bitmap, int x, int y, int argb);
+        [DllImport("gdiplus")] public static extern int GdipBitmapLockBits(IntPtr bitmap, int* rect, int flags, int format, int* data);
+        [DllImport("gdiplus")] public static extern int GdipBitmapUnlockBits(IntPtr bitmap, int* data);
+        [DllImport("gdiplus")] public static extern int GdipImageRotateFlip(IntPtr image, int type);
+        [DllImport("gdiplus")] public static extern int GdipGetImageGraphicsContext(IntPtr image, IntPtr* graphics);
+        [DllImport("gdiplus")] public static extern int GdipCreateBitmapFromHBITMAP(IntPtr hbitmap, IntPtr palette, IntPtr* bitmap);
+        [DllImport("gdiplus")] public static extern int GdipCreateHBITMAPFromBitmap(IntPtr bitmap, IntPtr* hbitmap, int background);
+        [DllImport("gdiplus")] public static extern int GdipDrawImage(IntPtr graphics, IntPtr image, float x, float y);
+        [DllImport("gdiplus")] public static extern int GdipDrawImageRect(IntPtr graphics, IntPtr image, float x, float y, float width, float height);
+        [DllImport("gdiplus")] public static extern int GdipDrawImageRectRect(IntPtr graphics, IntPtr image, float dx, float dy, float dw, float dh,
+            float sx, float sy, float sw, float sh, int unit, IntPtr attributes, IntPtr callback, IntPtr callbackData);
+
         static IntPtr token;
 
         // GdiplusStartupInput { GdiplusVersion = 1, DebugEventCallback = null,
