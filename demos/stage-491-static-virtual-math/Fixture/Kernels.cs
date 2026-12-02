@@ -129,8 +129,45 @@ namespace StaticVirtualMath
         private static int CountItems<TParser, TItem>(TItem[] items) where TParser : struct, IDigitParser<int> where TItem : struct =>
             TParser.Count(items);
 
+        // CoreLib's INumberBase<TSelf>.CreateTruncating<TOther>: a generic static abstract method
+        // whose Int32 body calls TOther.TryConvertToTruncating<int>(value, out result).
+        private static TInteger Truncate<TInteger>(uint value) where TInteger : INumberBase<TInteger> =>
+            TInteger.CreateTruncating(value);
+        public static int CreateTruncatingInt() => Truncate<int>(0xfffffff0u);
+        public static int CreateTruncatingShort() => Truncate<short>(0x12345u);
         public static int GenericStaticMethodImplicit() => CountItems<DecimalParser<int>, int>(new[] { 1, 2, 1, 3 });
         public static int GenericStaticMethodExplicit() => CountItems<OctalParser<int>, long>(new long[] { 1, 2 });
+        // Narrow out-locals: Number.ParseBinaryInteger<char, short> passes `out TInteger` for a
+        // short local. The local lives in a packed 16-bit cell and must read back sign-extended.
+        private static bool Negate<TInteger>(TInteger input, out TInteger result) where TInteger : INumber<TInteger>
+        {
+            result = TInteger.Zero - input;
+            return result < TInteger.Zero;
+        }
+
+        private static void WriteShort(out short value) => value = -5;
+
+        public static int ShortOutLocal()
+        {
+            short value;
+            bool negative = Negate<short>(1234, out value);
+            return negative ? value : 0;
+        }
+
+        public static int ShortOutWraps()
+        {
+            short value;
+            Negate<short>(short.MinValue, out value);
+            value++;
+            return value;
+        }
+
+        public static int PlainShortOut()
+        {
+            short value;
+            WriteShort(out value);
+            return value * 3;
+        }
         public static int ParseDecimalInt() => Parse<int, DecimalParser<int>>("4096", 10, -1);
         public static int ParseOctalInt() => Parse<int, OctalParser<int>>("777", 8, -1);
         public static int ParseOctalRejectsNine() => Parse<int, OctalParser<int>>("79", 8, -1);

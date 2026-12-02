@@ -2891,7 +2891,9 @@ namespace PortableCompiler
                         continue;
                     }
                     int referenceLocation = LocationFromIdentity(objects, type);
-                    bool characterSlot = type == Character && local >= parameterCount;
+                    // A char or short local whose address is taken (`out TInteger` with TInteger =
+                    // short in Number.ParseBinaryInteger<char, short>) lives in a packed i16 cell.
+                    bool characterSlot = (type == Character || type == Signed16) && local >= parameterCount;
                     if (characterSlot && !CanOwnCharacterCell(frame, parameterCount, result, objects)) return -2;
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))
                     {
@@ -2904,7 +2906,7 @@ namespace PortableCompiler
                         records[slot] = BranchIl.LoadFrameLocation;
                         records[slot + 3] = type == Native ? NativeIntLocation :
                             type == I32 ? booleanSlot ? BooleanLocation : Int32Location : type == I64 ? Int64Location :
-                            characterSlot ? CharacterLocation : referenceLocation;
+                            characterSlot ? type == Signed16 ? Int16Location : CharacterLocation : referenceLocation;
                         continue;
                     }
                     if (IsSpan(type))

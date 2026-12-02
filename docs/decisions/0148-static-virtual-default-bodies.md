@@ -52,6 +52,18 @@ Resolution follows ECMA-335 II.12.2 for a closed constraint type:
   failed. CoreLib's `IBinaryIntegerParseAndFormatInfo<TSelf>` has this shape, as does the
   fixture's `IDigitParser<TInteger> where TInteger : INumber<TInteger>`. Such a bound is now
   proven for the argument, and an unproven bound is a located -2.
+- **Byref parameters in a slot.** A slot with `out TResult`, such as
+  `TryConvertToTruncating<TResult>`, matches its body when both sides are byrefs to the same
+  closed type. That completes `Int32.CreateTruncating<uint>`.
+- **Narrow out-locals.** A `short` local whose address is taken, as in
+  `Number.ParseBinaryInteger<char, short>` passing `out TInteger`, lives in the same packed 16-bit
+  frame cell as a `char` local. Its location is `Int16Location`. `ldloc` sign-extends the
+  unsigned cell read (`i32.extend16_s`), and stores truncate as `stloc` does. A `ushort` local has
+  no location identity yet, so its address stays a located -2.
+- **Family access.** A `protected static abstract` slot, such as CoreLib's
+  `TryConvertToTruncating`, is callable from the same assembly. This and the nested-bound
+  validation and generic span reads were folded in from lane A's `claude/329-parse-binary-integer`
+  pass (58af7d81).
 - Calls whose constraint isn't a closed TypeSpec stay -2 as before.
 
 ## Consequences
@@ -65,10 +77,12 @@ Resolution follows ECMA-335 II.12.2 for a closed constraint type:
     check.
   - With the bound fix it stopped at `TryParseBinaryIntegerStyle` IL 0x249, the generic
     `TInteger.CreateTruncating<uint>`.
-  - It now links all of `TryParseBinaryIntegerStyle` and stops in a later pass at IL 0x16:
-    `ldobj !!TChar` through a managed reference (byrefs, #273).
+  - With the generic static methods it stopped at `ldobj !!TChar` (IL 0x16), then at
+    `Int32.CreateTruncating` IL 0x54. `short.Parse` stopped at `Number.ParseBinaryInteger` IL 0x3,
+    the narrow out-local.
+  - Both `int.Parse` and `short.Parse` now get through the whole binary-integer chain. They stop
+    at `Number.TryStringToNumber`, a method-level -2 outside static dispatch.
 - **Other stops, outside this change.**
-  - `Int32.CreateTruncating<TOther>` stops at IL 0x54, a generic-method call with an `out` byref.
   - `SearchValues.Create("aeiou")` stops at `Any1SearchValues<T,U>..ctor` IL 0x0f (`ldobj`).
   - A constrained instance `IEquatable<T>.Equals` on a primitive `T` remains unsupported.
 

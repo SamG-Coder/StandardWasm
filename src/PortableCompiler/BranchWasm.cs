@@ -403,7 +403,11 @@ namespace PortableCompiler
                         else if (IsValueLocation(frameCells[operand]))
                             used = ManagedValueLocationWasm.ReadLocation(code, used, cellLocals[operand], pushed);
                         else if (frameCells[operand] != 0)
+                        {
                             used = ManagedLocationWasm.LoadCell(code, used, cellLocals[operand], frameCells[operand], Representation(objects, pushed));
+                            // A short local's packed i16 cell is read unsigned; ldloc sign-extends (decision 0148).
+                            if (frame[operand] == Signed16 && frameCells[operand] == Chars) code[used++] = 0xc1; // i32.extend16_s
+                        }
                         else used = inlineLocations[operand] == 0 ? Local(code, used, 0x20, operand) :
                             InlineObjectStorageWasm.Snapshot(code, used, pushed, inlineLocations[operand], operand, FieldCount(objects, pushed));
                     }

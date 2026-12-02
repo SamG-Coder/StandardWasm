@@ -316,6 +316,15 @@ namespace PortableCompiler
                     right[0] = right[0] + 1;
                     continue;
                 }
+                // A byref parameter (`out TResult result` in TryConvertToTruncating<TResult>) matches
+                // when both sides are byrefs to the same closed type.
+                bool leftByRef = declared[left[0]] == 0x10, rightByRef = image[right[0]] == 0x10;
+                if (leftByRef != rightByRef) return 0;
+                if (leftByRef)
+                {
+                    left[0] = left[0] + 1;
+                    right[0] = right[0] + 1;
+                }
                 int expected = ManagedReferenceSignatures.Read(bundle, declared, declaredLayout, declaredHeaps, contract[0],
                     left, leftEnd, 0, objects, 0, declaringArguments, methodArguments: slotArguments);
                 if (expected < 0) return expected;

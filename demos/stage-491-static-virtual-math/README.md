@@ -31,6 +31,11 @@ and Edge must return the same value:
   - this includes a generic static abstract method, `TParser.Count<TItem>`, reached through a
     MethodSpec
 
+- CoreLib's `INumberBase<T>.CreateTruncating<uint>` into `int` and `short`. This is a generic
+  static abstract method, and its body calls `TryConvertToTruncating<TResult>(value, out result)`.
+- `short` out-locals, as `Number.ParseBinaryInteger<char, short>` passes them. They are written by
+  a generic and a plain method, read back sign-extended, and incremented across wrap-around.
+
 `RejectMoreSpecificDefault` must be diagnosed (-2). There, `Quarters` implements a derived
 interface that re-implements the default. The CLR would pick that more specific body, and this
 compiler doesn't select between defaults yet. See
