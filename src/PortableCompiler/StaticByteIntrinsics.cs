@@ -89,6 +89,12 @@ namespace PortableCompiler
             if (key == 3 && size == 10 && MatchesAscii(image, heaps, (uint)name, "Add") &&
                 U32(image, (uint)start) == 0x10020110 && U32(image, (uint)(start + 4)) == 0x1e10001e &&
                 image[start + 8] == 0 && image[start + 9] == 8) return AddCharacterElements;
+            // #273: static T& Add<T>(T&, nint/nuint) over bytes is the same byte offset, as in CoreLib's
+            // Number.WriteTwoDigits (Unsafe.Add(ref GetTwoDigitsBytesRef(...), offset)).
+            if (key == 5 && size == 10 && MatchesAscii(image, heaps, (uint)name, "Add") &&
+                U32(image, (uint)start) == 0x10020110 && U32(image, (uint)(start + 4)) == 0x1e10001e &&
+                image[start + 8] == 0 && (image[start + 9] == 0x18 || image[start + 9] == 0x19))
+                return OffsetStaticByteLocation;
             // static T& AddByteOffset<T>(T&, nint/nuint)
             if ((key == 3 || key == 5) && size == 10 && MatchesAscii(image, heaps, (uint)name, "AddByteOffset") &&
                 U32(image, (uint)start) == 0x10020110 && U32(image, (uint)(start + 4)) == 0x1e10001e &&
