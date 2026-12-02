@@ -295,6 +295,7 @@ namespace PortableCompiler
             // Read exact UTF-16 units before publishing an immutable string.
             // The span length bounds the loop and each byte offset is scaled by 2.
             used = NativeCharacterViewWasm.GuardBase(code, used, span);
+            used = NativeCharacterViewWasm.GuardExtent(code, used, span, length);
             used = Local(code, Zero(code, used), 0x21, index);
             code[used++] = 0x02; code[used++] = 0x40;
             code[used++] = 0x03; code[used++] = 0x40;
@@ -313,6 +314,14 @@ namespace PortableCompiler
             code[used++] = 0x0c; code[used++] = 0;
             code[used++] = 0x0b; code[used++] = 0x0b;
             return used;
+        }
+
+        internal static int BorrowCharacters(byte[] code, int used, int reference)
+        {
+            used = BranchWasm.GuardNull(code, used, reference);
+            used = Unwrap(code, Local(code, used, 0x20, reference));
+            used = Zero(code, used);
+            return BranchWasm.Gc(code, used, 0, SignatureTypes.ReadOnlyCharacterLocation);
         }
 
         internal static int FirstCodeUnit(byte[] code, int used, int reference)
