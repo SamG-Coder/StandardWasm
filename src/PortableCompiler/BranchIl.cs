@@ -152,6 +152,9 @@ namespace PortableCompiler
         internal const int NewRankTwo = 452, SetRankTwo = 453;
         // Decision 0111: a fresh string's Chars array ([String] -> [Chars]) and a wrapper over it ([Chars] -> [String]).
         internal const int StringChars = 454, WrapStringChars = 455;
+        // FreshStringMoves: `ldflda String::_firstChar` of a fresh string ([String] -> [CharacterLocation]) and
+        // Buffer.Memmove<char> between character locations ([destination, source, count] -> []).
+        internal const int TakeFreshCharacterLocation = 456, MoveCharacters = 457;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
