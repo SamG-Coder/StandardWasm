@@ -3,6 +3,7 @@ import { comActivationName, createComHost, isComDispatchSignature } from "./com-
 import { createDynamicLibraryHost, createNativeIndirectDispatch, nativeIndirectSignature, scopedUtf16Signature } from "./dynamic-library-host.mjs";
 import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32ImportNames, win32MemoryImports } from "./win32-host.mjs";
 import { createWindowsVersionHost, windowsVersionModule } from "./windows-version.mjs";
+import { createPlatformServices, createWindowState } from "./platform-services.mjs";
 
 export const resourceImportModule = "standardwasm:resources";
 
@@ -238,9 +239,11 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     if (wantsNative) {
         // Pointer entries such as the kernel32 clock (decision 0104) dereference memory 0.
         if (memory) errors.memory = memory;
-        const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock,
+        // Lane E platform services; the window state they create is the one the USER32 host gets below.
+        const services = createPlatformServices({ windows: windows ??= createWindowState(), apartment: platform?.apartment });
+        const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
-        } : { ...windowsScalars, ...windowsClock };
+        } : { ...windowsScalars, ...windowsClock, ...services };
         Object.assign(imports, nativeImports(module, registry, errors));
     }
     if (requestedWin32.size) {

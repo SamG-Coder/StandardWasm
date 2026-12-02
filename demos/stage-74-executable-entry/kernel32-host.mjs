@@ -1,0 +1,195 @@
+// Issue #274, lane E of #329: the decision 0083 registry for KERNEL32 process services and the
+// CoreLib wait QCalls. Entries are keyed "<dll>!<entry>" and receive the launch's native state
+// (system and saved errors, memory 0) first, then the Wasm arguments.
+//
+// One launch is one Win32 process with one GUI thread, and nothing else runs while managed code
+// is inside an import. The single-thread consequences are explicit:
+// - A wait that only another thread could end (an unsignaled event or the own thread with an
+//   INFINITE timeout, a condition variable sleep without a timeout) is a deadlock on Windows
+//   too. It throws a host Error naming the entry instead of hanging the page.
+// - A finite wait that cannot be satisfied lets the requested time pass (a busy wait on the
+//   host clock, because the import is synchronous) and then times out, as Windows would.
+// - Misuse that Windows leaves undefined (leaving a critical section the thread does not own,
+//   entering one that was never initialized) throws rather than guessing.
+import { nativeBytes } from "../../scripts/native-imports.mjs";
+import { currentProcess, currentThread, kernelHandleTable } from "./thread-handle-host.mjs";
+
+const errorInvalidHandle = 6, errorNotEnoughMemory = 8, errorInvalidParameter = 87, errorTimeout = 1460;
+const waitObject0 = 0, waitTimeout = 0x102, waitFailed = -1, infinite = -1;
+const manualReset = 1, initialSet = 2;
+// SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX: the modes
+// SetThreadErrorMode accepts. Any other bit fails with ERROR_INVALID_PARAMETER.
+const errorModeBits = 0x8003;
+
+const now = () => performance.now();
+// Lets `milliseconds` of host time pass. The calling thread is blocked on Windows as well.
+function elapse(milliseconds) {
+    const end = now() + milliseconds;
+    while (now() < end) { /* synchronous import: nothing else may run */ }
+}
+
+function deadlock(entry, detail) {
+    return new Error("StandardWasm: kernel32 " + entry + " would wait forever on the launch's only thread (" + detail + ").");
+}
+
+// windows: the launch window state (window-state.mjs), whose process and thread IDs make
+// GetCurrentThreadId agree with GetWindowThreadProcessId. initialErrorMode: the thread error mode a CLR main thread starts
+// with on Windows, recorded by the Stage 390 oracle.
+export function createKernel32Registry({ windows, initialErrorMode = 0 }) {
+    let threadErrorMode = initialErrorMode;
+    // Critical sections by address: { recursion }. The CRITICAL_SECTION bytes stay opaque.
+    const sections = new Map();
+    const handlesOf = state => kernelHandleTable(state.memory);
+
+    function enter(entry, address) {
+        const section = sections.get(address >>> 0);
+        if (!section) throw new Error("StandardWasm: kernel32 " + entry + " on a CRITICAL_SECTION at " + (address >>> 0) +
+            " that InitializeCriticalSection did not initialize.");
+        section.recursion++;
+        return section;
+    }
+
+    function leave(entry, address) {
+        const section = sections.get(address >>> 0);
+        if (!section || section.recursion === 0) throw new Error("StandardWasm: kernel32 " + entry +
+            " on a CRITICAL_SECTION at " + (address >>> 0) + " that the thread does not own.");
+        section.recursion--;
+        return section;
+    }
+
+    // One wait over handles. Returns WAIT_OBJECT_0 + index, WAIT_TIMEOUT, or WAIT_FAILED with
+    // ERROR_INVALID_HANDLE in the system error.
+    function wait(state, entry, handles, all, timeout) {
+        const table = handlesOf(state);
+        const objects = handles.map(handle => table.get(handle));
+        if (objects.some(object => object === undefined)) { state.system = errorInvalidHandle; return waitFailed; }
+        const signaled = object => object !== currentProcess && object !== currentThread && object.signaled;
+        const ready = all ? (objects.every(signaled) ? 0 : -1) : objects.findIndex(signaled);
+        if (ready >= 0) {
+            // An auto-reset event releases one waiter and resets itself.
+            for (const object of all ? objects : [objects[ready]]) if (!object.manual) object.signaled = false;
+            return waitObject0 + ready;
+        }
+        if (timeout === infinite) throw deadlock(entry, "INFINITE timeout and no handle is signaled");
+        elapse(timeout >>> 0);
+        return waitTimeout;
+    }
+
+    return {
+        // Pseudo handles and launch identities.
+        "kernel32!GetCurrentProcess": () => currentProcess,
+        "kernel32!GetCurrentThread": () => currentThread,
+        "kernel32!GetCurrentProcessId": () => windows.getCurrentProcessId(),
+        "kernel32!GetCurrentThreadId": () => windows.getCurrentThreadId(),
+
+        // Clocks. The launch's "boot" is the host clock's origin: milliseconds for the tick count,
+        // 100 ns units for the unbiased interrupt time. Both are monotonic, as on Windows.
+        "kernel32!GetTickCount64": () => BigInt(Math.floor(now())),
+        "kernel32!QueryUnbiasedInterruptTime": (state, address) => {
+            const bytes = nativeBytes(state, address, 8);
+            new DataView(bytes.buffer).setBigUint64(address >>> 0, BigInt(Math.floor(now() * 10000)), true);
+            return 1;
+        },
+        // SYSTEMTIME in UTC: year, month, day of week, day, hour, minute, second, milliseconds.
+        "kernel32!GetSystemTime": (state, address) => {
+            const view = new DataView(nativeBytes(state, address, 16).buffer);
+            const date = new Date();
+            [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDay(), date.getUTCDate(), date.getUTCHours(),
+                date.getUTCMinutes(), date.getUTCSeconds(), date.getUTCMilliseconds()]
+                .forEach((value, i) => view.setUint16((address >>> 0) + 2 * i, value, true));
+        },
+
+        // SetThreadErrorMode(newMode, oldMode*): the previous mode goes to the optional output.
+        "kernel32!SetThreadErrorMode": (state, mode, previous) => {
+            if ((mode & ~errorModeBits) !== 0) { state.system = errorInvalidParameter; return 0; }
+            if ((previous >>> 0) !== 0)
+                new DataView(nativeBytes(state, previous, 4).buffer).setUint32(previous >>> 0, threadErrorMode, true);
+            threadErrorMode = mode >>> 0;
+            return 1;
+        },
+
+        // Critical sections. The owner is always the launch's thread, so Enter never blocks.
+        "kernel32!InitializeCriticalSection": (state, address) => {
+            nativeBytes(state, address, 24);
+            sections.set(address >>> 0, { recursion: 0 });
+        },
+        "kernel32!EnterCriticalSection": (state, address) => { enter("EnterCriticalSection", address); },
+        "kernel32!LeaveCriticalSection": (state, address) => { leave("LeaveCriticalSection", address); },
+        "kernel32!DeleteCriticalSection": (state, address) => { sections.delete(address >>> 0); },
+
+        // Condition variables: CONDITION_VARIABLE_INIT is one null pointer. No other thread can
+        // be sleeping on one, so a wake has nobody to release.
+        "kernel32!InitializeConditionVariable": (state, address) => {
+            new DataView(nativeBytes(state, address, 4).buffer).setUint32(address >>> 0, 0, true);
+        },
+        "kernel32!WakeConditionVariable": (state, address) => { nativeBytes(state, address, 4); },
+        "kernel32!WakeAllConditionVariable": (state, address) => { nativeBytes(state, address, 4); },
+        // The sleeper releases the critical section, waits, and reacquires it at the same depth.
+        // Only another thread could wake it, so a finite sleep times out with ERROR_TIMEOUT.
+        "kernel32!SleepConditionVariableCS": (state, variable, address, milliseconds) => {
+            nativeBytes(state, variable, 4);
+            const section = sections.get(address >>> 0);
+            if (!section || section.recursion === 0) throw new Error("StandardWasm: kernel32 SleepConditionVariableCS" +
+                " requires the thread to own the CRITICAL_SECTION at " + (address >>> 0) + ".");
+            if (milliseconds === infinite) throw deadlock("SleepConditionVariableCS", "INFINITE timeout and no other thread can wake it");
+            const depth = section.recursion;
+            section.recursion = 0;
+            elapse(milliseconds >>> 0);
+            section.recursion = depth;
+            state.system = errorTimeout;
+            return 0;
+        },
+
+        // Events. Named events and security attributes need a kernel object namespace and
+        // inheritance, which one launch does not have: they are diagnosed, not ignored.
+        "kernel32!CreateEventExW": (state, attributes, name, flags) => {
+            if ((attributes >>> 0) !== 0) throw new Error("StandardWasm: kernel32 CreateEventExW with SECURITY_ATTRIBUTES is not supported.");
+            if ((name >>> 0) !== 0) throw new Error("StandardWasm: kernel32 CreateEventExW with a name is not supported.");
+            if ((flags & ~(manualReset | initialSet)) !== 0) { state.system = errorInvalidParameter; return 0; }
+            const handle = handlesOf(state).add({ kind: "event", manual: (flags & manualReset) !== 0, signaled: (flags & initialSet) !== 0 });
+            if (handle === 0) state.system = errorNotEnoughMemory;
+            return handle;
+        },
+        "kernel32!SetEvent": (state, handle) => setSignal(state, handle, true),
+        "kernel32!ResetEvent": (state, handle) => setSignal(state, handle, false),
+        "kernel32!CloseHandle": (state, handle) => {
+            if (handle === currentProcess || handle === currentThread || handlesOf(state).remove(handle)) return 1;
+            state.system = errorInvalidHandle;
+            return 0;
+        },
+
+        // Sleep(0) yields to nobody. A positive time passes; INFINITE never returns.
+        "kernel32!Sleep": (state, milliseconds) => {
+            if (milliseconds === infinite) throw deadlock("Sleep", "INFINITE");
+            elapse(milliseconds >>> 0);
+        },
+
+        // The kernel32 waits, with the same single-thread rules as the CoreLib QCalls below.
+        "kernel32!WaitForSingleObject": (state, handle, timeout) => wait(state, "WaitForSingleObject", [handle], false, timeout),
+        "kernel32!WaitForMultipleObjects": (state, count, handles, all, timeout) => {
+            if (count === 0 || count > 64) { state.system = errorInvalidParameter; return waitFailed; }
+            const view = new DataView(nativeBytes(state, handles, 4 * count).buffer);
+            const list = Array.from({ length: count }, (_, i) => view.getInt32((handles >>> 0) + 4 * i, true));
+            return wait(state, "WaitForMultipleObjects", list, all !== 0, timeout);
+        },
+
+        // CoreLib QCalls behind WaitHandle and Thread.Sleep (System.Private.CoreLib, module QCall).
+        "qcall!WaitHandle_WaitOneCore": (state, handle, timeout) => wait(state, "WaitHandle_WaitOneCore", [handle], false, timeout),
+        "qcall!WaitHandle_WaitMultipleIgnoringSyncContext": (state, handles, count, all, timeout) => {
+            const view = new DataView(nativeBytes(state, handles, 4 * count).buffer);
+            const list = Array.from({ length: count }, (_, i) => view.getInt32((handles >>> 0) + 4 * i, true));
+            return wait(state, "WaitHandle_WaitMultipleIgnoringSyncContext", list, all !== 0, timeout);
+        },
+        "qcall!ThreadNative_Sleep": (state, milliseconds) => {
+            if (milliseconds === infinite) throw deadlock("Thread.Sleep", "INFINITE");
+            elapse(milliseconds >>> 0);
+        },
+    };
+
+    function setSignal(state, handle, signaled) {
+        const object = handlesOf(state).get(handle);
+        if (object?.kind !== "event") { state.system = errorInvalidHandle; return 0; }
+        object.signaled = signaled;
+        return 1;
+    }
+}

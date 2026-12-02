@@ -1,4 +1,4 @@
-const currentProcess = -1, currentThread = -2;
+export const currentProcess = -1, currentThread = -2;
 const duplicateSameAccess = 2, stillActive = 259;
 const invalidHandle = 6, notEnoughMemory = 8, notSupported = 50, invalidParameter = 87, noAccess = 998;
 
@@ -6,10 +6,39 @@ const invalidHandle = 6, notEnoughMemory = 8, notSupported = 50, invalidParamete
 let nextHandle = 0x20000000;
 const lastHandle = 0x3fffffff;
 
-export function createThreadHandleHost(memory, currentThreadId, setError) {
+// One kernel handle table per launch. The named USER32-era bindings (DuplicateHandle,
+// CloseHandle, GetExitCodeThread) and the decision 0083 kernel32 registry (kernel32-host.mjs:
+// events and the CoreLib CloseHandle) must see the same handles, as one Win32 process does.
+// A launch is identified by the memory 0 it lends. A launch without memory gets a private
+// table: none of its handle imports can write an output handle anyway.
+const launchTables = new WeakMap();
+export function kernelHandleTable(memory) {
+    if (!(memory instanceof WebAssembly.Memory)) return createHandleTable();
+    let table = launchTables.get(memory);
+    if (!table) launchTables.set(memory, table = createHandleTable());
+    return table;
+}
+
+function createHandleTable() {
     const handles = new Map();
-    const kindOf = handle => handle === currentProcess ? currentProcess :
-        handle === currentThread ? currentThread : handles.get(handle);
+    return {
+        // The object a handle names: each pseudo handle stands for itself, an owned handle for
+        // what it was created or duplicated from, anything else undefined.
+        get: handle => handle === currentProcess ? currentProcess : handle === currentThread ? currentThread : handles.get(handle),
+        // A fresh owned handle, or 0 when the realm-wide token space is exhausted.
+        add(object) {
+            if (nextHandle > lastHandle) return 0;
+            const handle = nextHandle++;
+            handles.set(handle, object);
+            return handle;
+        },
+        remove: handle => handles.delete(handle),
+    };
+}
+
+export function createThreadHandleHost(memory, currentThreadId, setError) {
+    const handles = kernelHandleTable(memory);
+    const kindOf = handles.get;
 
     function fail(error) {
         setError(error);
@@ -28,9 +57,8 @@ export function createThreadHandleHost(memory, currentThreadId, setError) {
         if (kindOf(sourceProcess) !== currentProcess || kindOf(targetProcess) !== currentProcess || kind === undefined)
             return fail(invalidHandle);
         if (inherit !== 0 || options !== duplicateSameAccess) return fail(notSupported);
-        if (nextHandle > lastHandle) return fail(notEnoughMemory);
-        const duplicate = nextHandle++;
-        handles.set(duplicate, kind);
+        const duplicate = handles.add(kind);
+        if (duplicate === 0) return fail(notEnoughMemory);
         view?.setUint32(address, duplicate, true);
         return 1;
     }
@@ -46,7 +74,7 @@ export function createThreadHandleHost(memory, currentThreadId, setError) {
     }
 
     function closeHandle(handle) {
-        if (handle === currentProcess || handle === currentThread || handles.delete(handle)) return 1;
+        if (handle === currentProcess || handle === currentThread || handles.remove(handle)) return 1;
         return fail(invalidHandle);
     }
 

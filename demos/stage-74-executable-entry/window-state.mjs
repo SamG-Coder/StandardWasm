@@ -189,6 +189,9 @@ export function createWindowState() {
         getCurrentThreadId() {
             return owner.threadId;
         },
+        getCurrentProcessId() {
+            return owner.processId;
+        },
         getWindowOwner(handle) {
             return windows.has(handle >>> 0) ? owner : undefined;
         },
