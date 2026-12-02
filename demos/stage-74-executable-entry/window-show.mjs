@@ -71,13 +71,17 @@ export function createWindowShow(windows) {
         return [outer[0] - x, outer[1] - y, outer[2] - outer[0], outer[3] - outer[1]];
     }
 
+    // Whether a visible window's rectangle meets the virtual screen.
+    function onScreen(hwnd) {
+        const outer = windows.getWindowGeometry(hwnd)?.outer;
+        const width = globalThis.screen?.width || 1024, height = globalThis.screen?.height || 768;
+        return !!outer && outer[2] > 0 && outer[3] > 0 && outer[0] < width && outer[1] < height && windows.isWindowVisible(hwnd);
+    }
+
     // A window on the virtual screen gets its client invalidated (window-paint.mjs registers the
     // invalidator; without one the launch has no painting to schedule).
     function invalidateIfOnScreen(hwnd) {
-        const outer = windows.getWindowGeometry(hwnd)?.outer;
-        const width = globalThis.screen?.width || 1024, height = globalThis.screen?.height || 768;
-        if (!outer || outer[2] <= 0 || outer[3] <= 0 || outer[0] >= width || outer[1] >= height) return;
-        if (windows.isWindowVisible(hwnd)) windows.invalidateShownWindow?.(hwnd);
+        if (onScreen(hwnd)) windows.invalidateShownWindow?.(hwnd);
     }
 
     function setVisible(hwnd, visible) {
@@ -116,6 +120,12 @@ export function createWindowShow(windows) {
             setVisible(hwnd, (flags & showFlag) !== 0);
             activate?.();
             if (!windows.hasWindow(hwnd)) return;
+            // Stage 443: a window that appears on the screen paints its frame before
+            // WM_WINDOWPOSCHANGED (documented order; off-screen windows have nothing to paint).
+            if ((flags & showFlag) !== 0 && onScreen(hwnd)) {
+                windows.dispatchWindowMessage(hwnd, 0x0085, 1, 0); // WM_NCPAINT, whole window
+                if (!windows.hasWindow(hwnd)) return;
+            }
             // SWP_NOZORDER is reported when the z-order was already as requested.
             const zOrderKept = (flags & noZOrder) !== 0 || alreadyPlaced;
             writeWindowPos(memory, frame, [hwnd, 0, ...relativeOuter(hwnd), flags | clientUnchanged | extra | (zOrderKept ? noZOrder : 0)]);

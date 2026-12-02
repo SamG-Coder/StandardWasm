@@ -42,6 +42,7 @@ export function createWindowState() {
     // Guest memory 0 for the WINDOWPOS of activation (useMemory); a page per nested activation.
     let memory = null;
     let shownWindowInvalidator;
+    let gdi;
     const frames = [];
     let frameDepth = 0;
     if (nextOwnerId > 0xfffffffe) throw new RangeError("Win32 window owner ID space is exhausted.");
@@ -208,6 +209,13 @@ export function createWindowState() {
         activateTopLevel(handle, how = 1, options) {
             const top = topLevel(handle >>> 0);
             return top ? activate(top.handle, how, options) : false;
+        },
+        // Stage 443: lane D's GDI host, which draws the browser frame (resource-host.mjs lends it).
+        useGdi(gdiHost) {
+            gdi = gdiHost;
+        },
+        gdi() {
+            return gdi;
         },
         // Stage 442: ShowWindow flips WS_VISIBLE through this.
         setWindowStyle(handle, style) {

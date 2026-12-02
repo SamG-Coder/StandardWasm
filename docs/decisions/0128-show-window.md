@@ -27,8 +27,8 @@ whose flags WinForms reads.
    documented, not recorded, because a background recorder activates as a background thread.
 3. A window that becomes visible on the virtual screen is invalidated with an erase request through
    `window-paint.mjs`, so `WM_PAINT` follows. Windows erases during the `SetWindowPos`. The host
-   defers the erase to painting, as `SWP_DEFERERASE` does, until the frame stage (443) brings
-   `WM_NCPAINT`. A window off the screen, like the recording's, is not invalidated on either.
+   defers the erase to painting, as `SWP_DEFERERASE` does. Since Stage 443, `WM_NCPAINT` comes before
+   `WM_WINDOWPOSCHANGED`. A window off the screen, like the recording's, is not invalidated on either.
 
 ## Diagnostics until covered
 

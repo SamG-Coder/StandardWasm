@@ -263,6 +263,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
         gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities });
         Object.assign(registry, gdi.registry);
+        windows.useGdi(gdi); // Stage 443: the browser-drawn frame draws through this GDI host.
         Object.assign(registry, createGdiplusHost({ gdi }).registry); // lane D2, decision 0135
         // Lane D, decision 0125: uxtheme draws through the same GDI host.
         Object.assign(registry, createUxThemeHost({ gdi, appThemed: platform?.visualStyles !== false,
