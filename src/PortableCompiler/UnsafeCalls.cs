@@ -16,6 +16,15 @@ namespace PortableCompiler
     //   use the Wasm reinterpret instructions.
     internal static class UnsafeCalls
     {
+        // `static ref T AsRef<T>(ref readonly T)` declared by CoreLib's System.Runtime.CompilerServices.Unsafe.
+        private static bool IsCoreAsReference(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
+        {
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
+            return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
+                CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, "System.Runtime.CompilerServices",
+                    "Unsafe", "AsRef", new byte[] { 0x10, 1, 1, 0x10, 0x1e, 0, 0x10, 0x1e, 0 }, true);
+        }
+
         internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
         {
             int[] counts = null;
@@ -30,7 +39,19 @@ namespace PortableCompiler
                 var spec = new int[MethodSpecifications.Width];
                 if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0) continue;
                 int target = spec[MethodSpecifications.Target];
-                if ((target & 1) == 0) continue; // a MemberRef into the platform Unsafe class
+                if ((target & 1) == 0)
+                {
+                    // CoreLib's own Unsafe.AsRef<T>(ref readonly T) (Interlocked.Read): its IL body is a
+                    // `throw new PlatformNotSupportedException()` placeholder the JIT replaces. The
+                    // managed location passes through unchanged, so the call is a no-op.
+                    if (spec[MethodSpecifications.Arity] == 1 && IsCoreAsReference(image, layout, heaps, counts, target >> 1))
+                    {
+                        records[slot] = Nop;
+                        records[slot + 1] = 0;
+                    }
+                    continue;
+                }
+                // Otherwise a MemberRef into the platform Unsafe class.
                 var member = new int[AssemblyReferences.SymbolWidth];
                 if (AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, member) < 0 ||
                     member[AssemblyReferences.Depth] != 0) continue;

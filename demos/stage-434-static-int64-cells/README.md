@@ -1,0 +1,32 @@
+# Stage 434 · Static Int64 cells and 64-bit Interlocked
+
+Run `npm run demo -- stage-434-static-int64-cells` on Windows with the .NET 10 SDK, the x86 runtime,
+Node and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll`
+natively and set `STANDARDWASM_COMPILER_PATH`.
+
+`System.Threading.Lock.TryEnterSlow` (on the WinForms startup path) runs
+`Interlocked.Increment(ref s_contentionCount)` on a static `long`. Static `int` fields whose address
+is taken already live in a one-element `Int32` cell. Static `long` fields had no cell, so the
+`ldsflda` fell to the native-aggregate path and was rejected.
+
+- **Static Int64 cell:** a non-generic static `long` whose address is taken lives in a one-element
+  `Int64` array, like the `Int32` cell. Every read, write and `ref long` of that field uses the cell,
+  in any method. A static field of a generic class keeps its existing boundary (-2).
+- **64-bit Interlocked:** CoreLib's private InternalCalls `ExchangeAdd64`, `Exchange64` and
+  `CompareExchange64` get Wasm bodies over any managed `Int64` location: a static cell, an array
+  element or an instance field. The location belongs to the current Wasm agent and nothing can
+  suspend between the read and the write, so each body is atomic. Sums wrap as on the CLR.
+- **`Unsafe.AsRef<T>(ref readonly T)` inside CoreLib:** its IL body is a placeholder,
+  `throw new PlatformNotSupportedException()`, that the JIT replaces. It was compiled as written,
+  so `Interlocked.Read` threw. The call is now a no-op, because the location passes through unchanged.
+
+The fixture is an ordinary .NET Standard 2.0 library. The x86 CLR runs it as the oracle. Node and
+Edge must return its value for each kernel:
+
+- `Increment`, `Read`, `Add` (wrapping), `Exchange`, `CompareExchange` and `Decrement` on static
+  fields, mixed with ordinary reads and writes of the same field
+- `Increment` and `Exchange` on array elements
+- `Add` on an instance field
+- `Interlocked.Read` on a local and an array element
+
+`RejectGenericStaticCell` must be diagnosed (-2).

@@ -985,8 +985,9 @@ namespace PortableCompiler
                     !IsValueType(objects, stack[depth - 1]) ? depth - 1 : -1;
             if (kind == StaticFieldAddress) return Push(stack, allocated, depth, Native);
             if (kind == StaticInt32)
-                return extra == StaticInt32Wasm.Write ? Match(stack, depth, I32) ? depth - 1 : -1 :
-                    Push(stack, allocated, depth, extra == StaticInt32Wasm.Address ? Int32Location : I32);
+                return StaticInt32Wasm.Action(extra) == StaticInt32Wasm.Write ?
+                    Match(stack, depth, StaticInt32Wasm.StackType(extra)) ? depth - 1 : -1 :
+                    Push(stack, allocated, depth, StaticInt32Wasm.StackType(extra));
             if (kind == LoadStaticField || kind == LoadNativeStatic) return Push(stack, allocated, depth, StackType(extra));
             if (kind == StoreStaticField || kind == StoreNativeStatic)
                 return depth > 0 && Assignable(stack[depth - 1], extra, objects) ? depth - 1 : -1;
