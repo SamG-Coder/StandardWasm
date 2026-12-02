@@ -38,5 +38,24 @@ namespace Windows.Win32.Foundation
     internal readonly unsafe struct PCWSTR
     {
         internal readonly char* Value;
+        internal PCWSTR(char* value) => Value = value;
+    }
+
+    internal readonly unsafe struct PWSTR
+    {
+        internal readonly char* Value;
+        internal PWSTR(char* value) => Value = value;
+    }
+
+    internal readonly unsafe struct PCSTR
+    {
+        internal readonly byte* Value;
+        internal PCSTR(byte* value) => Value = value;
+    }
+
+    internal readonly unsafe struct PSTR
+    {
+        internal readonly byte* Value;
+        internal PSTR(byte* value) => Value = value;
     }
 }
