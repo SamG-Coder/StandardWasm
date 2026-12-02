@@ -390,6 +390,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [431 · Constrained calls on UInt32](stage-431-unsigned-constrained-calls/README.md) | `npm run demo -- stage-431-unsigned-constrained-calls` | Call UInt32 CompareTo/Equals through `constrained.` on a generic T (CoreLib argument guards), matching the x86 CLR in Node and Edge; Int64 stays diagnosed |
 | [450 · GDI+ startup, graphics state, regions and clips](stage-450-gdiplus-graphics-state/README.md) | `npm run demo -- stage-450-gdiplus-graphics-state` | Run GdiplusStartup, object lifetime, graphics modes, matrices, Save/Restore, the HDC snapshot, region algebra and bounds, HRGN export, clips and Clear through the browser GDI+ host, matching the x86 CLR on real GDI+ bit for bit in Edge |
 | [451 · GDI+ fills, pens, paths, gradients and antialiasing](stage-451-gdiplus-fills-and-pens/README.md) | `npm run demo -- stage-451-gdiplus-fills-and-pens` | Draw rectangle, polygon and arc fills, thin and wide pens, gradients and 8x4 antialiasing into memory DCs, bit-exact with Windows x86 GDI+ for aliased and straight-edged work and within decision 0135's measured tolerances for gradients and curves |
+| [460 · Span search slices](stage-460-span-search-slices/README.md) | `npm run demo -- stage-460-span-search-slices` | Slice a `ReadOnlySpan<char>` at a `LastIndexOf`, `LastIndexOfAny` or `IndexOf` result and test one end with `EndsWith`/`StartsWith`, as `Type.FilterNameImpl` does, matching the x86 CLR in Edge |
 
 ## Adding a stage
 
