@@ -92,7 +92,10 @@ namespace PortableCompiler
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "MemberInfo")
                 ? RuntimeTypeMetadata.Type :
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "Module")
-                ? RuntimeTypeMetadata.Module : 0;
+                ? RuntimeTypeMetadata.Module :
+                // #288: tags the Assembly base so user subclasses are recognized; it never widens.
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "Assembly")
+                ? RuntimeTypeMetadata.Assembly : 0;
             return kind != 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ? kind : 0;
         }
 

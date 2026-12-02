@@ -1921,6 +1921,14 @@ namespace PortableCompiler
                 CompileLocation.Set(location, reflection.TypeClassRead[0], reflection.TypeClassRead[1], reflection.TypeClassRead[2]);
                 return -2;
             }
+            // #288: `as RuntimeAssembly` lowers to the descriptor test. With a user Assembly subclass
+            // in the program, keep the diagnostic rather than reason about where that object can flow.
+            if (reflection.RuntimeAssemblyTest[0] >= 0 && dispatch.AllocatesAssemblySubclass(objects))
+            {
+                CompileLocation.Set(location, reflection.RuntimeAssemblyTest[0], reflection.RuntimeAssemblyTest[1],
+                    reflection.RuntimeAssemblyTest[2]);
+                return -2;
+            }
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
                 hostImports, location, reflection, primitiveArrays);
             if (length < 0) return length;
@@ -2472,6 +2480,8 @@ namespace PortableCompiler
                         int status = reflection.Bind(bundle, globals, literals, literalSize);
                         if (status < 0) return status;
                         records[slot + 1] = RuntimeTypeMetadata.Assembly;
+                        if (runtimeAssembly && reflection.RuntimeAssemblyTest[0] < 0)
+                            CompileLocation.Set(reflection.RuntimeAssemblyTest, owner, callerRow, slot / BranchIl.Width);
                         continue;
                     }
                 }

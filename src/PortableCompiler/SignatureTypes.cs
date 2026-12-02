@@ -120,6 +120,8 @@ namespace PortableCompiler
             if (source == CharacterLocation && expected == ReadOnlyCharacterLocation) return true;
             if (IsManagedLocation(source) || IsManagedLocation(expected)) return false;
             if (source >= ConstructorAddress || expected >= ConstructorAddress) return false;
+            // Decision 0110 probe (#288): a user Assembly subclass where an Assembly descriptor is expected.
+            if (ObjectLayouts.ProbesAssemblySubclass(objects, source, expected)) return true;
             if (ObjectLayouts.IsValueType(objects, source) || ObjectLayouts.IsValueType(objects, expected)) return false;
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||

@@ -1,4 +1,6 @@
 using System;
+using System.Reflection;
+using System.Resources;
 namespace NativeSpanCopy;
 
 // #288: source.CopyTo(new Span<char>(pointer, length)), the shape CoreLib's
@@ -34,4 +36,22 @@ public static unsafe class Probe
         "".AsSpan().CopyTo(new Span<char>(p, 0));
         return p[0];
     }
+
+    // #288: a user subclass of the abstract Assembly. Allocating it matches the CLR. Passing it
+    // where CoreLib expects an Assembly (ResourceManager, whose constructor tests
+    // `as RuntimeAssembly`) needs a conversion to the runtime assembly descriptor, which is a
+    // located -2 at the call. The CLR raises ArgumentException there.
+    public static int SubclassAllocated()
+    {
+        Assembly assembly = new UserAssembly();
+        return assembly is UserAssembly ? 1 : 0;
+    }
+
+    public static int SubclassResourceManager()
+    {
+        try { _ = new ResourceManager("Missing", new UserAssembly()); return 0; }
+        catch (ArgumentException) { return -3; }
+    }
 }
+
+public sealed class UserAssembly : Assembly { }
