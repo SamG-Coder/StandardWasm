@@ -1091,6 +1091,10 @@ namespace PortableCompiler
                         ReferenceBoxCalls.Bind(objects, records, catchRegion, arities, offsets, signatures, virtualTypes);
                     var descriptorMismatch = new int[RuntimeTypeCalls.MismatchWidth];
                     ObjectLayouts.SetDescriptorWidening(objects, ObjectLayouts.DescriptorWidening(objects) & ~ObjectLayouts.WideningAllowed);
+                    // Decision 0110 retries: 0 = strict, 1 = descriptors widened, 2 = verification-only probe.
+                    // Each retry reruns the whole loop below, including readonly local retyping.
+                    int retry = 0, firstStatus = 0, firstAt = -1, strictWidening = 0;
+                analyze:
                     while (true)
                     {
                         for (int i = 0; i < descriptorMismatch.Length; i++) descriptorMismatch[i] = 0;
@@ -1173,45 +1177,48 @@ namespace PortableCompiler
                             return Reemit;
                         }
                         // Decision 0110 (#315): no descriptor demand applies. Verify once more with
-                        // descriptors widened to the linked Type class, which shares their eqref.
-                        int widening = ObjectLayouts.DescriptorWidening(objects);
-                        if (status != -1 || (widening & (ObjectLayouts.WideningAllowed | ObjectLayouts.RepresentationProbe |
-                            ObjectLayouts.ArrayCovarianceProbe)) != 0)
-                            return resourceOpen && status == -1 ? -2 : status;
-                        int failedAt = location.Length != 0 ? location[2] : -1;
-                        if (ObjectLayouts.HasDescriptorReference(objects))
+                        // descriptors widened to the linked Type class, which shares their eqref, and then
+                        // with the verification-only probe for an unsupported representation.
+                        if (retry == 0)
                         {
-                            ObjectLayouts.SetDescriptorWidening(objects, widening | ObjectLayouts.WideningAllowed);
-                            status = AnalyzeAgain(records, depths, states, maximum, frame, result, signatures, offsets, arities,
-                                location, catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates,
-                                descriptorMismatch, contexts);
-                            if (status != -1) widening = widening | ObjectLayouts.WideningAllowed;
+                            strictWidening = ObjectLayouts.DescriptorWidening(objects);
+                            if (status != -1 || (strictWidening & (ObjectLayouts.WideningAllowed | ObjectLayouts.RepresentationProbe |
+                                ObjectLayouts.ArrayCovarianceProbe)) != 0)
+                                return resourceOpen && status == -1 ? -2 : status;
+                            firstStatus = status;
+                            firstAt = location.Length != 0 ? location[2] : -1;
+                            retry = ObjectLayouts.HasDescriptorReference(objects) ? 1 : 2;
                         }
-                        if (status == -1)
+                        else if (retry == 1) retry = 2;
+                        else
                         {
-                            // The body may be valid IL that needs an unsupported conversion: a descriptor as
-                            // a Type class with its own struct (Mono's Type stores _impl), or a covariant
-                            // reference-array view (#334). Report it at the original failure.
-                            ObjectLayouts.SetDescriptorWidening(objects, widening | ObjectLayouts.ArrayCovarianceProbe |
-                                (ObjectLayouts.HasTypeReferenceClass(objects) ? ObjectLayouts.RepresentationProbe : 0));
-                            status = AnalyzeAgain(records, depths, states, maximum, frame, result, signatures, offsets, arities,
-                                location, catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates,
-                                descriptorMismatch, contexts);
-                            ObjectLayouts.SetDescriptorWidening(objects, widening);
-                            if (status >= 0)
-                            {
-                                if (location.Length != 0) location[2] = failedAt;
-                                return -2;
-                            }
+                            // Neither retry verifies: report the original failure where it occurred.
+                            ObjectLayouts.SetDescriptorWidening(objects, strictWidening);
+                            if (location.Length != 0) location[2] = firstAt;
+                            return resourceOpen && firstStatus == -1 ? -2 : firstStatus;
                         }
-                        if (status < 0) return resourceOpen && status == -1 ? -2 : status;
-                        if (!typeCalls.DescriptorsWidened)
-                        {
-                            // Earlier bodies were checked without the guards for widened descriptors.
-                            typeCalls.DescriptorsWidened = true;
-                            features[0] = hostFeatures | hostUse[0];
-                            return Reemit;
-                        }
+                        ObjectLayouts.SetDescriptorWidening(objects, strictWidening | (retry == 1 ? ObjectLayouts.WideningAllowed :
+                            ObjectLayouts.ArrayCovarianceProbe |
+                            (ObjectLayouts.HasTypeReferenceClass(objects) ? ObjectLayouts.RepresentationProbe : 0)));
+                        for (int i = 0; i < depths.Length; i++) depths[i] = 0;
+                        for (int i = 0; i < allocatedStates.Length; i++) allocatedStates[i] = 0;
+                        goto analyze;
+                    }
+                    if (retry == 2)
+                    {
+                        // Valid IL that needs an unsupported conversion: a descriptor as a Type class with
+                        // its own struct (Mono's Type stores _impl), or a covariant reference-array view
+                        // (#334). Report it at the original failure.
+                        ObjectLayouts.SetDescriptorWidening(objects, strictWidening);
+                        if (location.Length != 0) location[2] = firstAt;
+                        return -2;
+                    }
+                    if (retry == 1 && !typeCalls.DescriptorsWidened)
+                    {
+                        // Earlier bodies were checked without the guards for widened descriptors.
+                        typeCalls.DescriptorsWidened = true;
+                        features[0] = hostFeatures | hostUse[0];
+                        return Reemit;
                     }
                     if (reflection.AssemblyMetadata.Vector != 0)
                     {
@@ -5337,17 +5344,6 @@ namespace PortableCompiler
             for (int function = 0; function < functions; function++)
                 if (contexts[function] == context && rows[function] == row && owners[function] == owner) return function;
             return -1;
-        }
-
-        // Decision 0110: rerun stack analysis from a clean state under a changed widening mode.
-        private static int AnalyzeAgain(int[] records, int[] depths, int[] states, int maximum, int[] frame, int result,
-            int[] signatures, int[] offsets, int[] arities, int[] location, int[] catchRegion, byte[] outgoingNulls,
-            int[] outgoingReferences, int[] objects, int[] virtualTypes, byte[] allocatedStates, int[] descriptorMismatch, int[] contexts)
-        {
-            for (int i = 0; i < depths.Length; i++) depths[i] = 0;
-            for (int i = 0; i < allocatedStates.Length; i++) allocatedStates[i] = 0;
-            return StackDepths.Analyze(records, depths, states, maximum, frame, result, signatures, offsets, arities, location,
-                catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates, descriptorMismatch, contexts);
         }
 
         internal static int Register(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int row,
