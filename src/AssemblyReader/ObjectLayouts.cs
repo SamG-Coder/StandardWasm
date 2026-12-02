@@ -10,14 +10,14 @@ namespace PeLibrary
         internal const int FirstClass = 0x400, MaxClasses = 4096, MaxTypeDepth = 236;
         // Header: type count, occupied field and auxiliary slots, enum list head, delegate list head,
         // descriptor widening state (decision 0110).
-        private const int Header = 6, Width = 14, Assembly = 0, TypeRow = 1, FirstField = 2, Fields = 3, Storage = 4;
+        private const int Header = 6, Width = 15, Assembly = 0, TypeRow = 1, FirstField = 2, Fields = 3, Storage = 4;
         private const int Base = 5, ShapeFlags = 6, FieldTable = 7, Filling = 8, Interfaces = 9;
         private const int Arguments = 10, Arity = 11, Element = 12, ExplicitSlots = 13;
+        // Decision 0110: the runtime descriptor kind (Type or Module) a CoreLib class can hold.
+        private const int DescriptorKindSlot = 14;
         private const int ValueShape = 0x40000000, NullableShape = 0x20000000, InlineArrayShape = 0x10000000, ByRefLikeShape = 0x08000000;
         private const int ArrayEnumerableShape = 0x04000000;
         private const int ArrayListShape = 0x02000000;
-        // Decision 0110 (#315): CoreLib System.Type or System.Reflection.MemberInfo.
-        private const int TypeReferenceShape = 0x01000000;
         internal const int ExplicitSlotWidth = 8;
         private const int FieldStorageBits = 16, FieldStorageMask = (1 << FieldStorageBits) - 1;
         private const int EnumHead = 3, EnumKeyBase = 0x100000;
@@ -575,12 +575,16 @@ namespace PeLibrary
 
         // The verifier accepts a descriptor where a linked Type class is expected only in the
         // fallback analysis of a method that no descriptor demand could otherwise satisfy.
-        internal static bool WidensDescriptorTo(int[] registry, int type) =>
-            (registry[DescriptorWideningSlot] & WideningAllowed) != 0 && IsDescriptorReference(registry, type) ||
-            (registry[DescriptorWideningSlot] & RepresentationProbe) != 0 && IsTypeReferenceClass(registry, type);
+        internal static bool WidensDescriptorTo(int[] registry, int descriptor, int type) =>
+            DescriptorKind(registry, type) == descriptor &&
+            ((registry[DescriptorWideningSlot] & WideningAllowed) != 0 && IsDescriptorReference(registry, type) ||
+                (registry[DescriptorWideningSlot] & RepresentationProbe) != 0);
 
-        internal static bool IsTypeReferenceClass(int[] registry, int type) =>
-            type >= FirstClass && type - FirstClass < registry[0] && (registry[Slot(type) + ShapeFlags] & TypeReferenceShape) != 0;
+        // The descriptor kind of CoreLib Type, MemberInfo (Type) or Module (Module), else 0.
+        internal static int DescriptorKind(int[] registry, int type) =>
+            type >= FirstClass && type - FirstClass < registry[0] ? registry[Slot(type) + DescriptorKindSlot] : 0;
+
+        internal static bool IsTypeReferenceClass(int[] registry, int type) => DescriptorKind(registry, type) != 0;
 
         internal static bool HasTypeReferenceClass(int[] registry)
         {
@@ -601,18 +605,17 @@ namespace PeLibrary
             return false;
         }
 
-        internal static void MarkTypeReference(int[] registry, int type) =>
-            registry[Slot(type) + ShapeFlags] = registry[Slot(type) + ShapeFlags] | TypeReferenceShape;
+        internal static void MarkTypeReference(int[] registry, int type, int descriptor) =>
+            registry[Slot(type) + DescriptorKindSlot] = descriptor;
 
-        // Decision 0110 (#315): a linked System.Type (or its MemberInfo base) without stored
-        // instance fields uses the eqref representation of the runtime type descriptor. A
-        // descriptor then widens to that class without a Wasm conversion and keeps its identity.
-        // Every Type subclass keeps its own struct, which is an eqref subtype. Mono's Type stores
-        // _impl, so its layout stays a struct and descriptors do not widen to it.
+        // Decision 0110 (#315): a linked System.Type, its MemberInfo base or System.Reflection.Module
+        // without stored instance fields uses the eqref representation of its runtime descriptor.
+        // A descriptor then widens to that class without a Wasm conversion and keeps its identity.
+        // Every subclass keeps its own struct, which is an eqref subtype. Mono's Type stores _impl,
+        // so its layout stays a struct and descriptors do not widen to it.
         internal static bool IsDescriptorReference(int[] registry, int type)
         {
-            if (type < FirstClass || type - FirstClass >= registry[0] ||
-                (registry[Slot(type) + ShapeFlags] & TypeReferenceShape) == 0) return false;
+            if (!IsTypeReferenceClass(registry, type)) return false;
             int fields = LayoutFieldCount(registry, type);
             for (int field = 0; field < fields; field++)
                 if (LayoutFieldType(registry, type, field) != 0) return false;

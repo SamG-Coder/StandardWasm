@@ -1455,6 +1455,13 @@ namespace PortableCompiler
                             {
                                 int top = states[pc * maximum + depths[pc] - 2];
                                 dispatch.ObserveReceiver(top);
+                                if (kind == BranchIl.ReadReflection)
+                                {
+                                    if (ObjectLayouts.IsDescriptorReference(objects, top) && reflection.TypeClassRead[0] < 0)
+                                        CompileLocation.Set(reflection.TypeClassRead, owner, source, pc);
+                                    if (operation == ReflectionMembers.TypeFullName && reflection.FullNameRead[0] < 0)
+                                        CompileLocation.Set(reflection.FullNameRead, owner, source, pc);
+                                }
                                 // The public Wasm ABI exposes storage supertypes.
                                 // A foreign array can lack the managed allocation's type ID.
                                 if (externalVectors && kind == BranchIl.GetObjectType && (top == ObjectReference || IsArray(top)))
@@ -1845,6 +1852,13 @@ namespace PortableCompiler
             }
             length = receiverDemand.WriteCarriers(moduleCode, length, functions, contexts, sizes, bodyOffsets);
             if (length < 0) return length;
+            // Decision 0110: descriptor reads on Type-class values are exact only while every such
+            // value is a descriptor or null.
+            if (reflection.TypeClassRead[0] >= 0 && dispatch.AllocatesTypeSubclass(objects))
+            {
+                CompileLocation.Set(location, reflection.TypeClassRead[0], reflection.TypeClassRead[1], reflection.TypeClassRead[2]);
+                return -2;
+            }
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
                 hostImports, location, reflection, primitiveArrays);
             if (length < 0) return length;
@@ -1910,7 +1924,7 @@ namespace PortableCompiler
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
-            for (int nameForm = RuntimeTypeNames.Display; nameForm <= RuntimeTypeNames.Namespace; nameForm++)
+            for (int nameForm = RuntimeTypeNames.Display; nameForm <= RuntimeTypeNames.FullName; nameForm++)
             {
                 int[] fixups = reflection.TypeTextFixups(nameForm);
                 if (fixups[0] == 0) continue;
@@ -1923,6 +1937,8 @@ namespace PortableCompiler
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
                 length = RuntimeTypeNames.Write(bundle, moduleCode, length, objects, globals, literals, literalSize, nameForm);
+                if (length == -2 && nameForm == RuntimeTypeNames.FullName)
+                    CompileLocation.Set(location, reflection.FullNameRead[0], reflection.FullNameRead[1], reflection.FullNameRead[2]);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];

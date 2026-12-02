@@ -51,6 +51,15 @@ namespace PortableCompiler
             allocations[allocationsCount++] = type;
         }
 
+        // Decision 0110: whether any allocated class derives from CoreLib Type or MemberInfo.
+        internal bool AllocatesTypeSubclass(int[] objects)
+        {
+            for (int index = 0; index < allocationsCount; index++)
+                for (int type = allocations[index]; type != 0; type = Parent(objects, type))
+                    if (IsTypeReferenceClass(objects, type)) return true;
+            return false;
+        }
+
         internal void AddBox(int element)
         {
             if (BoxedEnums.IsTag(element)) enumBoxes = true;

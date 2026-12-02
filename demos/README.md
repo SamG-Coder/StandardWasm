@@ -336,6 +336,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [366 · Benchmark console members](stage-366-benchmark-console-members/README.md) | `npm run demo -- stage-366-benchmark-console-members` | Run an unchanged console app using primitive formatting, string joins, Stopwatch, NativeMemory, Array.Sort, BitOperations, UInt128, Unsafe and Environment.Exit, matching the x86 CLR byte for byte in Node and Edge |
 | [367 · Benchmark structure members](stage-367-benchmark-structure-members/README.md) | `npm run demo -- stage-367-benchmark-structure-members` | Run an unchanged console app using rank-2 arrays, proved alias-free `fixed` pins, explicit-layout nodes, inline-array pools, Vector128/256/512, UInt128 tuples and the Array/Buffer/Math members the benchmark structures need, matching the x86 CLR byte for byte in Node and Edge |
 | [368 · Returned runtime types](stage-368-returned-runtime-types/README.md) | `npm run demo -- stage-368-returned-runtime-types` | Return `System.Type` values read from fields, arguments and locals in an ordinary library compiled with the x86 CoreLib, keeping `typeof` reference identity, matching the x86 CLR in Edge |
+| [395 · Runtime type text](stage-395-runtime-type-text/README.md) | `npm run demo -- stage-395-runtime-type-text` | Read `Type.FullName` on runtime type descriptors and `FullName`, `Name`, `Namespace` and `Assembly` through `System.Type`-typed values, matching the x86 CLR in Edge |
 
 ## Adding a stage
 
