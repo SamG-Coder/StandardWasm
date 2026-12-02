@@ -1,5 +1,12 @@
 import { keyboardState, mapVirtualKey, translateKey } from "./keyboard-layout.mjs";
+import { createDpiMetricsRegistry } from "./dpi-metrics.mjs";
+import { usKeyboardLayout } from "./keyboard-layout.mjs";
+import { createMessageWaitRegistry } from "./message-waits.mjs";
+import { createCaretRegistry } from "./window-caret.mjs";
 import { createMouseRegistry, mouseState } from "./mouse-input.mjs";
+import { createSystemMenuRegistry, systemMenuState } from "./system-menu.mjs";
+import { createWindowRelations } from "./window-relations.mjs";
+import { createWindowText } from "./window-text.mjs";
 import { createActivationRegistry, defaultActivationMessage } from "./window-activation.mjs";
 import { createSystemMetricsRegistry } from "./system-metrics.mjs";
 import { createCursorRegistry } from "./window-cursor.mjs";
@@ -95,6 +102,7 @@ export function createUser32Registry(windows) {
     function getMessageW(state, pointer, hwnd, minimum, maximum) {
         const filter = hwnd >>> 0, first = minimum >>> 0, last = maximum >>> 0;
         if (!validFilter(filter)) return rejectFilter(state, pointer);
+        queue.checked(filter, first, last, 0);
         const entry = queue.take(filter, first, last, 0, true);
         if (entry) return deliver(state, pointer, entry);
         return (async () => {
@@ -107,6 +115,7 @@ export function createUser32Registry(windows) {
                 clearTimeout(timeout);
                 // A window can be destroyed while the guest waits for it.
                 if (!validFilter(filter)) return rejectFilter(state, pointer);
+                queue.checked(filter, first, last, 0);
                 const next = queue.take(filter, first, last, 0, true);
                 if (next) return deliver(state, pointer, next);
             }
@@ -123,8 +132,29 @@ export function createUser32Registry(windows) {
     // Stage 445: the move/size loop positions windows through the geometry host's SetWindowPos.
     mouse.useSetWindowPosition((hwnd, x, y, width, height, flags) =>
         geometry.entries["user32!SetWindowPos"]({ memory: windows.guestMemory(), system: 0 }, hwnd, 0, x, y, width, height, flags));
+    // Stage 448: a shown framed window repaints its caption after WM_SETTEXT and its close box after
+    // SC_CLOSE changes state.
+    const repaintFrame = (state, hwnd) => {
+        if (windows.hasWindow(hwnd) && windows.isWindowVisible(hwnd))
+            frame.paint(state.memory ?? windows.guestMemory(), hwnd, windows.getActiveWindow() === hwnd);
+    };
+    systemMenuState(windows).repaint = repaintFrame;
+    const text = createWindowText(windows, repaintFrame);
     return {
         ...geometry.entries,
+        // Stage 448: the Stage 401 startup entries.
+        ...createDpiMetricsRegistry(windows),
+        ...text.entries,
+        ...createWindowRelations(windows),
+        ...createSystemMenuRegistry(windows),
+        // The launch's keyboard layout is US English (Stage 374), the HKL the oracle records for the
+        // current thread; another thread ID returns NULL without an error.
+        "user32!GetKeyboardLayout": (_state, thread) =>
+            (thread >>> 0) === 0 || (thread >>> 0) === (windows.getCurrentThreadId() >>> 0) ? usKeyboardLayout : 0,
+        // Stage 446: WaitMessage, MsgWaitForMultipleObjectsEx and GetQueueStatus.
+        ...createMessageWaitRegistry(windows),
+        // Stage 447: the thread's caret.
+        ...createCaretRegistry(windows),
         // Stage 440: mouse capture and tracking, coordinates, cursors and the mouse metrics.
         ...createMouseRegistry(windows),
         ...createCursorRegistry(windows),
@@ -174,6 +204,8 @@ export function createUser32Registry(windows) {
                 if (activation !== undefined) return activation;
                 const shown = show.defaultMessage(message >>> 0);
                 if (shown !== undefined) return shown;
+                const texts = text.defaultMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
+                if (texts !== undefined) return texts;
             }
             creationDefaults ??= createDefaultWindowProcedure(state.memory, windows);
             return creationDefaults(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
@@ -189,6 +221,7 @@ export function createUser32Registry(windows) {
                 return 0;
             }
             const at = messageAddress(state, pointer);
+            queue.checked(filter, minimum >>> 0, maximum >>> 0, flags >>> 16);
             const entry = queue.take(filter, minimum >>> 0, maximum >>> 0, flags >>> 16, (flags & 1) !== 0);
             if (!entry) return 0;
             writeMessage(state.memory, at, entry);

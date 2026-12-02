@@ -254,8 +254,8 @@ Measured on Windows 11 x86; all 20 Stage 452 kernels are bit-exact.
   - Rotated or sheared transforms are reported as "texture brush interpolation under a transform".
 - **Property items:** memory bitmaps answer PropertyNotFound (19).
 
-Part 2b, streams and codecs (`GdipLoadImageFromStream`, `GdipCreateBitmapFromStream`), needs the
-host to call the managed IStream through lane C2's #360 mechanism. `GdipCreateBitmapFromHICON`
+Part 2b, streams and codecs (`GdipLoadImageFromStream`, `GdipCreateBitmapFromStream`), is decision
+0146: PNG and BMP from host memory streams. Managed IStreams still need lane C2's #360 mechanism. `GdipCreateBitmapFromHICON`
 needs the HICON's bitmaps. Both designs are proposed on #329.
 
 ### Approximation reports

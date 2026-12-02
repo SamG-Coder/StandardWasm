@@ -28,6 +28,32 @@ const codePageAliases = new Set([0, 1, 3]);
 const singleByteCodePages = new Set([1252, 437, 20127, 28591]);
 // The launch thread's ThreadHandle: CurrentThreadWasm.BackingMarker (int.MinValue).
 const launchThreadHandle = -0x80000000;
+const startupInfoSize = 68; // STARTUPINFOW on wasm32 and x86
+// Decision 0152 (Stage 419): a launch's process environment and system directory. The environment holds only
+// the Windows directory variables, so CoreLib's DOTNET_ switches and every other variable are absent, as in a
+// process created with exactly this block. Paths name the launch's virtual Windows directory, which holds no
+// files the launch can open.
+export const launchEnvironment = Object.freeze({ SystemDrive: "C:", SystemRoot: "C:\\Windows", windir: "C:\\Windows" });
+const systemDirectory = "C:\\Windows\\system32";
+const errorEnvironmentVariableNotFound = 203;
+function readUnits(state, address) {
+    let text = "";
+    for (let at = address >>> 0; ; at += 2) {
+        const bytes = nativeBytes(state, at, 2);
+        const unit = bytes[at] | bytes[at + 1] << 8;
+        if (unit === 0) return text;
+        text += String.fromCharCode(unit);
+    }
+}
+// Writes text and its terminator when size units hold them: the length without the terminator; otherwise the
+// size needed, terminator included (GetEnvironmentVariableW, GetSystemDirectoryW).
+function writeIfFits(state, text, buffer, size) {
+    if ((size >>> 0) <= text.length) return text.length + 1;
+    const view = new DataView(nativeBytes(state, buffer, 2 * (text.length + 1)).buffer);
+    for (let i = 0; i < text.length; i++) view.setUint16((buffer >>> 0) + 2 * i, text.charCodeAt(i), true);
+    view.setUint16((buffer >>> 0) + 2 * text.length, 0, true);
+    return text.length;
+}
 
 const now = () => performance.now();
 // Lets `milliseconds` of host time pass. The calling thread is blocked on Windows as well.
@@ -68,6 +94,14 @@ function deadlock(entry, detail) {
 export function createKernel32Registry({ windows, initialErrorMode = 0, culture = launchCulture() }) {
     let threadErrorMode = initialErrorMode;
     let background = false;
+    const environmentValue = name => {
+        const key = Object.keys(launchEnvironment).find(candidate => candidate.toUpperCase() === name.toUpperCase());
+        return key === undefined ? undefined : launchEnvironment[key];
+    };
+    // Decision 0150 (Stage 418): SetConsoleCtrlHandler's handler list and the Ctrl+C ignore flag. A launch
+    // has no console, so no handler is ever invoked; registration and removal follow Windows.
+    const consoleHandlers = [];
+    let ignoreCtrlC = false;
     function launchThread(thread, entry) {
         if ((thread | 0) !== launchThreadHandle)
             throw new Error("StandardWasm: ThreadNative_" + entry + " was given thread handle " + thread +
@@ -231,6 +265,51 @@ export function createKernel32Registry({ windows, initialErrorMode = 0, culture 
             launchThread(thread, "SetIsBackground");
             background = value !== 0;
         },
+        // SetConsoleCtrlHandler(HandlerRoutine, Add). A handler may be added more than once and each removal
+        // removes one; removing one that isn't registered is ERROR_INVALID_PARAMETER. A null handler sets or
+        // clears the process's Ctrl+C ignore flag (Stage 418 records all of these).
+        "kernel32!SetConsoleCtrlHandler": (state, handler, add) => {
+            if ((handler >>> 0) === 0) { ignoreCtrlC = add !== 0; return 1; }
+            if (add !== 0) { consoleHandlers.push(handler >>> 0); return 1; }
+            const at = consoleHandlers.lastIndexOf(handler >>> 0);
+            if (at < 0) { state.system = errorInvalidParameter; return 0; }
+            consoleHandlers.splice(at, 1);
+            return 1;
+        },
+        // GetStartupInfoW(LPSTARTUPINFOW): a plain launch, as CreateProcessW with a zeroed STARTUPINFOW
+        // gives: cb 68 and every other field zero, so no STARTF_USESHOWWINDOW and no inherited handles.
+        // Windows' lpReserved, lpDesktop and lpTitle point at process-lifetime strings a launch doesn't
+        // have; they are null here (Stage 418 records lpReserved as a profile difference).
+        "kernel32!GetStartupInfoW": (state, info) => {
+            const bytes = nativeBytes(state, info, startupInfoSize);
+            bytes.fill(0, info >>> 0, (info >>> 0) + startupInfoSize);
+            new DataView(bytes.buffer).setUint32(info >>> 0, startupInfoSize, true);
+        },
+        // GetEnvironmentVariableW(lpName, lpBuffer, nSize): names match case-insensitively; a missing one is 0
+        // with ERROR_ENVVAR_NOT_FOUND.
+        "kernel32!GetEnvironmentVariableW": (state, name, buffer, size) => {
+            const value = environmentValue(readUnits(state, name));
+            if (value === undefined) { state.system = errorEnvironmentVariableNotFound; return 0; }
+            return writeIfFits(state, value, buffer, size);
+        },
+        // ExpandEnvironmentStringsW(lpSrc, lpDst, nSize): each %NAME% of a defined variable is replaced; any
+        // other % is kept and the scan resumes at the next %. The result is the length with its terminator,
+        // written only when nSize holds it (Stage 419).
+        "kernel32!ExpandEnvironmentStringsW": (state, source, buffer, size) => {
+            const text = readUnits(state, source);
+            let result = "";
+            for (let at = 0; at < text.length;) {
+                const close = text[at] === "%" ? text.indexOf("%", at + 1) : -1;
+                if (close < 0) { result += text[at++]; continue; }
+                const value = environmentValue(text.slice(at + 1, close));
+                if (value !== undefined && close > at + 1) { result += value; at = close + 1; }
+                else { result += text.slice(at, close); at = close; }
+            }
+            if ((size >>> 0) >= result.length + 1) writeIfFits(state, result, buffer, size);
+            return result.length + 1;
+        },
+        // GetSystemDirectoryW(lpBuffer, uSize).
+        "kernel32!GetSystemDirectoryW": (state, buffer, size) => writeIfFits(state, systemDirectory, buffer, size),
         // GetCPInfo(CodePage, LPCPINFO): CPINFO { UINT MaxCharSize; BYTE DefaultChar[2]; BYTE LeadByte[12]; }.
         // The launch's code pages are UTF-8 (also its ANSI, OEM and thread code page) and the single-byte
         // pages in singleByteCodePages, with Windows' answers (Stage 416). Any other code page is not

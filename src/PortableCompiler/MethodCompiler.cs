@@ -1113,7 +1113,8 @@ namespace PortableCompiler
                         }
                     }
 
-                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase) &&
+                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase,
+                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures)) &&
                         frameRoots != null)
                     {
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
@@ -2900,6 +2901,23 @@ namespace PortableCompiler
                     int referenceLocation = LocationFromIdentity(objects, type);
                     bool characterSlot = type == Character && local >= parameterCount;
                     if (characterSlot && !CanOwnCharacterCell(frame, parameterCount, result, objects)) return -2;
+                    // #401: a managed reference to a ushort/short local or parameter, or to a 16-bit
+                    // enum such as CalendarData's CalendarId, shares one packed 16-bit cell with every
+                    // ordinary access (a parameter cell starts as the argument). The callee's `ref`
+                    // parameter has the same location type (ManagedReferenceSignatures.Packed16Location).
+                    int packed16 = type == Character ? 0 : ManagedReferenceSignatures.Packed16Location(
+                        ObjectLayouts.IsEnumKey(type) ? ObjectLayouts.SignatureStorage(objects, type) : type);
+                    // `&local` converted to a native pointer (ldloca; conv.u) is a native frame slot's
+                    // job (NativeFrameWasm), not a managed reference.
+                    bool nativeAddress = next < records.Length && records[next] == BranchIl.ConvertInteger &&
+                        (records[next + 1] == 0xe0 || records[next + 1] == 0xd3);
+                    if (packed16 != 0 && !nativeAddress)
+                    {
+                        frameCells[local] = Chars;
+                        records[slot] = BranchIl.LoadFrameLocation;
+                        records[slot + 3] = packed16;
+                        continue;
+                    }
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))
                     {
                         // Every alias and ordinary local access share this
@@ -3965,7 +3983,7 @@ namespace PortableCompiler
                             continue;
                         }
                         if (span == BranchIl.CharacterArrayAsSpan || span == BranchIl.ReadOnlyCharacterArraySpan ||
-                            span == BranchIl.Int32ArrayAsSpan ||
+                            span == BranchIl.Int32ArrayAsSpan || span == BranchIl.WritableByteArrayAsSpan ||
                             (span == BranchIl.SpanAsReadOnly || span == BranchIl.ByteSpanAsReadOnly) && opcode == 0x28 ||
                             span == BranchIl.ByteArrayAsSpan)
                         {

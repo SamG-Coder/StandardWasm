@@ -28,7 +28,7 @@ namespace PortableCompiler
                 next[0] = after;
                 return NativeIntLocation;
             }
-            if (element != 2 && element != 3 && element != 5 && element != 6 && element != 8 && element != 9 &&
+            if (element != 2 && element != 3 && element != 5 && element != 6 && element != 7 && element != 8 && element != 9 &&
                 element != 0x0a && element != 0x0b && element != 0x0e && element != 0x1c &&
                 element != 0x11 && element != 0x12 && element != 0x13 && element != 0x15 && element != 0x18 && element != 0x1e) return -2;
             int type = Read(bundle, image, layout, heaps, owner, next, end, context, objects, 0,
@@ -41,13 +41,18 @@ namespace PortableCompiler
         internal static int ElementLocation(int[] objects, int type)
         {
             int location = LocationFromIdentity(objects, type);
+            int storage = ObjectLayouts.IsEnumKey(type) ? ObjectLayouts.SignatureStorage(objects, type) : type;
             if (location == 0 && ObjectLayouts.IsEnumKey(type))
-            {
-                int storage = ObjectLayouts.SignatureStorage(objects, type);
                 location = storage == I32 ? Int32Location : storage == I64 ? Int64Location : 0;
-            }
+            // #401: 16-bit storage (ushort, a ushort or short enum such as CalendarId) uses the packed
+            // 16-bit cells: CharacterLocation zero-extends like ldind.u2, Int16Location sign-extends.
+            if (location == 0) location = Packed16Location(storage);
             return location;
         }
+
+        internal static int Packed16Location(int storage) =>
+            storage == Unsigned16 || storage == SignatureTypes.Character || storage == GenericScalar.Key(7) ? CharacterLocation :
+            storage == Signed16 || storage == GenericScalar.Key(6) ? Int16Location : 0;
 
         internal static int TypeSpecLocation(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int row, int context, int[] objects, int[] methodArguments)
@@ -162,9 +167,15 @@ namespace PortableCompiler
                     return Vector128Layouts.ProvesWordStorage(bundle) ? Vector128Word : -2;
                 int type = arguments[0] == ObjectLayouts.ObjectReference ? ObjectSpan :
                     arguments[0] == GenericScalar.Key(3) ? CharacterSpan :
-                    arguments[0] == GenericScalar.Key(5) ? ReadOnlyByteSpan :
+                    // #273: bool[] is stored as Bytes (ArrayTypeRefs.Storage), so spans of bool are byte spans,
+                    // as in SearchValues.TryGetSingleRange's Span<bool> seen.
+                    arguments[0] == GenericScalar.Key(5) || arguments[0] == GenericScalar.Key(2) ? ReadOnlyByteSpan :
                     arguments[0] == GenericScalar.Key(6) ? ReadOnlyInt16Span :
-                    arguments[0] == GenericScalar.Key(8) ? ReadOnlyInt32Span :
+                    // #401: ReadOnlySpan<uint> (DateTime's DaysToMonth tables) shares the int32
+                    // representation: the same 4-byte elements, read with ldind.u4 instead of
+                    // ldind.i4 (identical int32 stack bits). Valid IL cannot pass one where the
+                    // other is expected without MemoryMarshal.Cast.
+                    arguments[0] == GenericScalar.Key(8) || arguments[0] == GenericScalar.Key(9) ? ReadOnlyInt32Span :
                     arguments[0] == GenericScalar.Key(0x0a) ? ReadOnlyInt64Span : 0;
                 if (type != 0 && SpanMetadata.IsDefinition(image, layout, heaps, head[0])) return type;
                 if (type == CharacterSpan && SpanMetadata.IsDefinition(image, layout, heaps, head[0], writable: true))

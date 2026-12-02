@@ -1,0 +1,113 @@
+// Stage 401 (#329, lane F): the native entries the unchanged Stage 72 reference app binds from just
+// before Main to WinForms' first Application.Idle, recorded once on Windows, diffed against the
+// entries the browser launch registry answers.
+//
+//   node demos/stage-401-winforms-startup-imports/run.mjs                    # Node only: read the recordings, diff
+//   node demos/stage-401-winforms-startup-imports/run.mjs --capture-windows  # re-record on Windows (opt-in)
+//
+// The default path reads recorded/*.json and never starts the app, a window, a browser or a desktop.
+// --capture-windows is the only path that runs the real app, and it runs it only through
+// Capture/Program.cs: on a private CreateDesktop desktop that is never switched to, inside a
+// kill-on-close job, with a hard timeout (owner direction and conditions on #329, 2026-12-03).
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { release, version } from "node:os";
+import { join } from "node:path";
+import { root, run } from "../../scripts/toolchain.mjs";
+import { normalizeDll } from "../../scripts/native-imports.mjs";
+import { checkMirror, createServedBy } from "./registry-keys.mjs";
+
+const stage = join(root, "demos/stage-401-winforms-startup-imports");
+const architectures = [["x64", []], ["win-x86", ["-r", "win-x86"]]];
+const runs = 3, timeoutSeconds = 60;
+
+if (process.argv.includes("--capture-windows")) capture();
+diff();
+
+function capture() {
+    if (process.platform !== "win32") throw Error("Capturing the startup imports requires Windows.");
+    const evidence = mkdtempSync(join(root, "artifacts", "winforms-startup-imports-"));
+    console.log("Capture evidence at " + evidence);
+    run("dotnet", ["build", "-c", "Release", join(stage, "StartupHook")]);
+    run("dotnet", ["build", "-c", "Release", join(stage, "Capture")]);
+    const hook = join(stage, "StartupHook/bin/Release/net10.0/StandardWasm.StartupImports.Hook.dll");
+    const launcher = join(stage, "Capture/bin/Release/net10.0-windows/StandardWasm.StartupImports.Capture.exe");
+    const app = "demos/stage-72-winforms-windows-reference/App/WinFormsReference.csproj";
+    for (const [name, rid] of architectures) {
+        const publish = join(evidence, name);
+        run("dotnet", ["publish", app, "-c", "Release", "--no-self-contained", ...rid, "-o", publish]);
+        const exe = join(publish, "WinFormsReference.exe");
+        const traces = [], durations = [];
+        for (let i = 1; i <= runs; i++) {
+            const trace = join(evidence, `${name}-${i}.json`);
+            const launch = spawnSync(launcher, [exe, hook, trace, String(timeoutSeconds)], { encoding: "utf8", windowsHide: true });
+            const outcome = JSON.parse(launch.stdout.trim().split(/\r?\n/).at(-1));
+            assert.equal(outcome.timedOut, false, `${name} run ${i} timed out after ${timeoutSeconds} s`);
+            assert.equal(outcome.exitCode, 0, `${name} run ${i} exited with ${outcome.exitCode}`);
+            const recorded = JSON.parse(readFileSync(trace, "utf8"));
+            assert.equal(recorded.error, undefined, recorded.error);
+            assert.equal(recorded.truncated, false, `${name} run ${i} trace was truncated`);
+            assert.ok(recorded.events.some(event => event.marker === "first-idle"), `${name} run ${i} never reached the first idle`);
+            traces.push(recorded);
+            durations.push(outcome.milliseconds);
+            console.log(`${name} run ${i}: ${recorded.events.filter(event => event.module !== undefined).length} bindings, ${outcome.milliseconds} ms`);
+        }
+        // The ordered list must be stable before it can serve as a reference.
+        for (const other of traces.slice(1)) assert.deepEqual(other.events, traces[0].events, `${name}: the binding order varied between runs`);
+        const dll = readFileSync(join(publish, "WinFormsReference.dll"));
+        writeFileSync(join(stage, `recorded/startup-imports.${name}.json`), JSON.stringify({
+            recording: {
+                recorded: new Date().toISOString().slice(0, 10), windows: release() + " " + version(),
+                sdk: spawnSync("dotnet", ["--version"], { encoding: "utf8" }).stdout.trim(), runtime: traces[0].runtime,
+                pointerSize: traces[0].pointerSize, runs, durationsMs: durations,
+                app: { file: "WinFormsReference.dll", sha256: createHash("sha256").update(dll).digest("hex") },
+                method: "Stage 401 startup hook (GetProcAddress import slot) on a private desktop; first-use order up to the first Application.Idle"
+            },
+            events: traces[0].events
+        }, null, 1) + "\n");
+    }
+}
+
+function diff() {
+    const servedBy = createServedBy();
+    const lines = ["# Stage 401 · WinForms startup imports against the browser registry", "",
+        "Generated by `node demos/stage-401-winforms-startup-imports/run.mjs` from the recordings in",
+        "[recorded/](recorded/). Each row is one native entry the unchanged Stage 72 reference app bound, in",
+        "first-use order, from just before `Main` to WinForms' first `Application.Idle`. **Browser host** says",
+        "which browser host answers the entry ([registry-keys.mjs](registry-keys.mjs)): `registry` (typed native imports), `win32` (the compiler's named `standardwasm:win32` imports) or `windows-version`; **missing** means none does. An entry can appear more than once, because each P/Invoke stub binds separately.",
+        "**After** names the last assembly that loaded before the binding.", ""];
+    const summary = {};
+    for (const [name] of architectures) {
+        const recorded = JSON.parse(readFileSync(join(stage, `recorded/startup-imports.${name}.json`), "utf8"));
+        const { recording } = recorded;
+        let after = "(hook)", order = 0;
+        const rows = [];
+        for (const event of recorded.events) {
+            if (event.marker) { if (event.marker.startsWith("assembly:")) after = event.marker.slice(9); continue; }
+            const module = normalizeDll(event.module), key = module + "!" + event.entry;
+            rows.push({ order: ++order, key, found: event.found, after, host: servedBy(module, event.entry) });
+        }
+        const distinct = new Map(rows.map(row => [row.key, row.host]));
+        const missing = [...distinct].filter(([, host]) => !host).map(([key]) => key);
+        summary[name] = { bindings: rows.length, distinct: distinct.size, served: distinct.size - missing.length, missing: missing.length };
+        lines.push(`## ${name}`, "",
+            `Recorded ${recording.recorded} on Windows ${recording.windows}, SDK ${recording.sdk}, ${recording.runtime}, ` +
+            `${recording.runs} identical runs (${recording.durationsMs.join(", ")} ms). App SHA-256 \`${recording.app.sha256.slice(0, 16)}…\`.`, "",
+            `${rows.length} bindings of ${distinct.size} distinct entries: ${distinct.size - missing.length} answered by a browser host, **${missing.length} missing**.`, "",
+            "Missing, in first-use order: " + missing.map(key => "`" + key + "`").join(", ") + ".", "",
+            "| # | Entry | Found on Windows | Browser host | After |", "| ---: | --- | --- | --- | --- |",
+            ...rows.map(row => `| ${row.order} | \`${row.key}\` | ${row.found ? "yes" : "no"} | ${row.host ?? "**missing**"} | ${row.after} |`), "");
+    }
+    lines.push("## Limitations", "",
+        "- First binding only: an entry appears once, at its first use, with no call counts or arguments.",
+        "- Only entries the runtime resolves through `GetProcAddress` (P/Invoke stubs and `NativeLibrary.GetExport`). " +
+        "Native-to-native calls (user32 calling gdi32) and the runtime's own static imports are out of scope.",
+        "- The hook subscribes to `Application.Idle` when System.Windows.Forms loads, which creates the UI thread's " +
+        "WinForms ThreadContext earlier than the app would; the `idle-subscribed` marker in the recordings shows where.",
+        "- An answered entry may still report a located diagnostic for arguments its host does not support. The `win32` match is by entry name, as the compiler routes named Win32 imports.", "");
+    writeFileSync(join(stage, "results.md"), lines.join("\n"));
+    console.log("Stage 401: " + Object.entries(summary).map(([name, s]) =>
+        `${name} ${s.bindings} bindings, ${s.distinct} distinct, ${s.served} served, ${s.missing} missing`).join("; ") + ". Wrote results.md.");
+}

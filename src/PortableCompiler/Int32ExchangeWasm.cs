@@ -14,7 +14,10 @@ namespace PortableCompiler
                 (arity > 1 && signatures[signature + 2] != I32) ||
                 (arity == 3 && signatures[signature + 3] != I32)) return used;
             bool increment = arity == 1, compare = arity == 3;
-            string name = increment ? "Increment" : compare ? "CompareExchange" : "Exchange";
+            // CoreCLR's ExchangeAdd(ref int, int) IL calls itself: the JIT expands the intrinsic.
+            bool add = arity == 2 && ImageBytes.MatchesAscii(image, heaps,
+                (uint)MethodDefinitions.ReadColumn(image, layout, row, 3), "ExchangeAdd");
+            string name = increment ? "Increment" : compare ? "CompareExchange" : add ? "ExchangeAdd" : "Exchange";
             if (!ImageBytes.MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3), name))
                 return used;
             // The original CoreCLR Increment has managed IL. Only the
@@ -45,6 +48,14 @@ namespace PortableCompiler
                 code[used++] = 0x6a; // i32.add wraps and returns the new value.
             }
             used = Local(code, used, 0x21, value);
+            if (add)
+            {
+                // ExchangeAdd returns the original value and stores the wrapped sum.
+                used = Local(code, used, 0x20, value);
+                used = Local(code, used, 0x20, replacement);
+                code[used++] = 0x6a; // i32.add
+                used = Local(code, used, 0x21, replacement);
+            }
             if (compare)
             {
                 used = Local(code, used, 0x20, value);

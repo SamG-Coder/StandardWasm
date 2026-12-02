@@ -1,0 +1,11721 @@
+{
+ "fixtureSources": "9de6f74cbb5a6bfcd5364c1f919ae9d98b5fc4cd8bb08dbbc2db8dc5b92cf03e",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "system-dpi",
+   "args": {},
+   "expected": {
+    "result": 96,
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "hosting",
+   "args": {},
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "set-hosting",
+   "args": {
+    "value": 1
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "hosting",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "set-hosting",
+   "args": {
+    "value": 0
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "hosting",
+   "args": {},
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "set-hosting",
+   "args": {
+    "value": 2
+   },
+   "expected": {
+    "result": -1,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "hosting",
+   "args": {},
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "set-hosting",
+   "args": {
+    "value": -1
+   },
+   "expected": {
+    "result": -1,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "hosting",
+   "args": {},
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "set-hosting",
+   "args": {
+    "value": -2
+   },
+   "expected": {
+    "result": -1,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "hosting",
+   "args": {},
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "set-hosting",
+   "args": {
+    "value": 1
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "hosting",
+   "args": {},
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 2,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 17,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 3,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 17,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 23,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 5,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 6,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 7,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 8,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 9,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 17,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 10,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 17,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 11,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 12,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 13,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 14,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 15,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 20,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 18,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 19,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 20,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 17,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 21,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 17,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 23,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 28,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 136,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 29,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 39,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 30,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 36,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 31,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 22,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 32,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 33,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 34,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 136,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 35,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 39,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 36,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 37,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 38,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 75,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 39,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 75,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 43,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 45,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 46,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 47,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 48,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 49,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 16,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 50,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 16,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 51,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 23,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 52,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 22,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 53,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 22,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 54,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 19,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 55,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 19,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 56,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 8,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 57,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 58,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 64,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 65,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 66,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 68,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 69,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 70,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 71,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 15,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 72,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 15,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 75,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 83,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 84,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 85,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 90,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 91,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 92,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 93,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 7820,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 96,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 97,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 98,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 99,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": -1,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 100,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 1000,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4096,
+    "dpi": 96
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 2,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 21,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 3,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 21,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 29,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 5,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 6,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 7,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 8,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 9,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 21,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 10,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 21,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 11,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 40,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 12,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 40,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 13,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 14,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 15,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 25,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 18,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 19,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 20,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 21,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 21,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 21,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 23,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 28,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 166,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 29,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 47,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 30,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 46,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 31,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 32,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 33,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 34,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 166,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 35,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 47,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 36,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 37,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 38,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 94,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 39,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 94,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 43,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 45,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 46,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 47,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 48,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 49,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 20,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 50,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 20,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 51,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 29,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 52,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 53,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 54,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 55,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 56,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 8,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 57,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 58,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 64,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 65,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 66,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 68,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 69,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 70,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 71,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 19,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 72,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 19,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 75,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 83,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 84,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 85,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 90,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 91,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 92,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 93,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 7820,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 96,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 97,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 98,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 99,
+    "dpi": 120
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 2,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 26,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 3,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 26,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 34,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 5,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 6,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 7,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 8,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 9,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 26,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 10,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 26,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 11,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 12,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 13,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 14,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 15,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 30,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 18,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 19,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 20,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 26,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 21,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 26,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 23,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 28,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 198,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 29,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 56,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 30,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 54,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 31,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 33,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 32,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 33,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 34,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 198,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 35,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 56,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 36,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 37,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 38,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 113,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 39,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 113,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 43,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 45,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 46,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 47,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 48,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 49,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 50,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 51,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 34,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 52,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 33,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 53,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 33,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 54,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 29,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 55,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 29,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 56,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 8,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 57,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 58,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 64,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 65,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 66,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 68,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 69,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 70,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 71,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 25,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 72,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 25,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 75,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 83,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 84,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 85,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 90,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 91,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 92,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 6,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 93,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 7820,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 96,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 97,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 98,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 99,
+    "dpi": 144
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 2,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 30,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 3,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 30,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 40,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 5,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 6,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 7,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 8,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 9,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 30,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 10,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 30,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 11,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 56,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 12,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 56,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 13,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 14,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 15,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 34,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 18,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 19,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 20,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 30,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 21,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 30,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 23,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 28,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 232,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 29,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 64,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 30,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 64,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 31,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 39,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 32,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 33,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 34,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 232,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 35,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 64,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 36,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 37,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 38,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 131,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 39,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 131,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 43,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 45,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 46,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 47,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 48,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 49,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 50,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 51,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 40,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 52,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 39,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 53,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 39,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 54,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 33,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 55,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 33,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 56,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 8,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 57,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 58,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 64,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 65,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 66,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 68,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 69,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 70,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 71,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 29,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 72,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 29,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 75,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 83,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 84,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 85,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 90,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 91,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 92,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 7,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 93,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 7820,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 96,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 97,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 98,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 99,
+    "dpi": 168
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 2,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 34,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 3,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 34,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 45,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 5,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 6,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 7,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 8,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 9,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 34,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 10,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 34,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 11,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 64,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 12,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 64,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 13,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 64,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 14,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 64,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 15,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 39,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 18,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 19,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 20,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 34,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 21,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 34,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 23,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 28,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 29,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 71,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 30,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 72,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 31,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 44,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 32,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 33,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 34,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 35,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 71,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 36,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 37,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 38,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 150,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 39,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 150,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 43,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 45,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 46,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 47,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 48,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 49,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 50,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 51,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 45,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 52,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 44,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 53,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 44,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 54,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 38,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 55,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 38,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 56,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 8,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 57,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 58,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 64,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 65,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 66,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 68,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 69,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 70,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 71,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 31,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 72,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 31,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 75,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 83,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 84,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 85,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 90,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 91,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 92,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 8,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 93,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 7820,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 96,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 97,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 98,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 99,
+    "dpi": 192
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 2,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 43,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 3,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 43,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 56,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 5,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 6,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 7,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 8,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 9,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 43,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 10,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 43,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 11,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 80,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 12,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 80,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 13,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 64,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 14,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 64,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 15,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 49,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 18,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 19,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 20,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 43,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 21,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 43,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 23,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 28,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 324,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 29,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 88,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 30,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 91,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 31,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 55,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 32,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 6,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 33,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 6,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 34,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 324,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 35,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 88,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 36,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 37,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 38,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 188,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 39,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 188,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 43,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 45,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 46,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 47,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 48,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 49,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 40,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 50,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 40,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 51,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 56,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 52,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 55,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 53,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 55,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 54,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 55,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 56,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 8,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 57,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 58,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 64,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 65,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 66,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 68,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 69,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 70,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 71,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 41,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 72,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 41,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 75,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 83,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 84,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 85,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 90,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 91,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 92,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 10,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 93,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 7820,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 96,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 97,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 98,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 99,
+    "dpi": 240
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 2,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 51,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 3,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 51,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 67,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 5,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 6,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 7,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 8,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 9,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 51,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 10,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 51,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 11,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 96,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 12,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 96,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 13,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 96,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 14,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 96,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 15,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 58,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 18,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 19,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 20,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 51,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 21,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 51,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 23,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 28,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 384,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 29,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 103,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 30,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 109,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 31,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 66,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 32,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 6,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 33,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 6,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 34,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 384,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 35,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 103,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 36,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 37,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 38,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 225,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 39,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 225,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 43,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 45,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 46,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 47,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 48,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 49,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 50,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 48,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 51,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 67,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 52,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 66,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 53,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 66,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 54,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 57,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 55,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 57,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 56,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 8,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 57,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 58,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 64,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 65,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 66,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 68,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 69,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 70,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 71,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 47,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 72,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 47,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 75,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 83,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 84,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 85,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 90,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 91,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 92,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 12,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 93,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 7820,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 96,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 97,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 98,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 99,
+    "dpi": 288
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 2,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 13,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 3,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 13,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 18,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 5,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 6,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 7,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 8,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 9,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 13,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 10,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 13,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 11,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 12,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 24,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 13,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 14,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 15,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 15,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 18,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 19,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 20,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 13,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 21,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 13,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 23,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 28,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 106,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 29,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 30,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 31,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 17,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 32,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 33,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 34,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 106,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 35,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 36,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 37,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 38,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 56,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 39,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 56,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 43,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 32,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 45,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 46,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 47,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 48,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 49,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 12,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 50,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 12,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 51,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 18,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 52,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 17,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 53,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 17,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 54,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 14,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 55,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 14,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 56,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 8,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 57,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 160,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 58,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 28,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 64,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 65,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 66,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 68,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 69,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 70,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 71,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 11,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 72,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 11,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 75,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 83,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 84,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 85,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 4,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 90,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 91,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 92,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 93,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 7820,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 96,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 97,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 98,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 99,
+    "dpi": 72
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 2,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 3,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 4,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 5,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 6,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 7,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 8,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 9,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 10,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 11,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 12,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 13,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 14,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 15,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 18,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 19,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 20,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 21,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 23,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 28,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 29,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 30,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 31,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 32,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 33,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 34,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 35,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 36,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 37,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 38,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 39,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 43,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 45,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 46,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 47,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 48,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 49,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 50,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 51,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 52,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 53,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 54,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 55,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 56,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 57,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 58,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 64,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 65,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 66,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 68,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 69,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 70,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 71,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 72,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 75,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 83,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 84,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 85,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 90,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 91,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 92,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 93,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 96,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 97,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 98,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "metric",
+   "args": {
+    "index": 99,
+    "dpi": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "text-length",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 7,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 14,
+      "wParam": 0,
+      "text": null,
+      "nullText": false,
+      "result": 7
+     }
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 100
+   },
+   "expected": {
+    "result": 7,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 100,
+      "text": null,
+      "nullText": false,
+      "result": 7
+     }
+    ],
+    "units": [
+     73,
+     110,
+     105,
+     116,
+     105,
+     97,
+     108,
+     0,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": [],
+    "units": [
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 3
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 3,
+      "text": null,
+      "nullText": false,
+      "result": 2
+     }
+    ],
+    "units": [
+     73,
+     110,
+     0,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 1
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 1,
+      "text": null,
+      "nullText": false,
+      "result": 0
+     }
+    ],
+    "units": [
+     0,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": -1
+   },
+   "expected": {
+    "result": 7,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": -1,
+      "text": null,
+      "nullText": false,
+      "result": 7
+     }
+    ],
+    "units": [
+     73,
+     110,
+     105,
+     116,
+     105,
+     97,
+     108,
+     0,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "set-text",
+   "args": {
+    "target": "A",
+    "which": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 12,
+      "wParam": 0,
+      "text": "Form1",
+      "nullText": false,
+      "result": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "text-length",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 14,
+      "wParam": 0,
+      "text": null,
+      "nullText": false,
+      "result": 5
+     }
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 400
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 400,
+      "text": null,
+      "nullText": false,
+      "result": 5
+     }
+    ],
+    "units": [
+     70,
+     111,
+     114,
+     109,
+     49,
+     0,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "set-text",
+   "args": {
+    "target": "A",
+    "which": 2
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 12,
+      "wParam": 0,
+      "text": "Café ✓ 😀",
+      "nullText": false,
+      "result": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "text-length",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 9,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 14,
+      "wParam": 0,
+      "text": null,
+      "nullText": false,
+      "result": 9
+     }
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 400
+   },
+   "expected": {
+    "result": 9,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 400,
+      "text": null,
+      "nullText": false,
+      "result": 9
+     }
+    ],
+    "units": [
+     67,
+     97,
+     102,
+     233,
+     32,
+     10003,
+     32,
+     55357,
+     56832,
+     0,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "set-text",
+   "args": {
+    "target": "A",
+    "which": 3
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 12,
+      "wParam": 0,
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "nullText": false,
+      "result": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "text-length",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 300,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 14,
+      "wParam": 0,
+      "text": null,
+      "nullText": false,
+      "result": 300
+     }
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 400
+   },
+   "expected": {
+    "result": 300,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 400,
+      "text": null,
+      "nullText": false,
+      "result": 300
+     }
+    ],
+    "units": [
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     0,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "set-text",
+   "args": {
+    "target": "A",
+    "which": -1
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 12,
+      "wParam": 0,
+      "text": null,
+      "nullText": true,
+      "result": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "text-length",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 14,
+      "wParam": 0,
+      "text": null,
+      "nullText": false,
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 400
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 400,
+      "text": null,
+      "nullText": false,
+      "result": 0
+     }
+    ],
+    "units": [
+     0,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "set-text",
+   "args": {
+    "target": "A",
+    "which": 4
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 12,
+      "wParam": 0,
+      "text": "Line1\r\nLine2",
+      "nullText": false,
+      "result": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "text-length",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 12,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 14,
+      "wParam": 0,
+      "text": null,
+      "nullText": false,
+      "result": 12
+     }
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 400
+   },
+   "expected": {
+    "result": 12,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 400,
+      "text": null,
+      "nullText": false,
+      "result": 12
+     }
+    ],
+    "units": [
+     76,
+     105,
+     110,
+     101,
+     49,
+     13,
+     10,
+     76,
+     105,
+     110,
+     101,
+     50,
+     0,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "set-text",
+   "args": {
+    "target": "A",
+    "which": 0
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 12,
+      "wParam": 0,
+      "text": "",
+      "nullText": false,
+      "result": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "text-length",
+   "args": {
+    "target": "A"
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 14,
+      "wParam": 0,
+      "text": null,
+      "nullText": false,
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 400
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 400,
+      "text": null,
+      "nullText": false,
+      "result": 0
+     }
+    ],
+    "units": [
+     0,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "set-text",
+   "args": {
+    "target": "A",
+    "which": 3
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 12,
+      "wParam": 0,
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "nullText": false,
+      "result": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "A",
+    "maximum": 10
+   },
+   "expected": {
+    "result": 9,
+    "error": 0,
+    "messages": [
+     {
+      "window": "A",
+      "msg": 13,
+      "wParam": 10,
+      "text": null,
+      "nullText": false,
+      "result": 9
+     }
+    ],
+    "units": [
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     120,
+     0,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "set-text",
+   "args": {
+    "target": "F",
+    "which": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": [
+     {
+      "window": "F",
+      "msg": 12,
+      "wParam": 0,
+      "text": "Form1",
+      "nullText": false,
+      "result": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "F",
+    "maximum": 100
+   },
+   "expected": {
+    "result": 5,
+    "error": 0,
+    "messages": [
+     {
+      "window": "F",
+      "msg": 13,
+      "wParam": 100,
+      "text": null,
+      "nullText": false,
+      "result": 5
+     }
+    ],
+    "units": [
+     70,
+     111,
+     114,
+     109,
+     49,
+     0,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "set-text",
+   "args": {
+    "target": "invalid",
+    "which": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 1400,
+    "messages": []
+   }
+  },
+  {
+   "kind": "text-length",
+   "args": {
+    "target": "invalid"
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "messages": []
+   }
+  },
+  {
+   "kind": "read-text",
+   "args": {
+    "target": "invalid",
+    "maximum": 100
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "messages": [],
+    "units": [
+     0,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535,
+     65535
+    ]
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "P",
+    "command": 2
+   },
+   "expected": {
+    "result": "F",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "P",
+    "command": 3
+   },
+   "expected": {
+    "result": "other",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "P",
+    "command": 4
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "P",
+    "command": 5
+   },
+   "expected": {
+    "result": "C1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "P",
+    "command": 6
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C1",
+    "command": 2
+   },
+   "expected": {
+    "result": "C2",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C1",
+    "command": 3
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C1",
+    "command": 4
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C1",
+    "command": 5
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C1",
+    "command": 6
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C2",
+    "command": 2
+   },
+   "expected": {
+    "result": "C3",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C2",
+    "command": 3
+   },
+   "expected": {
+    "result": "C1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C2",
+    "command": 4
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C2",
+    "command": 5
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C2",
+    "command": 6
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C3",
+    "command": 2
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C3",
+    "command": 3
+   },
+   "expected": {
+    "result": "C2",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C3",
+    "command": 4
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C3",
+    "command": 5
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C3",
+    "command": 6
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "A",
+    "command": 2
+   },
+   "expected": {
+    "result": "other",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "A",
+    "command": 3
+   },
+   "expected": {
+    "result": "F",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "A",
+    "command": 4
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "A",
+    "command": 5
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "A",
+    "command": 6
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "F",
+    "command": 2
+   },
+   "expected": {
+    "result": "A",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "F",
+    "command": 3
+   },
+   "expected": {
+    "result": "P",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "F",
+    "command": 4
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "F",
+    "command": 5
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "F",
+    "command": 6
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C1",
+    "command": 0
+   },
+   "expected": {
+    "result": "C1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C1",
+    "command": 1
+   },
+   "expected": {
+    "result": "C3",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C2",
+    "command": 0
+   },
+   "expected": {
+    "result": "C1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C2",
+    "command": 1
+   },
+   "expected": {
+    "result": "C3",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C3",
+    "command": 0
+   },
+   "expected": {
+    "result": "C1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "C3",
+    "command": 1
+   },
+   "expected": {
+    "result": "C3",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "A",
+    "command": 7
+   },
+   "expected": {
+    "result": "zero",
+    "error": 1443
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "A",
+    "command": 99
+   },
+   "expected": {
+    "result": "zero",
+    "error": 1443
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "invalid",
+    "command": 5
+   },
+   "expected": {
+    "result": "zero",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "get-window",
+   "args": {
+    "target": "zero",
+    "command": 5
+   },
+   "expected": {
+    "result": "zero",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "placement",
+   "args": {
+    "target": "A",
+    "length": 44
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "words": [
+     44,
+     0,
+     1,
+     -1,
+     -1,
+     -1,
+     -1,
+     10,
+     20,
+     110,
+     70,
+     -77
+    ]
+   }
+  },
+  {
+   "kind": "placement",
+   "args": {
+    "target": "A",
+    "length": 0
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "words": [
+     44,
+     0,
+     1,
+     -1,
+     -1,
+     -1,
+     -1,
+     10,
+     20,
+     110,
+     70,
+     -77
+    ]
+   }
+  },
+  {
+   "kind": "placement",
+   "args": {
+    "target": "F",
+    "length": 44
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "words": [
+     44,
+     0,
+     1,
+     -1,
+     -1,
+     -1,
+     -1,
+     30,
+     40,
+     330,
+     240,
+     -77
+    ]
+   }
+  },
+  {
+   "kind": "placement",
+   "args": {
+    "target": "C1",
+    "length": 44
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "words": [
+     44,
+     0,
+     1,
+     -1,
+     -1,
+     -1,
+     -1,
+     5,
+     6,
+     25,
+     16,
+     -77
+    ]
+   }
+  },
+  {
+   "kind": "placement",
+   "args": {
+    "target": "invalid",
+    "length": 44
+   },
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "words": [
+     44,
+     -77,
+     -77,
+     -77,
+     -77,
+     -77,
+     -77,
+     -77,
+     -77,
+     -77,
+     -77,
+     -77
+    ]
+   }
+  },
+  {
+   "kind": "system-menu",
+   "args": {
+    "target": "A",
+    "revert": 0,
+    "name": "none"
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "system-menu",
+   "args": {
+    "target": "C1",
+    "revert": 0,
+    "name": "none"
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "system-menu",
+   "args": {
+    "target": "invalid",
+    "revert": 0,
+    "name": "none"
+   },
+   "expected": {
+    "result": "zero",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "system-menu",
+   "args": {
+    "target": "F",
+    "revert": 0,
+    "name": "M1"
+   },
+   "expected": {
+    "result": "M1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "system-menu",
+   "args": {
+    "target": "F",
+    "revert": 0,
+    "name": "M1"
+   },
+   "expected": {
+    "result": "M1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61728,
+    "flags": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61456,
+    "flags": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61440,
+    "flags": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61472,
+    "flags": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61488,
+    "flags": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61536,
+    "flags": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61696,
+    "flags": 0
+   },
+   "expected": {
+    "result": -1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 0,
+    "flags": 0
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 0,
+    "flags": 1024
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 1,
+    "flags": 1024
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 2,
+    "flags": 1024
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 3,
+    "flags": 1024
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 4,
+    "flags": 1024
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 5,
+    "flags": 1024
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 6,
+    "flags": 1024
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 7,
+    "flags": 1024
+   },
+   "expected": {
+    "result": -1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61536,
+    "flags": 1
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61536,
+    "flags": 1
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61536,
+    "flags": 2
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61536,
+    "flags": 3
+   },
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61536,
+    "flags": 0
+   },
+   "expected": {
+    "result": 3,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61536,
+    "flags": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 6,
+    "flags": 1025
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M1",
+    "item": 61536,
+    "flags": 0
+   },
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "bad",
+    "item": 61536,
+    "flags": 0
+   },
+   "expected": {
+    "result": -1,
+    "error": 1401,
+    "messages": []
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "zero",
+    "item": 61536,
+    "flags": 0
+   },
+   "expected": {
+    "result": -1,
+    "error": 1401,
+    "messages": []
+   }
+  },
+  {
+   "kind": "system-menu",
+   "args": {
+    "target": "F",
+    "revert": 1,
+    "name": "none"
+   },
+   "expected": {
+    "result": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "system-menu",
+   "args": {
+    "target": "F",
+    "revert": 0,
+    "name": "M2"
+   },
+   "expected": {
+    "result": "M2",
+    "error": 0
+   }
+  },
+  {
+   "kind": "enable-item",
+   "args": {
+    "menu": "M2",
+    "item": 61536,
+    "flags": 0
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "layout",
+   "args": {
+    "thread": "zero"
+   },
+   "expected": {
+    "result": 67699721,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "layout",
+   "args": {
+    "thread": "current"
+   },
+   "expected": {
+    "result": 67699721,
+    "error": 0,
+    "messages": []
+   }
+  },
+  {
+   "kind": "layout",
+   "args": {
+    "thread": "invalid"
+   },
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "messages": []
+   }
+  }
+ ]
+}

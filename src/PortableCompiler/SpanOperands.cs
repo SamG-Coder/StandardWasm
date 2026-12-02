@@ -197,7 +197,14 @@ namespace PortableCompiler
                     spanType == SignatureTypes.ReadOnlyInt16Span ? 0x48 :
                     spanType == SignatureTypes.ReadOnlyInt32Span ? 0x4a :
                     spanType == SignatureTypes.ReadOnlyInt64Span ? 0x4c : 0;
-                if (indirect != 0 ? records[load] != LoadIndirect || records[load + 1] != indirect :
+                // A ReadOnlySpan<uint> element is read with ldind.u4 (see ManagedReferenceSignatures).
+                bool unsignedWord = indirect == 0x4a && records[load] == LoadIndirect && records[load + 1] == 0x4b;
+                // #273: a generic body reads its element with ldobj !T (CoreLib's Any1SearchValues<T, TImpl>
+                // reads values[0] as ldobj TImpl). When the TypeSpec closes over the span's own primitive
+                // element, it is the same read as the matching ldind.
+                bool genericRead = indirect != 0 && records[load] == LoadObject &&
+                    ElementLoadObject(bundle, image, layout, heaps, owner, context, methodArguments, objects, records[load + 1], spanType);
+                if (indirect != 0 ? (records[load] != LoadIndirect || records[load + 1] != indirect && !unsignedWord) && !genericRead :
                     records[load] != LoadObjectIndirect) return 0;
                 int vector = spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.ReadOnlyInt16Span ? SignatureTypes.Chars :
                     spanType == SignatureTypes.ReadOnlyByteSpan ? SignatureTypes.Bytes :
@@ -220,6 +227,19 @@ namespace PortableCompiler
                 records[lengthCall + 3] = spanType;
             }
             return 1;
+        }
+
+        // An ldobj TypeSpec token that names the read-only span's own primitive element type.
+        private static bool ElementLoadObject(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] objects, int token, int spanType)
+        {
+            if (((uint)token >> 24) != 0x1b) return false;
+            int location = ManagedReferenceSignatures.TypeSpecLocation(bundle, image, layout, heaps, owner, token & 0xffffff,
+                context, objects, methodArguments);
+            return spanType == SignatureTypes.ReadOnlyInt16Span ? location == SignatureTypes.Int16Location :
+                spanType == SignatureTypes.CharacterSpan ? location == SignatureTypes.CharacterLocation :
+                spanType == SignatureTypes.ReadOnlyInt32Span ? location == SignatureTypes.Int32Location :
+                spanType == SignatureTypes.ReadOnlyInt64Span && location == SignatureTypes.Int64Location;
         }
 
         private static int[] FindSlice(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
