@@ -316,5 +316,251 @@ namespace GdiFixture
             Stop();
             return result;
         }
+        // ---------------------------------------------------------------- part 2: attributes and textures
+
+        static IntPtr Attributes()
+        {
+            IntPtr* slot = stackalloc IntPtr[1];
+            GdipCreateImageAttributes(slot);
+            return slot[0];
+        }
+
+        static long DrawThrough(IntPtr g, IntPtr image, float x, float y, float width, float height, IntPtr attributes, long result)
+        {
+            int* size = stackalloc int[2];
+            GdipGetImageWidth(image, size);
+            GdipGetImageHeight(image, size + 1);
+            return Mix(result, GdipDrawImageRectRect(g, image, x, y, width, height, 0, 0, size[0], size[1], 2, attributes, IntPtr.Zero, IntPtr.Zero));
+        }
+
+        static void Identity(float* m)
+        {
+            for (int i = 0; i < 25; i++) m[i] = 0;
+            m[0] = 1; m[6] = 1; m[12] = 1; m[18] = 1; m[24] = 1;
+        }
+
+        public static long ColorMatrices()
+        {
+            long result = Start();
+            IntPtr source = Bitmap(10, 1, Argb);
+            int* colors = stackalloc int[10];
+            colors[0] = unchecked((int)0xffff0000); colors[1] = unchecked((int)0xff336699); colors[2] = unchecked((int)0x80336699); colors[3] = 0x40ffffff;
+            colors[4] = unchecked((int)0xff010203); colors[5] = unchecked((int)0xfffefdfc); colors[6] = 0x00ffffff; colors[7] = unchecked((int)0xc0808080);
+            colors[8] = unchecked((int)0xff7f7f7f); colors[9] = 0x7fff8040;
+            for (int i = 0; i < 10; i++) GdipBitmapSetPixel(source, i, 0, colors[i]);
+            float* m = stackalloc float[25];
+            IntPtr* slot = stackalloc IntPtr[1];
+            for (int variant = 0; variant < 7; variant++)
+            {
+                Identity(m);
+                int flags = 0;
+                if (variant == 1) { m[0] = 0.5f; m[6] = 0.5f; m[12] = 0.5f; }
+                if (variant == 2) m[18] = 0.5f;
+                if (variant == 3) { m[20] = 0.2f; m[21] = 0.1f; m[23] = -0.3f; }
+                if (variant >= 4 && variant <= 5)
+                {
+                    // ControlPaint's disabled-image matrix.
+                    for (int i = 0; i < 25; i++) m[i] = 0;
+                    m[0] = m[1] = m[2] = 0.2125f; m[5] = m[6] = m[7] = 0.2577f; m[10] = m[11] = m[12] = 0.0361f;
+                    m[18] = 1; m[20] = m[21] = m[22] = 0.38f; m[24] = 1;
+                    flags = variant == 5 ? 1 : 0;
+                }
+                if (variant == 6) { m[0] = 1f / 3; m[18] = 0.7f; m[5] = 0.25f; }
+                IntPtr attributes = Attributes();
+                result = Mix(result, GdipSetImageAttributesColorMatrix(attributes, 0, 1, m, null, flags));
+                IntPtr target = Bitmap(10, 1, Pargb);
+                GdipGetImageGraphicsContext(target, slot);
+                result = DrawThrough(slot[0], source, 0, 0, 10, 1, attributes, result);
+                GdipDeleteGraphics(slot[0]);
+                result = Raw(target, Pargb, result);
+                GdipDisposeImage(target);
+                result = Mix(result, GdipDisposeImageAttributes(attributes));
+            }
+            IntPtr bad = Attributes();
+            result = Mix(result, GdipSetImageAttributesColorMatrix(bad, 0, 1, null, null, 0));
+            result = Mix(result, GdipSetImageAttributesColorMatrix(bad, 5, 1, m, null, 0));
+            result = Mix(result, GdipSetImageAttributesColorMatrix(bad, 0, 1, m, null, 3));
+            GdipDisposeImageAttributes(bad);
+            GdipDisposeImage(source);
+            Stop();
+            return result;
+        }
+
+        public static long ColorKeysAndRemaps()
+        {
+            long result = Start();
+            IntPtr g = Open(12, 4, Background);
+            IntPtr two = Bitmap(2, 1, Argb);
+            GdipBitmapSetPixel(two, 0, 0, unchecked((int)0xffff0000));
+            GdipBitmapSetPixel(two, 1, 0, unchecked((int)0xff00ff00));
+            int* map = stackalloc int[4];
+            map[0] = unchecked((int)0xffff0000); map[1] = unchecked((int)0xff0000ff);
+            map[2] = unchecked((int)0xff00ff00); map[3] = 0x4000ff00;
+            float* m = stackalloc float[25];
+            Identity(m);
+            m[0] = 0; m[2] = 1; m[10] = 1; m[12] = 0;                                   // swap red and blue
+            IntPtr remapKey = Attributes();
+            result = Mix(result, GdipSetImageAttributesRemapTable(remapKey, 0, 1, 1, map));
+            result = Mix(result, GdipSetImageAttributesColorKeys(remapKey, 0, 1, unchecked((int)0xff0000f0), unchecked((int)0xff0000ff)));
+            result = DrawThrough(g, two, 0, 0, 2, 1, remapKey, result);
+            IntPtr matrixKey = Attributes();
+            GdipSetImageAttributesColorMatrix(matrixKey, 0, 1, m, null, 0);
+            GdipSetImageAttributesColorKeys(matrixKey, 0, 1, unchecked((int)0xff0000f0), unchecked((int)0xff0000ff));
+            result = DrawThrough(g, two, 3, 0, 2, 1, matrixKey, result);
+            IntPtr remapMatrix = Attributes();
+            GdipSetImageAttributesRemapTable(remapMatrix, 0, 1, 2, map);
+            GdipSetImageAttributesColorMatrix(remapMatrix, 0, 1, m, null, 0);
+            result = DrawThrough(g, two, 6, 0, 2, 1, remapMatrix, result);
+            // Bitmap-type settings replace the Default ones.
+            IntPtr typed = Attributes();
+            GdipSetImageAttributesColorMatrix(typed, 0, 1, m, null, 0);
+            GdipSetImageAttributesRemapTable(typed, 1, 1, 1, map);
+            result = DrawThrough(g, two, 9, 0, 2, 1, typed, result);
+            IntPtr four = Bitmap(4, 1, Argb);
+            GdipBitmapSetPixel(four, 0, 0, unchecked((int)0xff141e28)); GdipBitmapSetPixel(four, 1, 0, unchecked((int)0x80141e28));
+            GdipBitmapSetPixel(four, 2, 0, unchecked((int)0xff0a1428)); GdipBitmapSetPixel(four, 3, 0, unchecked((int)0xff15201e));
+            IntPtr keys = Attributes();
+            GdipSetImageAttributesColorKeys(keys, 0, 1, 0x000a141e, 0x00141e28);
+            result = DrawThrough(g, four, 0, 2, 4, 1, keys, result);
+            result = Mix(result, GdipSetImageAttributesColorKeys(keys, 0, 0, 0, 0));        // disabled again
+            result = DrawThrough(g, four, 5, 2, 4, 1, keys, result);
+            result = Mix(result, GdipSetImageAttributesRemapTable(keys, 0, 1, 0, map));
+            GdipDisposeImageAttributes(remapKey); GdipDisposeImageAttributes(matrixKey); GdipDisposeImageAttributes(remapMatrix);
+            GdipDisposeImageAttributes(typed); GdipDisposeImageAttributes(keys);
+            GdipDisposeImage(two); GdipDisposeImage(four);
+            result = Mix(result, GdipDeleteGraphics(g));
+            Stop();
+            return Mix(result, Canvas.Close());
+        }
+
+        public static long WrapModes()
+        {
+            long result = Start();
+            IntPtr g = Open(26, 7, Background);
+            IntPtr source = Pattern(Argb);
+            for (int wrap = 0; wrap <= 4; wrap++)
+            {
+                IntPtr attributes = Attributes();
+                result = Mix(result, GdipSetImageAttributesWrapMode(attributes, wrap, unchecked((int)0x80ffffff), 0));
+                result = DrawThrough(g, source, wrap * 5, 0, 5, 4, attributes, result);
+                GdipSetInterpolationMode(g, 5);
+                result = DrawThrough(g, source, wrap * 5, 4, 5, 3, attributes, result);
+                GdipSetInterpolationMode(g, 3);
+                GdipDisposeImageAttributes(attributes);
+            }
+            IntPtr none = Attributes();
+            result = DrawThrough(g, source, 25, 0, 1, 7, none, result);
+            result = Mix(result, GdipSetImageAttributesWrapMode(none, 5, 0, 0));
+            GdipDisposeImageAttributes(none);
+            GdipDisposeImage(source);
+            result = Mix(result, GdipDeleteGraphics(g));
+            Stop();
+            return Mix(result, Canvas.Close());
+        }
+
+        public static long TextureBrushes()
+        {
+            long result = Start();
+            IntPtr g = Open(30, 10, Background);
+            IntPtr source = Pattern(Argb);
+            IntPtr* slot = stackalloc IntPtr[3];
+            for (int wrap = 0; wrap <= 4; wrap++)
+            {
+                result = Mix(result, GdipCreateTexture(source, wrap, slot));
+                result = Mix(result, GdipFillRectangle(g, slot[0], wrap * 6, 0, 6, 7));
+                GdipDeleteBrush(slot[0]);
+            }
+            result = Mix(result, GdipCreateTexture(source, 5, slot));
+            GdipCreateTexture(source, 0, slot);
+            GdipCreateMatrix2(1, 0, 0, 1, 2, -1, slot + 1);
+            result = Mix(result, GdipSetTextureTransform(slot[0], slot[1]));
+            GdipCreateMatrix(slot + 2);
+            result = Mix(result, GdipGetTextureTransform(slot[0], slot[2]));
+            float* elements = stackalloc float[6];
+            GdipGetMatrixElements(slot[2], elements);
+            for (int i = 0; i < 6; i++) result = Mix(result, Bits(elements[i]));
+            result = Mix(result, GdipFillRectangle(g, slot[0], 0, 7, 30, 3));
+            IntPtr pen = IntPtr.Zero;
+            IntPtr* penSlot = stackalloc IntPtr[1];
+            result = Mix(result, GdipCreatePen2(slot[0], 1, 2, penSlot));
+            pen = penSlot[0];
+            result = Mix(result, GdipDrawLine(g, pen, 0, 8, 29, 8));
+            GdipDeletePen(pen);
+            GdipDeleteMatrix(slot[1]); GdipDeleteMatrix(slot[2]);
+            result = Mix(result, GdipDeleteBrush(slot[0]));
+            GdipDisposeImage(source);
+            result = Mix(result, GdipDeleteGraphics(g));
+            Stop();
+            return Mix(result, Canvas.Close());
+        }
+
+        public static long PropertyItems()
+        {
+            long result = Start();
+            IntPtr bitmap = Pattern(Argb);
+            int* size = stackalloc int[1];
+            byte* item = stackalloc byte[64];
+            *size = 1234;
+            result = Mix(result, GdipGetPropertyItemSize(bitmap, 0x0320, size));
+            result = Mix(result, *size);
+            result = Mix(result, GdipGetPropertyItem(bitmap, 0x0320, 64, item));
+            result = Mix(result, GdipGetPropertyItemSize(bitmap, 0x0320, null));
+            GdipDisposeImage(bitmap);
+            Stop();
+            return result;
+        }
+        // Texture brushes under scaling transforms, sampled by the graphics' interpolation mode.
+        public static long ScaledTextures()
+        {
+            long result = Start();
+            IntPtr g = Open(24, 12, Background);
+            IntPtr source = Pattern(Argb);
+            IntPtr* slot = stackalloc IntPtr[2];
+            GdipCreateTexture(source, 0, slot);
+            GdipCreateMatrix2(2, 0, 0, 2, 1, 0, slot + 1);
+            result = Mix(result, GdipSetTextureTransform(slot[0], slot[1]));
+            result = Mix(result, GdipFillRectangle(g, slot[0], 0, 0, 12, 6));
+            GdipDeleteMatrix(slot[1]);
+            GdipCreateMatrix2(1.5f, 0, 0, 0.75f, 0.5f, 0.25f, slot + 1);
+            GdipSetTextureTransform(slot[0], slot[1]);
+            result = Mix(result, GdipFillRectangle(g, slot[0], 12, 0, 12, 6));
+            GdipDeleteMatrix(slot[1]);
+            GdipSetInterpolationMode(g, 5);
+            GdipCreateMatrix2(3, 0, 0, 2, 0, 0, slot + 1);
+            GdipSetTextureTransform(slot[0], slot[1]);
+            result = Mix(result, GdipFillRectangle(g, slot[0], 0, 6, 24, 6));
+            GdipDeleteMatrix(slot[1]);
+            GdipDeleteBrush(slot[0]);
+            GdipDisposeImage(source);
+            result = Mix(result, GdipDeleteGraphics(g));
+            Stop();
+            return Mix(result, Canvas.Close());
+        }
+        // Texture brushes under mirroring (negative-scale) transforms.
+        public static long MirroredTextures()
+        {
+            long result = Start();
+            IntPtr g = Open(24, 8, Background);
+            IntPtr source = Pattern(Argb);
+            IntPtr* slot = stackalloc IntPtr[2];
+            GdipCreateTexture(source, 0, slot);
+            GdipCreateMatrix2(-1, 0, 0, 1, 12, 0, slot + 1);
+            result = Mix(result, GdipSetTextureTransform(slot[0], slot[1]));
+            result = Mix(result, GdipFillRectangle(g, slot[0], 0, 0, 12, 4));
+            GdipDeleteMatrix(slot[1]);
+            GdipCreateMatrix2(-2, 0, 0, -1.5f, 11, 7.5f, slot + 1);
+            GdipSetTextureTransform(slot[0], slot[1]);
+            result = Mix(result, GdipFillRectangle(g, slot[0], 12, 0, 12, 8));
+            GdipDeleteMatrix(slot[1]);
+            GdipCreateMatrix2(1.5f, 0, 0, -1, 0.5f, 3, slot + 1);
+            GdipSetTextureTransform(slot[0], slot[1]);
+            result = Mix(result, GdipFillRectangle(g, slot[0], 0, 4, 12, 4));
+            GdipDeleteMatrix(slot[1]);
+            GdipDeleteBrush(slot[0]);
+            GdipDisposeImage(source);
+            result = Mix(result, GdipDeleteGraphics(g));
+            Stop();
+            return Mix(result, Canvas.Close());
+        }
     }
 }
