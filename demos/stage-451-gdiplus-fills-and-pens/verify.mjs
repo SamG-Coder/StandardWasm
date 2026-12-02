@@ -29,6 +29,15 @@ import { runGdiPlusStage } from "../stage-450-gdiplus-graphics-state/gdiplus-sta
     assert.equal(call("GdipDrawLine", graphics, pen, 0, 0, 7, 3), 0);
     assert.equal(call("GdipDrawLine", graphics, pen, 0, 3, 7, 0), 0);
     assert.deepEqual(reports, ["antialiased strokes"]);
+    const strict = createGdiplusHost({ gdi, strictApproximations: true });
+    const strictCall = (name, ...args) => strict.registry["gdiplus!" + name](state, ...args);
+    assert.equal(strictCall("GdiplusStartup", 8, 16, 0), 0);
+    assert.equal(strictCall("GdipCreateFromHDC", dc, 52), 0);
+    assert.equal(strictCall("GdipCreatePen1", 0xff000000 | 0, 1, 2, 56), 0);
+    assert.equal(strictCall("GdipDrawLine", view.getUint32(52, true), view.getUint32(56, true), 0, 0, 7, 3), 0); // aliased: exact
+    assert.equal(strictCall("GdipSetSmoothingMode", view.getUint32(52, true), 4), 0);
+    assert.throws(() => strictCall("GdipDrawLine", view.getUint32(52, true), view.getUint32(56, true), 0, 0, 7, 3),
+        /antialiased strokes is approximate, not Windows-exact, and strictApproximations is set/);
     gdi.registry["gdi32!SelectObject"](state, dc, previous);
     const fresh = gdi.registry["gdi32!CreateCompatibleDC"](state, 0);
     assert.equal(call("GdipCreateFromHDC", fresh, 40), 0);
