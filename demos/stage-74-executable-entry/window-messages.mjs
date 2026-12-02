@@ -69,6 +69,10 @@ export function threadMessageQueue(windows) {
 
 function createQueue(windows) {
     const messages = [];
+    // Stage 374: hardware input (keyboard events from the browser) waits in its own queue, which
+    // GetMessage reads after posted messages, as Microsoft documents. A WM_CHAR that
+    // TranslateMessage posts is therefore retrieved before a key release that already arrived.
+    const inputs = [];
     const maximumPostedMessages = 10000;
     const waiters = [];
     let seenDestructions = windows.getDestroyedWindowCount();
@@ -86,10 +90,12 @@ function createQueue(windows) {
         const count = windows.getDestroyedWindowCount();
         if (count === seenDestructions) return;
         seenDestructions = count;
-        let live = 0;
-        for (const entry of messages)
-            if (entry.hwnd === 0 || windows.hasWindow(entry.hwnd)) messages[live++] = entry;
-        messages.length = live;
+        for (const list of [messages, inputs]) {
+            let live = 0;
+            for (const entry of list)
+                if (entry.hwnd === 0 || windows.hasWindow(entry.hwnd)) list[live++] = entry;
+            list.length = live;
+        }
     }
 
     function wake() {
@@ -110,6 +116,15 @@ function createQueue(windows) {
             wake();
             return true;
         },
+        // Host input for a window: a keystroke the browser delivered.
+        // retrieved runs when the message is removed: the thread key state changes then, as on
+        // Windows, where GetKeyState reflects the input messages already retrieved.
+        postInput(hwnd, message, wParam, lParam, retrieved) {
+            pruneDestroyedTargets();
+            inputs.push({ hwnd: hwnd >>> 0, message: message >>> 0, wParam: wParam >>> 0, lParam: lParam | 0,
+                time: performance.now() >>> 0, retrieved });
+            wake();
+        },
         // PostQuitMessage sets a flag rather than posting. A later request replaces the exit code.
         quit(code) {
             quitCode = code | 0;
@@ -117,8 +132,8 @@ function createQueue(windows) {
         },
         // The next message a PeekMessageW/GetMessageW with these filters retrieves, or null.
         // filter is an HWND, 0 for any, or 0xffffffff for thread messages only. The Windows
-        // oracle (Stage 370) fixes the order: posted messages, then WM_QUIT once no posted
-        // message remains at all (regardless of the HWND and range filters, and only when
+        // oracle (Stage 370) fixes the order: posted messages, then (Stage 374, from the documented
+        // order) host keyboard input, then WM_QUIT once no posted message or input remains at all (regardless of the HWND and range filters, and only when
         // QS_POSTMESSAGE is eligible), then synthesized WM_PAINT. PM_REMOVE consumes a post or
         // the quit request but never a WM_PAINT, which stays until the window is validated.
         take(filter, minimum, maximum, queueStatus, remove) {
@@ -135,7 +150,19 @@ function createQueue(windows) {
                 if (remove) messages.splice(index, 1);
                 return entry;
             }
-            if (postedEligible && quitCode !== null && messages.length === 0) {
+            const keyEligible = queueStatus === 0 || (queueStatus & 0x01) !== 0; // QS_KEY
+            const input = !keyEligible || threadOnly ? -1 : inputs.findIndex(({ hwnd, message }) =>
+                (allMessages || (message >= minimum && message <= maximum)) &&
+                (filter === 0 || hwnd === filter || windows.isWindowChild(filter, hwnd)));
+            if (input >= 0) {
+                const entry = inputs[input];
+                if (remove) {
+                    inputs.splice(input, 1);
+                    entry.retrieved?.();
+                }
+                return entry;
+            }
+            if (postedEligible && quitCode !== null && messages.length === 0 && inputs.length === 0) {
                 const entry = { hwnd: 0, message: quitMessage, wParam: quitCode >>> 0, lParam: 0, time: performance.now() >>> 0 };
                 if (remove) quitCode = null;
                 return entry;
