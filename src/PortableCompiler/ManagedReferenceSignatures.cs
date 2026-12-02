@@ -122,6 +122,7 @@ namespace PortableCompiler
                     return methodArguments != null && token < methodArguments.Length ? methodArguments[token] : -2;
                 if (element == 0x13)
                 {
+                    if (substitutions == null && context == CharacterSpan && token == 0) return GenericScalar.Key(3);
                     if (substitutions == null) return ObjectLayouts.Argument(objects, context, token);
                     return token < substitutions.Length ? substitutions[token] : -2;
                 }
@@ -133,7 +134,7 @@ namespace PortableCompiler
             {
                 int item = Read(bundle, image, layout, heaps, owner, next, end, context, objects, depth + 1, substitutions, methodArguments);
                 if (item < 0) return item;
-                if (IsSpan(item)) return -2; // Byref-like values cannot be array elements.
+                if (IsSpan(item) || item == Vector128Word) return -2; // Byref-like values and Vector128<UInt16> (Stage 323) are not array elements.
                 if (SimdVectors.IsSimd(item)) return -2; // decision 0105: vector arrays are not lowered
                 if (item == WideTuples.Tuple) return WideTuples.TupleArray;
                 if (item == WideTuples.Value || item == WideTuples.TupleArray) return -2;
@@ -157,9 +158,12 @@ namespace PortableCompiler
             }
             if (head[1] == 0x11 && count == 1)
             {
+                if (arguments[0] == GenericScalar.Key(7) && VectorLaneCount.IsVector128(image, layout, heaps, head[0]))
+                    return Vector128Layouts.ProvesWordStorage(bundle) ? Vector128Word : -2;
                 int type = arguments[0] == ObjectLayouts.ObjectReference ? ObjectSpan :
                     arguments[0] == GenericScalar.Key(3) ? CharacterSpan :
                     arguments[0] == GenericScalar.Key(5) ? ReadOnlyByteSpan :
+                    arguments[0] == GenericScalar.Key(6) ? ReadOnlyInt16Span :
                     arguments[0] == GenericScalar.Key(8) ? ReadOnlyInt32Span : 0;
                 if (type != 0 && SpanMetadata.IsDefinition(image, layout, heaps, head[0])) return type;
                 if (type == CharacterSpan && SpanMetadata.IsDefinition(image, layout, heaps, head[0], writable: true))

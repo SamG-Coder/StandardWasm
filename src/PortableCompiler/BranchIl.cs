@@ -171,6 +171,7 @@ namespace PortableCompiler
         internal const int NativeConstant = 434;
         // BitOperations.LeadingZeroCount/TrailingZeroCount/PopCount: [value] -> [int32]; see BitOperationMembers.
         internal const int BitCount = 435;
+        internal const int Vector128WordCall = 260;
         internal const int OffsetCharacterLocation = 168; // 167 is reserved for the constrained span integration.
         internal const int ProvenNativeZero = 2;
         internal const int MethodSpecCallvirt = 2;
