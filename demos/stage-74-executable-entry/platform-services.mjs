@@ -9,6 +9,7 @@
 // platform.win32FileSystem, whose mount holds the files of file-host.mjs (decision 0119).
 import { windowsPointers } from "../../scripts/native-imports.mjs";
 import { createAdvapiRegistry } from "./advapi-host.mjs";
+import { createCommonControlsRegistry } from "./comctl-host.mjs";
 import { createFileRegistry } from "./file-host.mjs";
 import { createKernel32Registry } from "./kernel32-host.mjs";
 import { createOleRegistry } from "./ole-host.mjs";
@@ -16,5 +17,6 @@ export { createWindowState } from "./window-state.mjs";
 
 export function createPlatformServices({ windows, apartment = "sta", registry, filesystem }) {
     return { ...windowsPointers, ...createKernel32Registry({ windows }), ...createOleRegistry({ apartment }),
-        ...createAdvapiRegistry(registry ? { snapshot: registry } : {}), ...createFileRegistry({ filesystem }) };
+        ...createAdvapiRegistry(registry ? { snapshot: registry } : {}), ...createFileRegistry({ filesystem }),
+        ...createCommonControlsRegistry() };
 }
