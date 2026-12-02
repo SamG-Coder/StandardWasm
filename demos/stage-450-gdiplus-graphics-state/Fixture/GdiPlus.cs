@@ -115,6 +115,20 @@ namespace GdiFixture
         [DllImport("gdiplus")] public static extern int GdipDrawImageRectRect(IntPtr graphics, IntPtr image, float dx, float dy, float dw, float dh,
             float sx, float sy, float sw, float sh, int unit, IntPtr attributes, IntPtr callback, IntPtr callbackData);
 
+        // Image attributes, textures and property items (Stage 452, part 2).
+        [DllImport("gdiplus")] public static extern int GdipCreateImageAttributes(IntPtr* attributes);
+        [DllImport("gdiplus")] public static extern int GdipDisposeImageAttributes(IntPtr attributes);
+        [DllImport("gdiplus")] public static extern int GdipSetImageAttributesColorMatrix(IntPtr attributes, int type, int enable, float* matrix, float* gray, int flags);
+        [DllImport("gdiplus")] public static extern int GdipSetImageAttributesColorKeys(IntPtr attributes, int type, int enable, int low, int high);
+        [DllImport("gdiplus")] public static extern int GdipSetImageAttributesRemapTable(IntPtr attributes, int type, int enable, int count, int* map);
+        [DllImport("gdiplus")] public static extern int GdipSetImageAttributesWrapMode(IntPtr attributes, int wrap, int argb, int clamp);
+        [DllImport("gdiplus")] public static extern int GdipCreateTexture(IntPtr image, int wrap, IntPtr* brush);
+        [DllImport("gdiplus")] public static extern int GdipSetTextureTransform(IntPtr brush, IntPtr matrix);
+        [DllImport("gdiplus")] public static extern int GdipGetTextureTransform(IntPtr brush, IntPtr matrix);
+        [DllImport("gdiplus")] public static extern int GdipCreateMatrix2(float m11, float m12, float m21, float m22, float dx, float dy, IntPtr* matrix);
+        [DllImport("gdiplus")] public static extern int GdipGetPropertyItemSize(IntPtr image, int id, int* size);
+        [DllImport("gdiplus")] public static extern int GdipGetPropertyItem(IntPtr image, int id, int size, byte* item);
+
         static IntPtr token;
 
         // GdiplusStartupInput { GdiplusVersion = 1, DebugEventCallback = null,
