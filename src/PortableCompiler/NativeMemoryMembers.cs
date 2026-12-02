@@ -20,7 +20,14 @@ namespace PortableCompiler
         internal const int Alloc = 1, AllocCount = 2, AllocZeroed = 3, AllocZeroedCount = 4, AlignedAlloc = 5,
             AlignedRealloc = 6, AlignedFree = 7, Free = 8, Realloc = 9, Clear = 10, Fill = 11, Copy = 12,
             // Decision 0105: System.Buffer.MemoryCopy(void*, void*, (u)long destinationSizeInBytes, (u)long sourceBytesToCopy).
-            BufferCopy = 13;
+            BufferCopy = 13,
+            // Decision 0131: allocator P/Invokes served by this heap (NativeHeapImports).
+            // _aligned_malloc: AlignedAlloc, but a bad alignment fast-fails as in ucrt.
+            AlignedAllocStrict = 14,
+            // LocalAlloc(flags, bytes): LMEM_FIXED or LPTR; LocalFree(handle) returns NULL.
+            LocalAllocFlags = 15, LocalFreeHandle = 16,
+            // SysAllocStringLen(source, length) and SysFreeString(bstr): the BSTR layout.
+            BstrAllocLength = 17, BstrFree = 18;
         internal const int Capacity = 1400;
         // The heap's control-block address lives in this module global (StaticFields registry).
         internal const int HeapOwner = int.MaxValue - 3;
@@ -83,10 +90,12 @@ namespace PortableCompiler
         }
 
         internal static int Arity(int member) =>
-            member == AlignedFree || member == Free || member == Alloc || member == AllocZeroed ? 1 :
+            member == AlignedFree || member == Free || member == Alloc || member == AllocZeroed ||
+            member == LocalFreeHandle || member == BstrFree ? 1 :
             member == AlignedRealloc || member == Fill || member == Copy ? 3 : member == BufferCopy ? 4 : 2;
 
-        internal static bool Returns(int member) => member <= Realloc && member != AlignedFree && member != Free;
+        internal static bool Returns(int member) => member <= Realloc && member != AlignedFree && member != Free ||
+            member == AlignedAllocStrict || member == LocalAllocFlags || member == LocalFreeHandle || member == BstrAllocLength;
 
         // The stack type of operand `index`: MemoryCopy's two sizes are 64-bit; the rest are wasm32 native ints.
         internal static bool WideOperand(int member, int index) => member == BufferCopy && index >= 2;
@@ -178,11 +187,41 @@ namespace PortableCompiler
             }
             if (member == Free || member == AlignedFree)
                 return NativeHeapWasm.Release(code, used, heap, arguments[0], scratch);
-            bool aligned = member == AlignedAlloc || member == AlignedRealloc;
-            int alignment = aligned ? arguments[member == AlignedAlloc ? 1 : 2] : -1;
+            if (member == LocalFreeHandle || member == BstrFree)
+            {
+                int address = arguments[0];
+                if (member == BstrFree)
+                {
+                    // A BSTR points just past its 4-byte length prefix; NULL stays NULL (a no-op).
+                    used = Get(code, used, address);
+                    code[used++] = 0x04; code[used++] = 0x40; // if
+                    used = Get(code, used, address);
+                    used = BranchWasm.Const(code, used, 4);
+                    code[used++] = 0x6b; // i32.sub
+                    used = BranchWasm.Local(code, used, 0x21, address);
+                    code[used++] = 0x0b;
+                }
+                used = NativeHeapWasm.Release(code, used, heap, address, scratch);
+                if (member == BstrFree) return used;
+                // LocalFree returns NULL on success (and for NULL).
+                used = BranchWasm.Const(code, used, 0);
+                return BranchWasm.Local(code, used, 0x21, result);
+            }
+            if (member == LocalAllocFlags)
+            {
+                // Only LMEM_FIXED (0) and LPTR/LMEM_ZEROINIT (0x40) return a pointer; any other flag
+                // asks for a moveable handle, which is not modelled.
+                used = Get(code, used, arguments[0]);
+                used = BranchWasm.Const(code, used, ~0x40);
+                code[used++] = 0x71; // i32.and
+                code[used++] = 0x04; code[used++] = 0x40; code[used++] = 0x00; code[used++] = 0x0b; // if: unreachable
+            }
+            bool aligned = member == AlignedAlloc || member == AlignedRealloc || member == AlignedAllocStrict;
+            int alignment = aligned ? arguments[member == AlignedRealloc ? 2 : 1] : -1;
             if (aligned)
             {
-                // alignment == 0 || (alignment & (alignment - 1)) != 0 -> ArgumentException
+                // alignment == 0 || (alignment & (alignment - 1)) != 0 -> ArgumentException, or for
+                // _aligned_malloc the ucrt invalid-parameter fast-fail (a trap).
                 used = Get(code, used, alignment);
                 code[used++] = 0x45; // i32.eqz
                 used = Get(code, used, alignment);
@@ -191,7 +230,11 @@ namespace PortableCompiler
                 code[used++] = 0x6b; // i32.sub
                 code[used++] = 0x71; // i32.and
                 code[used++] = 0x72; // i32.or
-                used = ExceptionTagsWasm.ThrowIf(code, used, ExceptionTagsWasm.ArgumentTag);
+                if (member == AlignedAllocStrict)
+                {
+                    code[used++] = 0x04; code[used++] = 0x40; code[used++] = 0x00; code[used++] = 0x0b; // if: unreachable
+                }
+                else used = ExceptionTagsWasm.ThrowIf(code, used, ExceptionTagsWasm.ArgumentTag);
             }
             bool reallocate = member == Realloc || member == AlignedRealloc;
             int size = scratch[NativeHeapWasm.Size];
@@ -211,7 +254,21 @@ namespace PortableCompiler
                 used = Get(code, used, arguments[1]);
                 code[used++] = 0x6c; // i32.mul
             }
-            else used = Get(code, used, arguments[reallocate ? 1 : 0]);
+            else if (member == BstrAllocLength)
+            {
+                // 4-byte length prefix + 2 bytes per character + a 2-byte NUL. A length whose byte
+                // size passes 32 bits cannot be allocated: Windows returns NULL, here it traps.
+                used = Get(code, used, arguments[1]);
+                used = BranchWasm.Const(code, used, 0x7ffffffc);
+                code[used++] = 0x4f; // i32.ge_u
+                code[used++] = 0x04; code[used++] = 0x40; code[used++] = 0x00; code[used++] = 0x0b; // if: unreachable
+                used = Get(code, used, arguments[1]);
+                used = BranchWasm.Const(code, used, 1);
+                code[used++] = 0x74; // i32.shl
+                used = BranchWasm.Const(code, used, 6);
+                code[used++] = 0x6a; // i32.add
+            }
+            else used = Get(code, used, arguments[reallocate || member == LocalAllocFlags ? 1 : 0]);
             // .NET allocates one byte for a zero-byte request, so success never returns null.
             used = BranchWasm.Local(code, used, 0x22, size);
             code[used++] = 0x45;
@@ -233,9 +290,50 @@ namespace PortableCompiler
             else used = BranchWasm.Const(code, used, DefaultAlignment);
             used = BranchWasm.Local(code, used, 0x21, alignmentLocal);
             used = reallocate ? NativeHeapWasm.Resize(code, used, heap, arguments[0], scratch)
-                : NativeHeapWasm.Allocate(code, used, heap, scratch, member == AllocZeroed || member == AllocZeroedCount);
+                : NativeHeapWasm.Allocate(code, used, heap, scratch,
+                    member == AllocZeroed || member == AllocZeroedCount || member == LocalAllocFlags);
+            if (member == BstrAllocLength) return WriteBstr(code, used, arguments, result, scratch);
             used = Get(code, used, scratch[NativeHeapWasm.Result]);
             return BranchWasm.Local(code, used, 0x21, result);
+        }
+
+        // SysAllocStringLen's layout in the new block: [uint32 byte length][length chars][NUL].
+        // The characters are copied when the source is non-null (Windows leaves them undefined
+        // otherwise). The BSTR is the address of the first character. `result` shares its local
+        // with the source operand, so it is written last.
+        private static int WriteBstr(byte[] code, int used, int[] arguments, int result, int[] scratch)
+        {
+            int block = scratch[NativeHeapWasm.Result];
+            used = Get(code, used, block);
+            used = ByteLength(code, used, arguments[1]);
+            code[used++] = 0x36; code[used++] = 2; code[used++] = 0; // i32.store [block]
+            used = Get(code, used, arguments[0]);
+            code[used++] = 0x04; code[used++] = 0x40; // if (source != 0)
+            used = Get(code, used, block);
+            used = BranchWasm.Const(code, used, 4);
+            code[used++] = 0x6a;
+            used = Get(code, used, arguments[0]);
+            used = ByteLength(code, used, arguments[1]);
+            code[used++] = 0xfc; code[used++] = 10; code[used++] = 0; code[used++] = 0; // memory.copy
+            code[used++] = 0x0b;
+            used = Get(code, used, block);
+            used = ByteLength(code, used, arguments[1]);
+            code[used++] = 0x6a;
+            used = BranchWasm.Const(code, used, 0);
+            code[used++] = 0x3b; code[used++] = 1; code[used++] = 4; // i32.store16 [block + bytes + 4]
+            used = Get(code, used, block);
+            used = BranchWasm.Const(code, used, 4);
+            code[used++] = 0x6a;
+            return BranchWasm.Local(code, used, 0x21, result);
+        }
+
+        // [] -> [length * 2]
+        private static int ByteLength(byte[] code, int used, int length)
+        {
+            used = Get(code, used, length);
+            used = BranchWasm.Const(code, used, 1);
+            code[used++] = 0x74; // i32.shl
+            return used;
         }
 
         // Traps when address == 0 && length != 0.

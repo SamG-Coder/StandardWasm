@@ -698,7 +698,8 @@ namespace PortableCompiler
                     nativeDescription = NativeThunks.Describe(image, heaps, layout, source, nativeKind,
                         nativeModule, nativeName, nativeTypes, nativeShape, bundle, owner);
                     if (nativeDescription < 0) return nativeDescription;
-                    if (nativeKind == NativeThunks.SymbolLookup || nativeKind == NativeThunks.LocalePointerInvoke)
+                    if (nativeKind == NativeThunks.SymbolLookup || nativeKind == NativeThunks.LocalePointerInvoke ||
+                        nativeKind == NativeThunks.HeapInvoke)
                         hostUse[0] = hostUse[0] | WasmImports.Memory;
                     body[0] = 0;
                     body[1] = NativeThunks.RecordCount(nativeShape[0], nativeShape[2] != 0, nativeKind);
@@ -834,6 +835,14 @@ namespace PortableCompiler
                             location[0] = owner; location[1] = source; location[2] = 0;
                             return functions;
                         }
+                    }
+                    else if (nativeKind == NativeThunks.HeapInvoke)
+                    {
+                        // Decision 0131: the module's own heap serves the allocator entry.
+                        int heapGlobal = StaticFields.Register(globals, NativeMemoryMembers.HeapOwner, 0, I32);
+                        if (heapGlobal < 0) return heapGlobal;
+                        NativeThunks.HeapRecords(records, parameters,
+                            NativeHeapImports.Identify(image, heaps, layout, source), heapGlobal);
                     }
                     else if (nativeKind != NativeThunks.None)
                     {

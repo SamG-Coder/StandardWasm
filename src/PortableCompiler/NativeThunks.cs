@@ -26,7 +26,9 @@ namespace PortableCompiler
     // else is a located -2.
     internal static class NativeThunks
     {
-        internal const int None = 0, PlatformInvoke = 1, InternalCall = 2, SymbolLookup = 3, LocalePointerInvoke = 4;
+        internal const int None = 0, PlatformInvoke = 1, InternalCall = 2, SymbolLookup = 3, LocalePointerInvoke = 4,
+            // Decision 0131: an allocator entry served by the module's own heap (NativeHeapImports).
+            HeapInvoke = 5;
         // A by-value value type defined in the calling assembly (#329, decision 0107). Describe
         // cannot see the lowered type, so LinkNativeThunk resolves the marker: an enum crosses as
         // its underlying integer, and a one-word Win32 wrapper (HWND, BOOL, WPARAM, LRESULT) as
@@ -40,6 +42,7 @@ namespace PortableCompiler
             if ((MethodDefinitions.ReadColumn(image, layout, row, 2) & PinvokeImpl) != 0)
             {
                 if (IsSymbolLookup(image, heaps, layout, row)) return SymbolLookup;
+                if (NativeHeapImports.Identify(image, heaps, layout, row) != 0) return HeapInvoke;
                 return MonoLocaleMetadata.IsPredefinedLocale(image, heaps, layout, row) ? LocalePointerInvoke : PlatformInvoke;
             }
             if ((MethodDefinitions.ReadColumn(image, layout, row, 1) & InternalCallFlag) != 0) return InternalCall;
@@ -79,6 +82,7 @@ namespace PortableCompiler
 
         // Records for n parameters: 10 for the presence checks, then the forwarding call.
         internal static int RecordCount(int parameters, bool setLastError, int kind) =>
+            kind == HeapInvoke ? parameters + 2 :
             10 + parameters + 2 + (kind == SymbolLookup ? 8 : setLastError ? 2 : 0);
 
         // Describes the import for row: module and name (UTF-8) into module/name, the parameters'
@@ -114,7 +118,7 @@ namespace PortableCompiler
                 if (words && kind != PlatformInvoke) return -2;
             }
             int moduleLength, nameLength;
-            if (kind == PlatformInvoke || kind == LocalePointerInvoke)
+            if (kind == PlatformInvoke || kind == LocalePointerInvoke || kind == HeapInvoke)
             {
                 if ((implementation & PreserveSig) == 0) return -2;
                 var counts = new int[45];
@@ -415,6 +419,16 @@ namespace PortableCompiler
                 pc = Put(records, pc, BranchIl.ThrowNull, 0, 0);
             }
             else if (saveImport >= 0) pc = Put(records, pc, BranchIl.NativeHelper, saveImport, 0);
+            Put(records, pc, BranchIl.Return, 0, 0);
+        }
+
+        // Decision 0131: a heap-served allocator entry has no import and no presence checks:
+        //   ldarg 0 .. n-1; NativeMemoryCall(operation, heap global); ret
+        internal static void HeapRecords(int[] records, int parameters, int operation, int heapGlobal)
+        {
+            int pc = 0;
+            for (int i = 0; i < parameters; i++) pc = Put(records, pc, BranchIl.Load, i, 0);
+            pc = Put(records, pc, BranchIl.NativeMemoryCall, operation, heapGlobal);
             Put(records, pc, BranchIl.Return, 0, 0);
         }
 

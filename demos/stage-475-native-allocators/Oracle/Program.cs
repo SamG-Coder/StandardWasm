@@ -1,0 +1,34 @@
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using NativeAllocators;
+
+if (IntPtr.Size != 4) throw new InvalidOperationException("Use the Windows x86 CLR.");
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+
+string core = typeof(object).Assembly.Location;
+string runtime = Path.GetDirectoryName(core)!;
+string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
+Func<int>[] checks = [Probe.MallocZero, Probe.MallocWriteRead, Probe.CallocZeroed, Probe.FreeNull, Probe.AlignedMalloc,
+    Probe.CoTaskMem, Probe.LocalMemory, Probe.BstrLayout, Probe.MarshalHGlobal, Probe.MarshalCoTaskMem, Probe.MarshalBstr,
+    Probe.SharedHeap];
+// Marshal.StringToBSTR gets past its allocation but its closure reaches culture-aware comparison:
+// CompareInfo.IcuCompareString (CoreLib MethodDef 13336, IL 0x06; ICU, #365).
+string[] rejected = ["MarshalBstr"];
+var cases = checks.Select(run => new
+{
+    name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),
+    // The heap lives in the instance's linear memory (decisions 0104 and 0131).
+    memory = true,
+    rejection = rejected.Contains(run.Method.Name) ? new { status = -2, location = new[] { 3, 13336, 6 } } : null
+}).ToList();
+
+File.WriteAllText(args[0], JsonSerializer.Serialize(new
+{
+    runtime = Environment.Version + "/" + RuntimeInformation.ProcessArchitecture,
+    assembly = typeof(Probe).Assembly.Location,
+    dependencies = new[] { Path.Combine(runtime, "System.Runtime.dll"),
+        Path.Combine(runtime, "System.Runtime.InteropServices.dll"), linkedCore },
+    cases
+}));
