@@ -439,7 +439,7 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - operand - 1, extra) : -2;
             if (kind == SpanRead)
                 return Match(stack, depth - 1, extra) && Match(stack, depth, I32)
-                    ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : I32) : -2;
+                    ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : extra == ReadOnlyInt64Span ? I64 : I32) : -2;
             if (kind == ObjectElementAddress)
             {
                 if (depth < 2 || !ArrayIndex(stack, depth)) return -1;
@@ -882,6 +882,10 @@ namespace PortableCompiler
             if (kind == PinArray || kind == PinByteSpan)
                 return Match(stack, depth, frame[operand]) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == UnpinByteSpan) return depth;
+            if (kind == StringChars)
+                return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, Chars) : -2;
+            if (kind == WrapStringChars)
+                return Match(stack, depth, Chars) ? Push(stack, allocated, depth - 1, String) : -2;
             if (kind == SortPrimitiveArray)
                 return Match(stack, depth, ArraySortPrimitive.Vector(operand)) ? depth - 1 : -2;
             if (kind == BinarySearchPrimitiveArray)

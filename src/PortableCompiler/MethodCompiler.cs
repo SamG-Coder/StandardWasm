@@ -881,6 +881,8 @@ namespace PortableCompiler
                     ArrayResizeField.Lower(image, layout, heaps, records, catchRegion);
                     ArrayCopyElements.Lower(bundle, image, layout, heaps, records, catchRegion);
                     PointerSpanFill.Lower(image, layout, heaps, records, catchRegion);
+                    // Decision 0111: 1 + the record of a fresh-string pin whose evaluation stack was rewritten.
+                    int freshStringPin = 0;
                     // Decision 0105: proved alias-free pins of primitive arrays.
                     if (pinned != null)
                     {
@@ -891,6 +893,10 @@ namespace PortableCompiler
                             if (location.Length != 0) { location[0] = owner; location[1] = source; }
                             return status;
                         }
+                        // Decision 0111: copy-pins of fresh FastAllocateString results.
+                        freshStringPin = FreshStringPins.Lower(image, heaps, layout, records, pinned, frame,
+                            parameters, locals, catchRegion, globals);
+                        if (freshStringPin < 0) return freshStringPin;
                     }
                     // Decision 0104: a placeholder local must be unreachable after the folds above.
                     int unresolvedUse = UnresolvedLocalUse(records, unresolvedLocals, parameters);
@@ -1188,6 +1194,13 @@ namespace PortableCompiler
                         // Decision 0110 (#315): no descriptor demand applies. Verify once more with
                         // descriptors widened to the linked Type class, which shares their eqref, and then
                         // with the verification-only probe for an unsupported representation.
+                        // Decision 0111: a shape-B fresh-string pin dropped the string's stack copies. If the
+                        // body then fails to verify, it used that copy in a way the rewrite cannot express.
+                        if (status == -1 && freshStringPin > 0)
+                        {
+                            if (location.Length != 0) location[2] = freshStringPin - 1;
+                            return -2;
+                        }
                         if (retry == 0)
                         {
                             strictWidening = ObjectLayouts.DescriptorWidening(objects);
