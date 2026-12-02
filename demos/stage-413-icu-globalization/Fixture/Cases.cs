@@ -63,7 +63,7 @@ namespace IcuGlobalizationFixture
         public static long LocaleStrings() =>
             Strings(new[] { DecimalSeparator, ThousandSeparator, Iso4217, AMDesignator, PMDesignator, NegativeSign });
 
-        // Display names: the browser-wasm ICU data has no display-name tables (#391), so the runner records
+        // Display names: the browser-wasm ICU data has no display-name tables (#392), so the runner records
         // these three cases as located profile differences, never as matches.
         public static long DisplayNames() => Strings(new[] { EnglishDisplayName, NativeDisplayName });
         public static long LanguageNames() => Strings(new[] { NativeLanguageName, EnglishLanguageName });
