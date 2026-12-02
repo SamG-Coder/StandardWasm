@@ -19,13 +19,17 @@ const WM_ERASEBKGND = 0x0014, WM_DRAWITEM = 0x002b, WM_NOTIFY = 0x004e, WM_COMMA
 // answered with 0 (a notification nobody handles; NM_CUSTOMDRAW's 0 is CDRF_DODEFAULT, so the
 // control draws itself), and WM_CTLCOLOR* as defaultControlColor. A themed control's
 // DrawThemeParentBackground sends the parent WM_ERASEBKGND and WM_PRINTCLIENT: for a class without
-// a background brush both answer 0 and draw nothing (Stage 498); a class with a brush is a named
-// error until measured. classBrush(hwnd) reads the window's class hbrBackground. Undefined for any
+// a background brush both answer 0 and draw nothing (Stage 498). A class with a brush, or a window
+// whose class this host cannot read, is a named error until measured. classBrush(hwnd) reads the
+// window's class hbrBackground (undefined when the class state is not connected). Undefined for any
 // other message.
 export function defaultControlMessage(gdi, state, message, wparam, hwnd, classBrush) {
-    if (message === WM_COMMAND || message === WM_NOTIFY || message === WM_DRAWITEM || message === WM_PRINTCLIENT) return 0;
-    if (message === WM_ERASEBKGND) {
-        if (classBrush?.(hwnd)) throw Error("StandardWasm user32!DefWindowProcW: WM_ERASEBKGND with a class background brush is not implemented on this path");
+    if (message === WM_COMMAND || message === WM_NOTIFY || message === WM_DRAWITEM) return 0;
+    if (message === WM_ERASEBKGND || message === WM_PRINTCLIENT) {
+        const name = message === WM_ERASEBKGND ? "WM_ERASEBKGND" : "WM_PRINTCLIENT";
+        const brush = classBrush?.(hwnd);
+        if (brush === undefined) throw Error("StandardWasm user32!DefWindowProcW: " + name + " needs the window's class (the class state is not connected)");
+        if (brush !== 0) throw Error("StandardWasm user32!DefWindowProcW: " + name + " for a class with a background brush is not implemented");
         return 0;
     }
     return defaultControlColor(gdi, state, message, wparam);

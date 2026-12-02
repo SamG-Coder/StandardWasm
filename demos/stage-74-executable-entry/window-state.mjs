@@ -718,6 +718,7 @@ export function createWindowClassState(memory, isProcedure, setError) {
             let entry = atomsByName.get(key);
             if (entry?.system) throw TypeError("StandardWasm: system class " + name + " is already registered");
             if (!entry) {
+                if (nextAtom > atomLimit) throw RangeError("StandardWasm: no class atom is left for system class " + name);
                 entry = { atom: nextAtom++, modules: new Map() };
                 atomsByName.set(key, entry);
                 atomsByValue.set(entry.atom, entry);
@@ -877,17 +878,17 @@ export function createDefaultWindowProcedure(memory, windows) {
         // WM_USER and above are class-private, WM_APP and registered-string messages. DefWindowProc
         // processes none of them and returns 0 for any window (Stage 421 oracle).
         if (message >= userMessage) return 0;
-        // Lane D2, decision 0170: WM_COMMAND, WM_NOTIFY, WM_DRAWITEM and WM_CTLCOLOR* from the BUTTON
-        // and STATIC system classes.
+        // Stage 441: activation and focus defaults apply to every window.
+        const activation = defaultActivationMessage(windows, hwnd, message, wparam, lparam);
+        if (activation !== undefined) return activation;
+        // Lane D2, decision 0170: the system classes' parent messages (control-colors.mjs) and UI state
+        // (ui-state.mjs), after the activation defaults as in user32-host's DefWindowProcW.
         const color = defaultControlMessage(windows.gdi?.(), { memory, system: 0 }, message, wparam >>> 0, hwnd >>> 0,
             handle => windows.classState?.()?.classLong(windows.getWindowClass(handle), -10));
         if (color !== undefined) return color;
         const uiState = defaultUiStateMessage(windows, hwnd, message, wparam >>> 0, lparam | 0,
             (target, m, w, l) => windows.dispatchWindowMessage(target, m, w, l));
         if (uiState !== undefined) return uiState;
-        // Stage 441: activation and focus defaults apply to every window.
-        const activation = defaultActivationMessage(windows, hwnd, message, wparam, lparam);
-        if (activation !== undefined) return activation;
         // The activation's z-order move: DefWindowProc(WM_WINDOWPOSCHANGED) sends WM_MOVE/WM_SIZE
         // only without SWP_NOCLIENTMOVE/SWP_NOCLIENTSIZE, which activation always sets.
         if (message === windowPosChangingMessage) return 0;
