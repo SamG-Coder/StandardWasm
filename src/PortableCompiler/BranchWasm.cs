@@ -292,7 +292,7 @@ namespace PortableCompiler
                 code[used++] = 0x03; code[used++] = 0;                                         // catch_all_ref 0
             }
             if (stackPointer >= 0 && cellCount != 0)
-                used = NativeFrameWasm.InitializeSlots(code, used, stackPointer, stackBase, stackLimit, pcLocal, arguments, frameCells, cellLocals, nativePlans);
+                used = NativeFrameWasm.InitializeSlots(code, used, stackPointer, stackBase, stackLimit, pcLocal, arguments, frameCells, cellLocals, nativePlans, objects, frame);
             if (prologue >= 0 && tracksRoots)
                 used = RootStackWasm.CallInitializerWithRoots(code, used, rootCount, rootFrame, frameRoots,
                     arguments, cellLocals, hostImports + prologue);
