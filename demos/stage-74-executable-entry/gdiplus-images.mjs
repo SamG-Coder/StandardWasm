@@ -599,6 +599,8 @@ export function createGdiplusImages(context) {
             if ((hpalette >>> 0) !== 0) throw Error("StandardWasm gdiplus!GdipCreateBitmapFromHBITMAP: palettes are not implemented");
             const source = gdi.bitmapPixels(hbitmap);
             if (!source) return InvalidParameter;
+            if (!source.surface)
+                throw Error("StandardWasm gdiplus!GdipCreateBitmapFromHBITMAP: " + source.bitsPerPixel + "-bpp source bitmaps are not implemented");
             const bitmap = newBitmap(state, "GdipCreateBitmapFromHBITMAP", source.width, source.height, PixelFormat32bppRGB);
             const pixels = source.surface.read(0, 0, source.width, source.height);
             const store = storeOf(bitmap);

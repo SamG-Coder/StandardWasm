@@ -59,8 +59,19 @@ Each is a host error naming the entry:
 - `DrawIconEx` flicker brushes and animation steps
 - drawing or copying system cursors
 
-`GetIconInfo` is a named error until lane D's `gdi.createMonochromeBitmap` exists (requested on
-#329). It needs a 1-bpp mask bitmap.
+### 1-bpp bitmaps in gdi-host
+
+`GetIconInfo` needs a 1-bpp mask, so `gdi-host.mjs` gains 1-bpp bitmaps in the shape lane D chose
+on #329: `{ kind: "bitmap", bitsPerPixel: 1, rows }`, with top-down, WORD-aligned rows.
+- **Creation:** guest `CreateBitmap(w, h, 1, 1, bits)` and `gdi.createMonochromeBitmap(width,
+  height, rows)` make them.
+- **Reading:** `bitmapPixels` returns `{ width, height, bitsPerPixel: 1, rows }`.
+- **`GetObject`:** reports the WORD-aligned stride, as before.
+- **Measured on Windows (Stage 480 `MonochromeBitmaps`):**
+  - `GetDIBits` to 32 bpp reads 1 bits as white (0x00FFFFFF) and 0 bits as black.
+  - As a BitBlt/StretchBlt source for a color DC, 0 bits take the destination's text color and 1
+    bits its background color before the raster operation.
+- **Drawing into 1-bpp bitmaps** stays a named error.
 
 ### Part 2
 
@@ -71,6 +82,5 @@ reach them.
 ## Verification
 
 Stage 480 runs ordinary C# kernels that build icon images in memory and draw them into 32-bpp
-memory DCs. The x86 CLR against real user32 and gdi32 is the oracle. Five kernels are bit-exact
-in Edge. `IconInfoBitmaps` is expected to fail in the browser with the named GetIconInfo error
-until the mask bitmap export lands.
+memory DCs. The x86 CLR against real user32 and gdi32 is the oracle. All seven kernels are
+bit-exact in Edge, including `GetIconInfo`'s mask and color bitmaps and the 1-bpp blits.

@@ -179,5 +179,37 @@ namespace GdiFixture
             Gdi.DeleteDC(dc);
             return result;
         }
+        // 1-bpp bitmaps (gdi-host, decision 0139): creation, GetObject, GetDIBits and use as a
+        // BitBlt/StretchBlt source, where 0 bits take the destination's text color and 1 bits its
+        // background color.
+        public static long MonochromeBitmaps()
+        {
+            byte* bits = stackalloc byte[8];
+            bits[0] = 0xa5; bits[1] = 0; bits[2] = 0x3c; bits[3] = 0; bits[4] = 0xf0; bits[5] = 0; bits[6] = 0x0f; bits[7] = 0;
+            IntPtr mono = Gdi.CreateBitmap(8, 4, 1, 1, bits);
+            BitmapObject bitmap;
+            long result = Gdi.GetObject(mono, sizeof(BitmapObject), &bitmap);
+            result = Mix(result, Mix(Mix(Mix(bitmap.Width, bitmap.Height), Mix(bitmap.WidthBytes, bitmap.BitsPixel)), Mix(bitmap.Planes, bitmap.Bits)));
+            result = Mix(result, Gdi.GetObjectType(mono));
+            IntPtr source = Gdi.CreateCompatibleDC(IntPtr.Zero);
+            int* pixels = stackalloc int[32];
+            BitmapInfoHeader header = new BitmapInfoHeader { Size = 40, Width = 8, Height = -4, Planes = 1, BitCount = 32 };
+            result = Mix(result, Gdi.GetDIBits(source, mono, 0, 4, pixels, &header, 0));
+            for (int i = 0; i < 32; i++) result = Mix(result, pixels[i]);
+            IntPtr previous = Gdi.SelectObject(source, mono);
+            result = Mix(result, previous != IntPtr.Zero ? 1 : 0);
+            IntPtr dc = Canvas6(20, 8);
+            Gdi.SetTextColor(dc, 0x0000ff);
+            Gdi.SetBkColor(dc, 0x00ff00);
+            Gdi.SetTextColor(source, 0xff0000);
+            Gdi.SetBkColor(source, 0xffffff);
+            result = Mix(result, Gdi.BitBlt(dc, 1, 0, 8, 4, source, 0, 0, 0x00CC0020));
+            result = Mix(result, Gdi.BitBlt(dc, 10, 0, 8, 4, source, 0, 0, 0x008800C6));       // SRCAND
+            result = Mix(result, Gdi.StretchBlt(dc, 0, 4, 16, 4, source, 2, 0, 4, 2, 0x00CC0020)); // 4x2 -> 16x4
+            Gdi.SelectObject(source, previous);
+            Gdi.DeleteDC(source);
+            result = Mix(result, Gdi.DeleteObject(mono));
+            return Mix(result, Canvas.Close());
+        }
     }
 }
