@@ -15,6 +15,7 @@ const windowPosChangingMessage = 0x0046, windowPosChangedMessage = 0x0047;
 const imeSetContextMessage = 0x0281, imeShowAll = 0xc000000f | 0; // ISC_SHOWUIALL
 const activationPositionFlags = 0x0003; // SWP_NOSIZE | SWP_NOMOVE
 const activatedPositionFlags = 0x180b; // SWP_NOSIZE | SWP_NOMOVE | SWP_NOREDRAW | SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE
+const noActivateFlag = 0x0010; // SWP_NOACTIVATE, for the owned windows an activation restacks
 // WM_NCACTIVATE's lParam on Windows is an internal handle when another window takes part in the
 // change and 0 otherwise. DefWindowProc only tests it for -1 (no repaint), so the host passes this
 // non-zero token.
@@ -102,6 +103,73 @@ export function createWindowState() {
     // WM_WINDOWPOSCHANGING/CHANGED for raising handle to the top of the z-order, in guest memory.
     // inPositionChange: the activation runs inside a SetWindowPos that shows the window (Stage
     // 442), which reports the move itself, so only WM_WINDOWPOSCHANGING is sent here.
+    // Stage 449: owned top-level windows. ownerOf is 0 for a child or an unowned window.
+    const ownerOf = handle => {
+        const window = windows.get(handle);
+        return window && (window.style & childStyle) === 0 ? window.attributes.owner >>> 0 : 0;
+    };
+    const ownedBy = handle => zOrder.filter(window => windows.has(window) && ownerOf(window) === handle);
+    function ownershipRoot(handle) {
+        for (let remaining = windows.size; remaining > 0; remaining--) {
+            const owner = ownerOf(handle);
+            if (owner === 0 || !windows.has(owner)) return handle;
+            handle = owner;
+        }
+        return handle;
+    }
+    // A window's ownership tree top-down: its owned windows (each with its own tree) in z-order,
+    // then the window. The Stage 449 oracle shows activation restacking exactly this way.
+    function ownershipOrder(handle, excluded) {
+        const order = [];
+        for (const owned of ownedBy(handle)) if (owned !== excluded) order.push(...ownershipOrder(owned, excluded));
+        order.push(handle);
+        return order;
+    }
+
+    // Stage 449: raising a window of an ownership tree restacks the whole tree at the top: the
+    // window with its owned windows first, then the rest of the tree from its root. Every window
+    // of the tree gets WM_WINDOWPOSCHANGING in that order (others with SWP_NOACTIVATE); the ones
+    // that must move get WM_WINDOWPOSCHANGED. A window moves when a window outside the tree is
+    // above it, or when it falls outside the longest run of the tree that keeps its order.
+    function raiseGroup(handle, inPositionChange, frame, write) {
+        const root = ownershipRoot(handle);
+        const list = ownershipOrder(handle, 0);
+        if (root !== handle) list.push(...ownershipOrder(root, handle));
+        const inList = new Set(list);
+        list.forEach((window, index) => {
+            const request = [window, index === 0 ? 0 : list[index - 1], 0, 0, 0, 0,
+                window === handle ? activationPositionFlags : activationPositionFlags | noActivateFlag];
+            write(request);
+            send(window, windowPosChangingMessage, 0, frame);
+            const view = new DataView(memory.buffer);
+            if (request.some((value, i) => view.getInt32(frame + 4 * i, true) !== value))
+                throw Error("StandardWasm: WM_WINDOWPOSCHANGING that changes an activation's z-order move is not implemented by this host");
+        });
+        const old = zOrder.filter(window => windows.has(window));
+        const firstOutsider = old.findIndex(window => !inList.has(window));
+        const moved = new Set(old.filter((window, index) => inList.has(window) && firstOutsider >= 0 && index > firstOutsider));
+        // The longest subsequence of the new order that keeps the old order stays put.
+        const kept = list.filter(window => !moved.has(window));
+        const position = new Map(old.map((window, index) => [window, index]));
+        const lengths = kept.map(() => 1), previous = kept.map(() => -1);
+        for (let i = 0; i < kept.length; i++)
+            for (let j = 0; j < i; j++)
+                if (position.get(kept[j]) < position.get(kept[i]) && lengths[j] + 1 > lengths[i]) { lengths[i] = lengths[j] + 1; previous[i] = j; }
+        const still = new Set();
+        for (let i = lengths.length ? lengths.indexOf(Math.max(...lengths)) : -1; i >= 0; i = previous[i]) still.add(kept[i]);
+        for (const window of kept) if (!still.has(window)) moved.add(window);
+        zOrder.splice(0, zOrder.length, ...list, ...zOrder.filter(window => !inList.has(window)));
+        reorderedWindows = true;
+        for (const window of list) if (moved.has(window)) notifyTopLevel(window, "zorder");
+        for (const window of list) {
+            if (!moved.has(window) || !windows.has(window) || (inPositionChange && window === handle)) continue;
+            const outer = windows.get(window).geometry?.outer ?? [0, 0, 0, 0];
+            write([window, 0, outer[0], outer[1], outer[2] - outer[0], outer[3] - outer[1],
+                window === handle ? activatedPositionFlags : activatedPositionFlags | noActivateFlag]);
+            send(window, windowPosChangedMessage, 0, frame);
+        }
+    }
+
     function raise(handle, inPositionChange = false) {
         // A module without linear memory cannot dereference lParam, so the host's own page keeps
         // the sequence complete for it (resource-host.mjs lends memory 0 whenever there is one).
@@ -113,6 +181,8 @@ export function createWindowState() {
                 const view = new DataView(memory.buffer);
                 values.forEach((value, index) => view.setInt32(frame + 4 * index, value, true));
             };
+            if (ownershipRoot(handle) !== handle || ownedBy(handle).length !== 0)
+                return raiseGroup(handle, inPositionChange, frame, write);
             const request = [handle, 0, 0, 0, 0, 0, activationPositionFlags];
             write(request);
             send(handle, windowPosChangingMessage, 0, frame);
@@ -283,6 +353,8 @@ export function createWindowState() {
                 changeFocus(windows.has(parent) ? parent : 0);
             }
             const topLevel = isTopLevel(handle, window);
+            // DestroyWindow destroys owned windows first; a window removed directly leaves them unowned.
+            for (const other of windows.values()) if ((other.attributes.owner >>> 0) === handle) other.attributes.owner = 0;
             if (zOrder.includes(handle)) zOrder.splice(zOrder.indexOf(handle), 1);
             if (windows.delete(handle)) destroyedWindows++;
             if (topLevel) notifyTopLevel(handle, "destroy");
@@ -457,6 +529,31 @@ export function createWindowState() {
             const window = windows.get(handle >>> 0);
             return window && (window.style & disabledStyle) === 0 ? 1 : 0;
         },
+        // Stage 449: the owner of a top-level window (0 for a child or an unowned window), and the
+        // windows a window owns, top of the z-order first.
+        getOwner(handle) {
+            return ownerOf(handle >>> 0);
+        },
+        ownedWindows(handle) {
+            return ownedBy(handle >>> 0);
+        },
+        // SetWindowLongPtrW(GWLP_HWNDPARENT) on a top-level window, as recorded: any live window
+        // other than itself becomes the owner as given (a child is not resolved to its top-level
+        // window) and the previous owner is returned; an invalid HWND or the window itself fails
+        // with ERROR_INVALID_PARAMETER and changes nothing; NULL clears the owner but reports
+        // ERROR_INVALID_WINDOW_HANDLE. Re-parenting a child this way is a host diagnostic.
+        setOwner(handle, owner, setError) {
+            const window = windows.get(handle >>> 0);
+            if (!window) { setError(invalidWindow); return 0; }
+            if ((window.style & childStyle) !== 0)
+                throw Error("StandardWasm: SetWindowLongW(GWLP_HWNDPARENT) on a child window (re-parenting) is not implemented by this host");
+            owner >>>= 0;
+            const previous = ownerOf(handle >>> 0);
+            if (owner !== 0 && (owner === (handle >>> 0) || !windows.has(owner))) { setError(invalidParameter); return 0; }
+            window.attributes.owner = owner;
+            if (owner === 0) setError(invalidWindow);
+            return previous;
+        },
         getWindowLong(handle, index, setError) {
             const window = windows.get(handle >>> 0);
             if (!window) { setError(invalidWindow); return 0; }
@@ -465,8 +562,10 @@ export function createWindowState() {
                 case procedureIndex: return window.attributes.procedure | 0;
                 case -6: return window.attributes.instance | 0;
                 case -8:
+                    // GWLP_HWNDPARENT: a child's parent, else the owner (0 for an unowned window, with
+                    // no error, as the Stage 449 oracle records).
                     if (window.attributes.parent) return window.attributes.parent | 0;
-                    break;
+                    return ownerOf(handle >>> 0) | 0;
                 case -12: return window.attributes.id | 0;
                 case -16: return window.style;
                 case -20: return window.attributes.extendedStyle | 0;
@@ -808,10 +907,20 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
         if (!windowClass) return 0;
         const messageOnly = parent === messageParent;
         const popup = (style >>> 0) === popupStyle;
-        const framed = parent === 0 && (style & captionStyle) === captionStyle && (style & ~supportedFramedStyles) === 0;
+        // Stage 449: a non-child window created with a parent is owned. The owner is the parent's
+        // top-level window (a child parent resolves to it), while CREATESTRUCT keeps the parent as
+        // given. An invalid parent fails with ERROR_INVALID_WINDOW_HANDLE.
+        const owned = parent !== 0 && !messageOnly && (style & childStyle) === 0;
+        if (owned && !windows.hasWindow(parent)) return fail(invalidWindow);
+        let owner = 0;
+        if (owned) {
+            owner = parent >>> 0;
+            while ((windows.getWindowLong(owner, -16, () => {}) & childStyle) !== 0) owner = windows.getWindowAttributes(owner).parent >>> 0;
+        }
+        const framed = (parent === 0 || owned) && (style & captionStyle) === captionStyle && (style & ~supportedFramedStyles) === 0;
         const supportedStyle = messageOnly
             ? (style & (visibleOrChildStyle | popupStyle)) === 0
-            : parent === 0 && (framed || popup || style === 0 && trackDefaults !== null);
+            : (parent === 0 || owned) && (framed || popup || style === 0 && trackDefaults !== null);
         const extendedStyleMask = framed ? supportedFramedExtendedStyles : 0;
         const defaultPosition = x === useDefault;
         if ((exStyle & ~extendedStyleMask) !== 0 || menu !== 0 || !supportedStyle ||
@@ -839,7 +948,7 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
             try {
                 actualParent = messageOnly ? windows.getMessageRoot() : 0;
                 handle = windows.register(liveStyle, (message, wparam, lparam) => dispatch(handle, message, wparam, lparam), {
-                    procedure: windowClass.procedure, instance, extendedStyle: liveExStyle, parent: actualParent, messageOnly, framed,
+                    procedure: windowClass.procedure, instance, extendedStyle: liveExStyle, parent: actualParent, owner, messageOnly, framed,
                     extraBytes: windowClass.extraBytes, classRecord: windowClass.record,
                     classStyle: windowClass.style, classCursor: windowClass.cursor,
                     // Stage 442: an overlapped window gets WM_SIZE and WM_MOVE on its first show.
@@ -877,7 +986,7 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
             }
             const outer = [x, y, x + outerWidth, y + outerHeight];
             windows.setWindowGeometry(handle, outer, emptyWindowEdges);
-            const parameters = [param, instance, menu, actualParent, height, width, y, x, style, caption, classPointer,
+            const parameters = [param, instance, menu, owned ? parent : actualParent, height, width, y, x, style, caption, classPointer,
                 framed ? liveExStyle : exStyle];
             writeInts(memory, frame, parameters);
             if (!send(ncCreateMessage, frame)) {
