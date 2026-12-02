@@ -7,20 +7,22 @@
 // [STAThread] Main such as WinForms (the default), "mta" otherwise. registry: the read-only
 // browser registry snapshot (advapi-host.mjs documents the default). filesystem: the launch's
 // platform.win32FileSystem, whose mount holds the files of file-host.mjs (decision 0119). culture: the
-// launch culture { locale, uiLanguages } (decision 0124); by default the page's navigator languages.
+// launch culture { locale, uiLanguages } (decision 0124); by default the page's navigator languages. icu:
+// the launch's ICU sidecar (createIcuSidecar, lane B) for System.Globalization.Native (decision 0123).
 import { windowsPointers } from "../../scripts/native-imports.mjs";
 import { createAdvapiRegistry } from "./advapi-host.mjs";
 import { createCommonControlsRegistry } from "./comctl-host.mjs";
 import { createFileRegistry } from "./file-host.mjs";
+import { createGlobalizationRegistry } from "./globalization-host.mjs";
 import { createImmRegistry } from "./imm-host.mjs";
 import { createKernel32Registry } from "./kernel32-host.mjs";
 import { createOleRegistry } from "./ole-host.mjs";
 import { createSessionNotificationRegistry } from "./wtsapi-host.mjs";
 export { createWindowState } from "./window-state.mjs";
 
-export function createPlatformServices({ windows, apartment = "sta", registry, filesystem, culture }) {
+export function createPlatformServices({ windows, apartment = "sta", registry, filesystem, culture, icu }) {
     return { ...windowsPointers, ...createKernel32Registry({ windows, culture }), ...createOleRegistry({ apartment }),
         ...createAdvapiRegistry(registry ? { snapshot: registry } : {}), ...createFileRegistry({ filesystem }),
         ...createCommonControlsRegistry(), ...createImmRegistry({ windows }),
-        ...createSessionNotificationRegistry({ windows }) };
+        ...createSessionNotificationRegistry({ windows }), ...createGlobalizationRegistry({ icu }) };
 }
