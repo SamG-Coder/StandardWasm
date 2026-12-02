@@ -47,6 +47,9 @@ export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximat
     let nextState = 1;
 
     const reported = new Set();
+    // Brush kinds: the host's own, plus those extensions add with addBrushKind (texture brushes).
+    const brushKinds = ["solid", "linear"];
+    const brushShaders = new Map();
     const approximate = kind => {
         if (reported.has(kind)) return;
         reported.add(kind);
@@ -262,6 +265,8 @@ export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximat
                 return [0, 1, 2, 3].map(i => p1[i] + (((p2[i] - p1[i]) * k + 128) >> 8)).concat(false);
             };
         }
+        const extension = brushShaders.get(brush.kind);
+        if (extension) return extension(graphics, brush, entryName);
         throw Error("StandardWasm gdiplus!" + entryName + ": " + brush.kind + " brushes are not implemented");
     }
 
@@ -696,7 +701,11 @@ export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximat
             brush.transform = order(brush.transform, [1, 0, 0, 1, dx, dy], mode);
             return Ok;
         }),
-        GdipDeleteBrush: deleter("GdipDeleteBrush", "solid", "linear"),
+        GdipDeleteBrush: entry("GdipDeleteBrush", (state, handle) => {
+            if (!objectOf(handle, ...brushKinds)) return InvalidParameter;
+            objects.delete(handle >>> 0);
+            return Ok;
+        }),
 
         // ---------------------------------------------------- pens
         GdipCreatePen1: entry("GdipCreatePen1", (state, argb, width, unit, out) => {
@@ -705,7 +714,7 @@ export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximat
             return Ok;
         }),
         GdipCreatePen2: entry("GdipCreatePen2", (state, brushHandle, width, unit, out) => {
-            const brush = objectOf(brushHandle, "solid", "linear");
+            const brush = objectOf(brushHandle, ...brushKinds);
             if (!brush || (out >>> 0) === 0 || !validUnit(unit) || unit === UnitDisplay) return InvalidParameter;
             // The pen keeps its own copy of the brush, as GDI+ clones it.
             writeUint(state, "GdipCreatePen2", out, mint(newPen(structuredClone(brush), width, unit)));
@@ -757,18 +766,18 @@ export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximat
 
         // ---------------------------------------------------- drawing
         GdipFillRectangle: withGraphics("GdipFillRectangle", (state, graphics, brushHandle, x, y, width, height) => {
-            const brush = objectOf(brushHandle, "solid", "linear");
+            const brush = objectOf(brushHandle, ...brushKinds);
             if (!brush) return InvalidParameter;
             return fillRects(graphics, brush, [[x, y, width, height]], "GdipFillRectangle");
         }),
         GdipFillRectangles: withGraphics("GdipFillRectangles", (state, graphics, brushHandle, rects, count) => {
-            const brush = objectOf(brushHandle, "solid", "linear");
+            const brush = objectOf(brushHandle, ...brushKinds);
             if (!brush || (rects >>> 0) === 0 || count <= 0) return InvalidParameter;
             const values = readFloats(state, "GdipFillRectangles", rects, 4 * count);
             return fillRects(graphics, brush, Array.from({ length: count }, (_, i) => values.slice(4 * i, 4 * i + 4)), "GdipFillRectangles");
         }),
         GdipFillRectanglesI: withGraphics("GdipFillRectanglesI", (state, graphics, brushHandle, rects, count) => {
-            const brush = objectOf(brushHandle, "solid", "linear");
+            const brush = objectOf(brushHandle, ...brushKinds);
             if (!brush || (rects >>> 0) === 0 || count <= 0) return InvalidParameter;
             const values = readInts(state, "GdipFillRectanglesI", rects, 4 * count);
             return fillRects(graphics, brush, Array.from({ length: count }, (_, i) => values.slice(4 * i, 4 * i + 4)), "GdipFillRectanglesI");
@@ -778,13 +787,13 @@ export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximat
         GdipFillPolygonI: withGraphics("GdipFillPolygonI", (state, graphics, brushHandle, points, count, fillMode) =>
             fillPolygonEntry(state, graphics, brushHandle, points, count, fillMode, "GdipFillPolygonI", readInts)),
         GdipFillEllipse: withGraphics("GdipFillEllipse", (state, graphics, brushHandle, x, y, width, height) => {
-            const brush = objectOf(brushHandle, "solid", "linear");
+            const brush = objectOf(brushHandle, ...brushKinds);
             if (!brush) return InvalidParameter;
             const polygons = flattenPath({ figures: [ellipseFigure(x, y, width, height)] }, deviceMatrix(graphics), flattenTolerance(graphics));
             return fillPolygons(graphics, brush, polygons.map(f => f.points), false, "GdipFillEllipse", false);
         }),
         GdipFillPath: withGraphics("GdipFillPath", (state, graphics, brushHandle, pathHandle) => {
-            const brush = objectOf(brushHandle, "solid", "linear"), path = objectOf(pathHandle, "path");
+            const brush = objectOf(brushHandle, ...brushKinds), path = objectOf(pathHandle, "path");
             if (!brush || !path) return InvalidParameter;
             const m = deviceMatrix(graphics);
             const polygons = flattenPath(path, m, flattenTolerance(graphics)).map(f => f.points);
@@ -964,7 +973,7 @@ export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximat
     }
 
     function fillPolygonEntry(state, graphics, brushHandle, points, count, fillMode, entryName, read) {
-        const brush = objectOf(brushHandle, "solid", "linear");
+        const brush = objectOf(brushHandle, ...brushKinds);
         if (!brush || (points >>> 0) === 0 || count <= 0 || (fillMode !== 0 && fillMode !== 1)) return InvalidParameter;
         const values = read(state, entryName, points, 2 * count);
         const m = deviceMatrix(graphics);
@@ -997,6 +1006,9 @@ export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximat
         deviceMatrix, antialiased, pixelShift, targetBounds, clipTest, shaderOf, approximate,
         // A new Graphics over a target ({ surface, origin, clip, offset }, gdi: false), with the
         // usual defaults, plus extra fields such as lendDC/returnDC hooks.
+        // A brush kind an extension owns: shader(graphics, brush, entry) returns shade(x, y) like
+        // shaderOf's, and fills, pens and GdipDeleteBrush then accept it.
+        addBrushKind: (kind, shader) => { brushKinds.push(kind); brushShaders.set(kind, shader); },
         newGraphics: (target, extra = {}) => mint({ kind: "graphics", hdc: 0, target, ...graphicsDefaults(), saved: [], ...extra }),
         compositeMask: (graphics, mask, shade, fast = false) => Raster.compositeMask(graphics.target, mask, shade, clipTest(graphics), fast)
     };
