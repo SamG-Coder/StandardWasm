@@ -22,14 +22,15 @@ memory through `state.memory` with the same C semantics. The kernels cover:
   local, and between two struct locals. It checks the returned destination, a `byte**` copy of a
   pointer, and `memcpy(null, null, 0)` returning null.
 
-All 22 values must match the CLR's in both engines.
+All 23 values must match the CLR's in both engines. They include `wcslen(char*)`: since #206 a
+`char*` crosses as the address of UTF-16 units, and `windowsPointers` implements `ucrtbase!wcslen`.
 
-Twelve signatures stay a located -2 at the import's MethodDef:
+Eleven signatures stay a located -2 at the import's MethodDef:
 
 - `ref`/`out` and `in` byrefs
 - `byte[]`, `string` and a delegate
 - by-value `bool`, `char` and struct
-- `bool*` and `char*`
+- `bool*`
 - pointers to a `Pack = 1` struct and to an auto-layout struct
 
 The CLR runs each of these kernels too, so the fixture is ordinary code on both sides.

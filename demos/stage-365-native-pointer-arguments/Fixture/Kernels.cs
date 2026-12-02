@@ -32,6 +32,8 @@ namespace NativePointerFixture
         [DllImport("kernel32", SetLastError = true)]
         public static extern int SystemTimeToFileTime(SystemTime* systemTime, FileTime* fileTime);
         [DllImport("ucrtbase")] public static extern UIntPtr strlen(byte* text);
+        // A char* is the address of UTF-16 units (admitted since #206).
+        [DllImport("ucrtbase", EntryPoint = "wcslen")] public static extern UIntPtr CharacterPointer(char* text);
         [DllImport("ucrtbase")] public static extern void* memcpy(void* destination, void* source, UIntPtr count);
         // A pointer to a pointer is still one address.
         [DllImport("ucrtbase", EntryPoint = "memcpy")] public static extern byte** CopyPointers(byte** destination, byte** source, UIntPtr count);
@@ -49,7 +51,6 @@ namespace NativePointerFixture
         // x86 cdecl passes the struct on the stack, so abs reads its first field.
         [DllImport("ucrtbase", EntryPoint = "abs")] public static extern int StructByValue(FileTime fileTime);
         [DllImport("ucrtbase", EntryPoint = "strlen")] public static extern UIntPtr BooleanPointer(bool* text);
-        [DllImport("ucrtbase", EntryPoint = "wcslen")] public static extern UIntPtr CharacterPointer(char* text);
         [DllImport("ucrtbase", EntryPoint = "memcpy")] public static extern void* PackedPointer(Packed* destination, void* source, UIntPtr count);
         [DllImport("ucrtbase", EntryPoint = "memcpy")] public static extern void* AutoLayoutPointer(Shuffled* destination, void* source, UIntPtr count);
     }
