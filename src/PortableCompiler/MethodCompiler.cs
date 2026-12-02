@@ -807,6 +807,7 @@ namespace PortableCompiler
                 if (used < 0)
                 {
                     var records = new int[body[1] * BranchIl.Width];
+                    byte[] handlerSlots = null;
                     if (stub >= 0)
                     {
                         functions = LinkStub(bundle, stubs, stub, records, owners, rows, contexts, bases, indices,
@@ -833,8 +834,14 @@ namespace PortableCompiler
                         CoreStringEquality.Lower(image, layout, heaps, source, body, records)) status = 0;
                     else if (parameters == 2 && locals == 0 && frame[0] == String &&
                         CoreStringSearch.Lower(image, layout, heaps, source, body, records)) status = 0;
-                    else status = BranchIl.Decode(image, body[0], body[1], parameters, locals, records,
-                        location, catchRegion.Length != 0, filterEnds: filterEnds);
+                    else
+                    {
+                        status = BranchIl.Decode(image, body[0], body[1], parameters, locals, records,
+                            location, catchRegion.Length != 0, filterEnds: filterEnds);
+                        // Decision 0108: read handler slot uses before any pass rewrites the records.
+                        if (status >= 0)
+                            handlerSlots = ProtectedValueConstruction.MarkHandlerSlots(records, catchRegion, parameters + locals);
+                    }
                     if (status < 0)
                         return status;
                     // Decision 0104: constant-false hardware feature queries prune accelerated paths first.
@@ -985,7 +992,8 @@ namespace PortableCompiler
                             parameters == 0 ? 0 : signatures[signature + 1], valueConstructor || valueMethod || locationReceiver, valueMethod, valueConstructor, records, owners, rows, contexts,
                             bases, indices, arities, offsets, signatures, objects, thunks, globals, literals, literalSize, functions, location, frame, catchRegion, hostUse, virtualTypes, virtualUsed,
                             initializers, reflection, typeCalls, instantiations, methodArguments, inlineLocations, frameCells, parameters, signatures[signature],
-                            nativePlans, addressedFields, localElements, pointers, finalizers, tracksFinalizers, scopedReceiver, falseBooleans, dispatch);
+                            nativePlans, addressedFields, localElements, pointers, finalizers, tracksFinalizers, scopedReceiver, falseBooleans, dispatch,
+                            handlerSlots);
                         if (functions == Reemit)
                         {
                             // Allocation can precede the first reachable suppression call.
@@ -2190,7 +2198,7 @@ namespace PortableCompiler
             int[] inlineLocations, int[] frameCells, int parameterCount, int result, NativeAggregatePlans nativePlans,
             AddressedFields addressedFields, byte[] localElements,
             FunctionPointerPlan pointers, FinalizerSlots finalizers, bool tracksFinalizers, int scopedReceiver, FalseBooleanSpecializations falseBooleans,
-            VirtualDispatch dispatch)
+            VirtualDispatch dispatch, byte[] handlerSlots)
         {
             int callerType = 0; // The caller's TypeDef, read once when a member needs access checks.
             bool arrayEnumerator = ArrayElementKey(objects, callerReceiver) != 0 &&
@@ -4020,7 +4028,7 @@ namespace PortableCompiler
                                 IsLinkedValueMethod(bundle, targetOwner, targetRow, signatures, offsets[linked],
                                     arities[linked], objects);
                             int lowered = LinkValueConstruction(records, slot, opcode == 0x73, linked, linkedValue, linkedMethod,
-                                readOnlyReceiver, arities, offsets, signatures, frame, clauses);
+                                readOnlyReceiver, arities, offsets, signatures, frame, clauses, handlerSlots);
                             if (lowered < 0) return lowered;
                             continue;
                         }
@@ -4300,7 +4308,7 @@ namespace PortableCompiler
                     bool localMethod = !localValue && addressedCall && records[slot + 3] == 0 &&
                         IsValueMethod(image, layout, heaps, target, signatures, signature, arities[index], objects);
                     int lowered = LinkValueConstruction(records, slot, kind == BranchIl.NewObject, index, localValue, localMethod,
-                        readOnlyReceiver, arities, offsets, signatures, frame, clauses);
+                        readOnlyReceiver, arities, offsets, signatures, frame, clauses, handlerSlots);
                     if (lowered < 0) return lowered;
                     continue;
                 }
@@ -4393,7 +4401,8 @@ namespace PortableCompiler
         // decision 0042. newobj supplies the zero default; call on a
         // location's address supplies that location's current value.
         private static int LinkValueConstruction(int[] records, int slot, bool newObject, int function, bool valueConstructor,
-            bool valueMethod, bool readOnlyReceiver, int[] arities, int[] offsets, int[] signatures, int[] frame, int[] clauses)
+            bool valueMethod, bool readOnlyReceiver, int[] arities, int[] offsets, int[] signatures, int[] frame, int[] clauses,
+            byte[] handlerSlots)
         {
             int local = records[slot + BranchIl.Width + 1] - 1;
             if (newObject)
@@ -4425,13 +4434,12 @@ namespace PortableCompiler
             // A read-only method cannot construct its own receiver in place.
             if (readOnlyReceiver && local == 0) return -2;
             // The callee's writes reach the location only when it returns. If
-            // the constructor throws inside a protected range, a handler or
-            // finally in this frame could observe the CLR's partly constructed
-            // location, which this ABI cannot show. (Roslyn emits newobj there.)
-            int pc = slot / BranchIl.Width;
-            for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
-                if (pc >= clauses[clause + ExceptionClauses.TryStart] &&
-                    pc < clauses[clause + ExceptionClauses.TryStart] + clauses[clause + ExceptionClauses.TryLength]) return -2;
+            // the constructor throws inside a protected range, a handler in this
+            // frame could observe the CLR's partly constructed location, which
+            // this ABI cannot show. Decision 0108 admits the call when only
+            // finally handlers that never name the local can run before the
+            // exception leaves the frame (`using` of a struct inside try/finally).
+            if (!ProtectedValueConstruction.Unobservable(handlerSlots, clauses, slot / BranchIl.Width, local)) return -2;
             records[slot] = BranchIl.ConstructValue;
             records[slot + 1] = function;
             records[slot + 3] = local;
