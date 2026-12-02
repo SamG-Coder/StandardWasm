@@ -17,10 +17,11 @@ export function launchAssets(compiler, route) {
             "window-state", "window-adapter", "window-rect", "window-messages", "window-events", "window-send", "window-paint",
             "thread-handle-host", "window-station-host", "user32-host", "window-geometry", "keyboard-layout", "keyboard-input",
             "mouse-input", "message-waits", "window-caret", "dpi-metrics", "system-metrics-dpi", "window-text", "window-relations", "system-menu", "window-cursor", "icon-host", "system-metrics", "window-activation", "window-show", "window-frame",
-            "window-surfaces", "platform-services", "kernel32-host", "ole-host", "advapi-host", "file-host", "comctl-host", "imm-host", "system-messages", "wtsapi-host", "globalization-host", "eventpipe-host", "shell-host", "accessibility-host", "system-classes", "control-colors"].map(name => [
+            "window-surfaces", "platform-services", "kernel32-host", "ole-host", "advapi-host", "file-host", "comctl-host", "imm-host", "system-messages", "wtsapi-host", "globalization-host", "eventpipe-host", "shell-host", "accessibility-host", "time-zone-host", "system-classes", "control-colors"].map(name => [
             route + "/" + name + ".mjs", ["text/javascript", join(stage, name + ".mjs")]
         ]),
-        ...gdiAssets(route, stage)
+        ...gdiAssets(route, stage),
+        [route + "/time-zones.json", ["application/json", join(stage, "time-zones.json")]]
     ];
 }
 

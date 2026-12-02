@@ -911,6 +911,7 @@ namespace PortableCompiler
                     WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
                     PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion, coreLibBundled);
                     UnsafeCalls.Lower(image, layout, heaps, records, catchRegion);
+                    VolatileCalls.Lower(image, layout, heaps, records, catchRegion);
                     SimdVectors.Lower(image, layout, heaps, records);
                     ArrayClone.Lower(image, layout, heaps, records);
                     WideTuples.Lower(image, layout, heaps, records, catchRegion);
@@ -948,6 +949,13 @@ namespace PortableCompiler
                         if (freshStringPin < 0) return freshStringPin;
                     }
                     // Decision 0138: a constant moveable-handle LocalAlloc request is diagnosed at the call.
+                    // A JIT-intrinsic placeholder that still calls itself would recurse forever.
+                    status = SelfCallPlaceholders.Check(image, layout, heaps, source, parameters, records, location);
+                    if (status < 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; }
+                        return status;
+                    }
                     status = NativeHeapImports.CheckConstantLocalAllocFlags(image, heaps, layout, records, catchRegion, location);
                     if (status < 0)
                     {
@@ -1882,6 +1890,7 @@ namespace PortableCompiler
                                 kind == BranchIl.ObjectElementAddress)
                                 tags = ExceptionTypes.IndexOutOfRange | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
+                                kind == BranchIl.RuntimeTypeIsGenericDefinition ||
                                 kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
                                 kind == BranchIl.SetField || kind == BranchIl.ClearInteriorField || kind == BranchIl.TakeProjectedFieldAddress ||
                                 kind == BranchIl.NativeFieldPointer ||
@@ -2109,7 +2118,8 @@ namespace PortableCompiler
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
-            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue };
+            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue,
+                BranchIl.RuntimeTypeIsGenericDefinition };
             for (int index = 0; index < predicates.Length; index++)
             {
                 int predicate = predicates[index];
@@ -4909,6 +4919,8 @@ namespace PortableCompiler
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeGenericDefinition;
             if (operation == RuntimeTypeMetadata.EnumKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsEnum;
+            if (operation == RuntimeTypeMetadata.GenericDefinitionKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsGenericDefinition;
             if (operation == RuntimeTypeMetadata.ValueKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsValue;
             if (operation == RuntimeTypeMetadata.GenericArguments)
@@ -4943,11 +4955,16 @@ namespace PortableCompiler
                 int owner = records[slot + BranchIl.Width + 1], row = records[slot + BranchIl.Width + 3];
                 int operation = records[slot + BranchIl.Width + 2];
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
-                    operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue) &&
-                    RuntimeTypeGenericKind.IsDescriptorReceiver(actual))
+                    operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
+                    operation == BranchIl.RuntimeTypeIsGenericDefinition) &&
+                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || ObjectLayouts.IsDescriptorReference(objects, actual)))
                 {
                     // Select the descriptor path only after dataflow has seen
                     // every predecessor. Nominal receivers keep virtual dispatch.
+                    // Decision 0110: a Type-class receiver (for example a Type[] element) holds a descriptor
+                    // while the program allocates no Type subclass; the first such read is located if one does.
+                    if (ObjectLayouts.IsDescriptorReference(objects, actual) && reflection.TypeClassRead[0] < 0)
+                        CompileLocation.Set(reflection.TypeClassRead, callerOwner, callerRow, pc);
                     if (operation == BranchIl.RuntimeTypeGenericDefinition)
                     {
                         functions = reflection.GenericDefinitions.BindFailure(bundle, owner, owners, rows, contexts,

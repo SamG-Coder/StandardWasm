@@ -41,6 +41,18 @@ namespace PortableCompiler
 
         private const int DisjointQuery = -1;
 
+        // The position of the first element after any CMOD_REQD (0x1f) or CMOD_OPT (0x20) prefixes, each
+        // followed by a TypeDefOrRefOrSpecEncoded token; -1 when the blob ends first.
+        private static int SkipCustomModifiers(byte[] image, int position, int end, int[] cursor)
+        {
+            while (position < end && (image[position] == 0x1f || image[position] == 0x20))
+            {
+                if (CompressedUnsigned(image, position + 1, end, cursor) < 0) return -1;
+                position = cursor[0];
+            }
+            return position < end ? position : -1;
+        }
+
         private static int Measure(BundleImages bundle, int owner, int type, int[] result, int depth, int target, int[] found, bool scopedFrame)
         {
             if (depth > MaxDepth) return -2;
@@ -114,11 +126,16 @@ namespace PortableCompiler
                 int length = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
                 int at = cursor[0];
                 if (length < 2 || image[at] != 0x06) return -1;
-                int element = image[at + 1];
+                // ECMA-335 II.23.2.4: a field type may start with custom modifiers. modreq(IsVolatile)
+                // marks a C# volatile field (CoreLib's ComWrappers.ManagedObjectWrapper has one); no
+                // modifier changes the field's size or offset, so skip them before the element.
+                int position = SkipCustomModifiers(image, at + 1, at + length, cursor);
+                if (position < 0) return -1;
+                int element = image[position];
                 int size;
                 if (element == 0x11)
                 {
-                    int coded = CompressedUnsigned(image, at + 2, at + length, cursor);
+                    int coded = CompressedUnsigned(image, position + 1, at + length, cursor);
                     var identity = new int[2];
                     int status = AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, coded, identity);
                     if (status < 0) return status;
@@ -179,11 +196,16 @@ namespace PortableCompiler
                 int length = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
                 int at = cursor[0];
                 if (length < 2 || image[at] != 0x06) return -1;
-                int element = image[at + 1];
+                // ECMA-335 II.23.2.4: a field type may start with custom modifiers. modreq(IsVolatile)
+                // marks a C# volatile field (CoreLib's ComWrappers.ManagedObjectWrapper has one); no
+                // modifier changes the field's size or offset, so skip them before the element.
+                int position = SkipCustomModifiers(image, at + 1, at + length, cursor);
+                if (position < 0) return -1;
+                int element = image[position];
                 int size, fieldAlign, load;
                 if (element == 0x11)
                 {
-                    int coded = CompressedUnsigned(image, at + 2, at + length, cursor);
+                    int coded = CompressedUnsigned(image, position + 1, at + length, cursor);
                     var identity = new int[2];
                     int status = AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, coded, identity);
                     if (status < 0) return status;
