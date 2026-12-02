@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { join, normalize } from "node:path";
+import { chromium } from "playwright-core";
+import { root, run } from "../../scripts/toolchain.mjs";
+import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
+
+// Lane E platform-service stages (390 onward, decisions 0113 and 0114). The x86 CLR runs an
+// ordinary .NET Standard fixture against the real Windows DLLs; its results are the oracle. Edge
+// compiles the same DLL with the self-hosted compiler, one case method at a time, and runs it
+// against the launch registries from platform-services.mjs, imported from the repository as the
+// Stage 74 launch server serves them. Every value must match the CLR's.
+export function prepareOracle(stage, fixtureProject, fixtureName, evidenceName) {
+    const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
+    if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler first (npm test).");
+    const output = join(root, "artifacts", evidenceName);
+    mkdirSync(output, { recursive: true });
+    const evidence = mkdtempSync(join(output, "run-"));
+    run("dotnet", ["build", "-c", "Release", join(stage, fixtureProject)]);
+    const fixture = join(stage, fixtureProject, "bin", "Release", "netstandard2.0", fixtureName + ".dll");
+    runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
+        [evidence, fixture]);
+    const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
+    assert.equal(oracle.process, "X86");
+    return { compilerPath, evidence, oracle };
+}
+
+// Runs in the page. Each case compiles its method as the export "run" and gets a fresh launch:
+// its own memory, window state (process and thread IDs) and registries.
+async function runCases(compiler, images, cases, modules) {
+    const { nativeEntries, nativeImports, windowsScalars } = modules.native;
+    const { instance: { exports: build } } = await WebAssembly.instantiate(compiler);
+    const capacity = 1 << 22;
+    const output = build.CreateBytes(capacity);
+    const location = build.CreateDiagnostic();
+    function upload(bytes) {
+        const array = build.CreateBytes(bytes.length);
+        for (let i = 0; i < bytes.length; i++) build.SetByte(array, i, bytes[i]);
+        return array;
+    }
+    const parts = images.map(image => new Uint8Array(image));
+    const packed = new Uint8Array(parts.reduce((size, part) => size + 4 + part.length, 0));
+    let offset = 0;
+    for (const part of parts) {
+        new DataView(packed.buffer).setUint32(offset, part.length, true);
+        packed.set(part, offset + 4);
+        offset += 4 + part.length;
+    }
+    const bundle = upload(packed);
+    const results = [];
+    for (const test of cases) {
+        const bytes = new Uint8Array(11);
+        new DataView(bytes.buffer).setUint32(0, test.row, true);
+        bytes[4] = 3;
+        bytes.set([0x72, 0x75, 0x6e], 8);
+        const status = build.CompileBundleDetailed(bundle, upload(bytes), output, location);
+        // A compiler status is reported as the case's value, so every case is seen in one run;
+        // it can never equal a CLR result.
+        if (status < 1 || status > capacity) {
+            results.push({ name: test.name, value: "compiler status " + status + " at [" +
+                [0, 1, 2].map(i => build.ReadDiagnostic(location, i)) + "]", expected: test.expected, imports: [] });
+            continue;
+        }
+        const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
+        const module = await WebAssembly.compile(code);
+        const memory = new WebAssembly.Memory({ initial: 1 });
+        const state = { system: 0, pinvoke: 0, memory };
+        const { createPlatformServices, createWindowState } = modules.services;
+        const registry = { ...windowsScalars,
+            ...createPlatformServices({ windows: createWindowState(), apartment: test.apartment ?? "sta" }) };
+        const imports = nativeImports(module, registry, state);
+        if (WebAssembly.Module.imports(module).some(entry => entry.module === "standardwasm:resources" && entry.name === "memory"))
+            imports["standardwasm:resources"] = { memory };
+        const instance = await WebAssembly.instantiate(module, imports);
+        const value = String(instance.exports.run());
+        results.push({ name: test.name, value, expected: test.expected, imports: nativeEntries(module).map(entry => entry.key) });
+    }
+    return results;
+}
+
+// Compiles and runs every oracle case in Edge, asserts it matches, and writes results.json.
+// dlls: the DLL prefixes each case may import from.
+export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, summary) {
+    const files = [compilerPath, ...oracle.files].map(path => readFileSync(path));
+    const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+    const browser = await chromium.launch({ channel: "msedge" });
+    try {
+        const page = await browser.newPage();
+        await page.route("http://127.0.0.1/**", route => {
+            const path = new URL(route.request().url()).pathname;
+            if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
+            if (path.startsWith("/repo/")) {
+                const file = normalize(join(root, path.slice("/repo/".length)));
+                if (!file.startsWith(normalize(root)) || !file.endsWith(".mjs")) return route.fulfill({ status: 404 });
+                return route.fulfill({ contentType: "text/javascript", body: readFileSync(file) });
+            }
+            return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
+        });
+        await page.goto("http://127.0.0.1/");
+        const edge = await page.evaluate(async ({ cases, count, source }) => {
+            const modules = {
+                native: await import("/repo/scripts/native-imports.mjs"),
+                services: await import("/repo/demos/stage-74-executable-entry/platform-services.mjs"),
+            };
+            const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
+            return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, modules);
+        }, { cases: oracle.cases, count: files.length, source: runCases.toString() });
+        for (const result of edge)
+            console.log(`  ${result.value === result.expected ? "ok  " : "FAIL"} ${result.name}: Edge ${result.value}, CLR ${result.expected}`);
+        const mismatches = edge.filter(result => result.value !== result.expected);
+        assert.equal(mismatches.length, 0, mismatches.map(result => result.name).join(", ") + " differ from the x86 CLR");
+        // Every case reached the host through typed native imports of the expected DLLs only.
+        const allowed = new RegExp("^(" + [...dlls, "standardwasm:native"].join("|") + ")!");
+        for (const result of edge) assert.ok(result.imports.length && result.imports.every(key => allowed.test(key)), result.name);
+        writeFileSync(join(evidence, "results.json"), JSON.stringify({
+            compiler: { path: compilerPath, sha256: sha256(files[0]) }, fixture: sha256(files[1]),
+            runtime: oracle.runtime, os: oracle.os, clrProcess: oracle.process, edge: browser.version(), results: edge
+        }, null, 2) + "\n");
+        console.log("Compiler SHA-256 " + sha256(files[0]) + ".");
+        console.log("Edge " + browser.version() + " matched " + edge.length + " " + summary + " from the x86 CLR " +
+            oracle.runtime + " on " + oracle.os + ".");
+    } finally { await browser.close(); }
+}

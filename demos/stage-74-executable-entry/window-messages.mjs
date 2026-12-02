@@ -54,17 +54,33 @@ function integerMessageName(name) {
     return ordinal;
 }
 
-// nextPaint is the window-paint source. It is consulted only after no posted
-// message is eligible, because Windows synthesizes WM_PAINT on demand.
-export function createThreadMessageQueue(memory, windows, setError, nextPaint = () => 0) {
+const quitMessage = 0x0012; // WM_QUIT
+const timerMessage = 0x0113; // WM_TIMER
+const queues = new WeakMap();
+
+// The launch's one GUI thread queue (Stage 315, 326, 370). The Stage 74 win32 imports and the
+// typed user32 registry (user32-host.mjs) share it through the window registry, so a message
+// posted by either is retrieved by both PeekMessageW and GetMessageW.
+export function threadMessageQueue(windows) {
+    let queue = queues.get(windows);
+    if (!queue) queues.set(windows, queue = createQueue(windows));
+    return queue;
+}
+
+function createQueue(windows) {
     const messages = [];
     const maximumPostedMessages = 10000;
+    const waiters = [];
     let seenDestructions = windows.getDestroyedWindowCount();
-
-    function fail(error) {
-        setError(error);
-        return 0;
-    }
+    let quitCode = null;
+    // Stage 372: timers, newest first, which is the order Windows reports ready timers in.
+    // A timer is ready once its due time passes. Retrieving it with PM_REMOVE re-arms it one
+    // period later, so elapsed periods coalesce into a single WM_TIMER.
+    const timers = [];
+    let nextThreadTimer = 0x7fef;
+    // The window-paint source. It is consulted only after no posted message or quit request
+    // is eligible, because Windows synthesizes WM_PAINT on demand.
+    let nextPaint = () => 0;
 
     function pruneDestroyedTargets() {
         const count = windows.getDestroyedWindowCount();
@@ -76,11 +92,127 @@ export function createThreadMessageQueue(memory, windows, setError, nextPaint = 
         messages.length = live;
     }
 
+    function wake() {
+        // GetMessageW waits re-check the queue in arrival order on later microtasks.
+        for (const resume of waiters.splice(0)) resume();
+    }
+
+    return {
+        setPaintSource(source) {
+            nextPaint = source;
+        },
+        // Returns false when the per-queue post quota is exhausted (ERROR_NOT_ENOUGH_QUOTA).
+        post(hwnd, message, wParam, lParam) {
+            pruneDestroyedTargets();
+            if (messages.length === maximumPostedMessages) return false;
+            messages.push({ hwnd: hwnd >>> 0, message: message >>> 0, wParam: wParam >>> 0, lParam: lParam | 0,
+                time: performance.now() >>> 0 });
+            wake();
+            return true;
+        },
+        // PostQuitMessage sets a flag rather than posting. A later request replaces the exit code.
+        quit(code) {
+            quitCode = code | 0;
+            wake();
+        },
+        // The next message a PeekMessageW/GetMessageW with these filters retrieves, or null.
+        // filter is an HWND, 0 for any, or 0xffffffff for thread messages only. The Windows
+        // oracle (Stage 370) fixes the order: posted messages, then WM_QUIT once no posted
+        // message remains at all (regardless of the HWND and range filters, and only when
+        // QS_POSTMESSAGE is eligible), then synthesized WM_PAINT. PM_REMOVE consumes a post or
+        // the quit request but never a WM_PAINT, which stays until the window is validated.
+        take(filter, minimum, maximum, queueStatus, remove) {
+            const threadOnly = filter === 0xffffffff;
+            const postedEligible = queueStatus === 0 || (queueStatus & 0x08) !== 0; // QS_POSTMESSAGE
+            pruneDestroyedTargets();
+            const allMessages = minimum === 0 && maximum === 0;
+            // A thread post of WM_QUIT follows the range filter like any other post.
+            const index = !postedEligible ? -1 : messages.findIndex(({ hwnd, message }) =>
+                (allMessages || (message >= minimum && message <= maximum)) &&
+                (filter === 0 || (threadOnly ? hwnd === 0 : hwnd === filter || windows.isWindowChild(filter, hwnd))));
+            if (index >= 0) {
+                const entry = messages[index];
+                if (remove) messages.splice(index, 1);
+                return entry;
+            }
+            if (postedEligible && quitCode !== null && messages.length === 0) {
+                const entry = { hwnd: 0, message: quitMessage, wParam: quitCode >>> 0, lParam: 0, time: performance.now() >>> 0 };
+                if (remove) quitCode = null;
+                return entry;
+            }
+            const paintTarget = nextPaint(filter, minimum, maximum, queueStatus);
+            if (paintTarget !== 0)
+                return { hwnd: paintTarget, message: 0x000f, wParam: 0, lParam: 0, time: performance.now() >>> 0 };
+            // The Windows oracle returns timers for QS_POSTMESSAGE as well as QS_TIMER, and never
+            // returns a thread timer for the thread-only (-1) filter.
+            if (queueStatus !== 0 && (queueStatus & 0x18) === 0) return null;
+            if (!(allMessages || (timerMessage >= minimum && timerMessage <= maximum)) || threadOnly) return null;
+            const now = performance.now();
+            const timer = timers.find(entry => entry.due <= now && (entry.hwnd === 0 || windows.hasWindow(entry.hwnd)) &&
+                (filter === 0 || entry.hwnd === filter || windows.isWindowChild(filter, entry.hwnd)));
+            if (!timer) return null;
+            if (remove) timer.due = now + timer.period;
+            return { hwnd: timer.hwnd, message: timerMessage, wParam: timer.id, lParam: 0, time: now >>> 0 };
+        },
+        // SetTimer without a TIMERPROC. A window timer keeps its ID; a thread timer (null HWND)
+        // gets a new system ID unless it names an existing thread timer.
+        setTimer(hwnd, id, elapse) {
+            hwnd >>>= 0;
+            id >>>= 0;
+            const period = Math.min(0x7fffffff, Math.max(10, elapse >>> 0)); // USER_TIMER_MINIMUM
+            let timer = timers.find(entry => entry.hwnd === hwnd && entry.id === id && (hwnd !== 0 || id !== 0));
+            if (timer) timers.splice(timers.indexOf(timer), 1);
+            else timer = { hwnd, id: hwnd === 0 ? nextThreadTimer++ : id };
+            timer.period = period;
+            timer.due = performance.now() + period;
+            timers.unshift(timer);
+            return timer.id;
+        },
+        killTimer(hwnd, id) {
+            const index = timers.findIndex(entry => entry.hwnd === (hwnd >>> 0) && entry.id === (id >>> 0));
+            if (index < 0) return false;
+            timers.splice(index, 1);
+            return true;
+        },
+        // Milliseconds until the next timer of a live window is due, or Infinity.
+        nextTimerDelay() {
+            const now = performance.now();
+            let due = Infinity;
+            for (const entry of timers)
+                if (entry.hwnd === 0 || windows.hasWindow(entry.hwnd)) due = Math.min(due, entry.due);
+            return Math.max(0, due - now);
+        },
+        // Resolves once a post or quit request arrives. The caller retries take().
+        nextArrival() {
+            return new Promise(resolve => waiters.push(resolve));
+        }
+    };
+}
+
+// Native x86 MSG has seven 32-bit words. The queue records no cursor position, so pt is zero.
+export function writeMessage(memory, pointer, { hwnd, message, wParam, lParam, time }) {
+    const view = new DataView(memory.buffer);
+    view.setUint32(pointer, hwnd, true);
+    view.setUint32(pointer + 4, message, true);
+    view.setUint32(pointer + 8, wParam, true);
+    view.setInt32(pointer + 12, lParam, true);
+    view.setUint32(pointer + 16, time, true);
+    view.setInt32(pointer + 20, 0, true);
+    view.setInt32(pointer + 24, 0, true);
+}
+
+// nextPaint is the window-paint source; see threadMessageQueue.
+export function createThreadMessageQueue(memory, windows, setError, nextPaint = () => 0) {
+    const queue = threadMessageQueue(windows);
+    queue.setPaintSource(nextPaint);
+
+    function fail(error) {
+        setError(error);
+        return 0;
+    }
+
     function post(hwnd, message, wParam, lParam) {
-        pruneDestroyedTargets();
-        if (messages.length === maximumPostedMessages) return fail(1816); // ERROR_NOT_ENOUGH_QUOTA
-        messages.push({ hwnd, message: message >>> 0, wParam, lParam, time: performance.now() >>> 0 });
-        return 1;
+        return queue.post(hwnd, message, wParam, lParam) ? 1 : fail(1816); // ERROR_NOT_ENOUGH_QUOTA
     }
 
     return {
@@ -98,39 +230,16 @@ export function createThreadMessageQueue(memory, windows, setError, nextPaint = 
         },
         peekMessageW(pointer, window, minimum, maximum, flags) {
             const filter = window >>> 0;
-            const threadOnly = filter === 0xffffffff;
-            if (filter !== 0 && !threadOnly && !windows.hasWindow(filter)) return fail(1400);
-            const queueStatus = flags >>> 16;
-            const postedEligible = queueStatus === 0 || (queueStatus & 0x08) !== 0; // QS_POSTMESSAGE
-            pruneDestroyedTargets();
-            const first = minimum >>> 0;
-            const last = maximum >>> 0;
-            const allMessages = first === 0 && last === 0;
-            // A thread post of WM_QUIT follows the range filter like any other post.
-            // A quit produced by PostQuitMessage is a separate queue operation.
-            const index = !postedEligible ? -1 : messages.findIndex(({ hwnd, message }) =>
-                (allMessages || (message >= first && message <= last)) &&
-                (filter === 0 || (threadOnly ? hwnd === 0 : hwnd === filter || windows.isWindowChild(filter, hwnd))));
-            // A synthesized WM_PAINT has no queue entry and stays retrievable
-            // until the window is validated, so PM_REMOVE does not consume it.
-            const paintTarget = index < 0 ? nextPaint(filter, first, last, queueStatus) : 0;
-            if (index < 0 && paintTarget === 0) return 0;
-
+            if (filter !== 0 && filter !== 0xffffffff && !windows.hasWindow(filter)) return fail(1400);
             const at = pointer >>> 0;
-            const view = new DataView(memory.buffer);
-            if (at === 0 || at + 28 > view.byteLength) return fail(998); // ERROR_NOACCESS
-            const { hwnd, message, wParam, lParam, time } = index >= 0 ? messages[index] :
-                { hwnd: paintTarget, message: 0x000f, wParam: 0, lParam: 0, time: performance.now() >>> 0 };
-            // Native x86 MSG has seven 32-bit words. The queue has no guest
-            // cursor coordinates for a thread post. Preserve adjacent bytes.
-            view.setUint32(at, hwnd, true);
-            view.setUint32(at + 4, message, true);
-            view.setUint32(at + 8, wParam, true);
-            view.setInt32(at + 12, lParam, true);
-            view.setUint32(at + 16, time, true);
-            view.setInt32(at + 20, 0, true);
-            view.setInt32(at + 24, 0, true);
-            if (index >= 0 && (flags & 1) !== 0) messages.splice(index, 1); // PM_REMOVE
+            if (at === 0 || at + 28 > memory.buffer.byteLength) {
+                // Only a retrievable message is written; check before consuming it.
+                if (!queue.take(filter, minimum >>> 0, maximum >>> 0, flags >>> 16, false)) return 0;
+                return fail(998); // ERROR_NOACCESS
+            }
+            const entry = queue.take(filter, minimum >>> 0, maximum >>> 0, flags >>> 16, (flags & 1) !== 0); // PM_REMOVE
+            if (!entry) return 0;
+            writeMessage(memory, at, entry);
             return 1;
         }
     };

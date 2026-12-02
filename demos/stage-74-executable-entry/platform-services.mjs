@@ -1,0 +1,18 @@
+// Lane E of #329 (issue #274, decisions 0113 and 0114): the non-window platform registries one
+// launch adds to its decision 0083 typed native imports. resource-host.mjs registers them with
+// one line.
+//
+// windows: the launch's window state, shared with the USER32 host so process and thread IDs
+// agree. apartment: the COM apartment the runtime gave the main thread, "sta" for an
+// [STAThread] Main such as WinForms (the default), "mta" otherwise. registry: the read-only
+// browser registry snapshot (advapi-host.mjs documents the default).
+import { windowsPointers } from "../../scripts/native-imports.mjs";
+import { createAdvapiRegistry } from "./advapi-host.mjs";
+import { createKernel32Registry } from "./kernel32-host.mjs";
+import { createOleRegistry } from "./ole-host.mjs";
+export { createWindowState } from "./window-state.mjs";
+
+export function createPlatformServices({ windows, apartment = "sta", registry }) {
+    return { ...windowsPointers, ...createKernel32Registry({ windows }), ...createOleRegistry({ apartment }),
+        ...createAdvapiRegistry(registry ? { snapshot: registry } : {}) };
+}
