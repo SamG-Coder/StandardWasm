@@ -278,7 +278,9 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             });
         }
         // Lane D2: icons (decision 0139), and GDI+ (decision 0135) over them.
-        const icons = createIconHost({ gdi });
+        // LoadIconW/LoadImageW with an hInstance read the module's PE image through win32-host's
+        // moduleImage (#417); win32-host is created below, only when the module imports it.
+        const icons = createIconHost({ gdi, moduleImage: handle => imports[win32ImportModule]?.moduleImage(handle) });
         Object.assign(registry, icons.registry);
         Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.

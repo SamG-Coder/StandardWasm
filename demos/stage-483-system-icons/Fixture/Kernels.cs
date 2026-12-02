@@ -7,7 +7,7 @@ namespace GdiFixture
 {
     // Stage 483 (lane D2 of #329, decision 0139 addendum, #417): the shared system icons
     // LoadIconW(NULL, IDI_*) and LoadImageW(NULL, ...) return. Pixels go into memory DCs only.
-    public static unsafe class Kernels
+    public static unsafe partial class Kernels
     {
         [DllImport("user32")] static extern IntPtr LoadIconW(IntPtr instance, IntPtr name);
         [DllImport("user32")] static extern IntPtr LoadImageW(IntPtr instance, IntPtr name, int type, int cx, int cy, int flags);
@@ -135,6 +135,72 @@ namespace GdiFixture
                 result = Mix(result, LookupIconIdFromDirectory(directory, 1));
             }
             return result;
+        }
+
+        static void Entry(byte* p, int width, int height, int bits, int colors, int id)
+        {
+            p[0] = (byte)width; p[1] = (byte)height; p[2] = (byte)colors; p[3] = 0;
+            *(ushort*)(p + 4) = 1; *(ushort*)(p + 6) = (ushort)bits; *(uint*)(p + 8) = 100; *(ushort*)(p + 12) = (ushort)id;
+        }
+
+        // Size against depth (#417 part B): a 32x32 entry of depth a (id 1) against a w x h entry
+        // of depth b (id 2), in both orders, at target w x h, with and without LR_MONOCHROME.
+        // These thresholds fit size cost + 2 x (32 - bits), or 2 x (bits - 1) with LR_MONOCHROME.
+        public static long IconDirectoryScores()
+        {
+            byte* d = stackalloc byte[6 + 14 * 6];
+            *(ushort*)d = 0; *(ushort*)(d + 2) = 1; *(ushort*)(d + 4) = 2;
+            int[] depths = { 32, 0,  24, 0,  16, 0,  8, 0,  4, 16,  2, 4,  1, 2,  1, 0 };
+            long result = 0;
+            for (int pair = 0; pair < depths.Length; pair += 2)
+                for (int flags = 0; flags <= 1; flags++)
+                {
+                    int a = flags == 0 ? 32 : 1, aColors = flags == 0 ? 0 : 2;
+                    for (int w = 8; w <= 64; w += 1 + w / 32)
+                        for (int h = w - 1; h <= w + 1; h++)
+                            for (int order = 0; order < 2; order++)
+                            {
+                                Entry(d + 6 + 14 * order, 32, 32, a, aColors, 1);
+                                Entry(d + 20 - 14 * order, w, h, depths[pair], depths[pair + 1], 2);
+                                result = Mix(result, LookupIconIdFromDirectoryEx(d, 1, w, h, flags));
+                            }
+                }
+            // Group 1's directory at 16..64.
+            *(ushort*)(d + 4) = 6;
+            Entry(d + 6, 16, 16, 32, 0, 1); Entry(d + 20, 32, 32, 32, 0, 2); Entry(d + 34, 32, 32, 4, 16, 3);
+            Entry(d + 48, 48, 48, 8, 0, 4); Entry(d + 62, 24, 24, 24, 0, 5); Entry(d + 76, 32, 32, 1, 2, 6);
+            for (int t = 16; t <= 64; t += 2)
+            {
+                result = Mix(result, LookupIconIdFromDirectoryEx(d, 1, t, t, 0));
+                result = Mix(result, LookupIconIdFromDirectoryEx(d, 1, t, t, 1));
+            }
+            return result;
+        }
+
+        // Cursor directories (CURSORDIR entries: WORD width, WORD height doubled) choose as if
+        // read with the icon layout: only width and depth tell entries apart.
+        public static long CursorDirectoryLookup()
+        {
+            byte* d = stackalloc byte[6 + 28];
+            *(ushort*)d = 0; *(ushort*)(d + 2) = 2; *(ushort*)(d + 4) = 2;
+            int[] sizes = { 32, 64, 32, 32,  32, 128, 32, 64,  48, 96, 32, 64,  16, 32, 32, 64 };
+            long result = 0;
+            for (int set = 0; set < sizes.Length; set += 4)
+                for (int bits = 1; bits <= 32; bits += 31)
+                    for (int t = 0; t <= 48; t += 8)
+                    {
+                        for (int i = 0; i < 2; i++)
+                        {
+                            byte* p = d + 6 + 14 * i;
+                            *(ushort*)p = (ushort)sizes[set + 2 * i]; *(ushort*)(p + 2) = (ushort)sizes[set + 2 * i + 1];
+                            *(ushort*)(p + 4) = 1; *(ushort*)(p + 6) = (ushort)(i == 0 ? bits : 32 - bits + 1);
+                            *(uint*)(p + 8) = 100; *(ushort*)(p + 12) = (ushort)(i + 1);
+                        }
+                        result = Mix(result, LookupIconIdFromDirectoryEx(d, 0, t, t, 0));
+                        result = Mix(result, LookupIconIdFromDirectoryEx(d, 0, t, t, 0x40));
+                        result = Mix(result, LookupIconIdFromDirectoryEx(d, 0, t, t, 1));
+                    }
+            return Mix(result, LookupIconIdFromDirectory(d, 0));
         }
     }
 }
