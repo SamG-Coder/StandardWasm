@@ -982,6 +982,7 @@ namespace PortableCompiler
                     }
                     // #273: remaining CoreLib FastAllocateString calls, after every pass that matches them.
                     CoreStringAllocation.Lower(image, layout, heaps, records);
+                    CopyBlockToNative.Lower(image, layout, heaps, records);
                     virtualUsed[0] = 0;
                     var inlineLocations = new int[parameters + locals];
                     var frameCells = new int[parameters + locals];
@@ -1446,6 +1447,7 @@ namespace PortableCompiler
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
+                        if (kind == BranchIl.CopyBlockUnaligned && depths[pc] != 0) linearMemory = true;
                         if ((kind == BranchIl.LoadIndirect || kind == BranchIl.StoreIndirect) && depths[pc] != 0)
                         {
                             int address = pc * maximum + depths[pc] - (kind == BranchIl.LoadIndirect ? 2 : 3);
@@ -1825,6 +1827,7 @@ namespace PortableCompiler
                                 kind == BranchIl.ThrowNull || kind == BranchIl.ReadReflection || kind == BranchIl.GetObjectType ||
                                 (kind == BranchIl.EqualRuntimeDescriptors && operation == RuntimeTypeMetadata.Assembly) ||
                                 kind == BranchIl.LoadIndirect || kind == BranchIl.ReadStaticUInt16 || kind == BranchIl.StoreIndirect || kind == BranchIl.TakeValueFieldAddress ||
+                                kind == BranchIl.CopyBlockUnaligned ||
                                 kind == BranchIl.LoadManagedCell || kind == BranchIl.StoreManagedCell || kind == BranchIl.ClearManagedCell ||
                                 kind == BranchIl.SetCurrentThreadHandle ||
                                 kind == BranchIl.LoadObjectIndirect || kind == BranchIl.StoreObjectIndirect ||

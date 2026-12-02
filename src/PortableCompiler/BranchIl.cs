@@ -161,7 +161,9 @@ namespace PortableCompiler
         internal const int NativeByteSpan = 470, ReadOnlyCharacterArraySpan = 471, NativeInt32Span = 472,
             Int32ArrayAsSpan = 473,
             // Decision 0112: a proved read-only pin of a char span ([span] -> [native address]).
-            PinCharacterSpan = 474;
+            PinCharacterSpan = 474,
+            // #273: Unsafe.CopyBlockUnaligned(ref byte, ref byte, uint) into linear memory.
+            CopyBlockUnaligned = 475;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
