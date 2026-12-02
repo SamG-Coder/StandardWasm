@@ -14,7 +14,8 @@ foreach (string name in new[] { "netstandard", "System.Runtime", "System.Runtime
     files.Add(Path.Combine(runtimeDirectory, name + ".dll"));
 Type rows = Assembly.LoadFrom(fixture).GetType("IcuGlobalizationFixture.Cases", throwOnError: true)!;
 var cases = new List<object>();
-foreach (string name in new[] { "LocaleName", "LocaleStrings", "LocaleNumbers", "Collation", "Casing", "NormalizationAndIdna" })
+foreach (string name in new[] { "LocaleName", "LocaleStrings", "DisplayNames", "LanguageNames", "CountryNames", "LocaleNumbers",
+    "Collation", "Casing", "NormalizationAndIdna" })
 {
     MethodInfo local = typeof(Cases).GetMethod(name)!;
     cases.Add(new { name, row = rows.GetMethod(name)!.MetadataToken & 0xffffff, expected = local.Invoke(null, null)!.ToString() });

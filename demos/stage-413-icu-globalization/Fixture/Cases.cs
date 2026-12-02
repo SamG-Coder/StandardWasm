@@ -10,8 +10,10 @@ namespace IcuGlobalizationFixture
     // of -100..899 into one long (see Pack); text and keys compare through FNV-1a hashes folded to 0..799.
     public static unsafe partial class Cases
     {
-        private const uint EnglishDisplayName = 0x72, DecimalSeparator = 0xe, ThousandSeparator = 0xf, Iso4217 = 0x15,
-            NativeLanguageName = 0x4, AMDesignator = 0x28, FirstDayOfWeek = 0x100c, MeasurementSystem = 0xd, LanguageId = 0x1,
+        private const uint EnglishDisplayName = 0x72, NativeDisplayName = 0x73, DecimalSeparator = 0xe, ThousandSeparator = 0xf,
+            Iso4217 = 0x15, NativeLanguageName = 0x4, EnglishLanguageName = 0x1001, EnglishCountryName = 0x1002,
+            LocalizedCountryName = 0x6, AMDesignator = 0x28, PMDesignator = 0x29, NegativeSign = 0x51,
+            FirstDayOfWeek = 0x100c, MeasurementSystem = 0xd, LanguageId = 0x1,
             NegativeNumberFormat = 0x1010, GroupingDigit = 0x10;
         private const int IgnoreCase = 1, None = 0, NormalizationC = 1, NormalizationD = 2;
 
@@ -43,12 +45,11 @@ namespace IcuGlobalizationFixture
             return Pack(Pack(Pack(0, ok), length), Hash(value, length));
         }
 
-        // String data: English display name, separators, currency code, native language name, AM.
-        public static long LocaleStrings()
+        // String data hashed field by field: up to six LocaleStringData values of en-US.
+        private static long Strings(uint[] types)
         {
             char* value = stackalloc char[100];
             long packed = 0;
-            uint[] types = { EnglishDisplayName, DecimalSeparator, ThousandSeparator, Iso4217, NativeLanguageName, AMDesignator };
             for (int i = 0; i < types.Length; i++)
             {
                 int ok;
@@ -57,6 +58,16 @@ namespace IcuGlobalizationFixture
             }
             return packed;
         }
+
+        // Separators, currency code, AM and PM designators and negative sign.
+        public static long LocaleStrings() =>
+            Strings(new[] { DecimalSeparator, ThousandSeparator, Iso4217, AMDesignator, PMDesignator, NegativeSign });
+
+        // Display names: the browser-wasm ICU data has no display-name tables (#391), so the runner records
+        // these three cases as located profile differences, never as matches.
+        public static long DisplayNames() => Strings(new[] { EnglishDisplayName, NativeDisplayName });
+        public static long LanguageNames() => Strings(new[] { NativeLanguageName, EnglishLanguageName });
+        public static long CountryNames() => Strings(new[] { EnglishCountryName, LocalizedCountryName });
 
         // Integer data: first day of week, measurement system, language id (folded), negative number
         // format, grouping sizes.

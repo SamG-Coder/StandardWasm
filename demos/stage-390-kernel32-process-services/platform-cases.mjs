@@ -96,7 +96,7 @@ async function runCases(compiler, images, cases, modules, platform = {}) {
 export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, summary, platform = {}) {
     const files = [compilerPath, ...oracle.files].map(path => readFileSync(path));
     const icuFiles = platform.icu ? { sidecar: readFileSync(platform.icu.sidecar), data: readFileSync(platform.icu.data) } : undefined;
-    const pagePlatform = { ...platform, icu: Boolean(platform.icu) };
+    const pagePlatform = { ...platform, icu: Boolean(platform.icu), differences: undefined };
     const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
     const browser = await chromium.launch({ channel: "msedge" });
     try {
@@ -129,10 +129,21 @@ export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, sum
             }
             return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, modules, platform);
         }, { cases: oracle.cases, count: files.length, source: runCases.toString(), platform: pagePlatform });
-        for (const result of edge)
-            console.log(`  ${result.value === result.expected ? "ok  " : "FAIL"} ${result.name}: Edge ${result.value}, CLR ${result.expected}`);
-        const mismatches = edge.filter(result => result.value !== result.expected);
-        assert.equal(mismatches.length, 0, mismatches.map(result => result.name).join(", ") + " differ from the x86 CLR");
+        // platform.differences: { case: { edge, issue, reason } }, located profile differences (Stage 413). Such a
+        // case must return exactly the recorded browser value and must still differ from Windows, so a fixed
+        // difference fails until its entry is removed. Every other case must match Windows exactly.
+        const differences = platform.differences ?? {};
+        for (const result of edge) {
+            const known = differences[result.name];
+            const status = known ? (result.value === known.edge && result.value !== result.expected ? "diff" : "FAIL") :
+                result.value === result.expected ? "ok  " : "FAIL";
+            console.log(`  ${status} ${result.name}: Edge ${result.value}, CLR ${result.expected}` +
+                (known ? ` (known profile difference, #${known.issue}: ${known.reason})` : ""));
+        }
+        const mismatches = edge.filter(result => differences[result.name] ? result.value !== differences[result.name].edge ||
+            result.value === result.expected : result.value !== result.expected);
+        assert.equal(mismatches.length, 0, mismatches.map(result => result.name).join(", ") + " differ from the x86 CLR or their recorded difference");
+        for (const name of Object.keys(differences)) assert.ok(edge.some(result => result.name === name), "no case " + name);
         // Every case reached the host through typed native imports of the expected DLLs only.
         const allowed = new RegExp("^(" + [...dlls, "standardwasm:native"].join("|") + ")!");
         for (const result of edge) assert.ok(result.imports.length && result.imports.every(key => allowed.test(key)), result.name);
@@ -141,7 +152,8 @@ export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, sum
             runtime: oracle.runtime, os: oracle.os, clrProcess: oracle.process, edge: browser.version(), results: edge
         }, null, 2) + "\n");
         console.log("Compiler SHA-256 " + sha256(files[0]) + ".");
-        console.log("Edge " + browser.version() + " matched " + edge.length + " " + summary + " from the x86 CLR " +
-            oracle.runtime + " on " + oracle.os + ".");
+        const known = Object.keys(differences).length;
+        console.log("Edge " + browser.version() + " matched " + (edge.length - known) + " " + summary + " from the x86 CLR " +
+            oracle.runtime + " on " + oracle.os + (known ? "; " + known + " recorded profile differences" : "") + ".");
     } finally { await browser.close(); }
 }

@@ -16,4 +16,14 @@ if (!existsSync(data)) throw Error("The browser-wasm ICU data was not found; set
 const stage = join(root, "demos", "stage-413-icu-globalization");
 const prepared = prepareOracle(stage, "Fixture", "IcuGlobalizationFixture", "icu-globalization");
 console.log("Windows ICU " + prepared.oracle.icuVersion + "; browser data " + data + ".");
-await verifyInEdge(prepared, ["system.globalization.native"], "ICU globalization results", { icu: { sidecar, data } });
+// Located profile differences (#391): the browser-wasm icudt.dat ships without the lang/region display-name
+// tables, so ICU 68.2 falls back to codes ("en (US)", "en", "US") where Windows ICU gives "English (United
+// States)", "English", "United States". The runner requires exactly these recorded Edge values and requires
+// them to still differ from Windows; every other case must match Windows exactly.
+const reason = "browser-wasm icudt.dat has no display-name tables; ICU falls back to codes";
+const differences = {
+    DisplayNames: { edge: "645645", issue: 391, reason },
+    LanguageNames: { edge: "270270", issue: 391, reason },
+    CountryNames: { edge: "317899", issue: 391, reason },
+};
+await verifyInEdge(prepared, ["system.globalization.native"], "ICU globalization results", { icu: { sidecar, data }, differences });
