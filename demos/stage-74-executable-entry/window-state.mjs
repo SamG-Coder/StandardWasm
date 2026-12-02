@@ -41,6 +41,7 @@ export function createWindowState() {
     const zOrder = [];
     // Guest memory 0 for the WINDOWPOS of activation (useMemory); a page per nested activation.
     let memory = null;
+    let shownWindowInvalidator;
     const frames = [];
     let frameDepth = 0;
     if (nextOwnerId > 0xfffffffe) throw new RangeError("Win32 window owner ID space is exhausted.");
@@ -80,7 +81,9 @@ export function createWindowState() {
     }
 
     // WM_WINDOWPOSCHANGING/CHANGED for raising handle to the top of the z-order, in guest memory.
-    function raise(handle) {
+    // inPositionChange: the activation runs inside a SetWindowPos that shows the window (Stage
+    // 442), which reports the move itself, so only WM_WINDOWPOSCHANGING is sent here.
+    function raise(handle, inPositionChange = false) {
         // A module without linear memory cannot dereference lParam, so the host's own page keeps
         // the sequence complete for it (resource-host.mjs lends memory 0 whenever there is one).
         if (!(memory instanceof WebAssembly.Memory)) memory = new WebAssembly.Memory({ initial: 0 });
@@ -102,6 +105,7 @@ export function createWindowState() {
             zOrder.splice(zOrder.indexOf(handle), 1);
             zOrder.unshift(handle);
             reorderedWindows = true;
+            if (inPositionChange) return;
             // A window registered without geometry has the empty rectangle CreateWindowExW starts with.
             const outer = windows.get(handle).geometry?.outer ?? [0, 0, 0, 0];
             write([handle, 0, outer[0], outer[1], outer[2] - outer[0], outer[3] - outer[1], activatedPositionFlags]);
@@ -119,7 +123,7 @@ export function createWindowState() {
     //        WM_NCACTIVATE(TRUE), WM_ACTIVATE(how, old)
     //   focus: DefWindowProc(WM_ACTIVATE) focuses the window; if the procedure handled
     //          WM_ACTIVATE itself and focus is still outside the window, Windows focuses it anyway.
-    function activate(handle, how = 1) {
+    function activate(handle, how = 1, { positionChanged = false } = {}) {
         if (activeWindow === handle) return false;
         const previous = activeWindow;
         activeWindow = handle;
@@ -129,7 +133,7 @@ export function createWindowState() {
             send(previous, activateMessage, 0, handle);
         }
         if (activeWindow !== handle || !windows.has(handle)) return true;
-        raise(handle);
+        raise(handle, positionChanged);
         if (previous === 0)
             for (const window of zOrder.slice()) if (windows.has(window)) send(window, activateAppMessage, 1, foreignThreadId());
         const window = windows.get(handle);
@@ -201,9 +205,21 @@ export function createWindowState() {
             if (activeWindow !== 0) deactivateThread();
         },
         // Activates hwnd's top-level window; how is WA_ACTIVE (1) or WA_CLICKACTIVE (2).
-        activateTopLevel(handle, how = 1) {
+        activateTopLevel(handle, how = 1, options) {
             const top = topLevel(handle >>> 0);
-            return top ? activate(top.handle, how) : false;
+            return top ? activate(top.handle, how, options) : false;
+        },
+        // Stage 442: ShowWindow flips WS_VISIBLE through this.
+        setWindowStyle(handle, style) {
+            const window = windows.get(handle >>> 0);
+            if (window) window.style = style | 0;
+        },
+        // Stage 442: window-paint.mjs invalidates a window that becomes visible on the screen.
+        setShownWindowInvalidator(invalidate) {
+            shownWindowInvalidator = invalidate;
+        },
+        invalidateShownWindow(handle) {
+            shownWindowInvalidator?.(handle >>> 0);
         },
         // DestroyWindow calls this after WM_UAHDESTROYWINDOW, before WM_DESTROY. When the active
         // window is in the destroyed tree, the thread deactivates. Activating another window
@@ -754,7 +770,9 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
                 handle = windows.register(liveStyle, (message, wparam, lparam) => dispatch(handle, message, wparam, lparam), {
                     procedure: windowClass.procedure, instance, extendedStyle: liveExStyle, parent: actualParent, messageOnly, framed,
                     extraBytes: windowClass.extraBytes, classRecord: windowClass.record,
-                    classStyle: windowClass.style, classCursor: windowClass.cursor
+                    classStyle: windowClass.style, classCursor: windowClass.cursor,
+                    // Stage 442: an overlapped window gets WM_SIZE and WM_MOVE on its first show.
+                    sizeMoveSent: popup || messageOnly
                 });
             } catch (error) {
                 if (!(error instanceof RangeError)) throw error;
