@@ -11,14 +11,15 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 // compiles the same DLL with the self-hosted compiler, one case method at a time, and runs it
 // against the launch registries from platform-services.mjs, imported from the repository as the
 // Stage 74 launch server serves them. Every value must match the CLR's.
-export function prepareOracle(stage, fixtureProject, fixtureName, evidenceName) {
+// framework: the fixture's target framework (netstandard2.0 unless a fixture needs span APIs, such as Stage 466).
+export function prepareOracle(stage, fixtureProject, fixtureName, evidenceName, framework = "netstandard2.0") {
     const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
     if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler first (npm test).");
     const output = join(root, "artifacts", evidenceName);
     mkdirSync(output, { recursive: true });
     const evidence = mkdtempSync(join(output, "run-"));
     run("dotnet", ["build", "-c", "Release", join(stage, fixtureProject)]);
-    const fixture = join(stage, fixtureProject, "bin", "Release", "netstandard2.0", fixtureName + ".dll");
+    const fixture = join(stage, fixtureProject, "bin", "Release", framework, fixtureName + ".dll");
     runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
         [evidence, fixture]);
     const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
