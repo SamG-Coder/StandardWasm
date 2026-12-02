@@ -38,7 +38,7 @@ For `SW_SHOWNA`, two values depend on other applications' windows, so the replay
 2. the activation
 3. `WM_WINDOWPOSCHANGED` with `0x1847`
 
-A launch window that becomes visible on the screen is invalidated with an erase request, so the guest's next retrieval synthesizes `WM_PAINT`. Edge checks both on a shown 300×200 popup.
+A launch window that becomes visible on the screen is invalidated with an erase request, so the guest's next retrieval synthesizes `WM_PAINT`. A top-level window's show or hide is also reported to lane D's presenter as `show`/`hide` through the window-manager adapter (Stage 444). Edge checks all three on a shown 300×200 popup.
 
 ## Not covered yet
 

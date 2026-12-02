@@ -131,6 +131,7 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
     async function live() {
         const { createWindowPaint } = await import("/launch/window-paint.mjs");
         const { createThreadMessageQueue } = await import("/launch/window-messages.mjs");
+        const { createWindowManagerAdapter } = await import("/launch/window-adapter.mjs");
         const windows = createWindowState();
         const handles = {};
         const log = [];
@@ -146,6 +147,10 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
         handles.P = windows.register(0x80000000, procedure("P"), {});
         windows.setWindowGeometry(handles.P, [0, 0, 300, 200], [0, 0, 300, 200]);
         ({ exports: guest } = await instantiateManagedModule(module, tool, [], {}, "Fixture.exe", windows));
+        // The presenter's view (Stage 444's adapter): what it is told, and whether P is visible to it.
+        const adapter = createWindowManagerAdapter(windows);
+        const notified = [];
+        adapter.onTopLevelChange((hwnd, kind) => notified.push(`${name(hwnd)} ${kind}`));
         const scratch = new WebAssembly.Memory({ initial: 1 });
         const paint = createWindowPaint(scratch, windows, { getDC: () => 0, releaseDC: () => 0 }, () => {});
         createThreadMessageQueue(scratch, windows, () => {}, paint.nextPaint);
@@ -158,7 +163,8 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
                     log.push(`get ${name(guest.TakenWindow())} ${message.toString(16)}`);
                     if (message === 0x0f) break;
                 }
-                return { log: log.splice(0), visible: guest.Visible(handles.P), active: name(guest.Active()) };
+                return { log: log.splice(0), visible: guest.Visible(handles.P), active: name(guest.Active()),
+                    notified: notified.splice(0), presented: adapter.windowInfo(handles.P).visible };
             }
         };
         return true;
@@ -178,8 +184,8 @@ const flags = value => "flags:" + value;
 const liveSteps = [
     ["SW_SHOW on a hidden top-level window activates it (documented)", 5, 0, [
         "P 18 1 0", `P 46 0 ${flags(0x43)}`, `P 46 0 ${flags(0x03)}`, "P 1c 1 thread", "P 86 1 zero", "P 6 1 zero",
-        "P 281 1 -1073741809", "P 282 2 0", "P 7 zero 0", `P 47 0 ${flags(0x1847)}`, "get P f"], { visible: 1, active: "P" }],
-    ["SW_SHOW again does nothing", 5, 24, ["get P f"], { visible: 1, active: "P" }]
+        "P 281 1 -1073741809", "P 282 2 0", "P 7 zero 0", `P 47 0 ${flags(0x1847)}`, "get P f"], { visible: 1, active: "P", notified: ["P show"], presented: true }],
+    ["SW_SHOW again does nothing", 5, 24, ["get P f"], { visible: 1, active: "P", notified: [], presented: true }]
 ];
 
 const server = await serveLaunch(0, compilerPath);
