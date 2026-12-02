@@ -172,6 +172,8 @@ namespace PortableCompiler
         // a managed cell loaded from the slot, written back right after the consuming call (whose
         // pc + 1 is kept in the ldloca operand byte's record, which has no IL entry).
         internal const int BorrowNativeValue = 480;
+        // #315: Type.IsGenericTypeDefinition on a canonical descriptor ([canonical Type] -> [Boolean]).
+        internal const int RuntimeTypeIsGenericDefinition = 478;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
