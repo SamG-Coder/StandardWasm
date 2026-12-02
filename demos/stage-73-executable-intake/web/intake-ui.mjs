@@ -22,6 +22,10 @@ framework.addEventListener("change", () => {
 run.addEventListener("click", async () => {
     if (!selection) return;
     const current = revision;
+    // The app's top-level windows appear in #screen (decision 0128); a new run starts empty.
+    const screen = document.querySelector("#screen");
+    screen.replaceChildren();
+    const view = (await import("/launch/presenter-page.mjs")).createPresenterView(screen);
     const worker = new Worker("/launch/launch-worker.mjs", { type: "module" });
     run.disabled = true;
     status.dataset.state = "running";
@@ -44,6 +48,7 @@ run.addEventListener("click", async () => {
     active = cancel;
     worker.onmessage = ({ data }) => {
         if (current !== revision || active !== cancel) return;
+        if (view.handle(data)) return;
         if (data.winEvent) {
             drop.dispatchEvent(new CustomEvent("standardwasm-winevent", { bubbles: true, detail: data.winEvent }));
             return;

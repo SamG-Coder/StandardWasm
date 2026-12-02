@@ -15,5 +15,7 @@ npm run demo -- stage-213-native-frame-constructor
 The fixture compares pointer constants, null, a native-word argument and
 separate owners against the original x86 CLR assembly. It also checks that
 a borrowed pointer sees the same local reinitialized in place. A constructor with
-an additional observable operation or a declaring type initializer produces a compiler diagnostic. Results
+an additional observable operation produces a compiler diagnostic at the constructor call. A
+declaring type initializer produces one where `InitializedScope.Borrow` takes the field's address
+(`ldflda`, IL 0x01). Results
 are written to `artifacts/stage-213-native-frame-constructor/results.json`.
