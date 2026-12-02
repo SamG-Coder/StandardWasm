@@ -90,13 +90,15 @@ internal static unsafe partial class StartupHook
         return found.GetValue(0)!;
     }
 
-    // One (object, EventArgs) method serves EventHandler and FormClosedEventHandler alike: delegate
-    // creation accepts a less derived parameter type (contravariance), so no WinForms type is named here.
+    // One (object, EventArgs) method serves EventHandler and FormClosedEventHandler alike: binding a
+    // MethodInfo accepts a less derived parameter type (contravariance), so no WinForms type is named
+    // here. The name-based CreateDelegate overload requires an exact signature and rejects that.
     private static void Subscribe(object target, string eventName, Action handler)
     {
         EventInfo info = target.GetType().GetEvent(eventName)!;
         var callback = new Callback(handler);
-        info.AddEventHandler(target, Delegate.CreateDelegate(info.EventHandlerType!, callback, nameof(Callback.Run)));
+        MethodInfo run = typeof(Callback).GetMethod(nameof(Callback.Run))!;
+        info.AddEventHandler(target, Delegate.CreateDelegate(info.EventHandlerType!, callback, run));
     }
 
     private sealed class Callback(Action handler)

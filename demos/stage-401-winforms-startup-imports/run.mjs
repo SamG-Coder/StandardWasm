@@ -112,7 +112,9 @@ function diff() {
             for (const event of recorded.events) {
                 if (event.marker) {
                     if (!interaction && event.marker.startsWith("assembly:")) context = event.marker.slice(9);
-                    if (interaction && event.marker === "first-idle") { counting = true; context = "first idle"; }
+                    // Between the first idle and the first step the hook itself sets up (reflection, the
+                    // step-timeout Timer), so those bindings are attributed to it, not to the app.
+                    if (interaction && event.marker === "first-idle") { counting = true; context = "hook setup"; }
                     if (interaction && event.marker.startsWith("step:")) context = event.marker.slice(5);
                     if (interaction && event.marker === "process-exit") context = "exit";
                     continue;
@@ -122,15 +124,22 @@ function diff() {
                 rows.push({ order: ++order, key, found: event.found, context, host: servedBy(module, event.entry) });
             }
             const distinct = new Map(rows.map(row => [row.key, row.host]));
+            const firstContext = new Map(rows.map(row => [row.key, row.context]).reverse());
             const missing = [...distinct].filter(([, host]) => !host).map(([key]) => key);
-            summary.push(`${mode.name} ${name}: ${rows.length} bindings, ${distinct.size} distinct, ${distinct.size - missing.length} served, ${missing.length} missing`);
+            // In the interaction trace, the step that first bound each missing entry; "hook setup" ones
+            // come from the hook's own timer and reflection, not from the app.
+            const label = key => "`" + key + "`" + (interaction ? " (" + firstContext.get(key) + ")" : "");
+            const appMissing = interaction ? missing.filter(key => firstContext.get(key) !== "hook setup").length : missing.length;
+            summary.push(`${mode.name} ${name}: ${rows.length} bindings, ${distinct.size} distinct, ${distinct.size - missing.length} served, ${missing.length} missing` +
+                (interaction ? ` (${appMissing} from app steps)` : ""));
             lines.push(`## ${interaction ? "Interaction" : "Startup"} · ${name}`, "",
                 interaction ? "Bindings after the first idle, while the hook types `Ada`, clicks Apply and closes the form with posted messages ([Interaction.cs](StartupHook/Interaction.cs))." :
                     "Bindings from just before `Main` to the first `Application.Idle`.", "",
                 `Recorded ${recording.recorded} on Windows ${recording.windows}, SDK ${recording.sdk}, ${recording.runtime}, ` +
                 `${recording.runs} identical runs (${recording.durationsMs.join(", ")} ms). App SHA-256 \`${recording.app.sha256.slice(0, 16)}…\`.`, "",
-                `${rows.length} bindings of ${distinct.size} distinct entries: ${distinct.size - missing.length} answered by a browser host, **${missing.length} missing**.`, "",
-                "Missing, in first-use order: " + (missing.length ? missing.map(key => "`" + key + "`").join(", ") : "none") + ".", "",
+                `${rows.length} bindings of ${distinct.size} distinct entries: ${distinct.size - missing.length} answered by a browser host, **${missing.length} missing**` +
+                    (interaction ? `, of which **${appMissing}** come from the app's type, click and close steps.` : "."), "",
+                "Missing, in first-use order: " + (missing.length ? missing.map(label).join(", ") : "none") + ".", "",
                 `| # | Entry | Found on Windows | Browser host | ${interaction ? "Step" : "After"} |`, "| ---: | --- | --- | --- | --- |",
                 ...rows.map(row => `| ${row.order} | \`${row.key}\` | ${row.found ? "yes" : "no"} | ${row.host ?? "**missing**"} | ${row.context} |`), "");
         }

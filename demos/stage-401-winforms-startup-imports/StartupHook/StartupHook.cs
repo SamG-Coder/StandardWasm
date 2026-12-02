@@ -42,6 +42,9 @@ internal static unsafe partial class StartupHook
         // Bind and JIT everything the logger and the decoder use before the slot is patched.
         RuntimeHelpers.PrepareMethod(typeof(StartupHook).GetMethod(nameof(Logger), BindingFlags.NonPublic | BindingFlags.Static)!.MethodHandle);
         ModuleName(GetModuleHandleW("kernel32.dll"));
+        // The interaction script's own P/Invoke binds here, before the patch, so the trace never shows the
+        // hook's PostMessageW stub as the app's. Each stub binds separately, so this hides none of the app's.
+        Marshal.Prelink(typeof(StartupHook).GetMethod(nameof(PostMessageW), BindingFlags.NonPublic | BindingFlags.Static)!);
         nint coreclr = GetModuleHandleW("coreclr.dll");
         if (coreclr == 0) Fail("coreclr.dll is not loaded.");
         int patched = PatchImport(coreclr, "GetProcAddress");
