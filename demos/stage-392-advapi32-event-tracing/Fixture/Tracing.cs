@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace EventTracingFixture
 {
-    // Stage 392 (issues #274 and #329, lane E, decision 0115): the ADVAPI32 event tracing (ETW)
+    // Stage 392 (issues #274 and #329, lane E, decision 0118): the ADVAPI32 event tracing (ETW)
     // provider API that CoreLib's EventSource reaches, with the blittable signatures CoreLib uses.
     // On the x86 CLR it calls the real advapi32 with a fresh provider GUID that no trace session
     // enables. In Wasm, advapi-host.mjs answers as a machine with no sessions. Each case packs up

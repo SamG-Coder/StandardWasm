@@ -138,7 +138,7 @@ export function createAdvapiRegistry({ snapshot = browserRegistrySnapshot } = {}
     };
 }
 
-// Decision 0115: the event tracing (ETW) provider API as on a Windows machine where no trace
+// Decision 0118: the event tracing (ETW) provider API as on a Windows machine where no trace
 // session enables the launch's providers. Providers register and get a REGHANDLE, writes succeed
 // with nobody listening, and the enable callback is never called, because no session exists to
 // call it. Nothing written is kept. The thread's activity ID is real state.

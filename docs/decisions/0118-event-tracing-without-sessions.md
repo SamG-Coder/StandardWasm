@@ -1,4 +1,4 @@
-# 0115 · Event tracing without sessions
+# 0118 · Event tracing without sessions
 
 Status: proposed by lane E of #329 (issue #274), Stage 392. It builds on decisions 0083 and 0107
 (typed native imports, one-word values) and 0113 (platform services per launch).

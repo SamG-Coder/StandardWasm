@@ -4,7 +4,7 @@ import { root } from "../../scripts/toolchain.mjs";
 import { createAdvapiRegistry } from "../stage-74-executable-entry/advapi-host.mjs";
 import { prepareOracle, verifyInEdge } from "../stage-390-kernel32-process-services/platform-cases.mjs";
 
-// Stage 392 (issues #274 and #329, lane E, decision 0115): the ADVAPI32 event tracing provider API
+// Stage 392 (issues #274 and #329, lane E, decision 0118): the ADVAPI32 event tracing provider API
 // that CoreLib's EventSource reaches, as on a machine where no trace session enables the provider,
 // compared with the real advapi32 through the x86 CLR in Edge. Information classes Windows defines
 // but the host does not model are diagnosed, which is checked first without compiling.

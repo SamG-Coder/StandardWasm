@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
-// Stage 392 (issues #274 and #329, lane E, decision 0115). Run on the 32-bit CLR: the fixture's
+// Stage 392 (issues #274 and #329, lane E, decision 0118). Run on the 32-bit CLR: the fixture's
 // DllImports call the real x86 advapi32 event tracing API, and their results are the expected
 // values. The runtime directory supplies the CoreLib and facades the Wasm runner bundles.
 if (Environment.Is64BitProcess || IntPtr.Size != 4)

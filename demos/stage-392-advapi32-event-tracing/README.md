@@ -5,7 +5,7 @@ SDK, the x86 runtime and Microsoft Edge, after building the compiler. Use
 `STANDARDWASM_COMPILER_PATH` to test a specific compiler. Evidence goes to
 `artifacts/advapi32-event-tracing/run-*/results.json`.
 
-Lane E of #329 (issue #274, decision 0115). CoreLib's `EventSource` registers ETW providers on
+Lane E of #329 (issue #274, decision 0118). CoreLib's `EventSource` registers ETW providers on
 Windows through `EventRegister`, writes with `EventWriteTransfer`, sets provider traits with
 `EventSetInformation`, keeps the thread's activity ID with `EventActivityIdControl`, and
 unregisters. Their CoreLib signatures are blittable, or carry an enum that decision 0107 lowers,
