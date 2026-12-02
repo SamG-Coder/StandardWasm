@@ -357,9 +357,9 @@ export function createGdiplusImages(context) {
     }
 
     // Texture brushes shade from a snapshot of the image's premultiplied pixels (GDI+ copies the
-    // image into the brush). Identity or integer-translation transforms index pixels directly;
-    // other transforms sample bilinearly in DrawImage's 16.16 arithmetic, reported as an
-    // approximation until a stage pins them down.
+    // image into the brush). Identity or integer-translation transforms index pixels directly.
+    // Axis-aligned scaling samples bilinearly in DrawImage's 16.16 arithmetic, bit-exact. Rotation
+    // and shear are reported as an approximation.
     context.addBrushKind("texture", (graphics, brush) => {
         const inverse = Raster.invert(Raster.multiply(brush.transform, deviceMatrix(graphics)));
         if (!inverse) return () => [0, 0, 0, 0, false];
@@ -372,14 +372,20 @@ export function createGdiplusImages(context) {
         const direct = inverse[0] === 1 && inverse[1] === 0 && inverse[2] === 0 && inverse[3] === 1 &&
             Number.isInteger(inverse[4]) && Number.isInteger(inverse[5]);
         const clear = [0, 0, 0, 0, false];
-        if (!direct) context.approximate("texture brush interpolation under a transform");
+        const axisAligned = inverse[1] === 0 && inverse[2] === 0;
+        if (!direct && !axisAligned) context.approximate("texture brush interpolation under a transform");
+        // Axis-aligned scaling steps in 16.16 like DrawImage: u(x) = round(65536 * c) + x * du with
+        // du = round(65536 * a) for u = a * x + c (measured, Stage 452).
+        const du = Math.round(65536 * inverse[0]), dv = Math.round(65536 * inverse[3]);
+        const u0 = Math.round(65536 * inverse[4]), v0 = Math.round(65536 * inverse[5]);
+        // Texture brushes interpolate bilinearly whatever the graphics' interpolation mode (measured).
         return (x, y) => {
             const [u, v] = Raster.apply(inverse, x, y);
             if (direct) {
                 const p = at(u, v);
                 return p === null ? clear : [...unpack(p), false];
             }
-            const fu = Math.round(u * 65536), fv = Math.round(v * 65536);
+            const fu = axisAligned ? u0 + x * du : Math.round(u * 65536), fv = axisAligned ? v0 + y * dv : Math.round(v * 65536);
             const i = Math.floor(fu / 65536), j = Math.floor(fv / 65536), fx = (fu >> 8) & 255, fy = (fv >> 8) & 255;
             const corners = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)].map(p => unpack(p ?? 0));
             return [0, 1, 2, 3].map(k => {

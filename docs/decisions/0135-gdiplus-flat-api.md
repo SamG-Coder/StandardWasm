@@ -228,7 +228,7 @@ All 13 Stage 452 kernels are bit-exact, including scaled nearest-neighbor and bi
 
 ### Part 2a: ImageAttributes, texture brushes and property items (Stage 452)
 
-Measured on Windows 11 x86; all 18 Stage 452 kernels are bit-exact.
+Measured on Windows 11 x86; all 20 Stage 452 kernels are bit-exact.
 
 - **Recoloring:** ImageAttributes recolor each straight-ARGB source pixel before sampling, in this
   order:
@@ -246,8 +246,12 @@ Measured on Windows 11 x86; all 18 Stage 452 kernels are bit-exact.
 - **Texture brushes:**
   - They tile a snapshot of the image in five wrap modes. Clamp fills only the image area.
   - An invalid wrap fails creation with OutOfMemory.
-  - Identity and integer-translation transforms are exact. Other transforms sample bilinearly and
-    are reported as an approximation.
+  - Identity and integer-translation transforms index pixels directly.
+  - Axis-aligned scaling samples bilinearly, whatever the graphics' interpolation mode, in
+    DrawImage's 16.16 stepping: u(x) = round(65536·c) + x·round(65536·a) for u = a·x + c.
+    This is bit-exact, including mirroring (negative) scales (Stage 452 `ScaledTextures` and
+    `MirroredTextures`).
+  - Rotated or sheared transforms are reported as "texture brush interpolation under a transform".
 - **Property items:** memory bitmaps answer PropertyNotFound (19).
 
 Part 2b, streams and codecs (`GdipLoadImageFromStream`, `GdipCreateBitmapFromStream`), needs the
@@ -258,4 +262,8 @@ needs the HICON's bitmaps. Both designs are proposed on #329.
 
 `createGdiplusHost({ onApproximation })` reports each approximation kind the tolerance table above
 lists the first time a drawing uses it: "antialiased strokes", "Bezier flattening", "linear
-gradient interpolation" and "texture brush interpolation under a transform". A launch can then say its pixels are not Windows-exact.
+gradient interpolation" and "texture brush interpolation under a transform". A launch can then say
+its pixels are not Windows-exact. The default reports through `console.warn`, as `text-host.mjs`
+does for fonts outside its snapshot, so a launch that passes nothing, such as `resource-host.mjs`,
+still warns. `strictApproximations: true` instead makes each approximated drawing throw a host
+error naming the approximation, for launches that must be Windows-exact.
