@@ -39,6 +39,6 @@ Each of these is an explicit host diagnostic until covered:
 - Overlapping top-level windows or overlapping sibling children. They need z-order (Stage 442).
 - Mouse input over a disabled top-level window, and `HTERROR`.
 - `WM_XBUTTON*` defaults (`WM_APPCOMMAND`).
-- Resource and named cursors, and `SetCursorPos`.
+- Resource and named cursors from `LoadCursorW` with a module, and `SetCursorPos`. Created cursors (lane D2's icon host) are shown as CSS image cursors at their hotspot, and a cursor with inverting pixels is reported to `onUnsupported`.
 - A second simultaneous `TrackMouseEvent` window.
 - Right-to-left mirrored coordinate mapping.

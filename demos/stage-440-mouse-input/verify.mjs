@@ -170,6 +170,7 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
     // element stands for the screen; real pointer events reach it through Playwright.
     async function live() {
         const { attachMouseInput } = await import("/launch/mouse-input.mjs");
+        const { useIconImages } = await import("/launch/window-cursor.mjs");
         const windows = createWindowState();
         const handles = {};
         const log = [];
@@ -218,7 +219,25 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
                 const message = guest.MessagePosition() | 0;
                 return { cursor, message: [(message << 16) >> 16, message >> 16] };
             },
-            active: () => name(windows.getActiveWindow())
+            active: () => name(windows.getActiveWindow()),
+            // Created cursors (lane D2's iconImage shape): a 2x2 masked cursor with hotspot (1, 0),
+            // and one with an inverting pixel, set through the guest's SetCursor.
+            createdCursor() {
+                const masked = { width: 2, height: 2, pixels: Uint32Array.of(0, 0xff0000, 0x00ff00, 0), mask: Uint8Array.of(1, 0, 0, 1),
+                    alpha: false, isIcon: false, hotspot: [1, 0] };
+                const inverting = { ...masked, mask: Uint8Array.of(1, 1, 0, 1) };
+                useIconImages(windows, handle => handle === 0x2001 ? masked : handle === 0x2002 ? inverting : undefined);
+                guest.SetMouseError(789);
+                const accepted = guest.ChangeCursor(0x2001), acceptedError = guest.MouseError();
+                const css = screen.style.cursor;
+                guest.ChangeCursor(0x2002);
+                const reported = errors.splice(0);
+                guest.SetMouseError(789);
+                const rejected = guest.ChangeCursor(0x2003), rejectedError = guest.MouseError();
+                guest.ChangeCursor(guest.SystemCursor(32513));
+                return { current: guest.CurrentCursor() >>> 0, acceptedError, image: css.startsWith('url("data:image/png;base64,') && css.endsWith('") 1 0, auto'),
+                    reported, rejected, rejectedError, accepted: accepted !== 0 };
+            }
         };
         return true;
     }
@@ -322,6 +341,16 @@ try {
         if (title === "moves coalesce")
             assert.deepEqual(await live("positions"), { cursor: [62, 52], message: [62, 52] }, "GetCursorPos and GetMessagePos");
     }
+    // Created cursors: SetCursor accepts a handle the icon host knows and the page shows its image at
+    // the hotspot; an inverting pixel is reported, not drawn as something else; an unknown handle
+    // still fails with ERROR_INVALID_CURSOR_HANDLE (1402), as recorded.
+    const created = await live("createdCursor");
+    assert.equal(created.acceptedError, 0, "SetCursor with a created cursor");
+    assert.ok(created.accepted, "the previous cursor is returned");
+    assert.ok(created.image, "a created cursor is a CSS image cursor at its hotspot");
+    assert.equal(created.reported.length, 1, "an inverting pixel is reported");
+    assert.match(created.reported[0], /inverts screen pixels/);
+    assert.deepEqual([created.rejected, created.rejectedError], [0, 1402]);
     const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
     writeFileSync(join(evidence, "results.json"), JSON.stringify({ compiler: sha256(compiler), fixture: sha256(fixture),
         clr: oracle.clr, edge: browser.version(), operations: oracle.operations.length, steps: steps.length, inputs }, null, 2) + "\n");

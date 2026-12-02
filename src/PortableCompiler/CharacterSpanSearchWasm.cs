@@ -97,7 +97,7 @@ namespace PortableCompiler
             return Local(code, used, 0x21, needle);
         }
 
-        private static int Read(byte[] code, int used, int view, int index, bool nativeViews)
+        internal static int Read(byte[] code, int used, int view, int index, bool nativeViews)
         {
             if (nativeViews)
             {

@@ -19,8 +19,10 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         name = run.Method.Name,
         row = run.Method.MetadataToken & 0xffffff,
         expected = run(),
-        rejection = run == Probe.EnclosingSize || run == Probe.ByteAddress
-            ? new { status = -2, location = new[] { 0, run.Method.MetadataToken & 0xffffff, run == Probe.ByteAddress ? 8 : 0 } }
+        // EnclosingSize compiles since #328 (decision 0104's sizeof over native layouts) and is
+        // compared with the CLR; a byte address of the padding stays diagnosed.
+        rejection = run == Probe.ByteAddress
+            ? new { status = -2, location = new[] { 0, run.Method.MetadataToken & 0xffffff, 8 } }
             : null
     })
 }));
