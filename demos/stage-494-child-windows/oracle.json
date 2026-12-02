@@ -1,0 +1,2086 @@
+{
+ "fixtureSources": "013b31f6f1cb5fb684ae4e100e3ba351e0c3fd3e873f7f7b517a4b463017dded",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "create",
+   "name": "P",
+   "exStyle": 0,
+   "style": -2147483648,
+   "x": 100,
+   "y": 100,
+   "width": 200,
+   "height": 100,
+   "parent": "zero",
+   "id": 0,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "P",
+      "msg": 129,
+      "detail": {
+       "id": 0,
+       "hwndParent": "zero",
+       "cy": 100,
+       "cx": 200,
+       "y": 100,
+       "x": 100,
+       "style": -2147483648,
+       "exStyle": 0
+      },
+      "result": 1
+     },
+     {
+      "window": "P",
+      "msg": 131,
+      "detail": {
+       "before": [
+        100,
+        100,
+        300,
+        200
+       ],
+       "after": [
+        100,
+        100,
+        300,
+        200
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 1,
+      "detail": {
+       "id": 0,
+       "hwndParent": "zero",
+       "cy": 100,
+       "cx": 200,
+       "y": 100,
+       "x": 100,
+       "style": -2147483648,
+       "exStyle": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 6553800
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 6553700
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "F",
+   "exStyle": 0,
+   "style": 13565952,
+   "x": 200,
+   "y": 200,
+   "width": 400,
+   "height": 300,
+   "parent": "zero",
+   "id": 0,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "F",
+      "msg": 36,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "F",
+      "msg": 129,
+      "detail": {
+       "id": 0,
+       "hwndParent": "zero",
+       "cy": 300,
+       "cx": 400,
+       "y": 200,
+       "x": 200,
+       "style": 13565952,
+       "exStyle": 256
+      },
+      "result": 1
+     },
+     {
+      "window": "F",
+      "msg": 131,
+      "detail": {
+       "before": [
+        200,
+        200,
+        600,
+        500
+       ],
+       "after": [
+        208,
+        231,
+        592,
+        492
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "F",
+      "msg": 1,
+      "detail": {
+       "id": 0,
+       "hwndParent": "zero",
+       "cy": 300,
+       "cx": 400,
+       "y": 200,
+       "x": 200,
+       "style": 13565952,
+       "exStyle": 256
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "C1",
+   "exStyle": 0,
+   "style": 1073741824,
+   "x": 10,
+   "y": 20,
+   "width": 50,
+   "height": 30,
+   "parent": "P",
+   "id": 101,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "C1",
+      "msg": 129,
+      "detail": {
+       "id": 101,
+       "hwndParent": "P",
+       "cy": 30,
+       "cx": 50,
+       "y": 20,
+       "x": 10,
+       "style": 1073741824,
+       "exStyle": 0
+      },
+      "result": 1
+     },
+     {
+      "window": "C1",
+      "msg": 131,
+      "detail": {
+       "before": [
+        110,
+        120,
+        160,
+        150
+       ],
+       "after": [
+        110,
+        120,
+        160,
+        150
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 1,
+      "detail": {
+       "id": 101,
+       "hwndParent": "P",
+       "cy": 30,
+       "cx": 50,
+       "y": 20,
+       "x": 10,
+       "style": 1073741824,
+       "exStyle": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1966130
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1310730
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 528,
+      "detail": {
+       "message": 1,
+       "id": 101,
+       "child": "other"
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "C2",
+   "exStyle": 0,
+   "style": 1342177280,
+   "x": 70,
+   "y": 20,
+   "width": 40,
+   "height": 30,
+   "parent": "P",
+   "id": 102,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "C2",
+      "msg": 129,
+      "detail": {
+       "id": 102,
+       "hwndParent": "P",
+       "cy": 30,
+       "cx": 40,
+       "y": 20,
+       "x": 70,
+       "style": 1342177280,
+       "exStyle": 0
+      },
+      "result": 1
+     },
+     {
+      "window": "C2",
+      "msg": 131,
+      "detail": {
+       "before": [
+        170,
+        120,
+        210,
+        150
+       ],
+       "after": [
+        170,
+        120,
+        210,
+        150
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "C2",
+      "msg": 1,
+      "detail": {
+       "id": 102,
+       "hwndParent": "P",
+       "cy": 30,
+       "cx": 40,
+       "y": 20,
+       "x": 70,
+       "style": 1342177280,
+       "exStyle": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "C2",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1966120
+      },
+      "result": 0
+     },
+     {
+      "window": "C2",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1310790
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 528,
+      "detail": {
+       "message": 1,
+       "id": 102,
+       "child": "other"
+      },
+      "result": 0
+     },
+     {
+      "window": "C2",
+      "msg": 24,
+      "detail": {
+       "wParam": 1,
+       "lParam": 0
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "C3",
+   "exStyle": 4,
+   "style": 1140850688,
+   "x": 120,
+   "y": 20,
+   "width": 40,
+   "height": 30,
+   "parent": "P",
+   "id": 103,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "C3",
+      "msg": 129,
+      "detail": {
+       "id": 103,
+       "hwndParent": "P",
+       "cy": 30,
+       "cx": 40,
+       "y": 20,
+       "x": 120,
+       "style": 1140850688,
+       "exStyle": 4
+      },
+      "result": 1
+     },
+     {
+      "window": "C3",
+      "msg": 131,
+      "detail": {
+       "before": [
+        220,
+        120,
+        260,
+        150
+       ],
+       "after": [
+        220,
+        120,
+        260,
+        150
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "C3",
+      "msg": 1,
+      "detail": {
+       "id": 103,
+       "hwndParent": "P",
+       "cy": 30,
+       "cx": 40,
+       "y": 20,
+       "x": 120,
+       "style": 1140850688,
+       "exStyle": 4
+      },
+      "result": 0
+     },
+     {
+      "window": "C3",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1966120
+      },
+      "result": 0
+     },
+     {
+      "window": "C3",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1310840
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "G",
+   "exStyle": 0,
+   "style": 1073741824,
+   "x": 2,
+   "y": 3,
+   "width": 10,
+   "height": 10,
+   "parent": "C1",
+   "id": 201,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "G",
+      "msg": 129,
+      "detail": {
+       "id": 201,
+       "hwndParent": "C1",
+       "cy": 10,
+       "cx": 10,
+       "y": 3,
+       "x": 2,
+       "style": 1073741824,
+       "exStyle": 0
+      },
+      "result": 1
+     },
+     {
+      "window": "G",
+      "msg": 131,
+      "detail": {
+       "before": [
+        112,
+        123,
+        122,
+        133
+       ],
+       "after": [
+        112,
+        123,
+        122,
+        133
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "G",
+      "msg": 1,
+      "detail": {
+       "id": 201,
+       "hwndParent": "C1",
+       "cy": 10,
+       "cx": 10,
+       "y": 3,
+       "x": 2,
+       "style": 1073741824,
+       "exStyle": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "G",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 655370
+      },
+      "result": 0
+     },
+     {
+      "window": "G",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 196610
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 528,
+      "detail": {
+       "message": 1,
+       "id": 201,
+       "child": "other"
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "E",
+   "exStyle": 512,
+   "style": 1073741824,
+   "x": 0,
+   "y": 50,
+   "width": 100,
+   "height": 50,
+   "parent": "P",
+   "id": 104,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "E",
+      "msg": 129,
+      "detail": {
+       "id": 104,
+       "hwndParent": "P",
+       "cy": 50,
+       "cx": 100,
+       "y": 50,
+       "x": 0,
+       "style": 1073741824,
+       "exStyle": 512
+      },
+      "result": 1
+     },
+     {
+      "window": "E",
+      "msg": 131,
+      "detail": {
+       "before": [
+        100,
+        150,
+        200,
+        200
+       ],
+       "after": [
+        102,
+        152,
+        198,
+        198
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "E",
+      "msg": 1,
+      "detail": {
+       "id": 104,
+       "hwndParent": "P",
+       "cy": 50,
+       "cx": 100,
+       "y": 50,
+       "x": 0,
+       "style": 1073741824,
+       "exStyle": 512
+      },
+      "result": 0
+     },
+     {
+      "window": "E",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 3014752
+      },
+      "result": 0
+     },
+     {
+      "window": "E",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 3407874
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 528,
+      "detail": {
+       "message": 1,
+       "id": 104,
+       "child": "other"
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "B",
+   "exStyle": 0,
+   "style": 1082130432,
+   "x": 110,
+   "y": 50,
+   "width": 40,
+   "height": 20,
+   "parent": "P",
+   "id": 105,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "B",
+      "msg": 129,
+      "detail": {
+       "id": 105,
+       "hwndParent": "P",
+       "cy": 20,
+       "cx": 40,
+       "y": 50,
+       "x": 110,
+       "style": 1082130432,
+       "exStyle": 0
+      },
+      "result": 1
+     },
+     {
+      "window": "B",
+      "msg": 131,
+      "detail": {
+       "before": [
+        210,
+        150,
+        250,
+        170
+       ],
+       "after": [
+        211,
+        151,
+        249,
+        169
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "B",
+      "msg": 1,
+      "detail": {
+       "id": 105,
+       "hwndParent": "P",
+       "cy": 20,
+       "cx": 40,
+       "y": 50,
+       "x": 110,
+       "style": 1082130432,
+       "exStyle": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "B",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1179686
+      },
+      "result": 0
+     },
+     {
+      "window": "B",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 3342447
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 528,
+      "detail": {
+       "message": 1,
+       "id": 105,
+       "child": "other"
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "S",
+   "exStyle": 131072,
+   "style": 1073741824,
+   "x": 150,
+   "y": 50,
+   "width": 40,
+   "height": 20,
+   "parent": "P",
+   "id": 106,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "S",
+      "msg": 129,
+      "detail": {
+       "id": 106,
+       "hwndParent": "P",
+       "cy": 20,
+       "cx": 40,
+       "y": 50,
+       "x": 150,
+       "style": 1073741824,
+       "exStyle": 131072
+      },
+      "result": 1
+     },
+     {
+      "window": "S",
+      "msg": 131,
+      "detail": {
+       "before": [
+        250,
+        150,
+        290,
+        170
+       ],
+       "after": [
+        251,
+        151,
+        289,
+        169
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "S",
+      "msg": 1,
+      "detail": {
+       "id": 106,
+       "hwndParent": "P",
+       "cy": 20,
+       "cx": 40,
+       "y": 50,
+       "x": 150,
+       "style": 1073741824,
+       "exStyle": 131072
+      },
+      "result": 0
+     },
+     {
+      "window": "S",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1179686
+      },
+      "result": 0
+     },
+     {
+      "window": "S",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 3342487
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 528,
+      "detail": {
+       "message": 1,
+       "id": 106,
+       "child": "other"
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "T",
+   "exStyle": 65536,
+   "style": 1073938432,
+   "x": 160,
+   "y": 75,
+   "width": 30,
+   "height": 20,
+   "parent": "P",
+   "id": 108,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "T",
+      "msg": 129,
+      "detail": {
+       "id": 108,
+       "hwndParent": "P",
+       "cy": 20,
+       "cx": 30,
+       "y": 75,
+       "x": 160,
+       "style": 1073938432,
+       "exStyle": 65536
+      },
+      "result": 1
+     },
+     {
+      "window": "T",
+      "msg": 131,
+      "detail": {
+       "before": [
+        260,
+        175,
+        290,
+        195
+       ],
+       "after": [
+        260,
+        175,
+        290,
+        195
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "T",
+      "msg": 1,
+      "detail": {
+       "id": 108,
+       "hwndParent": "P",
+       "cy": 20,
+       "cx": 30,
+       "y": 75,
+       "x": 160,
+       "style": 1073938432,
+       "exStyle": 65536
+      },
+      "result": 0
+     },
+     {
+      "window": "T",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1310750
+      },
+      "result": 0
+     },
+     {
+      "window": "T",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 4915360
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 528,
+      "detail": {
+       "message": 1,
+       "id": 108,
+       "child": "other"
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "D",
+   "exStyle": 0,
+   "style": 1073741824,
+   "x": -2147483648,
+   "y": -2147483648,
+   "width": -2147483648,
+   "height": -2147483648,
+   "parent": "P",
+   "id": 107,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "D",
+      "msg": 129,
+      "detail": {
+       "id": 107,
+       "hwndParent": "P",
+       "cy": 0,
+       "cx": 0,
+       "y": 0,
+       "x": 0,
+       "style": 1073741824,
+       "exStyle": 0
+      },
+      "result": 1
+     },
+     {
+      "window": "D",
+      "msg": 131,
+      "detail": {
+       "before": [
+        100,
+        100,
+        100,
+        100
+       ],
+       "after": [
+        100,
+        100,
+        100,
+        100
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "D",
+      "msg": 1,
+      "detail": {
+       "id": 107,
+       "hwndParent": "P",
+       "cy": 0,
+       "cx": 0,
+       "y": 0,
+       "x": 0,
+       "style": 1073741824,
+       "exStyle": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "D",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "D",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 528,
+      "detail": {
+       "message": 1,
+       "id": 107,
+       "child": "other"
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "FC",
+   "exStyle": 0,
+   "style": 1073741824,
+   "x": 0,
+   "y": 0,
+   "width": 10,
+   "height": 10,
+   "parent": "F",
+   "id": 301,
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "FC",
+      "msg": 129,
+      "detail": {
+       "id": 301,
+       "hwndParent": "F",
+       "cy": 10,
+       "cx": 10,
+       "y": 0,
+       "x": 0,
+       "style": 1073741824,
+       "exStyle": 0
+      },
+      "result": 1
+     },
+     {
+      "window": "FC",
+      "msg": 131,
+      "detail": {
+       "before": [
+        208,
+        231,
+        218,
+        241
+       ],
+       "after": [
+        208,
+        231,
+        218,
+        241
+       ]
+      },
+      "result": 0
+     },
+     {
+      "window": "FC",
+      "msg": 1,
+      "detail": {
+       "id": 301,
+       "hwndParent": "F",
+       "cy": 10,
+       "cx": 10,
+       "y": 0,
+       "x": 0,
+       "style": 1073741824,
+       "exStyle": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "FC",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 655370
+      },
+      "result": 0
+     },
+     {
+      "window": "FC",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 0
+      },
+      "result": 0
+     },
+     {
+      "window": "F",
+      "msg": 528,
+      "detail": {
+       "message": 1,
+       "id": 301,
+       "child": "other"
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "noparent",
+   "exStyle": 0,
+   "style": 1073741824,
+   "x": 0,
+   "y": 0,
+   "width": 10,
+   "height": 10,
+   "parent": "zero",
+   "id": 1,
+   "expected": {
+    "created": false,
+    "error": 1406,
+    "messages": []
+   }
+  },
+  {
+   "kind": "create",
+   "name": "badparent",
+   "exStyle": 0,
+   "style": 1073741824,
+   "x": 0,
+   "y": 0,
+   "width": 10,
+   "height": 10,
+   "parent": "invalid",
+   "id": 2,
+   "expected": {
+    "created": false,
+    "error": 1400,
+    "messages": []
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "C1",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 0,
+    "id": 101,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     110,
+     120,
+     160,
+     150
+    ],
+    "client": [
+     0,
+     0,
+     50,
+     30
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "C2",
+   "expected": {
+    "style": 1342177280,
+    "exStyle": 0,
+    "id": 102,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     170,
+     120,
+     210,
+     150
+    ],
+    "client": [
+     0,
+     0,
+     40,
+     30
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "C3",
+   "expected": {
+    "style": 1140850688,
+    "exStyle": 4,
+    "id": 103,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     220,
+     120,
+     260,
+     150
+    ],
+    "client": [
+     0,
+     0,
+     40,
+     30
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "G",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 0,
+    "id": 201,
+    "parentLong": "C1",
+    "parent": "C1",
+    "visible": 0,
+    "window": [
+     112,
+     123,
+     122,
+     133
+    ],
+    "client": [
+     0,
+     0,
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "E",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 512,
+    "id": 104,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     100,
+     150,
+     200,
+     200
+    ],
+    "client": [
+     0,
+     0,
+     96,
+     46
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "B",
+   "expected": {
+    "style": 1082130432,
+    "exStyle": 0,
+    "id": 105,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     210,
+     150,
+     250,
+     170
+    ],
+    "client": [
+     0,
+     0,
+     38,
+     18
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "S",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 131072,
+    "id": 106,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     250,
+     150,
+     290,
+     170
+    ],
+    "client": [
+     0,
+     0,
+     38,
+     18
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "T",
+   "expected": {
+    "style": 1073938432,
+    "exStyle": 65536,
+    "id": 108,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     260,
+     175,
+     290,
+     195
+    ],
+    "client": [
+     0,
+     0,
+     30,
+     20
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "D",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 0,
+    "id": 107,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     100,
+     100,
+     100,
+     100
+    ],
+    "client": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "FC",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 0,
+    "id": 301,
+    "parentLong": "F",
+    "parent": "F",
+    "visible": 0,
+    "window": [
+     208,
+     231,
+     218,
+     241
+    ],
+    "client": [
+     0,
+     0,
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "kind": "chain",
+   "parent": "P",
+   "expected": {
+    "order": [
+     "C1",
+     "C2",
+     "C3",
+     "E",
+     "B",
+     "S",
+     "T",
+     "D"
+    ],
+    "last": "D"
+   }
+  },
+  {
+   "kind": "chain",
+   "parent": "C1",
+   "expected": {
+    "order": [
+     "G"
+    ],
+    "last": "G"
+   }
+  },
+  {
+   "kind": "chain",
+   "parent": "F",
+   "expected": {
+    "order": [
+     "FC"
+    ],
+    "last": "FC"
+   }
+  },
+  {
+   "kind": "place",
+   "name": "C1",
+   "after": "zero",
+   "x": 15,
+   "y": 25,
+   "width": 0,
+   "height": 0,
+   "flags": 21,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "messages": [
+     {
+      "window": "C1",
+      "msg": 70,
+      "detail": {
+       "insertAfter": "zero",
+       "x": 15,
+       "y": 25,
+       "cx": 0,
+       "cy": 0,
+       "flags": 21
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 1638415
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 71,
+      "detail": {
+       "insertAfter": "zero",
+       "x": 15,
+       "y": 25,
+       "cx": 50,
+       "cy": 30,
+       "flags": 2077
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "C1",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 0,
+    "id": 101,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     115,
+     125,
+     165,
+     155
+    ],
+    "client": [
+     0,
+     0,
+     50,
+     30
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "G",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 0,
+    "id": 201,
+    "parentLong": "C1",
+    "parent": "C1",
+    "visible": 0,
+    "window": [
+     117,
+     128,
+     127,
+     138
+    ],
+    "client": [
+     0,
+     0,
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "kind": "place",
+   "name": "C1",
+   "after": "zero",
+   "x": 0,
+   "y": 0,
+   "width": 60,
+   "height": 40,
+   "flags": 22,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "messages": [
+     {
+      "window": "C1",
+      "msg": 70,
+      "detail": {
+       "insertAfter": "zero",
+       "x": 0,
+       "y": 0,
+       "cx": 60,
+       "cy": 40,
+       "flags": 22
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 131,
+      "detail": "valid",
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 2621500
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 71,
+      "detail": {
+       "insertAfter": "zero",
+       "x": 15,
+       "y": 25,
+       "cx": 60,
+       "cy": 40,
+       "flags": 4126
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "C1",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 0,
+    "id": 101,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     115,
+     125,
+     175,
+     165
+    ],
+    "client": [
+     0,
+     0,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "kind": "place",
+   "name": "C3",
+   "after": "zero",
+   "x": 0,
+   "y": 0,
+   "width": 0,
+   "height": 0,
+   "flags": 19,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "messages": [
+     {
+      "window": "C3",
+      "msg": 70,
+      "detail": {
+       "insertAfter": "zero",
+       "x": 0,
+       "y": 0,
+       "cx": 0,
+       "cy": 0,
+       "flags": 19
+      },
+      "result": 0
+     },
+     {
+      "window": "C3",
+      "msg": 71,
+      "detail": {
+       "insertAfter": "zero",
+       "x": 120,
+       "y": 20,
+       "cx": 40,
+       "cy": 30,
+       "flags": 6171
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "chain",
+   "parent": "P",
+   "expected": {
+    "order": [
+     "C3",
+     "C1",
+     "C2",
+     "E",
+     "B",
+     "S",
+     "T",
+     "D"
+    ],
+    "last": "D"
+   }
+  },
+  {
+   "kind": "place",
+   "name": "C3",
+   "after": "bottom",
+   "x": 0,
+   "y": 0,
+   "width": 0,
+   "height": 0,
+   "flags": 19,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "messages": [
+     {
+      "window": "C3",
+      "msg": 70,
+      "detail": {
+       "insertAfter": "other",
+       "x": 0,
+       "y": 0,
+       "cx": 0,
+       "cy": 0,
+       "flags": 19
+      },
+      "result": 0
+     },
+     {
+      "window": "C3",
+      "msg": 71,
+      "detail": {
+       "insertAfter": "other",
+       "x": 120,
+       "y": 20,
+       "cx": 40,
+       "cy": 30,
+       "flags": 6171
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "chain",
+   "parent": "P",
+   "expected": {
+    "order": [
+     "C1",
+     "C2",
+     "E",
+     "B",
+     "S",
+     "T",
+     "D",
+     "C3"
+    ],
+    "last": "C3"
+   }
+  },
+  {
+   "kind": "place",
+   "name": "C1",
+   "after": "C2",
+   "x": 0,
+   "y": 0,
+   "width": 0,
+   "height": 0,
+   "flags": 19,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "messages": [
+     {
+      "window": "C1",
+      "msg": 70,
+      "detail": {
+       "insertAfter": "C2",
+       "x": 0,
+       "y": 0,
+       "cx": 0,
+       "cy": 0,
+       "flags": 19
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 71,
+      "detail": {
+       "insertAfter": "C2",
+       "x": 15,
+       "y": 25,
+       "cx": 60,
+       "cy": 40,
+       "flags": 6171
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "chain",
+   "parent": "P",
+   "expected": {
+    "order": [
+     "C2",
+     "C1",
+     "E",
+     "B",
+     "S",
+     "T",
+     "D",
+     "C3"
+    ],
+    "last": "C3"
+   }
+  },
+  {
+   "kind": "place",
+   "name": "E",
+   "after": "zero",
+   "x": 5,
+   "y": 55,
+   "width": 90,
+   "height": 40,
+   "flags": 20,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "messages": [
+     {
+      "window": "E",
+      "msg": 70,
+      "detail": {
+       "insertAfter": "zero",
+       "x": 5,
+       "y": 55,
+       "cx": 90,
+       "cy": 40,
+       "flags": 20
+      },
+      "result": 0
+     },
+     {
+      "window": "E",
+      "msg": 131,
+      "detail": "valid",
+      "result": 0
+     },
+     {
+      "window": "E",
+      "msg": 3,
+      "detail": {
+       "wParam": 0,
+       "lParam": 3735559
+      },
+      "result": 0
+     },
+     {
+      "window": "E",
+      "msg": 5,
+      "detail": {
+       "wParam": 0,
+       "lParam": 2359382
+      },
+      "result": 0
+     },
+     {
+      "window": "E",
+      "msg": 71,
+      "detail": {
+       "insertAfter": "zero",
+       "x": 5,
+       "y": 55,
+       "cx": 90,
+       "cy": 40,
+       "flags": 28
+      },
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "describe",
+   "name": "E",
+   "expected": {
+    "style": 1073741824,
+    "exStyle": 512,
+    "id": 104,
+    "parentLong": "P",
+    "parent": "P",
+    "visible": 0,
+    "window": [
+     105,
+     155,
+     195,
+     195
+    ],
+    "client": [
+     0,
+     0,
+     86,
+     36
+    ]
+   }
+  },
+  {
+   "kind": "destroy",
+   "name": "C1",
+   "expected": {
+    "result": 1,
+    "messages": [
+     {
+      "window": "C1",
+      "msg": 144,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 528,
+      "detail": {
+       "message": 2,
+       "id": 101,
+       "child": "C1"
+      },
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "G",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "G",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "C1",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "chain",
+   "parent": "P",
+   "expected": {
+    "order": [
+     "C2",
+     "E",
+     "B",
+     "S",
+     "T",
+     "D",
+     "C3"
+    ],
+    "last": "C3"
+   }
+  },
+  {
+   "kind": "destroy",
+   "name": "P",
+   "expected": {
+    "result": 1,
+    "messages": [
+     {
+      "window": "P",
+      "msg": 144,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "C2",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "E",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "B",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "S",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "T",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "D",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "C3",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "C2",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "E",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "B",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "S",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "T",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "D",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "C3",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "P",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "destroy",
+   "name": "F",
+   "expected": {
+    "result": 1,
+    "messages": [
+     {
+      "window": "F",
+      "msg": 144,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "F",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "FC",
+      "msg": 2,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "FC",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     },
+     {
+      "window": "F",
+      "msg": 130,
+      "detail": null,
+      "result": 0
+     }
+    ]
+   }
+  }
+ ]
+}
