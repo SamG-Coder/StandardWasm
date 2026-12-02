@@ -15,6 +15,16 @@ import { createCanvasBackend } from "./gdi-backend-canvas.mjs";
 
 const childStyle = 0x40000000, clipChildrenStyle = 0x02000000;
 
+const shared = new WeakMap();
+
+// The launch's one set of window surfaces, so the client DCs (display-context.mjs), the presenter
+// (decision 0128, window-adapter.mjs) and later the browser-drawn frame use the same pixels.
+export function sharedWindowSurfaces(windows) {
+    let surfaces = shared.get(windows);
+    if (!surfaces) shared.set(windows, surfaces = createWindowSurfaces(windows));
+    return surfaces;
+}
+
 export function createWindowSurfaces(windows, backend = createCanvasBackend()) {
     const surfaces = new Map();
     let screen;
