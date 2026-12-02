@@ -1,0 +1,228 @@
+{
+ "fixtureSources": "6912de572f9af8b9b0288f659ed830ecb793f0b92c179a99118d5a58728c1729",
+ "clr": "10.0.10",
+ "os": "Microsoft Windows 10.0.26300",
+ "architecture": "X86",
+ "environment": [
+  "SystemDrive=C:",
+  "SystemRoot=C:\\Windows",
+  "windir=C:\\Windows"
+ ],
+ "operations": [
+  {
+   "kind": "variable",
+   "args": [
+    "0",
+    "64"
+   ],
+   "expected": {
+    "value": 10641,
+    "error": 0
+   }
+  },
+  {
+   "kind": "variable",
+   "args": [
+    "1",
+    "64"
+   ],
+   "expected": {
+    "value": 10641,
+    "error": 0
+   }
+  },
+  {
+   "kind": "variable",
+   "args": [
+    "2",
+    "64"
+   ],
+   "expected": {
+    "value": 10641,
+    "error": 0
+   }
+  },
+  {
+   "kind": "variable",
+   "args": [
+    "3",
+    "64"
+   ],
+   "expected": {
+    "value": 2872,
+    "error": 0
+   }
+  },
+  {
+   "kind": "variable",
+   "args": [
+    "4",
+    "64"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 203
+   }
+  },
+  {
+   "kind": "variable",
+   "args": [
+    "0",
+    "10"
+   ],
+   "expected": {
+    "value": 11,
+    "error": 0
+   }
+  },
+  {
+   "kind": "variable",
+   "args": [
+    "0",
+    "11"
+   ],
+   "expected": {
+    "value": 10641,
+    "error": 0
+   }
+  },
+  {
+   "kind": "variable",
+   "args": [
+    "0",
+    "0"
+   ],
+   "expected": {
+    "value": 11,
+    "error": 0
+   }
+  },
+  {
+   "kind": "expand",
+   "args": [
+    "0",
+    "128"
+   ],
+   "expected": {
+    "value": 17015,
+    "error": 0
+   }
+  },
+  {
+   "kind": "expand",
+   "args": [
+    "1",
+    "128"
+   ],
+   "expected": {
+    "value": 33095,
+    "error": 0
+   }
+  },
+  {
+   "kind": "expand",
+   "args": [
+    "2",
+    "128"
+   ],
+   "expected": {
+    "value": 13140,
+    "error": 0
+   }
+  },
+  {
+   "kind": "expand",
+   "args": [
+    "3",
+    "128"
+   ],
+   "expected": {
+    "value": 5065,
+    "error": 0
+   }
+  },
+  {
+   "kind": "expand",
+   "args": [
+    "4",
+    "128"
+   ],
+   "expected": {
+    "value": 6391,
+    "error": 0
+   }
+  },
+  {
+   "kind": "expand",
+   "args": [
+    "0",
+    "5"
+   ],
+   "expected": {
+    "value": 17,
+    "error": 0
+   }
+  },
+  {
+   "kind": "expand",
+   "args": [
+    "0",
+    "0"
+   ],
+   "expected": {
+    "value": 17,
+    "error": 0
+   }
+  },
+  {
+   "kind": "systemDirectory",
+   "args": [
+    "64"
+   ],
+   "expected": {
+    "value": 19031,
+    "error": 0
+   }
+  },
+  {
+   "kind": "systemDirectory",
+   "args": [
+    "5"
+   ],
+   "expected": {
+    "value": 20,
+    "error": 0
+   }
+  },
+  {
+   "kind": "systemDirectory",
+   "args": [
+    "0"
+   ],
+   "expected": {
+    "value": 20,
+    "error": 0
+   }
+  },
+  {
+   "kind": "free",
+   "args": [
+    "0"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 126
+   }
+  },
+  {
+   "kind": "free",
+   "args": [
+    "4660"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 126
+   }
+  }
+ ]
+}

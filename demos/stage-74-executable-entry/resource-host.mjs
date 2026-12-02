@@ -282,6 +282,10 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
+        // Decision 0152 (Stage 419): FreeLibrary releases the launch's dynamic-library handles. Without that
+        // host the launch holds no module handle, so every handle is ERROR_MOD_NOT_FOUND.
+        registry["kernel32!FreeLibrary"] = dynamicLibraries ? (state, module) => dynamicLibraries.freeLibrary(module)
+            : state => { state.system = 126; return 0; };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
         // Stage 441: activation writes WINDOWPOS into memory 0.
         if (memory) windows.useMemory(memory);
