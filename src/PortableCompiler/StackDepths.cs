@@ -297,12 +297,24 @@ namespace PortableCompiler
             for (int i = constructed; i < arity; i++)
             {
                 int argument = stack[start + i - constructed];
-                if (!Assignable(argument, types[offset + 1 + i], objects))
-                    return argument == ReadOnlyCharacterLocation ? -2 : -1;
+                int parameter = types[offset + 1 + i];
+                if (!Assignable(argument, parameter, objects))
+                    return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
+        }
+
+        // An unmanaged pointer passed where a managed byref is expected (`ref *p`), or a byref
+        // where a pointer is expected, is valid unverifiable IL (ECMA-335 III.1.8.1.2.3). Managed
+        // locations here are GC carriers with no native address, so it is unsupported, not malformed.
+        private static bool PointerByrefMix(int argument, int parameter)
+        {
+            bool pointer = IsNativeInteger(argument) || argument == I32;
+            bool byref = IsManagedLocation(parameter) || IsValueLocation(parameter);
+            return pointer && byref ||
+                (IsManagedLocation(argument) || IsValueLocation(argument)) && IsNativeInteger(parameter);
         }
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
