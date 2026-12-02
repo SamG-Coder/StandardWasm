@@ -245,7 +245,7 @@ namespace PortableCompiler
 
         // String.GetRawStringData() or String.GetPinnableReference(): parameterless String instance
         // methods returning the first character's reference (`ref readonly char` carries a modreq).
-        private static bool IsRawStringData(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int row)
+        internal static bool IsRawStringData(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int row)
         {
             if (row < 1 || row > counts[6] || (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) != 0) return false;
             uint name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
