@@ -14,7 +14,7 @@ foreach (string name in new[] { "System.Runtime", "System.Memory", "System.Runti
     files.Add(Path.Combine(runtimeDirectory, name + ".dll"));
 Type rows = Assembly.LoadFrom(fixture).GetType("IcuInputPins.Cases", throwOnError: true)!;
 var cases = new List<object>();
-foreach (string name in new[] { "Prefixes", "Suffixes", "Searches", "Comparisons", "Views" })
+foreach (string name in new[] { "Prefixes", "Suffixes", "Searches", "Comparisons", "Views", "NlsShape" })
 {
     MethodInfo local = typeof(Cases).GetMethod(name)!;
     cases.Add(new { name, row = rows.GetMethod(name)!.MetadataToken & 0xffffff, expected = local.Invoke(null, null)!.ToString() });

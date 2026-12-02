@@ -1,0 +1,916 @@
+{
+ "fixtureSources": "37ba8ae74d2b792cebabe1e9650f7f5a55a92379d80d91f6a2ea9c5395677ac0",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "create",
+   "name": "O",
+   "style": 2147483648,
+   "x": 0,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "parent": "zero",
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "O",
+      "msg": 129,
+      "hwndParent": "zero"
+     },
+     {
+      "window": "O",
+      "msg": 1,
+      "hwndParent": "zero"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "P1",
+   "style": 2147483648,
+   "x": 10,
+   "y": 10,
+   "width": 50,
+   "height": 50,
+   "parent": "O",
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "P1",
+      "msg": 129,
+      "hwndParent": "O"
+     },
+     {
+      "window": "P1",
+      "msg": 1,
+      "hwndParent": "O"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "V1",
+   "style": 13565952,
+   "x": 20,
+   "y": 20,
+   "width": 200,
+   "height": 150,
+   "parent": "O",
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "V1",
+      "msg": 129,
+      "hwndParent": "O"
+     },
+     {
+      "window": "V1",
+      "msg": 1,
+      "hwndParent": "O"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "K",
+   "style": 1073741824,
+   "x": 5,
+   "y": 5,
+   "width": 20,
+   "height": 20,
+   "parent": "O",
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "K",
+      "msg": 129,
+      "hwndParent": "O"
+     },
+     {
+      "window": "K",
+      "msg": 1,
+      "hwndParent": "O"
+     },
+     {
+      "window": "O",
+      "msg": 528,
+      "wParam": 1,
+      "child": "other"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "P2",
+   "style": 2147483648,
+   "x": 30,
+   "y": 30,
+   "width": 40,
+   "height": 40,
+   "parent": "K",
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "P2",
+      "msg": 129,
+      "hwndParent": "K"
+     },
+     {
+      "window": "P2",
+      "msg": 1,
+      "hwndParent": "K"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "Q",
+   "style": 2147483648,
+   "x": 40,
+   "y": 40,
+   "width": 30,
+   "height": 30,
+   "parent": "P1",
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "Q",
+      "msg": 129,
+      "hwndParent": "P1"
+     },
+     {
+      "window": "Q",
+      "msg": 1,
+      "hwndParent": "P1"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "X",
+   "style": 2147483648,
+   "x": 50,
+   "y": 50,
+   "width": 30,
+   "height": 30,
+   "parent": "zero",
+   "expected": {
+    "created": true,
+    "error": 0,
+    "messages": [
+     {
+      "window": "X",
+      "msg": 129,
+      "hwndParent": "zero"
+     },
+     {
+      "window": "X",
+      "msg": 1,
+      "hwndParent": "zero"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "create",
+   "name": "bad",
+   "style": 2147483648,
+   "x": 0,
+   "y": 0,
+   "width": 10,
+   "height": 10,
+   "parent": "invalid",
+   "expected": {
+    "created": false,
+    "error": 1400,
+    "messages": []
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "O",
+   "expected": {
+    "owner": "zero",
+    "parent": "zero",
+    "parentLong": "zero",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "P1",
+   "expected": {
+    "owner": "O",
+    "parent": "O",
+    "parentLong": "O",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "V1",
+   "expected": {
+    "owner": "O",
+    "parent": "zero",
+    "parentLong": "O",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "K",
+   "expected": {
+    "owner": "zero",
+    "parent": "O",
+    "parentLong": "O",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "P2",
+   "expected": {
+    "owner": "O",
+    "parent": "O",
+    "parentLong": "O",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "Q",
+   "expected": {
+    "owner": "P1",
+    "parent": "P1",
+    "parentLong": "P1",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "X",
+   "expected": {
+    "owner": "zero",
+    "parent": "zero",
+    "parentLong": "zero",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "neighbors",
+   "expected": {
+    "next": {
+     "O": "other",
+     "P1": "O",
+     "P2": "V1",
+     "Q": "P2",
+     "V1": "P1",
+     "X": "Q"
+    }
+   }
+  },
+  {
+   "kind": "activate",
+   "name": "O",
+   "expected": {
+    "previous": "zero",
+    "messages": [
+     {
+      "window": "P2",
+      "msg": 70,
+      "insertAfter": "other",
+      "flags": 19
+     },
+     {
+      "window": "V1",
+      "msg": 70,
+      "insertAfter": "P2",
+      "flags": 19
+     },
+     {
+      "window": "Q",
+      "msg": 70,
+      "insertAfter": "V1",
+      "flags": 19
+     },
+     {
+      "window": "P1",
+      "msg": 70,
+      "insertAfter": "Q",
+      "flags": 19
+     },
+     {
+      "window": "O",
+      "msg": 70,
+      "insertAfter": "other",
+      "flags": 3
+     },
+     {
+      "window": "P2",
+      "msg": 71,
+      "insertAfter": "other",
+      "flags": 6171
+     },
+     {
+      "window": "V1",
+      "msg": 71,
+      "insertAfter": "P2",
+      "flags": 6171
+     },
+     {
+      "window": "Q",
+      "msg": 71,
+      "insertAfter": "V1",
+      "flags": 6171
+     },
+     {
+      "window": "P1",
+      "msg": 71,
+      "insertAfter": "Q",
+      "flags": 6171
+     },
+     {
+      "window": "O",
+      "msg": 71,
+      "insertAfter": "other",
+      "flags": 6155
+     }
+    ]
+   }
+  },
+  {
+   "kind": "neighbors",
+   "expected": {
+    "next": {
+     "O": "X",
+     "P1": "O",
+     "P2": "V1",
+     "Q": "P1",
+     "V1": "Q",
+     "X": "other"
+    }
+   }
+  },
+  {
+   "kind": "activate",
+   "name": "X",
+   "expected": {
+    "previous": "O",
+    "messages": [
+     {
+      "window": "X",
+      "msg": 70,
+      "insertAfter": "other",
+      "flags": 3
+     },
+     {
+      "window": "X",
+      "msg": 71,
+      "insertAfter": "other",
+      "flags": 6155
+     }
+    ]
+   }
+  },
+  {
+   "kind": "neighbors",
+   "expected": {
+    "next": {
+     "O": "other",
+     "P1": "O",
+     "P2": "V1",
+     "Q": "P1",
+     "V1": "Q",
+     "X": "P2"
+    }
+   }
+  },
+  {
+   "kind": "activate",
+   "name": "P1",
+   "expected": {
+    "previous": "X",
+    "messages": [
+     {
+      "window": "Q",
+      "msg": 70,
+      "insertAfter": "other",
+      "flags": 19
+     },
+     {
+      "window": "P1",
+      "msg": 70,
+      "insertAfter": "Q",
+      "flags": 3
+     },
+     {
+      "window": "P2",
+      "msg": 70,
+      "insertAfter": "P1",
+      "flags": 19
+     },
+     {
+      "window": "V1",
+      "msg": 70,
+      "insertAfter": "P2",
+      "flags": 19
+     },
+     {
+      "window": "O",
+      "msg": 70,
+      "insertAfter": "V1",
+      "flags": 19
+     },
+     {
+      "window": "Q",
+      "msg": 71,
+      "insertAfter": "other",
+      "flags": 6171
+     },
+     {
+      "window": "P1",
+      "msg": 71,
+      "insertAfter": "Q",
+      "flags": 6155
+     },
+     {
+      "window": "P2",
+      "msg": 71,
+      "insertAfter": "P1",
+      "flags": 6171
+     },
+     {
+      "window": "V1",
+      "msg": 71,
+      "insertAfter": "P2",
+      "flags": 6171
+     },
+     {
+      "window": "O",
+      "msg": 71,
+      "insertAfter": "V1",
+      "flags": 6171
+     }
+    ]
+   }
+  },
+  {
+   "kind": "neighbors",
+   "expected": {
+    "next": {
+     "O": "X",
+     "P1": "P2",
+     "P2": "V1",
+     "Q": "P1",
+     "V1": "O",
+     "X": "other"
+    }
+   }
+  },
+  {
+   "kind": "activate",
+   "name": "Q",
+   "expected": {
+    "previous": "P1",
+    "messages": [
+     {
+      "window": "Q",
+      "msg": 70,
+      "insertAfter": "other",
+      "flags": 3
+     },
+     {
+      "window": "P1",
+      "msg": 70,
+      "insertAfter": "other",
+      "flags": 19
+     },
+     {
+      "window": "P2",
+      "msg": 70,
+      "insertAfter": "P1",
+      "flags": 19
+     },
+     {
+      "window": "V1",
+      "msg": 70,
+      "insertAfter": "P2",
+      "flags": 19
+     },
+     {
+      "window": "O",
+      "msg": 70,
+      "insertAfter": "V1",
+      "flags": 19
+     },
+     {
+      "window": "Q",
+      "msg": 71,
+      "insertAfter": "other",
+      "flags": 6155
+     }
+    ]
+   }
+  },
+  {
+   "kind": "neighbors",
+   "expected": {
+    "next": {
+     "O": "X",
+     "P1": "P2",
+     "P2": "V1",
+     "Q": "P1",
+     "V1": "O",
+     "X": "other"
+    }
+   }
+  },
+  {
+   "kind": "activate",
+   "name": "V1",
+   "expected": {
+    "previous": "Q",
+    "messages": [
+     {
+      "window": "V1",
+      "msg": 70,
+      "insertAfter": "other",
+      "flags": 3
+     },
+     {
+      "window": "Q",
+      "msg": 70,
+      "insertAfter": "other",
+      "flags": 19
+     },
+     {
+      "window": "P1",
+      "msg": 70,
+      "insertAfter": "Q",
+      "flags": 19
+     },
+     {
+      "window": "P2",
+      "msg": 70,
+      "insertAfter": "P1",
+      "flags": 19
+     },
+     {
+      "window": "O",
+      "msg": 70,
+      "insertAfter": "P2",
+      "flags": 19
+     },
+     {
+      "window": "V1",
+      "msg": 71,
+      "insertAfter": "other",
+      "flags": 6155
+     }
+    ]
+   }
+  },
+  {
+   "kind": "neighbors",
+   "expected": {
+    "next": {
+     "O": "X",
+     "P1": "P2",
+     "P2": "O",
+     "Q": "P1",
+     "V1": "Q",
+     "X": "other"
+    }
+   }
+  },
+  {
+   "kind": "enable",
+   "name": "P1",
+   "enable": 0,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "related",
+   "name": "O",
+   "command": 6,
+   "expected": {
+    "result": "zero",
+    "error": 789
+   }
+  },
+  {
+   "kind": "related",
+   "name": "P1",
+   "command": 6,
+   "expected": {
+    "result": "zero",
+    "error": 789
+   }
+  },
+  {
+   "kind": "enable",
+   "name": "P1",
+   "enable": 1,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "related",
+   "name": "O",
+   "command": 6,
+   "expected": {
+    "result": "zero",
+    "error": 789
+   }
+  },
+  {
+   "kind": "set-owner",
+   "name": "X",
+   "owner": "O",
+   "expected": {
+    "previous": "zero",
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "X",
+   "expected": {
+    "owner": "O",
+    "parent": "O",
+    "parentLong": "O",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "neighbors",
+   "expected": {
+    "next": {
+     "O": "X",
+     "P1": "P2",
+     "P2": "O",
+     "Q": "P1",
+     "V1": "Q",
+     "X": "other"
+    }
+   }
+  },
+  {
+   "kind": "set-owner",
+   "name": "X",
+   "owner": "K",
+   "expected": {
+    "previous": "O",
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "X",
+   "expected": {
+    "owner": "K",
+    "parent": "K",
+    "parentLong": "K",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "set-owner",
+   "name": "X",
+   "owner": "P1",
+   "expected": {
+    "previous": "K",
+    "error": 789,
+    "messages": []
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "X",
+   "expected": {
+    "owner": "P1",
+    "parent": "P1",
+    "parentLong": "P1",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "set-owner",
+   "name": "X",
+   "owner": "zero",
+   "expected": {
+    "previous": "P1",
+    "error": 1400,
+    "messages": []
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "X",
+   "expected": {
+    "owner": "zero",
+    "parent": "zero",
+    "parentLong": "zero",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "set-owner",
+   "name": "X",
+   "owner": "invalid",
+   "expected": {
+    "previous": "zero",
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "X",
+   "expected": {
+    "owner": "zero",
+    "parent": "zero",
+    "parentLong": "zero",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "set-owner",
+   "name": "X",
+   "owner": "X",
+   "expected": {
+    "previous": "zero",
+    "error": 87,
+    "messages": []
+   }
+  },
+  {
+   "kind": "relation",
+   "name": "X",
+   "expected": {
+    "owner": "zero",
+    "parent": "zero",
+    "parentLong": "zero",
+    "parentLongError": 789,
+    "popup": "zero"
+   }
+  },
+  {
+   "kind": "set-owner",
+   "name": "X",
+   "owner": "zero",
+   "expected": {
+    "previous": "zero",
+    "error": 1400,
+    "messages": []
+   }
+  },
+  {
+   "kind": "destroy",
+   "name": "V1",
+   "expected": {
+    "result": 1,
+    "messages": [
+     {
+      "window": "V1",
+      "msg": 2
+     },
+     {
+      "window": "V1",
+      "msg": 130
+     }
+    ]
+   }
+  },
+  {
+   "kind": "neighbors",
+   "expected": {
+    "next": {
+     "O": "X",
+     "P1": "P2",
+     "P2": "O",
+     "Q": "P1",
+     "X": "other"
+    }
+   }
+  },
+  {
+   "kind": "destroy",
+   "name": "O",
+   "expected": {
+    "result": 1,
+    "messages": [
+     {
+      "window": "Q",
+      "msg": 2
+     },
+     {
+      "window": "Q",
+      "msg": 130
+     },
+     {
+      "window": "P1",
+      "msg": 2
+     },
+     {
+      "window": "P1",
+      "msg": 130
+     },
+     {
+      "window": "P2",
+      "msg": 2
+     },
+     {
+      "window": "P2",
+      "msg": 130
+     },
+     {
+      "window": "O",
+      "msg": 2
+     },
+     {
+      "window": "K",
+      "msg": 2
+     },
+     {
+      "window": "K",
+      "msg": 130
+     },
+     {
+      "window": "O",
+      "msg": 130
+     }
+    ]
+   }
+  },
+  {
+   "kind": "alive",
+   "expected": {
+    "windows": [
+     "X"
+    ]
+   }
+  },
+  {
+   "kind": "neighbors",
+   "expected": {
+    "next": {
+     "X": "other"
+    }
+   }
+  },
+  {
+   "kind": "destroy",
+   "name": "X",
+   "expected": {
+    "result": 1,
+    "messages": [
+     {
+      "window": "X",
+      "msg": 2
+     },
+     {
+      "window": "X",
+      "msg": 130
+     }
+    ]
+   }
+  }
+ ]
+}

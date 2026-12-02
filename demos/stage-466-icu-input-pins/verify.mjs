@@ -16,4 +16,10 @@ if (!existsSync(data)) throw Error("The browser-wasm ICU data was not found; set
 const stage = join(root, "demos", "stage-466-icu-input-pins");
 const prepared = prepareOracle(stage, "Fixture", "IcuInputPins", "icu-input-pins", "net10.0");
 console.log("Windows ICU " + prepared.oracle.icuVersion + "; browser data " + data + ".");
-await verifyInEdge(prepared, ["system.globalization.native"], "ICU input pin results", { icu: { sidecar, data } });
+// A located profile difference: NlsShape compiles CompareInfo.NlsCompareString's pin shape into
+// kernel32!CompareStringEx (decision 0112). Windows answers it; the browser host leaves the NLS entry
+// unregistered, so Edge must report exactly the caught EntryPointNotFoundException and still differ.
+const differences = {
+    NlsShape: { edge: "899", issue: 273, reason: "kernel32!CompareStringEx is not registered in the browser host (the NLS path)" },
+};
+await verifyInEdge(prepared, ["system.globalization.native", "kernel32"], "ICU input pin results", { icu: { sidecar, data }, differences });

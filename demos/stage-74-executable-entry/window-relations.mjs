@@ -6,7 +6,7 @@
 //   later ones. The host diagnoses child z-order changes (window-geometry.mjs), so this order holds.
 // - Top-level siblings follow the launch's z-order, newest first. On Windows the chain continues
 //   into other applications' windows; a browser page has none, so it ends at the launch's own.
-// - GW_OWNER and GW_ENABLEDPOPUP return NULL: the host creates no owned windows yet.
+// - GW_OWNER is a top-level window's owner (Stage 449); GW_ENABLEDPOPUP is described below.
 // - A null or invalid HWND fails with ERROR_INVALID_WINDOW_HANDLE; a command above GW_ENABLEDPOPUP
 //   with ERROR_INVALID_GW_COMMAND.
 // GetWindowPlacement ignores the length field and writes WINDOWPLACEMENT { 44, 0, SW_SHOWNORMAL,
@@ -15,7 +15,7 @@
 
 const invalidWindow = 1400, invalidCommand = 1443;
 const first = 0, last = 1, next = 2, previous = 3, owner = 4, child = 5, enabledPopup = 6;
-const childStyle = 0x40000000, minimizeStyle = 0x20000000, maximizeStyle = 0x01000000;
+const childStyle = 0x40000000, popupStyle = 0x80000000 | 0, minimizeStyle = 0x20000000, maximizeStyle = 0x01000000;
 
 export function createWindowRelations(windows) {
     const style = hwnd => windows.getWindowLong(hwnd, -16, () => {});
@@ -34,7 +34,21 @@ export function createWindowRelations(windows) {
         return geometry;
     }
 
+    // Stage 449: GetWindowLongW and SetWindowLongW with WinForms' CsWin32 shapes (HWND and
+    // WINDOW_LONG_PTR_INDEX), which bind as typed imports rather than the win32 bindings. They read the
+    // same window state. SetWindowLongW implements GWLP_HWNDPARENT (Form.Owner); other indices are a
+    // located diagnostic here, never ignored.
+    const readLong = (state, hwnd, index) => windows.getWindowLong(hwnd >>> 0, index | 0, error => { state.system = error; });
+    function writeLong(state, hwnd, index, value) {
+        if ((index | 0) === -8) return windows.setOwner(hwnd >>> 0, value, error => { state.system = error; });
+        throw Error(`StandardWasm: user32!SetWindowLongW index ${index | 0} through the typed import is not implemented by this host`);
+    }
+
     return {
+        "user32!GetWindowLongW": readLong,
+        "user32!GetWindowLongPtrW": readLong,
+        "user32!SetWindowLongW": writeLong,
+        "user32!SetWindowLongPtrW": writeLong,
         "user32!GetWindow"(state, hwnd, command) {
             hwnd >>>= 0;
             if (hwnd === 0 || !windows.hasWindow(hwnd)) {
@@ -43,7 +57,13 @@ export function createWindowRelations(windows) {
             }
             switch (command >>> 0) {
                 case child: return windows.childWindows(hwnd)[0] ?? 0;
-                case owner: case enabledPopup: return 0;
+                // Stage 449: a top-level window's owner; a child has none.
+                case owner: return windows.getOwner(hwnd);
+                // The first enabled, shown WS_POPUP window hwnd owns, in z-order. The Stage 449 oracle
+                // records NULL for hidden owned popups; the shown case follows Microsoft's description.
+                case enabledPopup:
+                    return windows.ownedWindows(hwnd).find(window => windows.isWindowVisible(window) && windows.isWindowEnabled(window) &&
+                        (style(window) & popupStyle) !== 0) ?? 0;
                 case first: return siblings(hwnd)[0] ?? 0;
                 case last: return siblings(hwnd).at(-1) ?? 0;
                 case next: case previous: {
