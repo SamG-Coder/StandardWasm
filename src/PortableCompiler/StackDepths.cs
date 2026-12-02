@@ -341,6 +341,8 @@ namespace PortableCompiler
                 return Match(stack, depth, extra == String ? String : CharacterSpan)
                     ? Push(stack, allocated, depth - 1, ReadOnlyCharacterLocation) : -2;
             // FreshStringMoves: the fresh string's writable characters, and a move between locations.
+            if (kind == NativeSpanPointer)
+                return Match(stack, depth, WritableCharacterSpan) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == TakeFreshCharacterLocation)
                 return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, CharacterLocation) : -2;
             if (kind == MoveCharacters)
@@ -425,7 +427,7 @@ namespace PortableCompiler
             }
             if (kind == NativeCharacterSpan)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32
-                    ? extra == 0 ? Push(stack, allocated, depth - 2, WritableCharacterSpan) : depth - 2 : -2;
+                    ? extra == 0 ? Push(stack, allocated, depth - 2, operand == 1 ? CharacterSpan : WritableCharacterSpan) : depth - 2 : -2;
             if (kind == SpanAsReadOnly)
             {
                 bool signed = extra == ReadOnlyInt16Span;
