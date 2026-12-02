@@ -144,11 +144,6 @@ namespace PortableCompiler
                 return ImageBytes.MatchesAscii(image, heaps, entry, "DeleteFileW") ? DeleteFile : 0;
             if (!ImageBytes.MatchesAscii(image, heaps, library, "USER32.dll") &&
                 !ImageBytes.MatchesAscii(image, heaps, library, "user32.dll")) return 0;
-            return FindUserEntry(image, heaps, entry);
-        }
-
-        private static int FindUserEntry(byte[] image, int[] heaps, uint entry)
-        {
             return ImageBytes.MatchesAscii(image, heaps, entry, "PostThreadMessageW") ? Post :
                 ImageBytes.MatchesAscii(image, heaps, entry, "PostMessageW") ? PostWindow :
                 ImageBytes.MatchesAscii(image, heaps, entry, "NotifyWinEvent") ? NotifyWinEvent :
@@ -162,19 +157,6 @@ namespace PortableCompiler
                 ImageBytes.MatchesAscii(image, heaps, entry, "ValidateRect") ? ValidateRect :
                 ImageBytes.MatchesAscii(image, heaps, entry, "IsWindowVisible") ? IsWindowVisible :
                 ImageBytes.MatchesAscii(image, heaps, entry, "EnumThreadWindows") ? EnumThreadWindows : 0;
-        }
-
-        // True when entry names an API with its own binding here or in Win32ModuleBinding, in any
-        // DLL. The generic thunk (decision 0107) then refuses by-value wrapper signatures, so
-        // a declaration that the dedicated binding rejected keeps its located -2.
-        internal static bool IsDedicatedEntry(byte[] image, int[] heaps, uint entry)
-        {
-            if (FindUserEntry(image, heaps, entry) != 0 || ImageBytes.MatchesAscii(image, heaps, entry, "DeleteFileW") ||
-                ImageBytes.MatchesAscii(image, heaps, entry, "SetClassLongPtrW") ||
-                ImageBytes.MatchesAscii(image, heaps, entry, "CoCreateInstance")) return true;
-            for (int member = 1; member <= Win32ModuleBinding.Count; member++)
-                if (ImageBytes.MatchesAscii(image, heaps, entry, Win32ModuleBinding.EntryName(member))) return true;
-            return false;
         }
 
         private static bool ReadUnsigned(byte[] image, int[] cursor, int end) =>

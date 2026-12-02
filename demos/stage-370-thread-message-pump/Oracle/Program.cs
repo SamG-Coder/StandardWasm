@@ -122,6 +122,12 @@ try
     Dispatch();
     Log();
 
+    // SetActiveWindow through the typed table: the previous active window, or an invalid handle.
+    Activate("A");
+    Activate("B");
+    Activate("B");
+    Activate("invalid");
+
     File.WriteAllText(args[0], JsonSerializer.Serialize(new { assembly = typeof(MessagePump).Assembly.Location,
         clr = Environment.Version.ToString(), operations }));
 }
@@ -183,6 +189,13 @@ void Send(string target, uint msg, uint wParam, int lParam, bool words)
     int result = (int)(words ? MessagePump.SendWords(Handle(target), msg, wParam, lParam) : MessagePump.Send(Handle(target), msg, wParam, lParam));
     operations.Add(new { kind = "send", target, msg, wParam, lParam, words,
         expected = new { result, error = words ? MessagePump.SystemError() : Guest.SavedError() } });
+}
+
+void Activate(string target)
+{
+    MessagePump.SetSystemError(789);
+    string previous = Name(MessagePump.Activate(Handle(target)));
+    operations.Add(new { kind = "activate", target, expected = new { previous, error = MessagePump.SystemError() } });
 }
 
 void Pump()

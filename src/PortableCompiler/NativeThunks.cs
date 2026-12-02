@@ -114,9 +114,6 @@ namespace PortableCompiler
                 moduleLength = Put(module, 0, "native:");
                 moduleLength = CopyString(image, heaps, map[2], module, moduleLength);
                 nameLength = CopyString(image, heaps, map[1], name, 0);
-                // An entry with a dedicated Win32 binding keeps that binding's nominal checks. A
-                // declaration it rejected stays a located -2 rather than reaching the host here.
-                if (words && Win32NamedBinding.IsDedicatedEntry(image, heaps, (uint)map[1])) return -2;
             }
             else
             {

@@ -88,6 +88,8 @@ public static unsafe class MessagePump
         return 1;
     }
 
+    // WinForms declares SetActiveWindow without SetLastError, so it reaches the typed table.
+    public static nint Activate(nint hwnd) => SetActiveWindow(new HWND(hwnd)).Value;
     public static int SystemError() => Marshal.GetLastSystemError();
     public static void SetSystemError(int error) => Marshal.SetLastSystemError(error);
 
@@ -103,10 +105,8 @@ public static unsafe class MessagePump
         }
     }
 
-    // Located diagnostics: a two-word struct by value, and a wrong pointee on an entry with a
-    // dedicated binding.
+    // A located diagnostic: a two-word struct by value.
     public static nint RejectPointValue() => WindowFromPoint(new POINT { x = 1, y = 2 }).Value;
-    public static int RejectWrongPeek(nint address) => WrongPeek((int*)address, default, 0, 0, 0).Value;
 
     [DllImport("USER32.dll", ExactSpelling = true, SetLastError = true)]
     private static extern int PeekMessageW(MSG* message, nint hwnd, uint minimum, uint maximum, uint flags);
@@ -125,9 +125,9 @@ public static unsafe class MessagePump
     [DllImport("USER32.dll", ExactSpelling = true)]
     private static extern BOOL LockWorkStation();
     [DllImport("USER32.dll", ExactSpelling = true)]
+    private static extern HWND SetActiveWindow(HWND hwnd);
+    [DllImport("USER32.dll", ExactSpelling = true)]
     private static extern HWND WindowFromPoint(POINT point);
-    [DllImport("USER32.dll", ExactSpelling = true, EntryPoint = "PeekMessageW")]
-    private static extern BOOL WrongPeek(int* message, HWND hwnd, uint minimum, uint maximum, uint flags);
 }
 
 namespace Windows.Win32.Foundation

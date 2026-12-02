@@ -36,12 +36,14 @@ the lowered signature. At the call (`CallNative`), a wrapper argument is materia
 with `struct.get 0`. A null representation is the default value, so its field is zero. A wrapper
 result is rebuilt with `struct.new`. The import itself is still keyed `native:<DLL>!<entry>`.
 
-**Dedicated bindings keep priority.** When a by-value word appears in the signature and the entry
-name has a dedicated binding (`Win32NamedBinding.IsDedicatedEntry`: the named leaves, every
-`Win32ModuleBinding` member, `SetClassLongPtrW`, `CoCreateInstance`, `DeleteFileW`), the generic
-thunk refuses it. A declaration that the dedicated binding rejected, such as `PeekMessageW` with
-an `int*` message, therefore stays a located -2, as Stages 326, 340 and 361 assert. Signatures
-of only scalars and pointers lower as before.
+**Dedicated bindings are tried first.** `Win32ModuleBinding.FindImport` still runs before the
+thunk, so a declaration it matches keeps its `standardwasm:win32` import. A declaration it doesn't
+match, such as WinForms' `SetActiveWindow` local extern function, now reaches the typed table
+instead of stopping at -2. The registry then implements it with the same window state. A
+dedicated entry the registry lacks raises `EntryPointNotFoundException` at the call. (An earlier
+draft refused such declarations. That blocked the WinForms critical path at `SetActiveWindow`,
+and it protected nothing: the stages that assert wrong-declaration diagnostics compile without
+CoreLib, where every thunk is -2.)
 
 **Missing host entries** raise `EntryPointNotFoundException` with the CLR's message naming the
 entry and DLL, as decision 0083 specifies. A host registry entry is never a silent stub.

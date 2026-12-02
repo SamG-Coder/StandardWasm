@@ -92,8 +92,25 @@ export function createUser32Registry(windows) {
 
     const geometry = createWindowGeometry(windows);
     let creationDefaults;
+    const setError = state => error => { state.system = error; };
     return {
         ...geometry.entries,
+        // The window-queue handle entries also have dedicated Stage 74 bindings. WinForms' own
+        // CsWin32 declarations (for example SetActiveWindow without SetLastError capture) reach
+        // them through the typed table instead, with the same window-state semantics.
+        "user32!GetActiveWindow": () => windows.getActiveWindow(),
+        "user32!SetActiveWindow"(state, hwnd) {
+            const previous = windows.setActiveWindow(hwnd, setError(state));
+            // The Stage 370 oracle: an activation change leaves the last error at 0.
+            if (windows.hasWindow(hwnd) && previous !== windows.getActiveWindow()) state.system = 0;
+            return previous;
+        },
+        "user32!GetFocus": () => windows.getFocus(),
+        "user32!SetFocus": (state, hwnd) => windows.setFocus(hwnd, setError(state)),
+        "user32!IsWindow": (_state, hwnd) => windows.hasWindow(hwnd) ? 1 : 0,
+        "user32!IsWindowVisible": (_state, hwnd) => windows.isWindowVisible(hwnd) ? 1 : 0,
+        "user32!IsWindowEnabled": (_state, hwnd) => windows.isWindowEnabled(hwnd),
+        "user32!EnableWindow": (_state, hwnd, enable) => windows.enableWindow(hwnd, enable),
         // Geometry and destruction messages first, then the Stage 201 creation defaults, which
         // diagnose any other message.
         "user32!DefWindowProcW"(state, hwnd, message, wParam, lParam) {

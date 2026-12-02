@@ -61,14 +61,14 @@ async function exercise(compilerBytes, images, operations, instantiateManagedMod
     const location = () => [0, 1, 2].map(index => tool.ReadDiagnostic(diagnostic, index));
     const names = ["ThreadId", "SavedError", "SetSavedError", "Post", "PostWindow", "CurrentWindow", "CurrentMessage",
         "CurrentWParam", "CurrentLParam", "SetCurrent", "Get", "PeekCurrent", "Translate", "Dispatch", "Send", "SendWords",
-        "Quit", "Pump", "PeekDispatch", "SystemError", "SetSystemError", "MissingEntry"];
+        "Quit", "Pump", "PeekDispatch", "SystemError", "SetSystemError", "MissingEntry", "Activate"];
     const count = tool.CompileBundleDetailed(bundle, manifest(names), output, diagnostic);
     if (count < 1 || count > capacity) throw Error("Fixture compilation " + count + " at " + location());
     const module = new WebAssembly.Module(Uint8Array.from({ length: count }, (_, i) => tool.ReadByte(output, i)));
     const imports = WebAssembly.Module.imports(module).map(({ module, name }) => module + "/" + name);
     for (const name of ["GetMessageW", "TranslateMessage", "DispatchMessageW", "SendMessageW", "PostQuitMessage"])
         if (!imports.includes("native:USER32.dll/" + name)) throw Error("Expected a typed user32 import for " + name);
-    const rejected = ["RejectPointValue:WindowFromPoint", "RejectWrongPeek:WrongPeek"].map(pair => {
+    const rejected = ["RejectPointValue:WindowFromPoint"].map(pair => {
         const [entry, native] = pair.split(":");
         const status = tool.CompileBundleDetailed(bundle, manifest([entry]), output, diagnostic);
         return { entry, status, located: location().join() === [0, row(native), -1].join() };
@@ -169,6 +169,12 @@ async function exercise(compilerBytes, images, operations, instantiateManagedMod
             case "log":
                 results.push(log.splice(0));
                 break;
+            case "activate": {
+                guest.SetSystemError(789);
+                const previous = name(guest.Activate(handles[op.target]));
+                results.push({ previous, error: guest.SystemError() });
+                break;
+            }
             default:
                 throw Error("Unknown operation " + op.kind);
         }
