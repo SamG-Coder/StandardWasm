@@ -82,8 +82,8 @@ namespace PortableCompiler
 
         // The caller has verified that this is a native descriptor and
         // established its non-null base and element bounds.
-        internal static int ReadWithinSpan(byte[] code, int used, int view, int index) =>
-            LinearMemoryWasm.Load(code, LinearAddress(code, used, view, index), 0x49);
+        internal static int ReadWithinSpan(byte[] code, int used, int view, int index, int shift = 1) =>
+            LinearMemoryWasm.Load(code, LinearAddress(code, used, view, index, shift), shift == 2 ? 0x4a : 0x49);
 
         internal static int ReadLocation(byte[] code, int used, int location)
         {

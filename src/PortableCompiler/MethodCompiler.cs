@@ -3849,6 +3849,7 @@ namespace PortableCompiler
                             continue;
                         }
                         if (span == BranchIl.CharacterArrayAsSpan || span == BranchIl.ReadOnlyCharacterArraySpan ||
+                            span == BranchIl.Int32ArrayAsSpan ||
                             (span == BranchIl.SpanAsReadOnly || span == BranchIl.ByteSpanAsReadOnly) && opcode == 0x28 ||
                             span == BranchIl.ByteArrayAsSpan)
                         {

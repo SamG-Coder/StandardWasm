@@ -139,7 +139,7 @@ namespace PortableCompiler
                 if (type == WritableByteSpan)
                     // #273: instance void .ctor(void*, int) gives a native byte view, as for characters.
                     return ranged ? BranchIl.WritableByteArraySpan : native ? BranchIl.NativeByteSpan : 0;
-                if (type == WritableInt32Span) return native ? BranchIl.NativeInt32Span : 0;
+                if (type == WritableInt32Span && native) return BranchIl.NativeInt32Span;
                 if (type == ReadOnlyByteSpan && ranged) return BranchIl.ReadOnlyByteArraySpan;
                 // instance void .ctor(void*, int).
                 if (type == WritableCharacterSpan && size == 6 && U32(image, (uint)start) == 0x0f010220 &&
@@ -147,7 +147,7 @@ namespace PortableCompiler
                 // instance void .ctor(!0[]).
                 return size == 6 && U32(image, (uint)start) == 0x1d010120 &&
                     U16(image, (uint)(start + 4)) == 0x0013
-                    ? type == ReadOnlyByteSpan ? BranchIl.ByteArrayAsSpan :
+                    ? type == ReadOnlyByteSpan ? BranchIl.ByteArrayAsSpan : type == WritableInt32Span ? BranchIl.Int32ArrayAsSpan :
                         type == CharacterSpan ? BranchIl.ReadOnlyCharacterArraySpan : BranchIl.CharacterArrayAsSpan : 0;
             }
 
@@ -159,7 +159,9 @@ namespace PortableCompiler
                 return type == ReadOnlyByteSpan ? BranchIl.ByteArrayAsSpan :
                     type == WritableCharacterSpan ? BranchIl.CharacterArrayAsSpan :
                     // #273: ReadOnlySpan<char>.op_Implicit(char[]), for example from a null array.
-                    type == CharacterSpan ? BranchIl.ReadOnlyCharacterArraySpan : 0;
+                    type == CharacterSpan ? BranchIl.ReadOnlyCharacterArraySpan :
+                    // #273: Span<int>.op_Implicit(int[]), as NumberToStringFormat grows thousandsSepPos.
+                    type == WritableInt32Span ? BranchIl.Int32ArrayAsSpan : 0;
             if (type == ReadOnlyByteSpan || type == CharacterSpan) return 0;
 
             int parameter = OpenSpan(image, layout, heaps, start + 2, end, next, false);

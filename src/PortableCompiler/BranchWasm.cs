@@ -715,10 +715,11 @@ namespace PortableCompiler
                 }
                 else if (kind == CopyCharacterSpan)
                 {
+                    bool ints = records[slot + 3] == WritableInt32Span; // #273: Int32 span copies
                     used = CharacterSpanCopyWasm.Copy(code, used,
                         Spill(spills, maximum, spillFlags, records[slot + 3], top - 1),
-                        Spill(spills, maximum, spillFlags, WritableCharacterSpan, top),
-                        scratch + 3, scratch + 4, frameShape[25] != 0);
+                        Spill(spills, maximum, spillFlags, ints ? WritableInt32Span : WritableCharacterSpan, top),
+                        scratch + 3, scratch + 4, frameShape[25] != 0, ints ? 2 : 1);
                 }
                 else if (kind == FindCharacterInSpan)
                 {
@@ -1761,10 +1762,11 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, view);
                     }
                 }
-                else if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan)
+                else if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan ||
+                    kind == Int32ArrayAsSpan)
                 {
                     int target = records[slot + 3] - 1;
-                    int type = kind == ByteArrayAsSpan ? ReadOnlyByteSpan :
+                    int type = kind == ByteArrayAsSpan ? ReadOnlyByteSpan : kind == Int32ArrayAsSpan ? WritableInt32Span :
                         kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan;
                     // A null array gives the default span: a null view, as FromOwner gives for a null owner.
                     if (states[state + top] == NullValue)
