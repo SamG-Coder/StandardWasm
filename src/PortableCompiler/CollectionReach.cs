@@ -25,6 +25,13 @@ namespace PortableCompiler
         private int[] usedOffsets, usedSizes;
         private bool[] usedBits;
         private bool conservative;
+
+        // #362: the root-probe build (Stage 152) observes published roots inside arbitrary host
+        // calls, not only inside a collection, so it keeps the conservative set: every call publishes.
+        internal CollectionReach(bool keepConservative = false)
+        {
+            conservative = keepConservative;
+        }
         private int[] owners, rows;       // this pass's function identities
         private int[] direct = new int[64];
         private int[] edgeFrom = new int[256], edgeTo = new int[256];
