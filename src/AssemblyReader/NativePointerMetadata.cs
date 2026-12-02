@@ -61,13 +61,21 @@ namespace PeLibrary
             uint at = (uint)heaps[0] + blob;
             if (!Fits(blob, 5, (uint)heaps[1]) || U32(image, at) != 0x01012004) return 0;
             int type = image[at + 4];
-            return type == 0x0a || type == 0x0b ? type : 0;
+            // int32/uint32 (#329 sweep: WaitHandle's `new IntPtr(-1)`) or int64/uint64.
+            return type == 0x08 || type == 0x09 || type == 0x0a || type == 0x0b ? type : 0;
         }
 
+        // The conversion the CoreLib constructor body performs. With 4-byte native integers
+        // (decision 0044), IntPtr(int) and UIntPtr(uint) are the exact widenings conv.i and conv.u.
         private static int ConversionOperation(int argument, int element) =>
             argument == 0x0a && element == 0x18 ? 0xd4 : // conv.ovf.i
             argument == 0x0b && element == 0x19 ? 0x8b : // conv.ovf.u.un
+            argument == 0x08 && element == 0x18 ? 0xd3 : // conv.i
+            argument == 0x09 && element == 0x19 ? 0xe0 : // conv.u
             0;
+
+        // True for the unchecked conv.i/conv.u results of ConstructorOperation.
+        internal static bool IsPlainConversion(int operation) => operation == 0xd3 || operation == 0xe0;
 
         internal static bool IsPointerAccessor(byte[] image, int[] heaps, int[] methods, int row, bool member)
         {
