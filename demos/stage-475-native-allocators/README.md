@@ -4,7 +4,7 @@ Run `npm run demo -- stage-475-native-allocators` on Windows with the .NET 10 SD
 runtime and Microsoft Edge. Pass `--release` to also compare Node. The runner reads
 `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
 
-Decision 0131: the allocator P/Invokes that WinForms reaches are served by the module's own
+Decision 0138: the allocator P/Invokes that WinForms reaches are served by the module's own
 NativeMemory heap (decision 0104), not by a host import. In the Stage 117 census, `ucrtbase!malloc`
 and `free` alone have about 17,600 reverse dependents. The module uses that memory through raw
 pointers, so it must come from memory 0's heap, which a JS host can't allocate from.
@@ -35,8 +35,10 @@ allocation, but its closure reaches culture-aware comparison and stops at a loca
 Not modelled, so located or trapped rather than approximated:
 - Heap exhaustion traps, where Windows returns NULL and CoreLib throws `OutOfMemoryException`
   (decision 0104).
-- `_aligned_malloc` with a non-power-of-two alignment traps, standing in for ucrt's
-  invalid-parameter fast-fail.
-- `LocalAlloc` flags other than `LMEM_FIXED` and `LPTR` (moveable handles) trap.
+- `_aligned_malloc` with a non-power-of-two alignment traps, which matches ucrt's invalid-parameter
+  fast-fail terminating the process.
+- `LocalAlloc` flags other than `LMEM_FIXED` and `LPTR` ask for moveable handles. A constant flags
+  argument is a located -2 at the call: `MoveableFlags` records it for `LMEM_MOVEABLE`. Only
+  non-constant flags reach the run-time trap.
 - The `Global*` family, `realloc`, `CoTaskMemRealloc` and `LocalReAlloc` keep the ordinary native
   thunk, and the WinForms reference reaches none of the reallocation entries.

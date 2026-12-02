@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace NativeAllocators;
 
-// Decision 0131: the native allocator entries are served by the module's own heap. The fixture
+// Decision 0138: the native allocator entries are served by the module's own heap. The fixture
 // declares the same P/Invokes CoreLib uses and also reaches them through Marshal and NativeMemory.
 // Every case returns facts the CLR and Wasm must agree on: sizes, zeroing, alignment, the BSTR
 // layout, NULL handling and round-tripped contents. It never returns raw addresses.
@@ -107,6 +107,15 @@ public static unsafe class Probe
         int result = Marshal.ReadInt16(fixedBlock, 30) + nonZero * 100000;
         result += LocalFree(fixedBlock) == IntPtr.Zero ? 1000000 : 0;
         result += LocalFree(zeroed) == IntPtr.Zero ? 2000000 : 0;
+        return result;
+    }
+
+    // LMEM_MOVEABLE (0x2) as a constant asks for a moveable handle: a located -2 at the call.
+    public static int MoveableFlags()
+    {
+        IntPtr handle = LocalAlloc(0x2, 16);
+        int result = handle != IntPtr.Zero ? 1 : 0;
+        LocalFree(handle);
         return result;
     }
 

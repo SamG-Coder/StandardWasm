@@ -1,7 +1,7 @@
-# 0131 · Native allocators on the module heap
+# 0138 · Native allocators on the module heap
 
-Status: proposed in #329 (Claude, lane G). Lane A owns decision 0104's heap and was asked to agree
-before merge.
+Status: proposed in #329 (Claude, lane G). Lane A agreed to the design and to the exactness notes
+below.
 
 ## Context
 
@@ -39,11 +39,16 @@ match one of these entries, and that doesn't request `SetLastError`, becomes a `
 
 - **Exhaustion:** the heap traps, as in decision 0104, where Windows returns NULL and CoreLib
   throws `OutOfMemoryException`.
-- **Bad alignment:** `_aligned_malloc` with a zero or non-power-of-two alignment traps. That is
-  ucrt's invalid-parameter handler, which fast-fails the process by default.
-  `NativeMemory.AlignedAlloc` keeps its `ArgumentException`.
+- **Bad alignment:** `_aligned_malloc` with a zero or non-power-of-two alignment traps. That
+  matches Windows: ucrt's default invalid-parameter handler terminates the process (fast-fail), and
+  a trap is this module's process termination. `NativeMemory.AlignedAlloc` keeps its
+  `ArgumentException`.
 - **Moveable handles:** `LocalAlloc` flags other than `LMEM_FIXED` (0) and `LPTR`/`LMEM_ZEROINIT`
-  (0x40) trap. Fixed memory is returned zeroed, which is one of the contents Windows allows.
+  (0x40) ask for moveable handles, which are not modelled.
+  - When a direct call passes the flags as a constant (CoreLib's call sites do), the call is a
+    located -2 (`NativeHeapImports.CheckConstantLocalAllocFlags`).
+  - Only flags that are not a visible constant reach the thunk's run-time trap.
+  - Fixed memory is returned zeroed, which is one of the contents Windows allows.
 - **Huge BSTRs:** `SysAllocStringLen` lengths whose byte size passes 32 bits trap where Windows
   returns NULL.
 - **Not covered:** the `Global*` family (moveable handles), `realloc`, `_aligned_realloc`,

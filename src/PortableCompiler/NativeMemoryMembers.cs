@@ -21,7 +21,7 @@ namespace PortableCompiler
             AlignedRealloc = 6, AlignedFree = 7, Free = 8, Realloc = 9, Clear = 10, Fill = 11, Copy = 12,
             // Decision 0105: System.Buffer.MemoryCopy(void*, void*, (u)long destinationSizeInBytes, (u)long sourceBytesToCopy).
             BufferCopy = 13,
-            // Decision 0131: allocator P/Invokes served by this heap (NativeHeapImports).
+            // Decision 0138: allocator P/Invokes served by this heap (NativeHeapImports).
             // _aligned_malloc: AlignedAlloc, but a bad alignment fast-fails as in ucrt.
             AlignedAllocStrict = 14,
             // LocalAlloc(flags, bytes): LMEM_FIXED or LPTR; LocalFree(handle) returns NULL.

@@ -838,7 +838,7 @@ namespace PortableCompiler
                     }
                     else if (nativeKind == NativeThunks.HeapInvoke)
                     {
-                        // Decision 0131: the module's own heap serves the allocator entry.
+                        // Decision 0138: the module's own heap serves the allocator entry.
                         int heapGlobal = StaticFields.Register(globals, NativeMemoryMembers.HeapOwner, 0, I32);
                         if (heapGlobal < 0) return heapGlobal;
                         NativeThunks.HeapRecords(records, parameters,
@@ -909,6 +909,13 @@ namespace PortableCompiler
                         freshStringPin = FreshStringPins.Lower(image, heaps, layout, records, pinned, frame,
                             parameters, locals, catchRegion, globals);
                         if (freshStringPin < 0) return freshStringPin;
+                    }
+                    // Decision 0138: a constant moveable-handle LocalAlloc request is diagnosed at the call.
+                    status = NativeHeapImports.CheckConstantLocalAllocFlags(image, heaps, layout, records, catchRegion, location);
+                    if (status < 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; }
+                        return status;
                     }
                     // Decision 0104: a placeholder local must be unreachable after the folds above.
                     int unresolvedUse = UnresolvedLocalUse(records, unresolvedLocals, parameters);

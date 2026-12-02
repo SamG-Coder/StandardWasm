@@ -3,7 +3,7 @@ using static PeLibrary.ImageBytes;
 
 namespace PortableCompiler
 {
-    // Decision 0131: the native allocator entries a P/Invoke can name are served by the module's
+    // Decision 0138: the native allocator entries a P/Invoke can name are served by the module's
     // own NativeMemory heap (decision 0104), not by a host import. Their memory is then used
     // through raw pointers by the module itself, so it must come from memory 0's heap, which no
     // JS host can allocate from. Blocks from malloc and NativeMemory.Alloc are interchangeable, as
@@ -83,6 +83,67 @@ namespace PortableCompiler
                     return NativeMemoryMembers.BstrFree;
             }
             return 0;
+        }
+
+        // A direct call to a heap-served LocalAlloc whose flags argument is a constant other than
+        // LMEM_FIXED (0) or LPTR (0x40) asks for a moveable handle, which is not modelled: a located
+        // -2 at the call (record index in location[2]) instead of the run-time trap. Only a flags
+        // value that is not a visible constant keeps the trap. Call operands are still MethodDef
+        // rows of this image here.
+        internal static int CheckConstantLocalAllocFlags(byte[] image, int[] heaps, int[] layout, int[] records,
+            int[] clauses, int[] location)
+        {
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return 0;
+            for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
+            {
+                int row = records[slot + 1];
+                if (records[slot] != BranchIl.Call || records[slot + 3] != 0 || row < 1 || row > counts[6] ||
+                    (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x2000) == 0 || // PinvokeImpl
+                    Identify(image, heaps, layout, row) != NativeMemoryMembers.LocalAllocFlags) continue;
+                int producer = ArgumentProducer(records, clauses, slot, 2);
+                if (producer < 0 || records[producer] != BranchIl.Constant) continue;
+                int flags = records[producer + 1];
+                if (flags == 0 || flags == 0x40) continue;
+                if (location.Length != 0) location[2] = slot / BranchIl.Width;
+                return -2;
+            }
+            return 0;
+        }
+
+        // The record that pushes the value `depth` places below the top of the stack at `call`
+        // (1 = the last argument), along a straight-line run of loads, constants and arithmetic;
+        // -1 when control can enter in between or another instruction intervenes.
+        private static int ArgumentProducer(int[] records, int[] clauses, int call, int depth)
+        {
+            int at = call;
+            while (true)
+            {
+                if (ValueOperands.Entry(records, at / BranchIl.Width, clauses)) return -1;
+                at = Predecessor(records, at);
+                if (at < 0) return -1;
+                int kind = records[at], pops, pushes = 1;
+                if (kind == BranchIl.Constant || kind == BranchIl.Load || kind == BranchIl.WideConstant) pops = 0;
+                else if (kind == BranchIl.ConvertInteger || kind == BranchIl.Unary) pops = 1;
+                else if (kind == BranchIl.Binary) pops = 2;
+                else return -1;
+                if (depth <= pushes) return at;
+                depth = depth - pushes + pops;
+            }
+        }
+
+        // The unique record whose successor is `slot`, or -1.
+        private static int Predecessor(int[] records, int slot)
+        {
+            int found = -1;
+            for (int at = 0; at < records.Length; at += BranchIl.Width)
+                if (records[at] != 0 && records[at] != BranchIl.Branch && records[at] != BranchIl.Return &&
+                    records[at + 2] * BranchIl.Width == slot)
+                {
+                    if (found >= 0) return -1;
+                    found = at;
+                }
+            return found;
         }
 
         // "name" or "name.dll", compared without case as Windows resolves module names.

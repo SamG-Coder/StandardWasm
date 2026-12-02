@@ -27,7 +27,7 @@ namespace PortableCompiler
     internal static class NativeThunks
     {
         internal const int None = 0, PlatformInvoke = 1, InternalCall = 2, SymbolLookup = 3, LocalePointerInvoke = 4,
-            // Decision 0131: an allocator entry served by the module's own heap (NativeHeapImports).
+            // Decision 0138: an allocator entry served by the module's own heap (NativeHeapImports).
             HeapInvoke = 5;
         // A by-value value type defined in the calling assembly (#329, decision 0107). Describe
         // cannot see the lowered type, so LinkNativeThunk resolves the marker: an enum crosses as
@@ -422,7 +422,7 @@ namespace PortableCompiler
             Put(records, pc, BranchIl.Return, 0, 0);
         }
 
-        // Decision 0131: a heap-served allocator entry has no import and no presence checks:
+        // Decision 0138: a heap-served allocator entry has no import and no presence checks:
         //   ldarg 0 .. n-1; NativeMemoryCall(operation, heap global); ret
         internal static void HeapRecords(int[] records, int parameters, int operation, int heapGlobal)
         {
