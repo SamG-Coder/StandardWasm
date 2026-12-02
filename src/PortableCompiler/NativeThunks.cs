@@ -27,6 +27,11 @@ namespace PortableCompiler
     internal static class NativeThunks
     {
         internal const int None = 0, PlatformInvoke = 1, InternalCall = 2, SymbolLookup = 3;
+        // A by-value value type defined in the calling assembly (#329, decision 0107). Describe
+        // cannot see the lowered type, so LinkNativeThunk resolves the marker: an enum crosses as
+        // its underlying integer, and a one-word Win32 wrapper (HWND, BOOL, WPARAM, LRESULT) as
+        // its single int or nint field. Any other value type is a located -2 there.
+        internal const byte ValueWord = 0x40;
         private const int StaticMethod = 0x10, PinvokeImpl = 0x2000, PreserveSig = 0x80, InternalCallFlag = 0x1000;
         private const int SupportsLastError = 0x40;
 
@@ -93,6 +98,9 @@ namespace PortableCompiler
             }
             int status = Blittable(image, heaps, layout, row, types, shape);
             if (status < 0) return status;
+            bool words = shape[1] == ValueWord;
+            for (int i = 0; i < shape[0]; i++) words |= types[i] == ValueWord;
+            if (words && kind != PlatformInvoke) return -2;
             int moduleLength, nameLength;
             if (kind == PlatformInvoke)
             {
@@ -147,11 +155,11 @@ namespace PortableCompiler
             int count = image[at++];
             if (count >= 0x80 || count > types.Length) return -2;
             var cursor = new int[] { at };
-            int result = SignatureType(image, end, cursor, true);
+            int result = SignatureType(image, heaps, layout, end, cursor, true);
             if (result < 0) return result;
             for (int i = 0; i < count; i++)
             {
-                int type = SignatureType(image, end, cursor, false);
+                int type = SignatureType(image, heaps, layout, end, cursor, false);
                 if (type < 0) return type;
                 if (type == 0) return -2;
                 types[i] = (byte)type;
@@ -170,10 +178,27 @@ namespace PortableCompiler
         // so the pointee needs a layout the compiler reproduces (see Pointee). Returns the Wasm
         // value type, 0 for a void result, -2 for a type this step does not lower, or -1 for a
         // malformed signature.
-        private static int SignatureType(byte[] image, int end, int[] cursor, bool result)
+        private static int SignatureType(byte[] image, int[] heaps, int[] layout, int end, int[] cursor, bool result)
         {
             if (cursor[0] >= end) return -1;
             int element = image[cursor[0]++];
+            if (element == 0x11)
+            {
+                // VALUETYPE TypeDefOrRef by value: only a TypeDef of this assembly.
+                var read = new int[1];
+                int coded = ImageBytes.CompressedUnsigned(image, cursor[0], end, read);
+                if (coded < 0) return -1;
+                cursor[0] = read[0];
+                return (coded & 3) == 0 && IsWordDefinition(image, heaps, layout, coded >> 2) ? ValueWord : -2;
+            }
+            if (element == 0x1b)
+            {
+                // FNPTR by value (decision 0107): a table-2 slot (decision 0078), passed as an i32.
+                // The host cannot call it without a decision 0098 entry, so an entry that would
+                // call back must diagnose a non-null value rather than ignore it.
+                if (result) return -2;
+                return SkipMethodSignature(image, end, cursor, 0) ? 0x7f : -1;
+            }
             if (element != 0x0f)
             {
                 int scalar = WasmType(element, result);
@@ -181,6 +206,71 @@ namespace PortableCompiler
             }
             int pointee = Pointee(image, end, cursor, 0);
             return pointee < 0 ? pointee : 0x7f;
+        }
+
+        // A TypeDef that may cross by value as one word (decision 0107): exactly one instance field,
+        // declared int, uint, nint or nuint, or an enum's integer value__ field. A pointer field
+        // (char*, void*) stays -2: CoreLib's QCall handle structs, such as ObjectHandleOnStack,
+        // address managed references and must not reach a host as a plain word (lane E review).
+        // LinkNativeThunk then checks the lowered layout (UnmanagedCallbackSignatures.AbiWord).
+        private static bool IsWordDefinition(byte[] image, int[] heaps, int[] layout, int type)
+        {
+            var shape = new int[6];
+            if (type < 1 || ObjectLayouts.ReadShape(image, heaps, layout, type, shape, true) < 0) return false;
+            var field = new int[3];
+            int words = 0;
+            for (int row = shape[1]; row < shape[1] + shape[2]; row++)
+            {
+                AssemblyReferences.ReadField(image, layout, shape[0], row, field);
+                if ((field[0] & 0x10) != 0) continue; // static
+                if (++words > 1 || field[2] <= 0 || field[2] >= heaps[1]) return false;
+                int at = heaps[0] + field[2];
+                if (image[at] < 2 || image[at + 1] != 0x06) return false; // FieldSig without custom modifiers
+                int element = image[at + 2];
+                bool enumValue = (field[0] & 0x400) != 0 && element >= 0x04 && element <= 0x0b; // RTSpecialName value__
+                if (!enumValue && element != 0x08 && element != 0x09 && element != 0x18 && element != 0x19) return false;
+            }
+            return words == 1;
+        }
+
+        // Advances past a MethodDefSig/StandAloneMethodSig (II.23.2.1): calling convention, the
+        // parameter count, the return type and the parameters.
+        private static bool SkipMethodSignature(byte[] image, int end, int[] cursor, int depth)
+        {
+            if (cursor[0] >= end || depth > 8) return false;
+            int convention = image[cursor[0]++];
+            if ((convention & 0x10) != 0 && ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor) < 0) return false;
+            int count = ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor);
+            if (count < 0) return false;
+            for (int i = 0; i <= count; i++)
+                if (!SkipType(image, end, cursor, depth + 1)) return false;
+            return true;
+        }
+
+        // Advances past one Type (II.23.2.12) with its custom modifiers. False when malformed.
+        private static bool SkipType(byte[] image, int end, int[] cursor, int depth)
+        {
+            if (cursor[0] >= end || depth > 16) return false;
+            int element = image[cursor[0]++];
+            if (element >= 0x01 && element <= 0x0e || element == 0x16 || element == 0x18 || element == 0x19 ||
+                element == 0x1c) return true;
+            if (element == 0x0f || element == 0x10 || element == 0x1d || element == 0x45)
+                return SkipType(image, end, cursor, depth + 1);
+            if (element == 0x11 || element == 0x12 || element == 0x13 || element == 0x1e)
+                return ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor) >= 0;
+            if (element == 0x1f || element == 0x20)
+                return ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor) >= 0 && SkipType(image, end, cursor, depth + 1);
+            if (element == 0x1b) return SkipMethodSignature(image, end, cursor, depth + 1);
+            if (element == 0x15)
+            {
+                if (!SkipType(image, end, cursor, depth + 1)) return false;
+                int arguments = ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor);
+                if (arguments < 0) return false;
+                for (int i = 0; i < arguments; i++)
+                    if (!SkipType(image, end, cursor, depth + 1)) return false;
+                return true;
+            }
+            return false;
         }
 
         // The type after an ELEMENT_TYPE_PTR. Admitted: void, the integer and floating-point

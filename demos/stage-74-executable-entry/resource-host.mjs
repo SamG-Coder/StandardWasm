@@ -1,9 +1,11 @@
+import { createUser32Registry } from "./user32-host.mjs";
+import { createWindowState } from "./window-state.mjs";
 import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImportModule, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { comActivationName, createComHost, isComDispatchSignature } from "./com-host.mjs";
 import { createDynamicLibraryHost, createNativeIndirectDispatch, nativeIndirectSignature, scopedUtf16Signature } from "./dynamic-library-host.mjs";
 import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32ImportNames, win32MemoryImports } from "./win32-host.mjs";
 import { createWindowsVersionHost, windowsVersionModule } from "./windows-version.mjs";
-import { createPlatformServices, createWindowState } from "./platform-services.mjs";
+import { createPlatformServices } from "./platform-services.mjs";
 import { createGdiHost } from "./gdi-host.mjs";
 
 export const resourceImportModule = "standardwasm:resources";
@@ -245,6 +247,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
+        Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
         Object.assign(registry, createGdiHost({ displayCapabilities: platform?.displayCapabilities }).registry); // lane D, decision 0116
         Object.assign(imports, nativeImports(module, registry, errors));
     }
