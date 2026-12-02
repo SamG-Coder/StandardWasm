@@ -1,4 +1,5 @@
 import { attachCursor, defaultSetCursor } from "./window-cursor.mjs";
+import { closeEnabled } from "./system-menu.mjs";
 import { createWindowFrame } from "./window-frame.mjs";
 import { doubleClickTime, systemMetric, systemParameter } from "./system-metrics.mjs";
 import { threadMessageQueue } from "./window-messages.mjs";
@@ -423,14 +424,15 @@ function createMouseState(windows) {
                 if (hit === caption) return send(hwnd, sysCommandMessage, 0xf012, lParam), 0;
                 if (hit >= 10 && hit <= 17) return send(hwnd, sysCommandMessage, 0xf000 + hit - 9, lParam), 0;
                 if (hit === 20 || hit === 8 || hit === 9) {
-                    const present = hit === 20 || (style(hwnd) & (hit === 8 ? 0x00020000 : 0x00010000)) !== 0;
+                    // Stage 448: a close box whose SC_CLOSE is grayed or disabled ignores the press.
+                    const present = hit === 20 ? closeEnabled(windows, hwnd) : (style(hwnd) & (hit === 8 ? 0x00020000 : 0x00010000)) !== 0;
                     if (present) beginButton(hwnd, hit);
                     return 0;
                 }
                 if (hit === 3) throw Error("StandardWasm: the system menu (WM_NCLBUTTONDOWN on HTSYSMENU) is not implemented by this host");
                 return 0;
             case 0x00a3:
-                if (hit === 3) return send(hwnd, sysCommandMessage, 0xf060, lParam), 0;
+                if (hit === 3) return closeEnabled(windows, hwnd) ? (send(hwnd, sysCommandMessage, 0xf060, lParam), 0) : 0;
                 if (hit === caption && (style(hwnd) & 0x00010000) !== 0)
                     return send(hwnd, sysCommandMessage, (style(hwnd) & 0x01000000) !== 0 ? 0xf120 : 0xf030, lParam), 0;
                 return 0;

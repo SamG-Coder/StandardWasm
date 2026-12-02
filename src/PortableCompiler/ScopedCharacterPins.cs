@@ -7,21 +7,45 @@ namespace PortableCompiler
     // Only a single direct call, with no way to take or store the pointer,
     // can use the temporary UTF-16 buffer. Unproven forms reach the existing
     // located diagnostic at the pinned-local store.
+    //
+    // Decision 0145: the pointer may instead reach an argument of an ordinary P/Invoke thunk call
+    // (`fixed (char* p = &buffer) return __PInvoke(name, p, size);`, Kernel32.GetEnvironmentVariable).
+    // The lend happens exactly around that call, so managed code between the pin and the call sees
+    // the owner array as the CLR does.
     internal static class ScopedCharacterPins
     {
-        internal static bool Lower(int[] records, int[] frame, int[] pinned, int parameters, int locals, int[] clauses, int[] frameCells, NativeImportTable imports, int nativeBase)
+        // The linked functions a thunk-mode call can name.
+        internal sealed class Thunks
+        {
+            internal readonly BundleImages Bundle;
+            internal readonly int[] Owners, Rows, Arities, Offsets, Signatures;
+
+            internal Thunks(BundleImages bundle, int[] owners, int[] rows, int[] arities, int[] offsets, int[] signatures)
+            {
+                Bundle = bundle;
+                Owners = owners;
+                Rows = rows;
+                Arities = arities;
+                Offsets = offsets;
+                Signatures = signatures;
+            }
+        }
+
+        internal static bool Lower(int[] records, int[] frame, int[] pinned, int parameters, int locals, int[] clauses, int[] frameCells, NativeImportTable imports, int nativeBase,
+            Thunks thunks = null)
         {
             if (clauses.Length != 0) return false;
             bool lowered = false;
             for (int i = 0; i < locals; i++)
             {
                 if (pinned[i] != PinnedLocals.Character) continue;
-                if (LowerLocal(records, frame, parameters, parameters + i, clauses, frameCells, imports, nativeBase)) lowered = true;
+                if (LowerLocal(records, frame, parameters, parameters + i, clauses, frameCells, imports, nativeBase, thunks)) lowered = true;
             }
             return lowered;
         }
 
-        private static bool LowerLocal(int[] records, int[] frame, int parameters, int local, int[] clauses, int[] frameCells, NativeImportTable imports, int nativeBase)
+        private static bool LowerLocal(int[] records, int[] frame, int parameters, int local, int[] clauses, int[] frameCells, NativeImportTable imports, int nativeBase,
+            Thunks thunks)
         {
             if (frameCells[local] != 0) return false;
             int start = -1, load = -1, clear = -1, zero = -1, clearConvert = -1;
@@ -67,11 +91,35 @@ namespace PortableCompiler
             }
             if (use < 0 || use >= records.Length) return false;
             int token = pointer < 0 ? use : Next(records, use);
-            if (token >= records.Length || records[token] != Load || !IsNativeInteger(frame[records[token + 1]]))
-                return false;
-            int call = Next(records, token);
-            if (call >= records.Length || records[call] != CallDynamicNative || clear >= 0 && clear <= call)
-                return false;
+            int call = -1, position = -1;
+            if (token < records.Length && records[token] == Load && IsNativeInteger(frame[records[token + 1]]))
+                call = Next(records, token);
+            if (call < 0 || call >= records.Length || records[call] != CallDynamicNative)
+            {
+                // Thunk mode: after the pointer, only argument pushes, then a P/Invoke thunk call
+                // whose parameter at the pointer's position is a native pointer.
+                call = -1;
+                if (thunks == null) return false;
+                int pushes = 0;
+                for (int at = token; at < records.Length; at = Next(records, at))
+                {
+                    int kind = records[at];
+                    if (kind == Load || kind == Constant || kind == WideConstant) pushes++;
+                    else if (kind == Call)
+                    {
+                        call = at;
+                        break;
+                    }
+                    else if (kind != ConvertInteger && kind != Nop) return false;
+                }
+                if (call < 0 || records[call + 3] != 0) return false;
+                int function = records[call + 1];
+                if (function < 0 || function >= thunks.Arities.Length) return false;
+                position = thunks.Arities[function] - 1 - pushes;
+                if (position < 0 || thunks.Signatures[thunks.Offsets[function] + 1 + position] != Native ||
+                    !IsPlatformInvoke(thunks, function)) return false;
+            }
+            if (clear >= 0 && clear <= call) return false;
 
             int last = clear >= 0 ? clear : call;
             for (int slot = start; slot <= last; slot = Next(records, slot))
@@ -86,7 +134,8 @@ namespace PortableCompiler
             if (pointer >= 0) frame[pointer] = CharacterLocation;
             records[conversion] = Nop;
             records[call] = CallPinnedCharacterNative;
-            records[call + 1] = nativeBase + NativeIndirectImports.RegisterScopedUtf16(imports);
+            if (position >= 0) records[call + 3] = position + 1; // thunk mode keeps the function operand
+            else records[call + 1] = nativeBase + NativeIndirectImports.RegisterScopedUtf16(imports);
             if (clear >= 0)
             {
                 records[zero] = Nop;
@@ -95,6 +144,19 @@ namespace PortableCompiler
                 records[clearConvert + 3] = CharacterLocation;
             }
             return true;
+        }
+
+        // A static PinvokeImpl method: its thunk passes the pointer straight to the host import.
+        private static bool IsPlatformInvoke(Thunks thunks, int function)
+        {
+            int owner = thunks.Owners[function], row = thunks.Rows[function];
+            if (owner < 0 || row <= 0) return false;
+            byte[] image = thunks.Bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (PeLibrary.CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return false;
+            int flags = PeLibrary.MethodDefinitions.ReadColumn(image, layout, row, 2);
+            return (flags & 0x2010) == 0x2010; // PinvokeImpl | Static
         }
 
         private static int Next(int[] records, int slot)
