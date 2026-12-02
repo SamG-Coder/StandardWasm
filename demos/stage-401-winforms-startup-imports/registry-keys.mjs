@@ -6,8 +6,11 @@
 import { nativeKey, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { createGdiHost } from "../stage-74-executable-entry/gdi-host.mjs";
 import { createGdiPalettes } from "../stage-74-executable-entry/gdi-palettes.mjs";
+import { createGdiplusCodecs } from "../stage-74-executable-entry/gdiplus-codecs.mjs";
+import { createGdiplusFonts } from "../stage-74-executable-entry/gdiplus-fonts.mjs";
 import { createGdiplusHost } from "../stage-74-executable-entry/gdiplus-host.mjs";
 import { createIconHost } from "../stage-74-executable-entry/icon-host.mjs";
+import { createMemoryStreams } from "../stage-74-executable-entry/memory-streams.mjs";
 import { monoLocaleEntry, monoLocaleModule } from "../stage-74-executable-entry/mono-locale-host.mjs";
 import { createPlatformServices } from "../stage-74-executable-entry/platform-services.mjs";
 import { createUser32Registry } from "../stage-74-executable-entry/user32-host.mjs";
@@ -31,17 +34,40 @@ export function createServedBy() {
     };
 }
 
+// The factories and literal keys registryKeys() mirrors, and the factories in that branch that add no
+// registry entries. checkMirror() fails when resource-host.mjs gains one that is in neither list.
+export const mirrored = {
+    factories: ["createPlatformServices", "createUser32Registry", "createGdiHost", "createGdiPalettes", "createIconHost",
+        "createMemoryStreams", "createGdiplusHost", "createGdiplusCodecs", "createGdiplusFonts", "createUxThemeHost"],
+    keys: ["qcall!NativeLibrary_GetSymbol", "kernel32!FreeLibrary"],
+    unrelated: ["createWindowState", "createNativeSymbolLookup", "createPresenterSource", "createWindowManagerAdapter"]
+};
+
+export function checkMirror(resourceHostSource) {
+    const start = resourceHostSource.indexOf("if (wantsNative) {");
+    const end = resourceHostSource.indexOf("Object.assign(imports, nativeImports", start);
+    if (start < 0 || end < 0) throw Error("Stage 401: resource-host.mjs no longer has the wantsNative registry branch registry-keys.mjs mirrors.");
+    const branch = resourceHostSource.slice(start, end);
+    const factories = new Set([...branch.matchAll(/\b(create[A-Z]\w*)\b/g)].map(match => match[1]));
+    const unknown = [...factories].filter(name => !mirrored.factories.includes(name) && !mirrored.unrelated.includes(name));
+    const keys = [...branch.matchAll(/"([a-z0-9_.]+![A-Za-z0-9_@]+)"/g)].map(match => match[1]).filter(key => !mirrored.keys.includes(key));
+    if (unknown.length || keys.length)
+        throw Error("Stage 401: registry-keys.mjs does not mirror resource-host.mjs: " + [...unknown, ...keys].join(", ") +
+            ". Add them to registryKeys() and mirrored, or to mirrored.unrelated.");
+}
+
 export function registryKeys() {
     const windows = createWindowState();
     const registry = { ...windowsScalars, ...windowsClock, ...createPlatformServices({ windows }),
-        "qcall!NativeLibrary_GetSymbol": null };
+        "qcall!NativeLibrary_GetSymbol": null, "kernel32!FreeLibrary": null };
     Object.assign(registry, createUser32Registry(windows));
     const gdi = createGdiHost({ extensions: [createGdiPalettes] });
     Object.assign(registry, gdi.registry);
     const icons = createIconHost({ gdi });
     Object.assign(registry, icons.registry);
-    Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage }).registry);
-    Object.assign(registry, createUxThemeHost({ gdi, appThemed: true, dpi: 96 }).registry);
+    Object.assign(registry, createMemoryStreams().registry);
+    Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, extensions: [createGdiplusCodecs, createGdiplusFonts] }).registry);
+    Object.assign(registry, createUxThemeHost({ gdi, appThemed: true, dpi: 96, windows }).registry);
     registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = null;
     return new Set(Object.keys(registry));
 }
