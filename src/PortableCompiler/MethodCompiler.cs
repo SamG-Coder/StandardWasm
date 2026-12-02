@@ -413,6 +413,7 @@ namespace PortableCompiler
             var nativePlans = new NativeAggregatePlans();
             var pointers = new FunctionPointerPlan();
             var callbacks = new UnmanagedCallbackPlan(); // decision 0098 entries
+            var delegatePointers = new DelegatePointerPlan(); // decision 0125 retained delegates
             var receiverDemand = new ReceiverBodyDemand(functionCapacity);
             // Reuse local pin metadata across methods. Signature decoding resets each slot.
             var pinned = new int[frame.Length];
@@ -681,8 +682,25 @@ namespace PortableCompiler
                     sizes[current] = length - bodyOffsets[current];
                     continue;
                 }
+                // Decision 0125: GetFunctionPointerForDelegate<TDelegate> retains the delegate in the host.
+                int delegateRetain = -1;
+                if (stub < 0 && DelegatePointers.IsGenericPointer(image, layout, heaps, source))
+                {
+                    int key = methodArguments != null && methodArguments.Length == 1 ? methodArguments[0] : 0;
+                    // A delegate whose Invoke does not cross as ABI words has no host-callable entry.
+                    if (!DelegatePointers.HasWordSignature(objects, key)) return -2;
+                    var emission = new int[2];
+                    emission[0] = functions;
+                    emission[1] = length;
+                    delegateRetain = RegisterDelegatePointer(delegatePointers, pointers, natives, nativeBase, hostImports,
+                        objects, key, owner, owners, rows, contexts, arities, offsets, signatures, bodyOffsets, sizes,
+                        moduleCode, emission);
+                    if (delegateRetain < 0) return delegateRetain;
+                    functions = emission[0];
+                    length = emission[1];
+                }
                 uint rva = 0;
-                int nativeKind = stub >= 0 ? NativeThunks.None : NativeThunks.Kind(image, heaps, layout, source);
+                int nativeKind = stub >= 0 || delegateRetain >= 0 ? NativeThunks.None : NativeThunks.Kind(image, heaps, layout, source);
                 int nativeDescription = 0;
                 if (stub >= 0)
                 {
@@ -703,6 +721,11 @@ namespace PortableCompiler
                     body[0] = 0;
                     body[1] = NativeThunks.RecordCount(nativeShape[0], nativeShape[2] != 0, nativeKind);
                     body[2] = nativeShape[0] > 1 ? nativeShape[0] : 1;
+                    body[3] = 0; body[4] = 0; body[5] = 0;
+                }
+                else if (delegateRetain >= 0)
+                {
+                    body[0] = 0; body[1] = DelegatePointers.RecordCount; body[2] = DelegatePointers.MaximumStack;
                     body[3] = 0; body[4] = 0; body[5] = 0;
                 }
                 else
@@ -818,7 +841,7 @@ namespace PortableCompiler
                     return -2;
 
                 var code = new byte[body[1] * 4 + 2];
-                int used = stub < 0 && nativeKind == NativeThunks.None && scalar && locals == 0 && catchRegion.Length == 0 && initializerPrologue < 0
+                int used = stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0 && scalar && locals == 0 && catchRegion.Length == 0 && initializerPrologue < 0
                     ? StraightLineIl.Translate(image, body, parameters, code) : -2;
                 if (used < 0)
                 {
@@ -839,6 +862,12 @@ namespace PortableCompiler
                     {
                         functions = LinkNativeThunk(bundle, natives, nativeBase, current, owner, source, nativeKind,
                             nativeModule, nativeName, nativeTypes, nativeShape, nativeDescription, records, owners, rows,
+                            contexts, bases, indices, arities, offsets, signatures, objects, functions, literals, literalSize);
+                        if (functions < 0) return functions;
+                    }
+                    else if (delegateRetain >= 0)
+                    {
+                        functions = LinkDelegatePointer(bundle, current, hostImports + delegateRetain, records, owners, rows,
                             contexts, bases, indices, arities, offsets, signatures, objects, functions, literals, literalSize);
                         if (functions < 0) return functions;
                     }
@@ -1009,7 +1038,7 @@ namespace PortableCompiler
                         objects, nativePlans, records, catchRegion, frame, parameters, localElements, frameCells, location, scopedCalls);
                     if (status < 0) return status;
                     if (frameRoots != null) NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
-                    if (stub < 0 && nativeKind == NativeThunks.None)
+                    if (stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0)
                     {
                         functions = LinkOperands(bundle, image, layout, heaps, count, owner, source, context,
                             parameters == 0 ? 0 : signatures[signature + 1], valueConstructor || valueMethod || locationReceiver, valueMethod, valueConstructor, records, owners, rows, contexts,
@@ -5303,6 +5332,94 @@ namespace PortableCompiler
             emission[0] = functions + 1;
             emission[1] = length;
             return index;
+        }
+
+        // Decision 0125: for delegate key `key`, the invoke helper, the host-callable entry (with a
+        // table-2 slot) and retain_K, created once per key. emission holds [functions, code length]
+        // and is advanced. Returns retain_K's function index.
+        private static int RegisterDelegatePointer(DelegatePointerPlan plan, FunctionPointerPlan pointers,
+            NativeImportTable natives, int nativeBase, int hostImports, int[] objects, int key, int owner, int[] owners,
+            int[] rows, int[] contexts, int[] arities, int[] offsets, int[] signatures, int[] bodyOffsets, int[] sizes,
+            byte[] moduleCode, int[] emission)
+        {
+            int existing = plan.Find(key);
+            if (existing >= 0) return existing;
+            int functions = GeneralDelegates.RegisterInvokeHelper(objects, key, owner, owners, rows, contexts, arities,
+                offsets, signatures, emission[0]);
+            if (functions < 0) return functions;
+            int invoke = DelegateShapes.InvokeHelper(objects, key);
+            int count = DelegateShapes.InvokeParameterCount(objects, key);
+            if (functions + 2 > owners.Length) return -3;
+            int length = emission[1];
+            if (moduleCode.Length - length < DelegatePointers.EntryCapacity(objects, key) + DelegatePointers.RetainCapacity)
+                return -3;
+
+            int entry = functions, arity = count + 1;
+            int offset = NextSignature(offsets, arities, entry);
+            if (arity + 3 >= signatures.Length - offset) return -3;
+            var entrySignature = new int[arity + 1];
+            DelegatePointers.EntrySignature(objects, key, entrySignature);
+            for (int i = 0; i <= arity; i++) signatures[offset + i] = entrySignature[i];
+            owners[entry] = owner;
+            rows[entry] = 0; // synthetic entry, never compiled from IL
+            contexts[entry] = 0;
+            arities[entry] = arity;
+            offsets[entry] = offset;
+            bodyOffsets[entry] = length;
+            length = DelegatePointers.WriteEntry(moduleCode, length, objects, key, hostImports + invoke);
+            sizes[entry] = length - bodyOffsets[entry];
+            int slot = pointers.Slot(entry);
+
+            int retain = entry + 1;
+            offset = NextSignature(offsets, arities, retain);
+            signatures[offset] = Native;
+            signatures[offset + 1] = key;
+            owners[retain] = owner;
+            rows[retain] = 0;
+            contexts[retain] = 0;
+            arities[retain] = 1;
+            offsets[retain] = offset;
+            bodyOffsets[retain] = length;
+            int import = DelegatePointers.RegisterImport(natives, objects, key);
+            length = DelegatePointers.WriteRetain(moduleCode, length, slot, nativeBase + import);
+            sizes[retain] = length - bodyOffsets[retain];
+            plan.Add(key, retain);
+            emission[0] = retain + 1;
+            emission[1] = length;
+            return retain;
+        }
+
+        // Decision 0125: binds CoreLib's ArgumentNullException(string), writes the "d" literal and the
+        // pre-linked body of GetFunctionPointerForDelegate<K>. Returns the updated function count.
+        private static int LinkDelegatePointer(BundleImages bundle, int current, int retain, int[] records,
+            int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets,
+            int[] signatures, int[] objects, int functions, byte[] literals, int[] literalSize)
+        {
+            var found = new int[2];
+            if (InitializerFailures.FindCoreLib(bundle, found) < 0) return -1;
+            if (found[0] < 0) return -2;
+            byte[] coreLib = bundle.Get(found[0]);
+            var coreLayout = new int[4];
+            var coreHeaps = new int[8];
+            if (CompressedTables.FindWithHeaps(coreLib, coreLayout, coreHeaps) < 0) return -1;
+            int type = ObjectLayouts.FindTypeDefinition(coreLib, coreHeaps, coreLayout, "System", "ArgumentNullException");
+            int row = type == 0 ? 0 : NativeThunks.FindMessageConstructor(coreLib, coreHeaps, coreLayout, type);
+            if (row == 0) return -2;
+            int constructor = indices[bases[found[0]] + row] - 1;
+            if (constructor < 0)
+            {
+                functions = Register(bundle, coreLib, coreLayout, coreHeaps, found[0], row, 0, owners, rows, contexts,
+                    bases, indices, arities, offsets, signatures, objects, functions);
+                if (functions < 0) return functions;
+                constructor = functions - 1;
+            }
+            int start = literalSize[0];
+            if (literals.Length - start < 2) return -3;
+            literals[start] = (byte)'d'; // UTF-16LE "d", the CLR's parameter name
+            literals[start + 1] = 0;
+            literalSize[0] = start + 2;
+            DelegatePointers.Records(records, current, retain, start, constructor);
+            return functions;
         }
 
         internal static int NextSignature(int[] offsets, int[] arities, int functions) =>
