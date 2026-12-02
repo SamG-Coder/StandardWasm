@@ -21,4 +21,9 @@ ICU sidecar. It runs on the Windows x86 CLR through CoreLib's `Interop.Globaliza
 - **Comparisons:** `CompareString`, including ignore-case and an empty string.
 - **Views:** a string slice that starts at offset 2, and a `stackalloc` view as source and as suffix.
 
-All five results match the CLR.
+- **NlsShape:** `CompareInfo.NlsCompareString`'s shape. It pins a locale name (whose address stays on the
+  stack) and two spans and passes them to `kernel32.dll!CompareStringEx`. Windows answers it. The browser host
+  leaves the NLS entry unregistered, so Edge raises a located `EntryPointNotFoundException`. The runner records
+  that as a profile difference and requires the exact Edge value.
+
+The other five results match the CLR.

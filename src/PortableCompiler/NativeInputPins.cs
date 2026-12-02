@@ -21,16 +21,24 @@ namespace PortableCompiler
     //   GlobalizationNative_StartsWith      lpTarget (1), lpSource (3)    pal_collation.h:46-52
     //   GlobalizationNative_EndsWith        lpTarget (1), lpSource (3)    pal_collation.h:54-60
     //   GlobalizationNative_GetSortKey      lpStr (1)                     pal_collation.h:62-67
-    // Outputs (pMatchedLength, sortKey) and every other entry or argument stay -2.
+    //   kernel32.dll!CompareStringEx        lpLocaleName (0), lpString1 (2), lpString2 (4)   winnls.h
+    // Outputs (pMatchedLength, sortKey) and every other entry or argument stay -2. A pin pointer may also
+    // stay on the stack (`ldloc P; conv.u` consumed directly as the argument, as NlsCompareString's
+    // locale name is), under the same single-use rule.
     internal static class NativeInputPins
     {
         // A CoreLib LibraryImport wrapper (for example Interop.Globalization.StartsWith) loads its
         // arguments in order, calls the inner DllImport once and only converts the result. It is
         // accepted at the same argument index as its DllImport.
-        internal static bool PassesToInput(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int load)
+        internal static bool PassesToInput(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int load) =>
+            PassesFrom(image, heaps, layout, counts, records, load, records[load + 1]);
+
+        // The pointer pushed by the record at `push` (an ldloc p, or the conv.u of `ldloc P; conv.u` when the pin's
+        // address goes straight onto the stack, as NlsCompareString's sortName does); pointer is its local, or -1.
+        internal static bool PassesFrom(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int push, int pointer)
         {
-            int pointer = records[load + 1], depth = 1;
-            int at = Next(records, load);
+            int depth = 1;
+            int at = Next(records, push);
             var shape = new int[2];
             for (int steps = 0; at >= 0 && steps < 32; steps++)
             {
@@ -45,10 +53,30 @@ namespace PortableCompiler
                 else if (kind == GetField) { if (depth < 2) return false; }
                 // Earlier span lowerings: `ldarga span; call get_Length` becomes Nop; SpanLength.
                 else if (kind == Nop) { }
-                else if (kind == SpanLength || kind == SpanIsEmpty) { if (depth < 2) return false; }
+                else if (kind == SpanLength || kind == SpanIsEmpty || kind == PinString || kind == PinCharacterSpan)
+                {
+                    if (depth < 2) return false; // above the pointer: one value in, one out
+                }
+                // A store of a value above the pointer, for example another pin's ldloc P2; conv.u; stloc p2.
+                else if (kind == Store) { if (depth < 2 || records[at + 1] == pointer) return false; depth--; }
+                else if (kind == MethodSpecCall)
+                {
+                    if (!SpecShape(image, heaps, layout, counts, records[at + 1], shape) || shape[0] >= depth) return false;
+                    depth = depth - shape[0] + shape[1];
+                }
                 // Earlier span lowerings: `ldarga span; call get_Length` becomes Nop; SpanLength.
                 else if (kind == Nop) { }
-                else if (kind == SpanLength || kind == SpanIsEmpty) { if (depth < 2) return false; }
+                else if (kind == SpanLength || kind == SpanIsEmpty || kind == PinString || kind == PinCharacterSpan)
+                {
+                    if (depth < 2) return false; // above the pointer: one value in, one out
+                }
+                // A store of a value above the pointer, for example another pin's ldloc P2; conv.u; stloc p2.
+                else if (kind == Store) { if (depth < 2 || records[at + 1] == pointer) return false; depth--; }
+                else if (kind == MethodSpecCall)
+                {
+                    if (!SpecShape(image, heaps, layout, counts, records[at + 1], shape) || shape[0] >= depth) return false;
+                    depth = depth - shape[0] + shape[1];
+                }
                 else if (kind == Call && records[at + 3] == 0 || kind == MemberCall)
                 {
                     if (!CallShape(image, heaps, layout, counts, records, at, shape)) return false;
@@ -67,6 +95,18 @@ namespace PortableCompiler
                 at = Next(records, at);
             }
             return false;
+        }
+
+        // The shape of a generic method instantiation's target (MemoryMarshal.GetReference above the pointer).
+        private static bool SpecShape(byte[] image, int[] heaps, int[] layout, int[] counts, int spec, int[] shape)
+        {
+            var reading = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, spec, reading) < 0) return false;
+            int target = reading[MethodSpecifications.Target];
+            var probe = new int[Width];
+            probe[0] = (target & 1) == 0 ? Call : MemberCall;
+            probe[1] = target >> 1;
+            return CallShape(image, heaps, layout, counts, probe, 0, shape);
         }
 
         // shape[0] = arguments including `this`, shape[1] = 1 when a value is returned.
@@ -138,6 +178,11 @@ namespace PortableCompiler
         private static bool IsAllowed(byte[] image, int[] heaps, int[] map, int index)
         {
             uint module = (uint)map[2], entry = (uint)map[1];
+            // kernel32!CompareStringEx (CompareInfo.NlsCompareString): LPCWSTR lpLocaleName (0), LPCWCH lpString1 (2)
+            // and LPCWCH lpString2 (4) in winnls.h are const inputs the API only reads and does not retain.
+            // The lengths, flags and lpVersionInformation/lpReserved/lParam arguments are not on the list.
+            if ((MatchesAscii(image, heaps, module, "kernel32.dll") || MatchesAscii(image, heaps, module, "kernel32")) &&
+                MatchesAscii(image, heaps, entry, "CompareStringEx")) return index == 0 || index == 2 || index == 4;
             if (!MatchesAscii(image, heaps, module, "libSystem.Globalization.Native") &&
                 !MatchesAscii(image, heaps, module, "System.Globalization.Native")) return false;
             if (MatchesAscii(image, heaps, entry, "GlobalizationNative_GetSortKey")) return index == 1;
