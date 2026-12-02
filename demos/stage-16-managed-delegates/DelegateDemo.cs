@@ -36,7 +36,17 @@ namespace DelegateLibrary
             return binding();
         }
 
-        public static Func<bool> UnsupportedSignature(int value) => new Flag(value).Read;
+        // Func<bool> over an instance method: a Boolean result binds since #452 (a generic Boolean
+        // argument uses the method-signature storage).
+        public static int ReadFlag(int value)
+        {
+            Func<bool> read = new Flag(value).Read;
+            return (read() ? 2 : 0) + (value < 0 ? 1 : 0);
+        }
+
+        // Func`6 is beyond the supported platform shapes (Func`1..`5, GeneralDelegates), so binding a
+        // method to it stays a located diagnostic.
+        public static Func<int, int, int, int, int, int> UnsupportedSignature(int value) => new Flag(value).Sum;
     }
 
     public sealed class Flag
@@ -44,5 +54,6 @@ namespace DelegateLibrary
         private int value;
         public Flag(int seed) => value = seed;
         public bool Read() => value != 0;
+        public int Sum(int a, int b, int c, int d, int e) => unchecked(value + a + b + c + d + e);
     }
 }

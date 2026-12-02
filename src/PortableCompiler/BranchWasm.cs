@@ -588,7 +588,8 @@ namespace PortableCompiler
                 else if (kind == TakeStaticByteLocation || kind == TakeCharacterSpanLocation || kind == TakeReadOnlyCharacterLocation)
                 {
                     int viewType = kind == TakeCharacterSpanLocation ? WritableCharacterSpan :
-                        kind == TakeReadOnlyCharacterLocation ? records[slot + 3] == String ? String : CharacterSpan : ReadOnlyByteSpan;
+                        kind == TakeReadOnlyCharacterLocation ? records[slot + 3] == String ? String : CharacterSpan :
+                        states[state + top] == WritableByteSpan ? WritableByteSpan : ReadOnlyByteSpan;
                     int locationType = kind == TakeCharacterSpanLocation ? CharacterLocation :
                         kind == TakeReadOnlyCharacterLocation ? ReadOnlyCharacterLocation : StaticByteLocation;
                     int view = Spill(spills, maximum, spillFlags, viewType, top);
@@ -2030,6 +2031,26 @@ namespace PortableCompiler
                     used = NativeAggregates.Load(code, used, nativePlans, -frameCells[operand], cellLocals[operand], 0);
                     used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(records[slot + 3]), depth));
+                }
+                else if (kind == NativeAddressView && states[state + top] == StaticByteLocation)
+                {
+                    // Unsafe.AsPointer(ref byte): a null location is the null pointer; a native-backed
+                    // location (null owner, as over stackalloc or a pointer span) is its byte address.
+                    // Managed memory has no linear address, so a traced owner traps explicitly. CoreLib's
+                    // NumberBuffer.Digits is always native (stackalloc), so DigitsPtr never reaches it.
+                    int location = Spill(spills, maximum, spillFlags, StaticByteLocation, top);
+                    used = Local(code, used, 0x20, location);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04; code[used++] = 0x7f; // if (result i32)
+                    used = Const(code, used, 0);
+                    code[used++] = 0x05;
+                    used = ManagedLocationWasm.LoadField(code, used, location, 0);
+                    code[used++] = 0xd1; // ref.is_null (owner)
+                    code[used++] = 0x45; // owner present
+                    code[used++] = 0x04; code[used++] = 0x40; code[used++] = 0x00; code[used++] = 0x0b; // if: unreachable
+                    used = ManagedLocationWasm.LoadField(code, used, location, 1);
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
                 }
                 else if (kind == NativeFieldPointer)
                 {
