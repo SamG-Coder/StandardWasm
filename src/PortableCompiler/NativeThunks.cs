@@ -222,13 +222,15 @@ namespace PortableCompiler
         }
 
         // A TypeDef that may cross by value as one word (decision 0107): exactly one instance field,
-        // declared int, uint, nint or nuint, an enum's integer value__ field, or void*. WinForms'
+        // declared int, uint, nint or nuint, an enum's integer value__ field, or void*, char* or byte*.
+        // WinForms'
         // HWND, HANDLE, HDC and HIMC (System.Private.Windows.Core, WinForms.Primitives) wrap void*;
         // they are opaque handles, passed as the address-sized word, like a void* parameter
         // (decision 0083 step 2). CoreLib's void* wrappers are excluded: its QCall handle structs,
         // such as ObjectHandleOnStack, address managed references and must not reach a host as a
-        // plain word (lane E review). Other pointer fields (char* in PCWSTR) stay -2 until string
-        // marshalling is decided. LinkNativeThunk then checks the lowered layout.
+        // plain word (lane E review). CsWin32's PCWSTR/PWSTR (char*) and PCSTR/PSTR (byte*) cross as
+        // their address (#329 decision); other pointer fields stay -2. LinkNativeThunk then checks
+        // the lowered layout.
         private static bool IsWordDefinition(byte[] image, int[] heaps, int[] layout, int type)
         {
             var shape = new int[6];
@@ -244,7 +246,10 @@ namespace PortableCompiler
                 if (image[at] < 2 || image[at + 1] != 0x06) return false; // FieldSig without custom modifiers
                 int element = image[at + 2];
                 bool enumValue = (field[0] & 0x400) != 0 && element >= 0x04 && element <= 0x0b; // RTSpecialName value__
-                bool handle = element == 0x0f && image[at] >= 3 && image[at + 3] == 0x01 && !IsCoreLib(image, heaps, layout);
+                // void* (handles), char* (PCWSTR/PWSTR) and byte* (PCSTR/PSTR) cross as pointer words,
+                // exactly like the raw pointer parameters of decision 0083 step 2, with no marshalling.
+                int pointee = element == 0x0f && image[at] >= 3 ? image[at + 3] : -1;
+                bool handle = (pointee == 0x01 || pointee == 0x03 || pointee == 0x05) && !IsCoreLib(image, heaps, layout);
                 if (!enumValue && !handle && element != 0x08 && element != 0x09 && element != 0x18 && element != 0x19)
                     return false;
             }
