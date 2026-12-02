@@ -159,3 +159,78 @@ string formats (item 5), plus textures and the halftone palette.
 - **Comparison:** exact kernels mix the GetDIBits hash into their result. Tolerant kernels return
   their status hash, and the runner (`stage-450-gdiplus-graphics-state/gdiplus-stage.mjs`)
   compares their pixels within the table above.
+
+## Addendum: bitmaps and images (Stage 452)
+
+`gdiplus-images.mjs` is a built-in extension of the host.
+
+### Storage
+
+- A bitmap's pixels live in guest memory, at the caller's scan0 or in pages the module appends
+  with `memory.grow` and owns, as `com-host.mjs` and `resource-host.mjs` do. `GdipBitmapLockBits`
+  therefore returns real guest pointers.
+- Pixels stay in the bitmap's own format: 32bppARGB, 32bppPARGB, 32bppRGB or 24bppRGB. Other
+  formats are named errors.
+- Lane D's #393 exports connect bitmaps to GDI: `bitmapPixels(hbitmap)` and
+  `createBitmapFromPixels`.
+
+### Measured rules (Windows 11 x86)
+
+- **Conversions:**
+  - Premultiplying is div255(c·a).
+  - Unpremultiplying is floor(p · floor(0xff0000/a) / 65536). Alpha 0 and 255 keep their raw
+    bytes.
+  - Between formats:
+    - ARGB→PARGB premultiplies, and PARGB→ARGB unpremultiplies.
+    - Either alpha format to 32bppRGB keeps the raw bytes, and to 24bppRGB the color bytes.
+    - The opaque formats become alpha 0xff.
+  - GetPixel forces 0xff alpha for the opaque formats. SetPixel on 32bppRGB stores the given
+    fourth byte.
+- **Drawing into bitmaps:**
+  - PARGB and 32bppRGB composite on their raw bytes, as an HDC does.
+  - ARGB premultiplies, composites, then unpremultiplies.
+  - 24bppRGB composites as opaque.
+  - There is no GDI fast path, so opaque fills write alpha 0xff.
+  - As a drawing source, 32bppRGB is opaque.
+- **`GdipGetDC` on a bitmap Graphics:** lends a 32-bpp DIB filled with the sentinel color
+  RGB(0x0D, 0x0B, 0x0C), for every format, not the bitmap's pixels. `GdipReleaseDC` writes back,
+  as opaque colors, only the pixels GDI changed.
+- **LockBits:**
+  - A lock of the bitmap's own format exposes its rows. Another format gets a converted copy,
+    written back on unlock when the lock was for writing. `ImageLockModeUserInputBuf` uses the
+    caller's buffer.
+  - A second lock, or GetPixel/SetPixel while locked, returns WrongState.
+  - Unlocking an unlocked bitmap returns Win32Error (7).
+- **`GdipCreateHBITMAPFromBitmap`:** composites the colors over the background, but keeps the
+  source's alpha byte.
+- **`GdipCreateBitmapFromHBITMAP`:** makes a 32bppRGB bitmap.
+- **DrawImage:**
+  - Each destination pixel inside the destination rectangle (the fill rule) steps the source in
+    16.16 fixed point: u(x) = sx·65536 + x·du − round(left·65536·scale), with
+    du = round(65536·scale), and the same down.
+  - NearestNeighbor takes (u + 32768) >> 16. It reads columns past the source rectangle (inside
+    the image), but rows outside the source rectangle are transparent.
+  - Bilinear, also used for the Default and LowQuality modes, weights with bits 8–15. It rounds
+    each row's mix to 8 bits, then the column mix. Samples outside the image are transparent.
+  - Unit scale at integer positions copies in every mode.
+
+### Parity
+
+All 13 Stage 452 kernels are bit-exact, including scaled nearest-neighbor and bilinear drawing.
+
+### Explicit errors
+
+- Scaled or fractional drawing in Bicubic and the HighQuality modes, which prefilter the source
+- Rotated or mirrored image drawing
+- `ImageAttributes` and abort callbacks
+- Palettes in `GdipCreateBitmapFromHBITMAP`
+- Bottom-up scan0 bitmaps
+
+Streams and codecs (`GdipLoadImageFromStream`, `GdipCreateBitmapFromStream`, icons and property
+items), `ImageAttributes` and texture brushes are part 2 of item 4.
+
+### Approximation reports
+
+`createGdiplusHost({ onApproximation })` reports each approximation kind the tolerance table above
+lists the first time a drawing uses it: "antialiased strokes", "Bezier flattening" and "linear
+gradient interpolation". A launch can then say its pixels are not Windows-exact.
