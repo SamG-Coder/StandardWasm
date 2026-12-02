@@ -1083,7 +1083,7 @@ namespace PortableCompiler
                             reflection.MonoAssemblyNameBodies != null &&
                             reflection.MonoAssemblyNameBodies[bases[owner] + source] == current + 1, nativeUtf8, byteTransfer, dispatch,
                             handlerSlots);
-                        // Decision 0157: a borrowed native-frame value is written back by a direct call only.
+                        // Decision 0158: a borrowed native-frame value is written back by a direct call only.
                         for (int borrow = 0; functions >= 0 && borrow + BranchIl.Width < records.Length; borrow += BranchIl.Width)
                         {
                             if (records[borrow] != BranchIl.BorrowNativeValue) continue;

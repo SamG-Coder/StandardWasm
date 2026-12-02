@@ -5,7 +5,7 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 438 (#329 lane A, decision 0157): a struct local whose address escapes as a pointer lives in a native frame
+// Stage 438 (#329 lane A, decision 0158): a struct local whose address escapes as a pointer lives in a native frame
 // slot; passing `ref` to it to a managed method lends a managed copy that is written back right after the call
 // (EventSource.WriteEventWithRelatedActivityIdCore's ActivityTracker.OnStart(ref Guid, ref Guid)). Also an
 // explicit-layout field reached by ldflda as a method receiver. The x86 CLR runs the same DLL as the oracle; Node and

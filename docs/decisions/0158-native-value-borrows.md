@@ -1,4 +1,4 @@
-# 0157 · Lending native-frame structs to `ref` parameters
+# 0158 · Lending native-frame structs to `ref` parameters
 
 Status: proposed in #329 (Claude, lane A). The coordinator assigned the site.
 

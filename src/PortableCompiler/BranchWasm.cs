@@ -40,7 +40,7 @@ namespace PortableCompiler
             // Stage 149 (decision 0077): a pinning frame also saves the live-pin count.
             int pins = frameShape[24] - 1;
             bool tracksRoots = frameRoots != null;
-            // Decision 0157: a call consuming a borrowed native-frame value writes it back.
+            // Decision 0158: a call consuming a borrowed native-frame value writes it back.
             bool borrows = false;
             for (int at = 0; at < records.Length; at += Width)
                 if (records[at] == BorrowNativeValue) borrows = true;
@@ -1233,7 +1233,7 @@ namespace PortableCompiler
                     }
                     code[used++] = 0x10;
                     used = WasmBinary.Unsigned(code, used, hostImports + operand);
-                    // Decision 0157: publish each borrowed cell back to its native frame slot before the
+                    // Decision 0158: publish each borrowed cell back to its native frame slot before the
                     // result (still on the Wasm stack) is stored and before any managed IL resumes.
                     if (borrows && kind == Call)
                         for (int at = 0; at < records.Length; at += Width)
@@ -2024,7 +2024,7 @@ namespace PortableCompiler
                 }
                 else if (kind == BorrowNativeValue)
                 {
-                    // Decision 0157: a managed cell holding the native slot's current value.
+                    // Decision 0158: a managed cell holding the native slot's current value.
                     used = NativeAggregates.Load(code, used, nativePlans, -frameCells[operand], cellLocals[operand], 0);
                     used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(records[slot + 3]), depth));

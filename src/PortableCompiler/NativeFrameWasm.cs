@@ -94,7 +94,7 @@ namespace PortableCompiler
                         records[at + 3] = Native;
                         continue;
                     }
-                    // Decision 0157: `ref s` passed to one call while &s also escapes elsewhere.
+                    // Decision 0158: `ref s` passed to one call while &s also escapes elsewhere.
                     if (cells[records[at + 1]] < 0 && at + BranchIl.Width < records.Length)
                     {
                         int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
@@ -168,7 +168,7 @@ namespace PortableCompiler
             return false;
         }
 
-        // Decision 0157: the call that consumes the address at `at` as an argument, reached after a
+        // Decision 0158: the call that consumes the address at `at` as an argument, reached after a
         // straight run of argument pushes (loads, constants, other frame addresses, field reads,
         // conversions); -1 otherwise.
         private static int BorrowingCall(byte[] image, int[] layout, int[] heaps, int methodCount,
@@ -260,7 +260,7 @@ namespace PortableCompiler
             return parameters < 0 ? -1 : parameters + ((flags & 0x20) != 0 ? 1 : 0);
         }
 
-        // Decision 0157: lending a copy is exact when nothing but the callee can touch the slot during
+        // Decision 0158: lending a copy is exact when nothing but the callee can touch the slot during
         // the call, and a throw out of the callee cannot expose the callee's partial writes:
         // - no pointer to the slot is derived before the call, and no branch returns from after the
         //   call to it or before it (so no earlier pointer can be live);

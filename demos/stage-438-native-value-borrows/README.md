@@ -6,7 +6,7 @@ runtime, Node and Microsoft Edge. Build the compiler first: run `npm test`, or c
 
 A struct local whose address escapes as a pointer (`&s`) lives in a native frame slot. CoreLib's
 `EventSource.WriteEventWithRelatedActivityIdCore` also passes such locals (`Guid`s) by `ref` to a
-managed method (`ActivityTracker.OnStart`). Decision 0157 lends the callee a managed copy and writes
+managed method (`ActivityTracker.OnStart`). Decision 0158 lends the callee a managed copy and writes
 it back to the slot as soon as the call returns. It does this only when no pointer to the slot can
 exist during the call, and when a throw out of the callee cannot expose a partial write.
 
