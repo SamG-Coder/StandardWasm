@@ -25,7 +25,7 @@ TypeRef case is on the startup path (lane E's scan, Stage 373).
 - An **enum** crosses as its lowered integer: i32, or i64 for a 64-bit enum.
 - A **one-word wrapper** crosses as its single instance field. The wrapper must be sequential,
   not explicit, auto, byref-like or an inline array, with exactly one instance field declared in
-  metadata as `int`, `uint`, `nint`, `nuint` or `void*`. Static fields are ignored. Each crosses
+  metadata as `int`, `uint`, `nint`, `nuint`, `void*`, `char*` or `byte*`. Static fields are ignored. Each crosses
   as an i32 on wasm32. The declared-field check is `NativeThunks.IsWordDefinition`, and the
   lowered layout check is `UnmanagedCallbackSignatures.AbiWord`.
   - **`void*` handles.** WinForms' real `HWND`, `HANDLE`, `HINSTANCE` and `HDC` (in
@@ -37,8 +37,12 @@ TypeRef case is on the startup path (lane E's scan, Stage 373).
     `ObjectHandleOnStack` and `StringHandleOnStack`) address managed references and must not reach
     a host as a plain word (lane E's review). They stay -2. That exclusion has no fixture yet,
     because a library can't declare CoreLib's internal QCall types.
-  - **Also excluded:** other pointer fields, such as `char*` in `PCWSTR`, stay -2 until string
-    marshalling is decided (Stage 373 checks this).
+  - **String words (#329 decision, 2026-12-02).** CsWin32's `PCWSTR`/`PWSTR` (`char*`) and
+    `PCSTR`/`PSTR` (`byte*`) wrappers cross as their address, exactly like a raw `char*` or `byte*`
+    parameter. There's no marshalling: the callee reads or writes the caller's memory 0, as on
+    Windows. Wrappers of other pointer types stay -2. Stage 373 checks `CharNextW`,
+    `CharUpperBuffW` and `CharUpperBuffA` across two assemblies. The host implements them for ASCII
+    only, and any other text is a diagnostic.
 - An **unmanaged function pointer** (`ELEMENT_TYPE_FNPTR`, any calling convention) crosses as its
   table-2 slot (decision 0078), an i32. It is a parameter only. The host can't call a slot without
   a decision 0098 entry, so a registry function that would call back must diagnose a non-null

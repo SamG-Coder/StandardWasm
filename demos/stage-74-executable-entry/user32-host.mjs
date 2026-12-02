@@ -36,6 +36,28 @@ function keyboardAddress(state, pointer) {
     return at;
 }
 
+function stringAddress(state, pointer, bytes) {
+    const at = pointer >>> 0;
+    if (!(state.memory instanceof WebAssembly.Memory) || at === 0 || at + bytes > state.memory.buffer.byteLength)
+        throw Error("StandardWasm: access violation at native address " + at);
+    return at;
+}
+
+// CharUpperBuffW/A: converts length units in place and returns length.
+function upperBuffer(state, pointer, length, width, entry) {
+    const at = stringAddress(state, pointer, Math.max(1, length * width));
+    const view = new DataView(state.memory.buffer);
+    for (let i = 0; i < length; i++) {
+        const unit = width === 2 ? view.getUint16(at + 2 * i, true) : view.getUint8(at + i);
+        if (unit >= 0x80) throw Error(`StandardWasm: user32!${entry} is only implemented for ASCII text`);
+        if (unit >= 0x61 && unit <= 0x7a) {
+            if (width === 2) view.setUint16(at + 2 * i, unit - 0x20, true);
+            else view.setUint8(at + i, unit - 0x20);
+        }
+    }
+    return length;
+}
+
 function readMessage(state, pointer) {
     const view = new DataView(state.memory.buffer);
     const at = messageAddress(state, pointer);
@@ -141,6 +163,18 @@ export function createUser32Registry(windows) {
             return 1;
         },
         "user32!MapVirtualKeyW": (_state, code, type) => mapVirtualKey(code, type >>> 0),
+        // String helpers over PCWSTR/PWSTR/PSTR words (decision 0107): plain addresses in memory 0.
+        // Only ASCII is converted; Windows' full case tables are not modeled, so any other unit is
+        // a diagnostic rather than a guess.
+        "user32!CharNextW"(state, pointer) {
+            const at = stringAddress(state, pointer, 2);
+            const unit = new DataView(state.memory.buffer).getUint16(at, true);
+            if (unit === 0) return at;
+            if (unit >= 0x80) throw Error("StandardWasm: user32!CharNextW is only implemented for ASCII text");
+            return at + 2;
+        },
+        "user32!CharUpperBuffW": (state, pointer, length) => upperBuffer(state, pointer, length >>> 0, 2, "CharUpperBuffW"),
+        "user32!CharUpperBuffA": (state, pointer, length) => upperBuffer(state, pointer, length >>> 0, 1, "CharUpperBuffA"),
         "user32!DispatchMessageW"(state, pointer) {
             const { hwnd, message, wParam, lParam } = readMessage(state, pointer);
             if (message === timerMessage && lParam !== 0)
