@@ -60,7 +60,9 @@ async function runCases(compiler, images, cases) {
             throw Error(test.name + " returned " + status + " at " + [0, 1, 2].map(i => build.ReadDiagnostic(location, i)));
         const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
         const instance = await WebAssembly.instantiate(await WebAssembly.compile(code));
-        const value = String(instance.exports.run());
+        let value;
+        try { value = String(instance.exports.run()); }
+        catch (error) { throw Error(test.name + " trapped: " + error.message); }
         if (value !== test.expected) throw Error(test.name + " returned " + value + ", the CLR " + test.expected);
         results.push({ name: test.name, value });
     }
@@ -87,5 +89,5 @@ try {
     }, null, 2) + "\n");
     console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
         " platform-throw guard results from the x86 CLR " + oracle.runtime +
-        " (ArgumentNull, ArgumentOutOfRange across GC.Collect, Argument, InvalidCast; typed catches).");
+        " (non-collecting allocation across GC.Collect; ArgumentNull, ArgumentOutOfRange, Argument, InvalidCast guards; typed catches).");
 } finally { await browser.close(); }

@@ -1106,7 +1106,10 @@ namespace PortableCompiler
                         temp = temporaries + type - FirstClass;
                         used = Gc(code, used, 1, type); // struct.new_default
                         used = Local(code, used, 0x22, temp);
-                        if (tracksRoots) used = RootStackWasm.Store(code, used, rootFrame, tracked - 1, temp);
+                        // The new object's root slot exists only when this call entered a root frame.
+                        // Decision 0106 skips that frame for a constructor that cannot collect, and
+                        // then nothing can observe the object before the constructor returns it.
+                        if (tracked != 0) used = RootStackWasm.Store(code, used, rootFrame, tracked - 1, temp);
                         if (finalizers != null && finalizers.Registers(type))
                         {
                             // Allocation registers this receiver even if its constructor later throws.

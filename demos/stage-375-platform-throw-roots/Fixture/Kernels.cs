@@ -62,6 +62,17 @@ namespace PlatformThrowRoots
             throw new InvalidCastException("The value is not a shape.");
         }
 
+        // Tracked's constructor cannot collect, so decision 0106 enters no root frame around this
+        // newobj. The allocation must then not publish into one: before the fix it wrote root
+        // slot -1 and trapped. t is still a root across the collection that follows.
+        public static int AllocationAcrossCollection()
+        {
+            var t = new Tracked(4);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            return t.Value; // 4
+        }
+
         public static int SidesThroughGuard()
         {
             var keep = new Tracked(3);
