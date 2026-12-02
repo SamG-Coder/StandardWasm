@@ -8,6 +8,7 @@ const setFocusMessage = 0x0007; // WM_SETFOCUS
 const killFocusMessage = 0x0008; // WM_KILLFOCUS
 const enableMessage = 0x000a; // WM_ENABLE
 const cancelModeMessage = 0x001f; // WM_CANCELMODE
+const userMessage = 0x0400; // WM_USER
 // Stage 441 (decision 0131): the activation sequence.
 const activateMessage = 0x0006, activateAppMessage = 0x001c, ncActivateMessage = 0x0086, getIconMessage = 0x007f;
 const windowPosChangingMessage = 0x0046, windowPosChangedMessage = 0x0047;
@@ -58,6 +59,7 @@ export function createWindowState() {
     // Guest memory 0 for the WINDOWPOS of activation (useMemory); a page per nested activation.
     let memory = null;
     let shownWindowInvalidator;
+    let gdi;
     const frames = [];
     let frameDepth = 0;
     if (nextOwnerId > 0xfffffffe) throw new RangeError("Win32 window owner ID space is exhausted.");
@@ -217,6 +219,10 @@ export function createWindowState() {
         useMemory(guestMemory) {
             memory = guestMemory;
         },
+        // Stage 445: the move/size loop writes its RECT and MINMAXINFO there too.
+        guestMemory() {
+            return memory;
+        },
         // The launch stops being the foreground application (window-activation.mjs).
         deactivateThread() {
             if (activeWindow !== 0) deactivateThread();
@@ -225,6 +231,13 @@ export function createWindowState() {
         activateTopLevel(handle, how = 1, options) {
             const top = topLevel(handle >>> 0);
             return top ? activate(top.handle, how, options) : false;
+        },
+        // Stage 443: lane D's GDI host, which draws the browser frame (resource-host.mjs lends it).
+        useGdi(gdiHost) {
+            gdi = gdiHost;
+        },
+        gdi() {
+            return gdi;
         },
         // Stage 442: ShowWindow flips WS_VISIBLE through this.
         setWindowStyle(handle, style) {
@@ -672,6 +685,9 @@ export function createDefaultWindowProcedure(memory, windows) {
             if (message === sizeMessage || message === moveMessage) return 0;
             throw new Error("StandardWasm: default window procedure requires a live HWND.");
         }
+        // WM_USER and above are class-private, WM_APP and registered-string messages. DefWindowProc
+        // processes none of them and returns 0 for any window (Stage 421 oracle).
+        if (message >= userMessage) return 0;
         // Stage 441: activation and focus defaults apply to every window.
         const activation = defaultActivationMessage(windows, hwnd, message, wparam, lparam);
         if (activation !== undefined) return activation;

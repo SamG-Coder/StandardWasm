@@ -35,18 +35,26 @@ namespace PortableCompiler
                 int element = local >= parameters ? localElements[local - parameters] : 0;
                 // Native and explicit int32/uint32 use the same four-byte cell.
                 // An I32 evaluation value alone could also come from a Boolean.
-                if (type == Native || type == I32 && (element == 8 || element == 9)) cells[local] = Native;
+                // #317: an I32 parameter is int32, uint32 or bool (narrow types keep their own
+                // frame types). A bool parameter holds 0 or 1, so its four-byte word has the
+                // CLR's byte in its low byte and zeros above, and a byte write keeps that true.
+                if (type == Native || type == I32 && (local < parameters || element == 8 || element == 9)) cells[local] = Native;
                 // #342: int64/uint64 (an I64 value is never a Boolean) use an eight-byte word.
                 else if (type == I64) cells[local] = I64;
-                else if (local >= parameters && ObjectLayouts.IsValueType(objects, type))
+                else if (ObjectLayouts.IsValueType(objects, type))
                 {
                     int next = records[at + 2] * BranchIl.Width;
                     bool scopedFrame = scopedCall || records[next] == BranchIl.NativeFieldPointer;
                     int plan = NativeAggregates.Plan(bundle, objects, type, plans, scopedFrame: scopedFrame);
                     if (plan < 0) return At(location, at, plan);
                     if (NativeAggregates.Size(plans.Plans, plan) <= 0) return At(location, at, -2);
+                    // #317: a struct parameter's cell is filled from the argument at entry
+                    // (InitializeSlots), which copies flat layouts only.
+                    if (local < parameters && !NativeAggregates.IsFlat(plans.Plans, plan)) return At(location, at, -2);
                     cells[local] = -plan;
                 }
+                // #317: any other `&param` (a float, or a reference) has no native cell yet.
+                else if (local < parameters && !scopedCall) return At(location, at, -2);
             }
             for (int at = 0; at < records.Length; at += BranchIl.Width)
             {
@@ -100,7 +108,9 @@ namespace PortableCompiler
             while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
             {
                 int kind = records[next];
-                if (kind == BranchIl.SetField) return depth == 1 && records[next + 3] == 0;
+                // A FieldDef (0) or, #380, a MemberRef (1) field of another bundle assembly such as
+                // WinForms' CsWin32 structs; linking records the native offset of either.
+                if (kind == BranchIl.SetField) return depth == 1 && (records[next + 3] == 0 || records[next + 3] == 1);
                 // A static call such as IntPtr.op_Explicit(int) that consumes only temporaries.
                 if (kind == BranchIl.Call && records[next + 3] == 0 || kind == BranchIl.MemberCall && records[next + 3] == 0x28)
                 {
@@ -113,7 +123,9 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
                     kind == BranchIl.SingleConstant || kind == BranchIl.DoubleConstant || kind == BranchIl.NullLiteral ||
-                    kind == BranchIl.LoadString || kind == BranchIl.SizeOf)
+                    kind == BranchIl.LoadString || kind == BranchIl.SizeOf ||
+                    // #380: a static field value. Its type initializer cannot reach this frame slot.
+                    kind == BranchIl.LoadStaticField || kind == BranchIl.LoadNativeStatic)
                     depth++;
                 else if (kind == BranchIl.Binary)
                 {
@@ -152,7 +164,7 @@ namespace PortableCompiler
         }
 
         internal static int InitializeSlots(byte[] code, int used, int sp, int baseGlobal, int limit, int scratch,
-            int parameters, int[] cells, int[] addresses, int[] plans)
+            int parameters, int[] cells, int[] addresses, int[] plans, int[] objects, int[] frame)
         {
             bool initialized = false;
             for (int slot = 0; slot < cells.Length; slot++)
@@ -163,7 +175,15 @@ namespace PortableCompiler
                 used = Local(code, Const(code, used, size), 0x21, address);
                 // Allocate keeps the size in this local until it writes the result.
                 used = StackAllocationWasm.Allocate(code, used, sp, baseGlobal, limit, address, address, scratch);
-                if (slot < parameters) used = StoreWord(code, used, address, slot, cells[slot], cells[slot]);
+                if (slot < parameters && IsWord(cells[slot])) used = StoreWord(code, used, address, slot, cells[slot], cells[slot]);
+                else if (slot < parameters)
+                {
+                    // #317: copy a flat struct argument into its cell. A null representation is
+                    // the default value; the parameter itself is only read through the cell now.
+                    used = ValueFieldsWasm.Materialize(code, used, frame[slot], slot);
+                    used = Local(code, used, 0x21, slot);
+                    used = NativeAggregates.Store(code, used, plans, objects, -cells[slot], address, 0, slot, 0, 0, 0, 0);
+                }
                 initialized = true;
             }
             return initialized ? Local(code, Const(code, used, 0), 0x21, scratch) : used;

@@ -12,8 +12,13 @@ namespace PortableCompiler
     //   call pin; stloc P                      P is the pinned char& local
     //   ldloc P; conv.u; stloc p               the only read of P; p is a plain local
     //   ldc.i4.0; conv.u; stloc P              optional unpins of P
-    //   ldloc p; [index; [conv.i|conv.u]; [ldc k; mul]; add | ldc k; add]; ldind.*
+    //   ldloc p; <value-only offset>; add; ldind.*
     //                                          every read of p is an indirect load
+    //
+    // A second pin source (#273) is MemoryMarshal.GetReference(span) of a char span, as in
+    // Number.NumberToStringFormat's fixed (char* pFormat = &MemoryMarshal.GetReference(format)).
+    // Under the same proof it becomes PinCharacterSpan: a native view's own address, or a
+    // read-only shadow-stack copy of a managed view's characters.
     //
     // p has exactly one store (the conv.u above, which Roslyn's null branch also reaches with
     // a zero address) and is never address-taken, so the pointer neither escapes nor is
@@ -21,7 +26,7 @@ namespace PortableCompiler
     internal static class ReadOnlyStringPins
     {
         internal static void Lower(byte[] image, int[] heaps, int[] layout, int[] records, int[] pinned,
-            int parameters, int locals, int[] clauses)
+            int parameters, int locals, int[] clauses, int[] methodArguments)
         {
             if (clauses.Length != 0) return;
             var counts = new int[45];
@@ -31,81 +36,133 @@ namespace PortableCompiler
             {
                 if (pinned[i] != PinnedLocals.Character) continue;
                 int local = parameters + i;
-                int pin = -1;
+                // Roslyn reuses one pinned slot for consecutive fixed blocks of the same type, so a local
+                // may have several pin sites. Each is proved and lowered together, or none is.
+                var pins = new int[records.Length / Width];
+                int count = 0;
                 for (int slot = 0; slot < records.Length; slot += Width)
                 {
-                    if (records[slot] != Call || records[slot + 3] != 0 ||
-                        !FreshStringPins.IsRawStringData(image, heaps, layout, counts, first, records[slot + 1])) continue;
+                    if (PinSource(image, heaps, layout, counts, first, records, slot, methodArguments) == 0) continue;
                     int store = Next(records, slot);
-                    if (store >= 0 && records[store] == Store && records[store + 1] == local)
+                    if (store >= 0 && records[store] == Store && records[store + 1] == local) pins[count++] = slot;
+                }
+                if (count == 0 || !ProveReadOnly(records, local, pins, count)) continue;
+                for (int k = 0; k < count; k++)
+                {
+                    int pin = pins[k];
+                    int view = PinSource(image, heaps, layout, counts, first, records, pin, methodArguments);
+                    if (view == SignatureTypes.String)
                     {
-                        if (pin >= 0) { pin = -1; break; } // one pin site per local
-                        pin = slot;
+                        records[pin] = PinString;
+                        records[pin + 1] = 0;
+                        records[pin + 3] = 1; // the CLR dereferences a null receiver
+                    }
+                    else
+                    {
+                        records[pin] = PinCharacterSpan;
+                        records[pin + 1] = 0;
+                        records[pin + 3] = view;
                     }
                 }
-                if (pin < 0 || !ProveReadOnly(records, local, Next(records, pin))) continue;
-                records[pin] = PinString;
-                records[pin + 1] = 0;
-                records[pin + 3] = 1; // the CLR dereferences a null receiver
             }
         }
 
-        private static bool ProveReadOnly(int[] records, int local, int pinStore)
+        private static bool ProveReadOnly(int[] records, int local, int[] pins, int count)
         {
-            int pointer = -1;
+            int pointers = 0;
             for (int slot = 0; slot < records.Length; slot += Width)
             {
-                if (slot == pinStore || records[slot + 1] != local) continue;
                 int kind = records[slot];
-                if (kind == FrameAddress) return false;
+                // Only local accesses name a local in the operand; a constant 2 is not local 2.
+                if (records[slot + 1] != local || !NamesLocal(kind)) continue;
+                if (kind == FrameAddress || kind == LoadFrameLocation) return false;
                 if (kind == Store)
                 {
+                    bool pinStore = false;
+                    for (int k = 0; k < count; k++) if (Next(records, pins[k]) == slot) pinStore = true;
+                    if (pinStore) continue;
                     // An unpin: ldc.i4.0; conv.u; stloc P.
                     int convert = Previous(records, slot), zero = convert >= 0 ? Previous(records, convert) : -1;
                     if (convert < 0 || zero < 0 || records[convert] != ConvertInteger || records[convert + 1] != 0xe0 ||
                         records[zero] != Constant || records[zero + 1] != 0) return false;
                     continue;
                 }
-                if (kind != Load || pointer >= 0) return false;
+                if (kind != Load) return false;
+                // ldloc P; conv.u; stloc p, with p a plain local stored nowhere else and only read through.
                 int conversion = Next(records, slot);
                 int save = conversion >= 0 ? Next(records, conversion) : -1;
                 if (conversion < 0 || records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0 ||
                     save < 0 || records[save] != Store || records[save + 1] == local) return false;
-                pointer = records[save + 1];
+                int pointer = records[save + 1];
                 for (int other = 0; other < records.Length; other += Width)
                 {
-                    if (records[other + 1] != pointer) continue;
                     int use = records[other];
-                    if (use == FrameAddress || use == Store && other != save) return false;
+                    if (records[other + 1] != pointer || !NamesLocal(use)) continue;
+                    // An address of p (ldloca, or an earlier pass's frame location) could write it.
+                    if (use == FrameAddress || use == LoadFrameLocation || use == Store && other != save) return false;
                     if (use == Load && !ReadsThrough(records, other)) return false;
                 }
+                pointers++;
             }
-            return pointer >= 0;
+            return pointers != 0;
         }
 
-        // ldloc p, then an optional element offset, then ldind.
+        // String for a String.GetPinnableReference/GetRawStringData call, the span type for
+        // MemoryMarshal.GetReference of a char span, or 0.
+        private static int PinSource(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int[] records,
+            int slot, int[] methodArguments)
+        {
+            if (records[slot] == Call && records[slot + 3] == 0)
+                return FreshStringPins.IsRawStringData(image, heaps, layout, counts, first, records[slot + 1])
+                    ? SignatureTypes.String : 0;
+            if (records[slot] != MethodSpecCall || (records[slot + 3] & MethodSpecCallvirt) != 0) return 0;
+            var spec = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0) return 0;
+            int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
+            return intrinsic == TakeReadOnlyCharacterLocation ? SignatureTypes.CharacterSpan :
+                intrinsic == TakeCharacterSpanLocation ? SignatureTypes.WritableCharacterSpan : 0;
+        }
+
+        // ldloc p, then a value-only offset, then add; ldind. The offset may load other locals and
+        // constants, convert, add, subtract or multiply them, duplicate them, and store them to other
+        // locals (an index post-increment, p[i++]). A small stack simulation proves that p itself is
+        // never duplicated, stored, multiplied or passed on: the only operation that consumes it is
+        // the add directly before the indirect load (or the load itself).
         private static bool ReadsThrough(int[] records, int load)
         {
+            int pointer = records[load + 1], depth = 1;
             int at = Next(records, load);
-            if (at < 0) return false;
-            if (records[at] == LoadIndirect) return true;
-            if (records[at] == Constant)
+            for (int steps = 0; at >= 0 && steps < 32; steps++)
             {
-                int add = Next(records, at);
-                return add >= 0 && records[add] == Binary && records[add + 1] == 0x6a && IsLoadIndirect(records, Next(records, add));
-            }
-            if (records[at] != Load) return false;
-            at = Next(records, at);
-            if (at >= 0 && records[at] == ConvertInteger && (records[at + 1] == 0xd3 || records[at + 1] == 0xe0))
+                int kind = records[at];
+                if (kind == LoadIndirect) return depth == 1;
+                if (kind == Load)
+                {
+                    if (records[at + 1] == pointer) return false;
+                    depth++;
+                }
+                else if (kind == Constant) depth++;
+                else if (kind == ConvertInteger) { if (depth < 2) return false; }
+                else if (kind == Dup) { if (depth < 2) return false; depth++; }
+                else if (kind == Store) { if (depth < 2 || records[at + 1] == pointer) return false; depth--; }
+                else if (kind == Binary)
+                {
+                    int operation = records[at + 1];
+                    if (operation != 0x6a && operation != 0x6b && operation != 0x6c || depth < 2) return false;
+                    depth--;
+                    // Combining with p is only the final add of an element offset.
+                    if (depth == 1) return operation == 0x6a && IsLoadIndirect(records, Next(records, at));
+                }
+                else return false;
                 at = Next(records, at);
-            if (at >= 0 && records[at] == Constant)
-            {
-                int multiply = Next(records, at);
-                if (multiply < 0 || records[multiply] != Binary || records[multiply + 1] != 0x6c) return false;
-                at = Next(records, multiply);
             }
-            return at >= 0 && records[at] == Binary && records[at + 1] == 0x6a && IsLoadIndirect(records, Next(records, at));
+            return false;
         }
+
+        // Record kinds whose operand names a local, as NativeSpanPins and ScopedCharacterPins count them.
+        // LoadFrameLocation comes from earlier pin passes (FreshStringPins, NativeSpanPins).
+        private static bool NamesLocal(int kind) =>
+            kind == Load || kind == Store || kind == FrameAddress || kind == LoadFrameLocation;
 
         private static bool IsLoadIndirect(int[] records, int slot) => slot >= 0 && records[slot] == LoadIndirect;
 

@@ -143,6 +143,15 @@ namespace PortableCompiler
             return used;
         }
 
+        // True when no field of the plan is a nested aggregate (Store then needs no spill locals).
+        internal static bool IsFlat(int[] plans, int plan)
+        {
+            int count = plans[plan + 2];
+            for (int i = 0; i < count; i++)
+                if (plans[plan + Header + i * Entry + 2] != 0) return false;
+            return true;
+        }
+
         // initobj S at a native address: zero sizeof(S) bytes.
         internal static int Clear(byte[] code, int used, int[] plans, int plan, int address)
         {

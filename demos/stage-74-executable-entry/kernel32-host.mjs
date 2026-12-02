@@ -21,6 +21,13 @@ const manualReset = 1, initialSet = 2;
 // SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX: the modes
 // SetThreadErrorMode accepts. Any other bit fails with ERROR_INVALID_PARAMETER.
 const errorModeBits = 0x8003;
+// Decision 0142: GetCPInfo's code pages. CP_ACP, CP_OEMCP and CP_THREAD_ACP (0, 1, 3) name UTF-8 in a
+// launch. CP_MACCP (2) and every page not listed here are not installed.
+const utf8CodePage = 65001, cpInfoSize = 18;
+const codePageAliases = new Set([0, 1, 3]);
+const singleByteCodePages = new Set([1252, 437, 20127, 28591]);
+// The launch thread's ThreadHandle: CurrentThreadWasm.BackingMarker (int.MinValue).
+const launchThreadHandle = -0x80000000;
 
 const now = () => performance.now();
 // Lets `milliseconds` of host time pass. The calling thread is blocked on Windows as well.
@@ -60,6 +67,12 @@ function deadlock(entry, detail) {
 // { locale, uiLanguages }; by default the page's navigator.language and navigator.languages.
 export function createKernel32Registry({ windows, initialErrorMode = 0, culture = launchCulture() }) {
     let threadErrorMode = initialErrorMode;
+    let background = false;
+    function launchThread(thread, entry) {
+        if ((thread | 0) !== launchThreadHandle)
+            throw new Error("StandardWasm: ThreadNative_" + entry + " was given thread handle " + thread +
+                "; a launch has only its main thread.");
+    }
     // Critical sections by address: { recursion }. The CRITICAL_SECTION bytes stay opaque.
     const sections = new Map();
     const handlesOf = state => kernelHandleTable(state.memory);
@@ -206,6 +219,33 @@ export function createKernel32Registry({ windows, initialErrorMode = 0, culture 
         "qcall!ThreadNative_Sleep": (state, milliseconds) => {
             if (milliseconds === infinite) throw deadlock("Thread.Sleep", "INFINITE");
             elapse(milliseconds >>> 0);
+        },
+
+        // Decision 0142 (Stage 416). A launch runs managed code on one thread, so it has one processor,
+        // as the CLR reports under DOTNET_PROCESSOR_COUNT=1 (Environment.ProcessorCount, spin limits).
+        "qcall!Environment_GetProcessorCount": () => 1,
+        // Thread.IsBackground on the launch thread. Its ThreadHandle is the current-thread binding's
+        // backing word (CurrentThreadWasm.BackingMarker); the main thread starts in the foreground.
+        "qcall!ThreadNative_GetIsBackground": (state, thread) => (launchThread(thread, "GetIsBackground"), background ? 1 : 0),
+        "qcall!ThreadNative_SetIsBackground": (state, thread, value) => {
+            launchThread(thread, "SetIsBackground");
+            background = value !== 0;
+        },
+        // GetCPInfo(CodePage, LPCPINFO): CPINFO { UINT MaxCharSize; BYTE DefaultChar[2]; BYTE LeadByte[12]; }.
+        // The launch's code pages are UTF-8 (also its ANSI, OEM and thread code page) and the single-byte
+        // pages in singleByteCodePages, with Windows' answers (Stage 416). Any other code page is not
+        // installed in the launch and fails as an uninstalled code page does on Windows.
+        "kernel32!GetCPInfo": (state, codePage, info) => {
+            const page = codePageAliases.has(codePage >>> 0) ? utf8CodePage : codePage >>> 0;
+            const maxCharSize = page === utf8CodePage ? 4 : singleByteCodePages.has(page) ? 1 : 0;
+            if (maxCharSize === 0) { state.system = errorInvalidParameter; return 0; }
+            const bytes = nativeBytes(state, info, cpInfoSize);
+            const at = info >>> 0;
+            new DataView(bytes.buffer).setUint32(at, maxCharSize, true);
+            bytes[at + 4] = 0x3f; // '?'
+            bytes[at + 5] = 0;
+            bytes.fill(0, at + 6, at + cpInfoSize); // no lead-byte ranges
+            return 1;
         },
 
         // CoreLib InternalCalls with a fixed answer for the launch. Its only thread is the CLR's
