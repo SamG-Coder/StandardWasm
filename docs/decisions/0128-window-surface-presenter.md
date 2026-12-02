@@ -70,4 +70,21 @@ z-order, pixel for pixel, through six steps:
 Each step also checks the `data-win32-client` boxes. A mutation (reversed z-order) fails the
 check, with 13,320 differing pixels.
 
-Part 2 runs real C# windows through lane C3's adapter, once it lands.
+## Wiring
+
+- **Worker side:** `resource-host.mjs` creates the presenter source when the launch's platform
+  supplies `present(message, transfer)`. That is `launch-worker.mjs` posting to the page. The source
+  reads lane C3's `createWindowManagerAdapter(windows)` and flushes from the GDI host's
+  `onWindowDCReleased`.
+- **Page side:** the intake page (`stage-73-executable-intake/web/intake-ui.mjs`) gives presenter
+  messages to `createPresenterView(#screen)` before its own handling, so the decision 0115
+  `data-win32-client` elements appear there.
+
+Stage 385 part 2 (`verify-windows.mjs`) presents two visible popups that a C# guest paints through
+`BeginPaint`, `FillRect` and `EndPaint` (Stage 420's `PaintGuest`). The windows go through
+`resource-host.mjs` and the real adapter. They are painted, restacked by activation, moved,
+repainted and destroyed, and at 100% and 150% every step's screenshot equals the surfaces
+composited in z-order. Removing the `EndPaint` flush fails the check.
+
+Destroying the active window while another visible window could take activation is a named limit
+of the window host (lane C3), so part 2 destroys an inactive window.
