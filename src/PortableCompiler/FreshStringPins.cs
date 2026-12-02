@@ -16,9 +16,9 @@ namespace PortableCompiler
     //        ldloc P; conv.u; M: ... ldc.i4.0; conv.u; stloc P; ... ldloc R
     //      R is stored once, never addressed, read while pinned only for its Length, and read
     //      before the pin only for the null test and the pin itself.
-    //   B. the string stays on the evaluation stack and is returned after the unpin:
+    //   B. the string stays on the evaluation stack and is used after the unpin:
     //        call FastAllocateString; dup; dup; brtrue L; pop; ldc.i4.0; conv.u; br M;
-    //        L: call GetRawStringData; stloc P; ldloc P; conv.u; M: ... ldc.i4.0; conv.u; stloc P; ret
+    //        L: call GetRawStringData; stloc P; ldloc P; conv.u; M: ... ldc.i4.0; conv.u; stloc P; (ret | use)
     //      The stack copies are dropped: P holds the Chars, and the unpin rewraps them into the
     //      returned string. The original wrapper never escaped, so a new wrapper over the same
     //      array is indistinguishable.
@@ -34,7 +34,7 @@ namespace PortableCompiler
             int stackPin = 0, heap = -1;
             var counts = new int[45];
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
-            if (first < 0 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return 0;
+            if (first < 0) return 0;
             for (int i = 0; i < locals; i++)
             {
                 if (pinned[i] != PinnedLocals.Character) continue;
@@ -77,8 +77,7 @@ namespace PortableCompiler
                 if (records[slot] != Store) continue;
                 if (IsUnpin(records, slot)) { unpins++; continue; }
                 int call = Previous(records, slot);
-                if (pin >= 0 || call < 0 || records[call] != Call || records[call + 3] != 0 ||
-                    !IsRawStringData(image, heaps, layout, counts, first, records[call + 1])) return -1;
+                if (pin >= 0 || call < 0 || !IsPinCall(image, heaps, layout, counts, first, records, call)) return -1;
                 pin = slot;
             }
             return unpins == 0 ? -1 : pin;
@@ -107,15 +106,16 @@ namespace PortableCompiler
                 if (kind == Store)
                 {
                     int call = Previous(records, slot);
-                    if (++stores > 1 || call < 0 || records[call] != Call || records[call + 3] != 0 ||
-                        !IsFastAllocateString(image, heaps, layout, counts, first, records[call + 1])) return false;
+                    if (++stores > 1 || call < 0 || !IsFreshAllocation(image, heaps, layout, counts, first, records, call)) return false;
                     continue;
                 }
                 if (kind != Load) continue;
                 int next = records[slot + 2] * Width;
                 if (next >= records.Length) return false;
                 bool length = records[next] == Call && records[next + 3] != 0 &&
-                    StringMetadata.AccessorDefinition(image, heaps, layout, records[next + 1]) == StringMetadata.Length;
+                    StringMetadata.AccessorDefinition(image, heaps, layout, records[next + 1]) == StringMetadata.Length ||
+                    records[next] == MemberCall && records[next + 3] == 0x6f &&
+                    StringMetadata.Member(image, heaps, layout, records[next + 1]) == StringMetadata.Length;
                 if (live[slot / Width])
                 {
                     if (!length) return false;
@@ -135,14 +135,14 @@ namespace PortableCompiler
             int allocation = Previous(records, original);
             int load = records[pin + 2] * Width;
             int convert = load < records.Length ? records[load + 2] * Width : records.Length;
-            if (allocation < 0 || records[allocation] != Call || records[allocation + 3] != 0 ||
-                !IsFastAllocateString(image, heaps, layout, counts, first, records[allocation + 1]) ||
+            if (allocation < 0 || !IsFreshAllocation(image, heaps, layout, counts, first, records, allocation) ||
                 records[original] != Dup || records[copy] != Dup || records[test] != Conditional ||
                 records[test + 1] != call / Width || records[pop] != Pop || records[zero] != Constant || records[zero + 1] != 0 ||
                 records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0 ||
                 load >= records.Length || convert >= records.Length || records[load] != Load ||
                 records[load + 1] != local || records[branch + 1] != records[convert + 2]) return false;
-            // The single unpin returns the string; nothing returns while it is pinned.
+            // A single unpin, after which the rewrapped string is back on the stack for whatever
+            // follows (CoreLib returns it); nothing returns while it is pinned.
             bool[] live = Reach(records, pin, local, true);
             if (live == null) return false;
             int unpins = 0;
@@ -150,8 +150,7 @@ namespace PortableCompiler
             {
                 if (live[slot / Width] && records[slot] == Return) return false;
                 if (records[slot] != Store || records[slot + 1] != local || slot == pin) continue;
-                int next = records[slot + 2] * Width;
-                if (++unpins > 1 || next >= records.Length || records[next] != Return) return false;
+                if (++unpins > 1) return false;
             }
             return unpins == 1;
         }
@@ -214,6 +213,27 @@ namespace PortableCompiler
             int conversion = Previous(records, store), zero = Previous(records, conversion);
             return zero >= 0 && records[conversion] == ConvertInteger && records[conversion + 1] == 0xe0 &&
                 records[zero] == Constant && records[zero + 1] == 0;
+        }
+
+        // A new string no one else references: CoreLib's FastAllocateString, or `new string(char[])`,
+        // which copies the characters into a new array (an empty result is the shared empty string,
+        // which has no characters to write back).
+        private static bool IsFreshAllocation(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int[] records, int slot)
+        {
+            if (records[slot] == Call && records[slot + 3] == 0)
+                return IsFastAllocateString(image, heaps, layout, counts, first, records[slot + 1]);
+            return records[slot] == MemberCall && records[slot + 3] == 0x73 &&
+                StringMetadata.Member(image, heaps, layout, records[slot + 1]) == StringMetadata.FromChars;
+        }
+
+        // String.GetRawStringData/GetPinnableReference by MethodDef (CoreLib), or the
+        // GetPinnableReference MemberRef that C# `fixed (char* p = s)` calls in user code.
+        private static bool IsPinCall(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int[] records, int slot)
+        {
+            if (records[slot] == Call && records[slot + 3] == 0)
+                return IsRawStringData(image, heaps, layout, counts, first, records[slot + 1]);
+            return records[slot] == MemberCall && records[slot + 3] == 0x28 &&
+                StringMetadata.Member(image, heaps, layout, records[slot + 1]) == StringMetadata.PinnableReference;
         }
 
         // CoreCLR's String.FastAllocateString(nint) or Mono's FastAllocateString(int).

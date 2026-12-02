@@ -28,17 +28,27 @@ Two Roslyn shapes are accepted (`FreshStringPins`):
   - Before the pin, it is read only for the null test and the pin call itself.
   - No path leads from an unpin back to the pin.
 - **The string on the evaluation stack:**
-  - The exact `call FastAllocateString; dup; dup; brtrue; pop; ldc.i4.0; conv.u; br` prefix, and
-    a single unpin followed by `ret`, with no return while the string is pinned.
+  - The exact `<allocation>; dup; dup; brtrue; pop; ldc.i4.0; conv.u; br` prefix, a single unpin,
+    and no return while the string is pinned. After the unpin, the string is back on the stack for
+    whatever follows (CoreLib returns it).
   - The stack copies are dropped, and the unpin returns a new `String` wrapper over the same
     written array (`WrapStringChars`). The original wrapper never escaped, so the two can't be
     told apart.
   - If such a method then fails to verify, it reports -2 at the pin, never -1.
 
-`FastAllocateString(nint)` (CoreCLR) and `FastAllocateString(int)` (Mono) are both recognized. The
-pin call is `String.GetRawStringData()` or `String.GetPinnableReference()`. Any other pinned `char&`
-keeps decision 0077's read-only copy or its existing diagnostic. Methods with exception clauses are
-not rewritten.
+**Fresh allocations recognized:**
+- `FastAllocateString(nint)` (CoreCLR) and `FastAllocateString(int)` (Mono).
+- In any library, `new string(char[])`, which copies into a new array. Its empty result may be the
+  shared empty string, which has no characters to write back.
+
+The pin call is `String.GetRawStringData()` or `String.GetPinnableReference()`, as a MethodDef or a
+MemberRef. Methods with exception clauses are not rewritten.
+
+**When the proof fails:**
+- In CoreLib, the pinned `char&` keeps its existing -2 diagnostic. CoreLib writes are intentional, so
+  they are never dropped silently.
+- In other libraries, it keeps decision 0077's read-only copy. C# leaves writes through a pinned
+  string undefined.
 
 ## Related changes
 
@@ -49,9 +59,19 @@ not rewritten.
   Span element reads also accept a post-incremented index local and an index produced by a static
   one-argument call.
 
-## Not covered yet
+## Verification and limits
 
-No CLR comparison of a fresh-string pin at runtime is possible yet. The integer formatters' closure
-still stops later: CoreCLR at `TypeHandle.TypeHandleOf`, and Mono at the unbound internal
-`FastAllocateString`. `NumberBuffer` also needs a native `Span<byte>`. Stage 362 records the moved
-stops, and a runtime stage will follow once a formatter compiles end to end.
+Stage 399 compares the pinned write path with the x86 CLR in user code, with both shapes:
+- loop writes
+- writes made by a helper that receives the pointer
+- `Length` while pinned
+- nested pins
+- an empty string
+- reads after the unpin
+
+No CoreLib formatter runs end to end yet, because the integer formatters' closure stops later:
+- CoreCLR at `TypeHandle.TypeHandleOf`
+- Mono at the unbound internal `FastAllocateString`
+- `NumberBuffer`, which needs a native `Span<byte>`
+
+Stage 362 records those stops.
