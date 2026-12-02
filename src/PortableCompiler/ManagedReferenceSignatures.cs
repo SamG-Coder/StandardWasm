@@ -208,10 +208,74 @@ namespace PortableCompiler
             if (count < 0) return count;
             if (head[1] != 0x12) return -2;
             var arguments = new int[count];
-            int status = ReadArguments(bundle, image, layout, heaps, owner, next, end, 0, objects, 0, substitutions, arguments, null);
-            if (status < 0) return status;
+            // Only the self class's own base read takes the placeholder; bases reserved while its
+            // arguments resolve see a disarmed state.
+            bool self = bundle.SelfPlaceholder == -1 && bundle.SelfBaseOwner == owner;
+            if (bundle.SelfPlaceholder == -1) bundle.SelfPlaceholder = 0;
+            int placeholder = 0;
+            for (int i = 0; i < count; i++)
+            {
+                // CRTP: the class being reserved, named directly as a base argument, has no ID yet.
+                // Its base must precede it, so the argument is a placeholder until then.
+                if (self && NamesSelf(image, next, end, bundle.SelfBaseRow, bundle.SelfBaseArity))
+                {
+                    if (placeholder == 0)
+                    {
+                        if (bundle.SelfPlaceholders >= ObjectLayouts.MaxPlaceholders) return -2;
+                        placeholder = ObjectLayouts.FirstPlaceholder + bundle.SelfPlaceholders++;
+                    }
+                    arguments[i] = placeholder;
+                    continue;
+                }
+                int argument = Read(bundle, image, layout, heaps, owner, next, end, 0, objects, 0, substitutions, null);
+                if (argument < 0) return argument;
+                arguments[i] = argument;
+            }
             if (next[0] != end) return -1;
+            if (placeholder != 0)
+            {
+                var symbol = new int[2];
+                int status = AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, head[0], symbol);
+                if (status < 0) return status;
+                var identity = new int[2 + count];
+                identity[0] = symbol[0];
+                identity[1] = symbol[1];
+                for (int i = 0; i < count; i++) identity[2 + i] = arguments[i];
+                bundle.SelfPlaceholder = placeholder;
+                bundle.SelfBaseIdentity = identity;
+            }
             return BundleLayouts.ReserveParent(bundle, image, layout, heaps, owner, head[0], objects, arguments);
+        }
+
+        // The class itself at the cursor: `CLASS TypeDef(row)`, or for a generic class
+        // `GENERICINST CLASS TypeDef(row) n !0 .. !n-1` (its own parameters, so the same closed
+        // instantiation). The cursor advances past it when it matches.
+        private static bool NamesSelf(byte[] image, int[] cursor, int end, int row, int arity)
+        {
+            int at = cursor[0];
+            if (arity > 0)
+            {
+                if (at + 1 >= end || image[at] != 0x15) return false;
+                at++;
+            }
+            if (at >= end || image[at] != 0x12) return false;
+            var next = new int[1];
+            int coded = CompressedUnsigned(image, at + 1, end, next);
+            if (coded < 1 || (coded & 3) != 0 || coded >> 2 != row) return false;
+            at = next[0];
+            if (arity > 0)
+            {
+                if (CompressedUnsigned(image, at, end, next) != arity) return false;
+                at = next[0];
+                for (int i = 0; i < arity; i++)
+                {
+                    if (at >= end || image[at] != 0x13) return false;
+                    if (CompressedUnsigned(image, at + 1, end, next) != i) return false;
+                    at = next[0];
+                }
+            }
+            cursor[0] = at;
+            return true;
         }
 
         private static int ReadArguments(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
