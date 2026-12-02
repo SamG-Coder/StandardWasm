@@ -18,13 +18,13 @@ for (int i = 1; i < args.Length; i++)
         object? result = kernels.GetMethod(name)!.Invoke(null, inputs.Cast<object>().ToArray());
         cases.Add(new { name, row = Row(name), inputs, expected = ((int)result!).ToString() });
     }
-    foreach (string name in new[] { "First", "Weighted", "Terminator", "Measure", "Reverse", "Repeated", "Thrown", "ReadAfterCall", "SameFrame", "Nested", "Distinct", "ManyPins" })
+    foreach (string name in new[] { "First", "Weighted", "Terminator", "Measure", "Reverse", "Repeated", "Thrown", "ReadAfterCall", "SameFrame", "Nested", "Distinct", "ManyPins", "PinnedArray" })
         for (int selection = 0; selection <= 5; selection++) Run(name, selection);
     foreach (var (left, right) in new[] { (2, 3), (2, 2), (3, 5), (1, 2), (5, 5), (5, 2), (4, 1), (0, 2) })
         Run("Compare", left, right);
-    // Pinned arrays and element addresses stay diagnosed (#271, #273).
-    var rejects = new[] { new { name = "RejectArray", row = Row("RejectArray"), status = -2, offset = -1 },
-        new { name = "RejectElement", row = Row("RejectElement"), status = -2, offset = 2 } };
+    // Pinned element addresses stay diagnosed (#273). Pinned arrays compile since decision 0105
+    // (#374) and run above as PinnedArray.
+    var rejects = new[] { new { name = "RejectElement", row = Row("RejectElement"), status = -2, offset = 2 } };
     modules.Add(new { fixture, cases, rejects });
 }
 File.WriteAllText(Path.Combine(evidence, "oracle.json"), JsonSerializer.Serialize(new
