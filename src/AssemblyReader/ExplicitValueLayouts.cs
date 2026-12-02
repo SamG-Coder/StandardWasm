@@ -26,6 +26,8 @@ namespace PeLibrary
             return declared[0] == 0 && declared[1] <= MaxArrayElementSize ? (int)declared[1] : 0;
         }
 
+        // The narrow form returns the backing extent. The wide form (ExplicitSlotLayouts) returns the
+        // declared ClassLayout size, 0 when none, which the caller checks against the field extent.
         internal static int Read(byte[] image, int[] heaps, int[] methods, int row, int first, int[] offsets,
             bool wide = false)
         {
@@ -35,9 +37,9 @@ namespace PeLibrary
             int layout = ReadClassLayout(image, heaps, methods, counts, row, declared);
             if (layout < 0) return layout;
             uint pack = declared[0], size = declared[1];
-            if ((wide ? size != 0 : size > BackingBytes) ||
+            if ((wide ? size > MaxArrayElementSize : size > BackingBytes) ||
                 pack > 128 || (pack & (pack - 1)) != 0) return -2;
-            int extent = size == 0 ? BackingBytes : (int)size;
+            int extent = wide ? (int)size : size == 0 ? BackingBytes : (int)size;
 
             if (counts[16] == 0) return extent;
             int fields = MetadataTableRows.TableStart(heaps, methods, counts, 16);
