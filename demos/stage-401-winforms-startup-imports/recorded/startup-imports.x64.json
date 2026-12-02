@@ -1,0 +1,843 @@
+{
+ "recording": {
+  "recorded": "2026-12-02",
+  "windows": "10.0.26300 Windows 11 Home",
+  "sdk": "10.0.302",
+  "runtime": ".NET 10.0.10",
+  "pointerSize": 8,
+  "runs": 3,
+  "durationsMs": [
+   370,
+   616,
+   469
+  ],
+  "app": {
+   "file": "WinFormsReference.dll",
+   "sha256": "4396f631001e4bd54888b746e60faa428383a274b6be83507b46695f2fd925bb"
+  },
+  "method": "Stage 401 startup hook (GetProcAddress import slot) on a private desktop; first-use order up to the first Application.Idle"
+ },
+ "events": [
+  {
+   "marker": "hook-installed:1"
+  },
+  {
+   "marker": "assembly:System.Windows.Forms"
+  },
+  {
+   "marker": "assembly:System.Private.Windows.Core"
+  },
+  {
+   "marker": "assembly:System.Windows.Forms.Primitives"
+  },
+  {
+   "marker": "assembly:System.Collections.Concurrent"
+  },
+  {
+   "marker": "assembly:System.ComponentModel.Primitives"
+  },
+  {
+   "marker": "assembly:System.Private.Windows.GdiPlus"
+  },
+  {
+   "marker": "assembly:System.Drawing.Primitives"
+  },
+  {
+   "marker": "assembly:System.Collections.Specialized"
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetCurrentProcess",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetCurrentThread",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "DuplicateHandle",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetCurrentThreadId",
+   "found": true
+  },
+  {
+   "marker": "idle-subscribed"
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetModuleHandleW",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "CreateActCtxW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "RegisterWindowMessageW",
+   "found": true
+  },
+  {
+   "module": "ntdll.dll",
+   "entry": "RtlGetVersion",
+   "found": true
+  },
+  {
+   "module": "shcore.dll",
+   "entry": "GetProcessDpiAwareness",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetDpiForSystem",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "SetProcessDpiAwarenessContext",
+   "found": true
+  },
+  {
+   "marker": "assembly:System.ComponentModel.TypeConverter"
+  },
+  {
+   "marker": "assembly:System.Drawing.Common"
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetThreadDpiAwarenessContext",
+   "found": true
+  },
+  {
+   "marker": "assembly:Microsoft.Win32.Primitives"
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "LoadLibraryExW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "AdjustWindowRectEx",
+   "found": true
+  },
+  {
+   "marker": "assembly:System.ComponentModel.EventBasedAsync"
+  },
+  {
+   "marker": "assembly:System.Threading.Thread"
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetCurrentThreadId",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetTickCount64",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetCurrentActCtx",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "ActivateActCtx",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "GetStockObject",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetProcAddress",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "RegisterClassW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "AreDpiAwarenessContextsEqual",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetThreadDpiHostingBehavior",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "SetThreadDpiHostingBehavior",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "CreateWindowExW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "SetWindowLongPtrW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetWindowLongPtrW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "CallWindowProcW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetClientRect",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetWindowRect",
+   "found": true
+  },
+  {
+   "marker": "assembly:Accessibility"
+  },
+  {
+   "module": "user32.dll",
+   "entry": "SystemParametersInfoW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetParent",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "DeactivateActCtx",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetSystemMetrics",
+   "found": true
+  },
+  {
+   "marker": "assembly:System.ComponentModel"
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetDC",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdiplusStartup",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipCreateFontFromLogfontW",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetFontUnit",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetFontSize",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetFontStyle",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetFamily",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "ReleaseDC",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipCreateFromHDC",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetDpiY",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetFontHeight",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetEmHeight",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetLineSpacing",
+   "found": true
+  },
+  {
+   "marker": "assembly:System.Numerics.Vectors"
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipDeleteGraphics",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipCreateFont",
+   "found": true
+  },
+  {
+   "marker": "assembly:System.Memory"
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "CreateCompatibleDC",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetFamilyName",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "CreateFontIndirectW",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "SelectObject",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "GetTextMetricsW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "DrawTextExW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetSysColor",
+   "found": true
+  },
+  {
+   "marker": "assembly:Microsoft.Win32.SystemEvents"
+  },
+  {
+   "module": "bcrypt.dll",
+   "entry": "BCryptGenRandom",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "CreateEventExW",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "SetConsoleCtrlHandler",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetModuleHandleW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "RegisterClassW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "CreateWindowExW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "DefWindowProcW",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "SetEvent",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetMessageW",
+   "found": true
+  },
+  {
+   "module": "uxtheme.dll",
+   "entry": "IsAppThemed",
+   "found": true
+  },
+  {
+   "module": "uxtheme.dll",
+   "entry": "GetThemeAppProperties",
+   "found": true
+  },
+  {
+   "module": "uxtheme.dll",
+   "entry": "OpenThemeData",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "SetWindowTextW",
+   "found": true
+  },
+  {
+   "module": "kernel32.dll",
+   "entry": "GetStartupInfoW",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "GetDeviceCaps",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "CreateIconFromResourceEx",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetSystemMetricsForDpi",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetIconInfo",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "GetObjectW",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "DeleteObject",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "SendMessageW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetSystemMenu",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetWindowPlacement",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "EnableMenuItem",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetWindowTextLengthW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetWindowTextW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "SetWindowPos",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "RedrawWindow",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "ShowWindow",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetWindow",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "MapWindowPoints",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetClassInfoW",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetLogFontW",
+   "found": true
+  },
+  {
+   "marker": "assembly:System.Collections.NonGeneric"
+  },
+  {
+   "module": "user32.dll",
+   "entry": "PostMessageW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "InvalidateRect",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetFocus",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "SetFocus",
+   "found": true
+  },
+  {
+   "module": "ole32.dll",
+   "entry": "OleInitialize",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetKeyboardLayout",
+   "found": true
+  },
+  {
+   "module": "oleaut32.dll",
+   "entry": "LoadRegTypeLib",
+   "found": true
+  },
+  {
+   "module": "oleacc.dll",
+   "entry": "CreateStdAccessibleObject",
+   "found": true
+  },
+  {
+   "module": "ole32.dll",
+   "entry": "CoCreateInstance",
+   "found": true
+  },
+  {
+   "module": "ucrtbase.dll",
+   "entry": "_aligned_malloc",
+   "found": true
+  },
+  {
+   "module": "oleacc.dll",
+   "entry": "LresultFromObject",
+   "found": true
+  },
+  {
+   "module": "ole32.dll",
+   "entry": "PropVariantClear",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "SetTextColor",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "SetBkColor",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetSysColorBrush",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetKeyState",
+   "found": true
+  },
+  {
+   "module": "uiautomationcore.dll",
+   "entry": "UiaClientsAreListening",
+   "found": true
+  },
+  {
+   "module": "uiautomationcore.dll",
+   "entry": "UiaRaiseAutomationEvent",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "GetNearestColor",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "FillRect",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipSetPageUnit",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipCreateMatrix",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetWorldTransform",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetMatrixElements",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipDeleteMatrix",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipCreateRegion",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetClip",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipIsInfiniteRegion",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipDeleteRegion",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipSaveGraphics",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipRestoreGraphics",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "PeekMessageW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "GetMessageW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "TranslateMessage",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "DispatchMessageW",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "BeginPaint",
+   "found": true
+  },
+  {
+   "module": "user32.dll",
+   "entry": "EndPaint",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "GetObjectType",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "CreateCompatibleBitmap",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "GetDIBits",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "CreateDIBSection",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipTranslateWorldTransform",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipSetClipRect",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipCombineRegionRegion",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetRegionHRgn",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetDC",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "SaveDC",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "CreateRectRgn",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "GetClipRgn",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "SelectClipRgn",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "RestoreDC",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipReleaseDC",
+   "found": true
+  },
+  {
+   "module": "gdiplus.dll",
+   "entry": "GdipGetTextRenderingHint",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "SetTextAlign",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "SetBkMode",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "BitBlt",
+   "found": true
+  },
+  {
+   "module": "gdi32.dll",
+   "entry": "DeleteDC",
+   "found": true
+  },
+  {
+   "module": "uxtheme.dll",
+   "entry": "IsThemePartDefined",
+   "found": true
+  },
+  {
+   "module": "uxtheme.dll",
+   "entry": "IsThemeBackgroundPartiallyTransparent",
+   "found": true
+  },
+  {
+   "module": "uxtheme.dll",
+   "entry": "DrawThemeParentBackground",
+   "found": true
+  },
+  {
+   "module": "uxtheme.dll",
+   "entry": "DrawThemeBackground",
+   "found": true
+  },
+  {
+   "module": "uxtheme.dll",
+   "entry": "GetThemeBackgroundContentRect",
+   "found": true
+  },
+  {
+   "marker": "first-idle"
+  }
+ ]
+}
