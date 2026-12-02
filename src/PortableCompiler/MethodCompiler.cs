@@ -5353,6 +5353,29 @@ namespace PortableCompiler
                 if (blob < 0) return -1;
                 var nativeArity = new int[1];
                 int nativeResult = NativeIndirectImports.ReadResult(bundle, image, heaps, layout, blob, owner, objects, nativeArity);
+                // Decision 0148: any other unmanaged calli over ABI words splits on the pointer at run time:
+                // a table-2 slot ([UnmanagedCallersOnly] target) or a host token. The platform dynamic-export
+                // contract keeps its own route.
+                int convention = UnmanagedIndirectCalls.Convention(image, heaps, blob);
+                if (convention != 0 && nativeResult != NativeIndirectImports.DynamicUInt32)
+                {
+                    var wordTypes = new int[256];
+                    int wordArity = SignatureTypes.Read(bundle, image, heaps, blob, wordTypes, 0, 0, layout, objects, owner, context,
+                        unmanagedConvention: convention);
+                    if (wordArity >= 0 && UnmanagedIndirectCalls.IsWordShape(objects, wordTypes, wordArity))
+                    {
+                        int wordChain = RegisterPointerCarrier(pointers, wordTypes, wordArity, owner, context, owners, rows, contexts,
+                            arities, offsets, signatures, functions);
+                        if (wordChain < 0) return wordChain;
+                        if (pointers.Carriers[wordChain] == functions) functions++;
+                        records[slot] = BranchIl.CallUnmanagedIndirect;
+                        records[slot + 1] = pointers.Carriers[wordChain];
+                        records[slot + 3] = wordChain;
+                        records[slot + BranchIl.Width + 1] = nativeBase +
+                            UnmanagedIndirectCalls.RegisterImport(natives, convention, wordArity, wordTypes[0] != Void);
+                        continue;
+                    }
+                }
                 if (nativeResult < 0) return nativeResult;
                 if (nativeResult == NativeIndirectImports.DynamicUInt32)
                 {

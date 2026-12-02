@@ -350,7 +350,7 @@ namespace PortableCompiler
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
-                    kind == CallDynamicNative || kind == CallPinnedCharacterNative ||
+                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallUnmanagedIndirect ||
                     // Decision 0104: Collect marks from the root stack; finalizers can allocate and collect.
                     kind == GarbageCollectorCall && operand != GarbageCollectorMembers.KeepAlive ||
                     TypeInitializerWasm.HasFieldTrigger(kind, operand, fieldInitializers));
@@ -1339,6 +1339,50 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, Native, depth - 1));
                     used = FunctionPointerWasm.CallIndirect(code, used, frameShape[7], pointers, records[slot + 3]);
                     int returned = signatures[shape];
+                    if (returned != Void)
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
+                }
+                else if (kind == CallUnmanagedIndirect)
+                {
+                    // Decision 0148: [arguments, pointer] -> [result]. A table-2 slot is a guest
+                    // [UnmanagedCallersOnly] target whose lowered signature is the carrier's; any other
+                    // value is a host token, called with the operands as ABI words (decision 0107).
+                    int arity = arities[operand], shape = offsets[operand];
+                    int first = depth - arity - 1;
+                    int pointer = Spill(spills, maximum, spillFlags, Native, depth - 1);
+                    int returned = signatures[shape];
+                    used = UnmanagedIndirectCalls.WriteGuestTest(code, used, pointer);
+                    code[used++] = 0x04; // if
+                    if (returned == Void) code[used++] = 0x40;
+                    else used = WasmBinary.ValueType(code, used, returned);
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        int source = states[state + argument];
+                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
+                    }
+                    used = Local(code, used, 0x20, pointer);
+                    used = FunctionPointerWasm.CallIndirect(code, used, frameShape[7], pointers, records[slot + 3]);
+                    code[used++] = 0x05; // else: the host token and its words
+                    used = Local(code, used, 0x20, pointer);
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        int source = states[state + argument], target = signatures[shape + 1 + i];
+                        int spill = Spill(spills, maximum, spillFlags, source, argument);
+                        if (IsNativeWordValue(objects, target))
+                        {
+                            // A null wrapper representation is the default value, whose field is zero.
+                            used = ValueFieldsWasm.Materialize(code, used, target, spill);
+                            used = Gc(code, used, 2, target); // struct.get
+                            code[used++] = 0;
+                        }
+                        else used = LoadOperand(code, used, spill, source, target);
+                    }
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, records[slot + BranchIl.Width + 1]);
+                    if (returned != Void && IsNativeWordValue(objects, returned)) used = Gc(code, used, 0, returned); // struct.new
+                    code[used++] = 0x0b; // end if
                     if (returned != Void)
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
                 }
