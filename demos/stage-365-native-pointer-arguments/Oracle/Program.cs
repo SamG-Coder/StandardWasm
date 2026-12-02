@@ -20,7 +20,7 @@ foreach (string name in new[] { "FileTimeToDate", "FileTimeEpoch", "FileTimeLarg
     "SystemTimeToFile", "SystemTimeIgnoresWeekday", "RoundTrip", "SystemTimeMonth13", "SystemTimeNonLeapDay",
     "SystemTimeHour24", "SystemTimeYear1600", "SystemTimeMilliseconds1000", "StringLengthOfFixedString",
     "StringLengthOfFixedBuffer", "StringLengthOfStackalloc", "CopyBetweenFixedBuffers", "CopyFromFixedString", "CopyIntoFixedBuffer",
-    "CopyStruct", "CopyPointer", "NullPointers" })
+    "CopyStruct", "CopyPointer", "NullPointers", "CharacterPointer" })
 {
     MethodInfo method = kernels.GetMethod(name)!;
     cases.Add(new { name, row = method.MetadataToken & 0xffffff, expected = method.Invoke(null, null)!.ToString() });
@@ -28,7 +28,7 @@ foreach (string name in new[] { "FileTimeToDate", "FileTimeEpoch", "FileTimeLarg
 // Signatures this step does not lower stay a located -2 at the P/Invoke itself. The CLR still
 // runs each kernel, so the fixture is ordinary code on both sides.
 foreach (string name in new[] { "ByReference", "ReadOnlyReference", "ByteArray", "AnsiString", "DelegateArgument",
-    "BooleanArgument", "CharacterArgument", "StructByValue", "BooleanPointer", "CharacterPointer", "PackedPointer",
+    "BooleanArgument", "CharacterArgument", "StructByValue", "BooleanPointer", "PackedPointer",
     "AutoLayoutPointer" })
 {
     MethodInfo method = kernels.GetMethod(name)!;

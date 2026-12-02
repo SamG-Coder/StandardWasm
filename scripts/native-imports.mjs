@@ -200,6 +200,16 @@ function stringLength(state, text) {
     return end - start;
 }
 
+// C wcslen over memory 0: UTF-16 units up to the terminating NUL unit (char* since #206). Running
+// past the end of memory is the access violation above.
+function wideStringLength(state, text) {
+    const bytes = nativeBytes(state, text, 2);
+    const view = new DataView(bytes.buffer);
+    for (let at = text >>> 0; at + 2 <= bytes.length; at += 2)
+        if (view.getUint16(at, true) === 0) return (at - (text >>> 0)) / 2;
+    throw Error("StandardWasm: access violation at native address " + bytes.length);
+}
+
 // C memcpy: copies count bytes and returns the destination. Zero bytes touch neither pointer, so
 // null operands are allowed then, as in ucrtbase. Overlapping ranges are undefined in C; this
 // copy behaves like memmove.
@@ -218,6 +228,7 @@ export const windowsPointers = Object.freeze({
     "kernel32!FileTimeToSystemTime": fileTimeToSystemTime,
     "kernel32!SystemTimeToFileTime": systemTimeToFileTime,
     "ucrtbase!strlen": stringLength,
+    "ucrtbase!wcslen": wideStringLength,
     "ucrtbase!memcpy": memoryCopy,
 });
 

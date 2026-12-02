@@ -306,16 +306,19 @@ namespace PortableCompiler
         // The type after an ELEMENT_TYPE_PTR. Admitted: void, the integer and floating-point
         // primitives, IntPtr/UIntPtr, another pointer, and a value type defined in the same
         // assembly whose sequential layout NativeValueLayouts measures exactly as the x86 CLR
-        // does (Stage 143). bool* and char* stay -2: Win32 declarations usually mean a 4-byte BOOL*
-        // or a wide string there, and nothing needs them yet. Custom modifiers, function pointers,
-        // generic instances, value types from other assemblies, and Pack/Size or auto-layout
-        // structs are -2 too.
+        // does (Stage 143). char* is admitted too (lane E, #206): a char is one UTF-16 unit in both
+        // the CLR and Wasm, the CLR passes the caller's address unchanged, and the callee reads
+        // UTF-16 there (CoreLib's System.Globalization.Native buffers, ucrtbase wcslen). bool* stays
+        // -2: Win32 declarations usually mean a 4-byte BOOL* there. Custom modifiers, function
+        // pointers, generic instances, value types from other assemblies, and Pack/Size or
+        // auto-layout structs are -2 too.
         private static int Pointee(byte[] image, int end, int[] cursor, int depth)
         {
             if (cursor[0] >= end) return -1;
             if (depth > 8) return -2;
             int element = image[cursor[0]++];
             if (element == 0x01) return 0;                                       // void*
+            if (element == 0x03) return 0;                                       // char*: UTF-16 units
             if (element == 0x0f) return Pointee(image, end, cursor, depth + 1);  // T**
             if (element == 0x11)                                                 // VALUETYPE TypeDefOrRef
             {
