@@ -11,5 +11,6 @@ await runGdiPlusStage({
             "InterpolationMode 7 (prefiltered Bicubic/HighQuality) is not implemented"
     },
     summary: "bitmap formats and metadata, premultiply/unpremultiply conversions, caller scan0, LockBits in every format pair, " +
-        "drawing into bitmaps and their DCs, unscaled, nearest-neighbor and bilinear DrawImage, the HBITMAP round trip and RotateFlip"
+        "drawing into bitmaps and their DCs, unscaled, nearest-neighbor and bilinear DrawImage, the HBITMAP round trip, RotateFlip, ImageAttributes " +
+        "color matrices, keys, remaps and wrap modes, texture brushes and property items"
 });
