@@ -351,7 +351,15 @@ namespace PortableCompiler
                 // Decision 0148: a bound on another closed interface, such as
                 // IDigitParser<TInteger> where TInteger : INumber<TInteger> (CoreLib's
                 // IBinaryIntegerParseAndFormatInfo<TSelf> shape), must hold for the
-                // argument. An unproven bound is a diagnostic, not "not an interface".
+                // argument. An unproven bound is a diagnostic, not "not an interface". The other
+                // interface is validated in turn within the same depth bound
+                // (IHexOrBinaryParser<TInteger> requires IBinaryIntegerParseAndFormatInfo<TInteger>;
+                // folded in from lane A's ParseBinaryInteger pass).
+                if (!Same(required, identity))
+                {
+                    int nested = ValidateInterface(bundle, objects, required, depth + 1);
+                    if (nested <= 0) return nested < 0 ? nested : -2;
+                }
                 int proof = Implements(bundle, objects, args[parameter[0]], required, depth + 1);
                 if (proof <= 0) return proof < 0 ? proof : -2;
             }

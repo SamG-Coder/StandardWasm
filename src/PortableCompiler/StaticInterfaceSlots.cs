@@ -223,7 +223,10 @@ namespace PortableCompiler
             int flags = MethodDefinitions.ReadColumn(image, layout, row, 2), access = flags & 7;
             // static (0x10) and virtual (0x40). A static abstract slot also sets 0x400; a static
             // virtual slot (C# 11 `static virtual`, such as INumber<TSelf>.Min) has a default body.
-            return (flags & 0x50) == 0x50 && (access == 6 || sameAssembly && access == 3);
+            // Within one assembly, family access (protected static abstract
+            // TryConvertToTruncating) is also callable: the verified caller implements the
+            // interface (from lane A's ParseBinaryInteger pass).
+            return (flags & 0x50) == 0x50 && (access == 6 || sameAssembly && access >= 3 && access <= 5);
         }
 
         private static int FindImplementation(BundleImages bundle, int[] objects, int[] contract,

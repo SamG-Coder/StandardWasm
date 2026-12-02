@@ -3000,9 +3000,12 @@ namespace PortableCompiler
                         var genericHeaps = new int[8];
                         if (CompressedTables.FindWithHeaps(genericImage, genericLayout, genericHeaps) < 0) return -1;
                         var deferred = new int[8];
+                        var constructors = new int[genericTypes.Length];
                         int constraints = GenericParameters.Check(genericImage, genericHeaps, genericLayout, row,
-                            genericTypes, objects, deferred, method: true);
+                            genericTypes, objects, deferred, method: true, constructors: constructors);
                         if (constraints < 0) return constraints;
+                        int constructed = GenericConstructorConstraints.Check(bundle, objects, genericTypes, constructors);
+                        if (constructed < 0) return constructed;
                         if (constraints != 0)
                         {
                             constraints = BundleConstraints.Check(bundle, genericImage, genericLayout, genericHeaps,
