@@ -5,7 +5,7 @@ export function gdiAssets(route, stage) {
     return [
         ...["gdi-host", "gdi-region", "gdi-backend-canvas", "text-host", "gdi-glyphs", "gdi-drawtext", "uxtheme-host", "gdiplus-host", "gdiplus-raster", "gdiplus-images"].map(name =>
             [route + "/" + name + ".mjs", ["text/javascript", join(stage, name + ".mjs")]]),
-        ...["gdi-font-metrics", "gdi-glyphs", "uxtheme-aero"].map(name =>
+        ...["gdi-font-metrics", "gdi-glyphs", "uxtheme-aero", "system-icons"].map(name =>
             [route + "/" + name + ".json", ["application/json", join(stage, name + ".json")]])
     ];
 }
