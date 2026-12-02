@@ -55,13 +55,30 @@ namespace PortableCompiler
             }
             status = ObjectLayouts.ReadShape(image, heaps, layout, row, shape, valueType);
             if (status != 0) return status;
-            int parent = 0;
+            int parent = 0, placeholder = 0;
             if (shape[3] != 0)
             {
                 int baseType = shape[3];
+                // One self-referential base at a time; a nested one keeps the bounded recursion.
+                bool selfBase = (baseType & 3) == 2 && !valueType && bundle.SelfBaseOwner < 0;
+                if (selfBase)
+                {
+                    bundle.SelfBaseOwner = owner;
+                    bundle.SelfBaseRow = row;
+                    bundle.SelfBaseArity = arguments.Length;
+                    bundle.SelfPlaceholder = -1; // Armed for this class's own ReserveBase only.
+                }
                 parent = (baseType & 3) == 2
                     ? ManagedReferenceSignatures.ReserveBase(bundle, image, layout, heaps, owner, baseType >> 2, objects, arguments)
                     : ReserveParent(bundle, image, layout, heaps, owner, baseType, objects, new int[0]);
+                if (selfBase)
+                {
+                    placeholder = bundle.SelfPlaceholder > 0 ? bundle.SelfPlaceholder : 0;
+                    bundle.SelfBaseOwner = -1;
+                    bundle.SelfBaseRow = 0;
+                    bundle.SelfPlaceholder = 0;
+                    bundle.SelfBaseIdentity = null;
+                }
                 if (parent < 0) return parent;
                 if (parent != 0 && (ObjectLayouts.IsSealed(objects, parent) || ObjectLayouts.IsInterface(objects, parent)))
                     return -2;
@@ -73,10 +90,15 @@ namespace PortableCompiler
             // this class after the argument's own nominal identity is available.
             int known = ObjectLayouts.Find(objects, owner, row, arguments);
             if (known != 0)
+            {
+                if (placeholder != 0) ObjectLayouts.ReplaceArgument(objects, placeholder, known);
                 return ObjectLayouts.Parent(objects, known) == parent && ObjectLayouts.IsValueType(objects, known) == valueType ? known : -2;
+            }
 
-            // Reserve the parent before the child in the Wasm recursive type group.
+            // Reserve the parent before the child in the Wasm recursive type group. A self argument
+            // of that parent becomes this class's ID once it exists.
             int reserved = ObjectLayouts.Reserve(objects, owner, row, shape, parent, arguments);
+            if (placeholder != 0 && reserved > 0) ObjectLayouts.ReplaceArgument(objects, placeholder, reserved);
             int descriptor = reserved >= ObjectLayouts.FirstClass && arguments.Length == 0 ? CoreDescriptorKind(image, heaps, layout, row) : 0;
             if (descriptor != 0) ObjectLayouts.MarkTypeReference(objects, reserved, descriptor);
             return reserved;
