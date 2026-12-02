@@ -11,6 +11,7 @@
 // the launch's ICU sidecar (createIcuSidecar, lane B) for System.Globalization.Native (decision 0123).
 // Every launch also answers CoreCLR's EventPipe provider QCalls with no trace session (decision 0140).
 import { windowsPointers } from "../../scripts/native-imports.mjs";
+import { createAccessibilityRegistry } from "./accessibility-host.mjs";
 import { createAdvapiRegistry } from "./advapi-host.mjs";
 import { createCommonControlsRegistry } from "./comctl-host.mjs";
 import { createEventPipeRegistry } from "./eventpipe-host.mjs";
@@ -27,5 +28,5 @@ export function createPlatformServices({ windows, apartment = "sta", registry, f
     return { ...windowsPointers, ...createKernel32Registry({ windows, culture }), ...createOleRegistry({ apartment }),
         ...createAdvapiRegistry(registry ? { snapshot: registry } : {}), ...createFileRegistry({ filesystem }),
         ...createCommonControlsRegistry(), ...createImmRegistry({ windows }),
-        ...createSessionNotificationRegistry({ windows }), ...createGlobalizationRegistry({ icu }), ...createEventPipeRegistry(), ...createShellRegistry() };
+        ...createSessionNotificationRegistry({ windows }), ...createGlobalizationRegistry({ icu }), ...createEventPipeRegistry(), ...createShellRegistry(), ...createAccessibilityRegistry() };
 }
