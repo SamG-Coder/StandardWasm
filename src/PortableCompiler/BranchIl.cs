@@ -159,6 +159,8 @@ namespace PortableCompiler
         internal const int NativeSpanPointer = 466;
         // Lane B records take ids 470-479 (#273).
         internal const int NativeByteSpan = 470, ReadOnlyCharacterArraySpan = 471, NativeInt32Span = 472;
+        // SequenceEqual/StartsWith/EndsWith of two char spans, operand = mode.
+        internal const int CompareCharacterSpans = 476;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].

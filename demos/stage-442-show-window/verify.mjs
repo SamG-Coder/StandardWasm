@@ -184,7 +184,7 @@ const flags = value => "flags:" + value;
 const liveSteps = [
     ["SW_SHOW on a hidden top-level window activates it (documented)", 5, 0, [
         "P 18 1 0", `P 46 0 ${flags(0x43)}`, `P 46 0 ${flags(0x03)}`, "P 1c 1 thread", "P 86 1 zero", "P 6 1 zero",
-        "P 281 1 -1073741809", "P 282 2 0", "P 7 zero 0", `P 47 0 ${flags(0x1847)}`, "get P f"], { visible: 1, active: "P", notified: ["P show"], presented: true }],
+        "P 281 1 -1073741809", "P 282 2 0", "P 7 zero 0", "P 85 1 0", `P 47 0 ${flags(0x1847)}`, "get P f"], { visible: 1, active: "P", notified: ["P show"], presented: true }],
     ["SW_SHOW again does nothing", 5, 24, ["get P f"], { visible: 1, active: "P", notified: [], presented: true }]
 ];
 

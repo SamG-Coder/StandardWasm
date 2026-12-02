@@ -5,6 +5,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- The SDK queries git and records the commit twice: in AssemblyInformationalVersion, and
+         in the PDB's Source Link map, whose ID the assembly's debug directory carries. Every new
+         commit therefore changed this assembly's bytes without changing any source.
+         scripts/build-cache.mjs keys on sources, so it then skipped Verify's build, and Verify's
+         copy of this assembly no longer matched the fresh publish ("must use the original
+         managed assembly", #425). Without the git query, the bytes depend only on the inputs
+         the cache hashes. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Caption.txt" />

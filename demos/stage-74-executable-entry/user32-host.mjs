@@ -5,6 +5,7 @@ import { createSystemMetricsRegistry } from "./system-metrics.mjs";
 import { createCursorRegistry } from "./window-cursor.mjs";
 import { createWindowGeometry } from "./window-geometry.mjs";
 import { createWindowShow } from "./window-show.mjs";
+import { createWindowFrame } from "./window-frame.mjs";
 import { threadMessageQueue, writeMessage } from "./window-messages.mjs";
 import { createDefaultWindowProcedure } from "./window-state.mjs";
 
@@ -118,6 +119,10 @@ export function createUser32Registry(windows) {
     const setError = state => error => { state.system = error; };
     const mouse = mouseState(windows);
     const show = createWindowShow(windows);
+    const frame = createWindowFrame(windows);
+    // Stage 445: the move/size loop positions windows through the geometry host's SetWindowPos.
+    mouse.useSetWindowPosition((hwnd, x, y, width, height, flags) =>
+        geometry.entries["user32!SetWindowPos"]({ memory: windows.guestMemory(), system: 0 }, hwnd, 0, x, y, width, height, flags));
     return {
         ...geometry.entries,
         // Stage 440: mouse capture and tracking, coordinates, cursors and the mouse metrics.
@@ -128,6 +133,8 @@ export function createUser32Registry(windows) {
         ...createActivationRegistry(windows),
         // Stage 442: ShowWindow, and SetWindowPos with SWP_SHOWWINDOW/SWP_HIDEWINDOW.
         ...show.entries,
+        // Stage 443: AdjustWindowRectEx at 96 DPI.
+        ...frame.entries,
         "user32!SetWindowPos"(state, hwnd, after, x, y, width, height, flags) {
             if (show.handlesSetWindowPos(flags)) return show.setWindowPosVisibility(state, hwnd, flags);
             return geometry.entries["user32!SetWindowPos"](state, hwnd, after, x, y, width, height, flags);
@@ -152,6 +159,12 @@ export function createUser32Registry(windows) {
         // Geometry and destruction messages first, then the Stage 201 creation defaults, which
         // diagnose any other message.
         "user32!DefWindowProcW"(state, hwnd, message, wParam, lParam) {
+            // Stage 443: the frame's WM_NCCALCSIZE, WM_SYSCOMMAND and WM_CLOSE come first.
+            if (windows.hasWindow(hwnd)) {
+                const framed = frame.defaultMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0,
+                    target => geometry.entries["user32!DestroyWindow"](state, target));
+                if (framed !== undefined) return framed;
+            }
             const handled = geometry.defaultGeometryMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
             if (handled !== undefined) return handled;
             if (windows.hasWindow(hwnd)) {
