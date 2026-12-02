@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-// Stage 442 (#329 lane C3, decision 0128): ShowWindow, visibility and SetWindowPos show/hide,
+// Stage 442 (#329 lane C3, decision 0132): ShowWindow, visibility and SetWindowPos show/hide,
 // declared with the CsWin32 shapes WinForms uses (decision 0107 words).
 public static unsafe class ShowVisibility
 {

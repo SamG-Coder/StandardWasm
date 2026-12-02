@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-// Stage 443 (#329 lane C3, decision 0129): the non-client frame. Frame metrics, AdjustWindowRectEx
+// Stage 443 (#329 lane C3, decision 0133): the non-client frame. Frame metrics, AdjustWindowRectEx
 // and DefWindowProcW's non-client messages, declared with the CsWin32 shapes WinForms uses.
 public static unsafe class WindowFrame
 {

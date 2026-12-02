@@ -2,7 +2,7 @@
 
 Run `npm run demo -- stage-442-show-window` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge, with a self-hosted or natively built compiler (`STANDARDWASM_COMPILER_PATH`).
 
-Part of #329 lane C (lane C3), [decision 0128](../../docs/decisions/0128-show-window.md). The host side is `window-show.mjs` in `demos/stage-74-executable-entry/`. It builds on Stage 441's activation.
+Part of #329 lane C (lane C3), [decision 0132](../../docs/decisions/0132-show-window.md). The host side is `window-show.mjs` in `demos/stage-74-executable-entry/`. It builds on Stage 441's activation.
 
 The fixture declares `ShowWindow(HWND, SHOW_WINDOW_CMD)`, `IsWindowVisible`, `IsIconic`, `IsZoomed`, `GetActiveWindow`, `SetWindowPos` (with WinForms' `SET_WINDOW_POS_FLAGS`), `PeekMessageW` and `DefWindowProcW` with the CsWin32 shapes WinForms uses.
 
@@ -38,7 +38,7 @@ For `SW_SHOWNA`, two values depend on other applications' windows, so the replay
 2. the activation
 3. `WM_WINDOWPOSCHANGED` with `0x1847`
 
-A launch window that becomes visible on the screen is invalidated with an erase request, so the guest's next retrieval synthesizes `WM_PAINT`. Edge checks both on a shown 300×200 popup.
+A launch window that becomes visible on the screen is invalidated with an erase request, so the guest's next retrieval synthesizes `WM_PAINT`. A top-level window's show or hide is also reported to lane D's presenter as `show`/`hide` through the window-manager adapter (Stage 444). Edge checks all three on a shown 300×200 popup.
 
 ## Not covered yet
 

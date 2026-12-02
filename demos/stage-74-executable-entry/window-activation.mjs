@@ -1,4 +1,4 @@
-// Stage 441 (#329 lane C3, decision 0127): DefWindowProcW's activation and focus defaults, the
+// Stage 441 (#329 lane C3, decision 0131): DefWindowProcW's activation and focus defaults, the
 // IME status notifications that follow focus, and the foreground state of the launch. The
 // activation sequence itself lives in window-state.mjs (activate, changeFocus), which every path
 // to activation goes through.

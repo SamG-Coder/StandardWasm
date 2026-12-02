@@ -1,7 +1,7 @@
-# 0129 · The browser-drawn window frame
+# 0133 · The browser-drawn window frame
 
 Status: proposed by lane C3 of #329, Stage 443. It builds on decisions 0116 (window DCs from lane D's GDI
-host), 0126 (mouse input) and 0128 (ShowWindow).
+host), 0126 (mouse input) and 0132 (ShowWindow).
 
 ## Problem
 

@@ -17,8 +17,9 @@ const childStyle = 0x40000000, clipChildrenStyle = 0x02000000;
 
 const shared = new WeakMap();
 
-// Stage 443: the launch's one set of window surfaces, so the client DCs (display-context.mjs), the
-// browser-drawn frame (window-frame.mjs) and lane D's presenter all use the same pixels.
+// The launch's one set of window surfaces, so the client DCs (display-context.mjs), lane D's presenter
+// (decision 0128, window-adapter.mjs) and the browser-drawn frame (window-frame.mjs, Stage 443) use
+// the same pixels.
 export function sharedWindowSurfaces(windows) {
     let surfaces = shared.get(windows);
     if (!surfaces) shared.set(windows, surfaces = createWindowSurfaces(windows));

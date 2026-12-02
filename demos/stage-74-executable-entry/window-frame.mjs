@@ -3,7 +3,7 @@ import { addSystemMetrics } from "./system-metrics.mjs";
 import { getNonClientInsets } from "./window-rect.mjs";
 import { sharedWindowSurfaces } from "./window-surfaces.mjs";
 
-// Stage 443 (#329 lane C3, decision 0129): the non-client frame of captioned windows at 96 DPI.
+// Stage 443 (#329 lane C3, decision 0133): the non-client frame of captioned windows at 96 DPI.
 //
 // Recorded (the Stage 443 Windows x86 oracle: hidden windows at (-32000, -32000), a DPI-unaware
 // process):

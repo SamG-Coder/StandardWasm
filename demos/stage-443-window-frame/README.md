@@ -2,7 +2,7 @@
 
 Run `npm run demo -- stage-443-window-frame` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge, with a self-hosted or natively built compiler (`STANDARDWASM_COMPILER_PATH`).
 
-Part of #329 lane C (lane C3), [decision 0129](../../docs/decisions/0129-browser-window-frame.md). The host side is `window-frame.mjs` and the shared window surfaces in `window-surfaces.mjs`, in `demos/stage-74-executable-entry/`. Drawing goes through lane D's GDI host.
+Part of #329 lane C (lane C3), [decision 0133](../../docs/decisions/0133-browser-window-frame.md). The host side is `window-frame.mjs` and the shared window surfaces in `window-surfaces.mjs`, in `demos/stage-74-executable-entry/`. Drawing goes through lane D's GDI host.
 
 The fixture declares `GetSystemMetrics`, `AdjustWindowRectEx` and `DefWindowProcW` with the CsWin32 shapes WinForms uses.
 

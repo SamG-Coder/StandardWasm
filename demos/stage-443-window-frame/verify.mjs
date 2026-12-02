@@ -8,7 +8,7 @@ import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 443 (#329 lane C3, decision 0129): the non-client frame. Edge replays the Windows x86 oracle,
+// Stage 443 (#329 lane C3, decision 0133): the non-client frame. Edge replays the Windows x86 oracle,
 // recorded once with hidden windows at -32000 in a DPI-unaware process: the frame metrics,
 // AdjustWindowRectEx, DefWindowProcW(WM_NCCALCSIZE), WM_NCHITTEST over a dense grid of five framed
 // styles and every row of three fixed-frame heights, and WM_SYSCOMMAND(SC_CLOSE).
@@ -65,7 +65,7 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
         if (!imports.includes("native:USER32.dll/" + name)) throw Error("Expected a typed user32 import for " + name);
     return { results: await replay(), drawn: await drawn() };
 
-    // Documented design (decision 0129): a shown 300x200 WS_OVERLAPPEDWINDOW at the screen origin,
+    // Documented design (decision 0133): a shown 300x200 WS_OVERLAPPEDWINDOW at the screen origin,
     // painted through DefWindowProcW(WM_NCPAINT), then WM_NCACTIVATE(TRUE); the pixels are read back
     // from the launch's shared window surface.
     async function drawn() {
