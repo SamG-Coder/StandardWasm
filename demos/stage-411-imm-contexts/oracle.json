@@ -1,0 +1,515 @@
+{
+ "fixtureSources": "33e77309f546dbc93ad8471a1bbc85701e7842429a8f666b247689b24ad10076",
+ "clr": "10.0.10",
+ "os": "Microsoft Windows 10.0.26300",
+ "architecture": "X86",
+ "operations": [
+  {
+   "kind": "get",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": "ctx1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": "ctx1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "w2"
+   ],
+   "expected": {
+    "value": "ctx1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "release",
+   "args": [
+    "w1",
+    "ctx1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "release",
+   "args": [
+    "w1",
+    "bogus"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "getOpen",
+   "args": [
+    "ctx1"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "getConversion",
+   "args": [
+    "ctx1"
+   ],
+   "expected": {
+    "value": 524305,
+    "error": 0
+   }
+  },
+  {
+   "kind": "setOpen",
+   "args": [
+    "ctx1",
+    "1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "getOpen",
+   "args": [
+    "ctx1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "setOpen",
+   "args": [
+    "ctx1",
+    "0"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "setConversion",
+   "args": [
+    "ctx1",
+    "9",
+    "1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "getConversion",
+   "args": [
+    "ctx1"
+   ],
+   "expected": {
+    "value": 65681,
+    "error": 0
+   }
+  },
+  {
+   "kind": "setConversion",
+   "args": [
+    "ctx1",
+    "1",
+    "8"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "notify",
+   "args": [
+    "ctx1",
+    "21",
+    "4"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "notify",
+   "args": [
+    "ctx1",
+    "21",
+    "1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "notify",
+   "args": [
+    "ctx1",
+    "153",
+    "0"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "create",
+   "args": [],
+   "expected": {
+    "value": "ctx2",
+    "error": 0
+   }
+  },
+  {
+   "kind": "getOpen",
+   "args": [
+    "ctx2"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "getConversion",
+   "args": [
+    "ctx2"
+   ],
+   "expected": {
+    "value": 524305,
+    "error": 0
+   }
+  },
+  {
+   "kind": "associate",
+   "args": [
+    "w1",
+    "ctx2"
+   ],
+   "expected": {
+    "value": "ctx1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": "ctx2",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "w2"
+   ],
+   "expected": {
+    "value": "ctx1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "associate",
+   "args": [
+    "w1",
+    "null"
+   ],
+   "expected": {
+    "value": "ctx2",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": "null",
+    "error": 0
+   }
+  },
+  {
+   "kind": "associate",
+   "args": [
+    "w1",
+    "ctx1"
+   ],
+   "expected": {
+    "value": "null",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": "ctx1",
+    "error": 0
+   }
+  },
+  {
+   "kind": "destroy",
+   "args": [
+    "ctx2"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "destroy",
+   "args": [
+    "ctx2"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 6
+   }
+  },
+  {
+   "kind": "destroy",
+   "args": [
+    "ctx1"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "getOpen",
+   "args": [
+    "bogus"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 6
+   }
+  },
+  {
+   "kind": "setOpen",
+   "args": [
+    "bogus",
+    "1"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 6
+   }
+  },
+  {
+   "kind": "getConversion",
+   "args": [
+    "bogus"
+   ],
+   "expected": {
+    "value": 268435440,
+    "error": 6
+   }
+  },
+  {
+   "kind": "setConversion",
+   "args": [
+    "bogus",
+    "1",
+    "8"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 6
+   }
+  },
+  {
+   "kind": "notify",
+   "args": [
+    "bogus",
+    "21",
+    "4"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 6
+   }
+  },
+  {
+   "kind": "associate",
+   "args": [
+    "w1",
+    "bogus"
+   ],
+   "expected": {
+    "value": "null",
+    "error": 6
+   }
+  },
+  {
+   "kind": "getOpen",
+   "args": [
+    "null"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "getConversion",
+   "args": [
+    "null"
+   ],
+   "expected": {
+    "value": 268435440,
+    "error": 0
+   }
+  },
+  {
+   "kind": "notify",
+   "args": [
+    "null",
+    "21",
+    "4"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "destroy",
+   "args": [
+    "null"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 6
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "zero"
+   ],
+   "expected": {
+    "value": "null",
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "bogusWindow"
+   ],
+   "expected": {
+    "value": "null",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "associate",
+   "args": [
+    "zero",
+    "null"
+   ],
+   "expected": {
+    "value": "null",
+    "error": 0
+   }
+  },
+  {
+   "kind": "associate",
+   "args": [
+    "bogusWindow",
+    "null"
+   ],
+   "expected": {
+    "value": "null",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "release",
+   "args": [
+    "zero",
+    "null"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "destroyWindow",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "w1"
+   ],
+   "expected": {
+    "value": "null",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "associate",
+   "args": [
+    "w1",
+    "ctx1"
+   ],
+   "expected": {
+    "value": "null",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "get",
+   "args": [
+    "w2"
+   ],
+   "expected": {
+    "value": "ctx1",
+    "error": 0
+   }
+  }
+ ]
+}
