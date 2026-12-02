@@ -73,7 +73,12 @@ export function createPresenterSource({ adapter, post }) {
                 for (const window of scene()) {
                     if (!window.visible) continue;
                     const surface = adapter.windowSurface(window.hwnd);
-                    if (surface && dirty.has(surface)) { sendFrame(window.hwnd); dirty.delete(surface); }
+                    if (surface && dirty.has(surface)) {
+                        sendFrame(window.hwnd);
+                        dirty.delete(surface);
+                        // The page now has this size; the scene sync below must not resend it.
+                        shown.set(window.hwnd, surface.width + "x" + surface.height);
+                    }
                 }
                 dirty.clear();
             }
