@@ -3,6 +3,8 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Icon and cursor resources for the LoadIconW/LoadImageW(hInstance) kernels; regenerate with make-icon-resources.mjs. -->
+    <Win32Resource>IconResources.res</Win32Resource>
   </PropertyGroup>
   <ItemGroup>
     <!-- gdi32/user32 and Canvas from Stage 380, gdiplus from Stage 450, icon entries from Stage 480. -->

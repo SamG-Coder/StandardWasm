@@ -1,0 +1,187 @@
+{
+ "operations": [
+  {
+   "call": "Register",
+   "args": []
+  },
+  {
+   "call": "SamePointer",
+   "args": []
+  },
+  {
+   "call": "DistinctPointer",
+   "args": []
+  },
+  {
+   "call": "NullDelegate",
+   "args": []
+  },
+  {
+   "call": "ClassInfoProcedure",
+   "args": []
+  },
+  {
+   "call": "Create",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Create",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32769,
+    20,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    32770,
+    30,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32773,
+    1,
+    2
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Post",
+   "args": [
+    1,
+    32769,
+    4,
+    0
+   ]
+  },
+  {
+   "call": "PumpOne",
+   "args": []
+  },
+  {
+   "call": "Post",
+   "args": [
+    2,
+    32771,
+    2,
+    0
+   ]
+  },
+  {
+   "call": "PumpOne",
+   "args": []
+  },
+  {
+   "call": "PumpOne",
+   "args": []
+  },
+  {
+   "call": "PumpOne",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Subclass",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32769,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32772,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32773,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Post",
+   "args": [
+    1,
+    32769,
+    2,
+    0
+   ]
+  },
+  {
+   "call": "PumpOne",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    32770,
+    5,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Unsubclass",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    1,
+    32769,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  }
+ ]
+}
