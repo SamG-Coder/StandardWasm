@@ -1,0 +1,1162 @@
+{
+ "fixtureSources": "031604190ecf75ca4f577768f46d0ae9e71e55614fcecfcb5a14539f34a27f22",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "drain"
+  },
+  {
+   "kind": "status",
+   "flags": 1279,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32769,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "status",
+   "flags": 1279,
+   "expected": {
+    "result": 524296
+   }
+  },
+  {
+   "kind": "status",
+   "flags": 1279,
+   "expected": {
+    "result": 524288
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 4,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32770,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "status",
+   "flags": 16,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 16,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 8,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32771,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 32769
+    }
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32772,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 33024,
+   "maximum": 33280,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535
+    }
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32773,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "B",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535
+    }
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32774,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 8388608,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 32769
+    }
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 4,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "thread-post",
+   "msg": 32775,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "status",
+   "flags": 1279,
+   "expected": {
+    "result": 524296
+   }
+  },
+  {
+   "kind": "drain"
+  },
+  {
+   "kind": "status",
+   "flags": 1279,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 4,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "set",
+   "target": "A",
+   "id": 1,
+   "elapse": 100,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "status",
+   "flags": 1279,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 1000,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": true
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 4,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "status",
+   "flags": 1279,
+   "expected": {
+    "result": 1048592
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 8388608,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275
+    }
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 1000,
+   "mask": 16,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": true
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 275
+    }
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 300,
+   "mask": 8,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": true
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 16,
+   "flags": 4,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "A",
+   "id": 1,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "drain"
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32776,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "wait-message",
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "set",
+   "target": "A",
+   "id": 2,
+   "elapse": 100,
+   "expected": {
+    "result": 2
+   }
+  },
+  {
+   "kind": "wait-message",
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "A",
+   "id": 2,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "drain"
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32779,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 32779
+    }
+   }
+  },
+  {
+   "kind": "set",
+   "target": "A",
+   "id": 3,
+   "elapse": 100,
+   "expected": {
+    "result": 3
+   }
+  },
+  {
+   "kind": "wait-message",
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "waited": true
+   }
+  },
+  {
+   "kind": "kill",
+   "target": "A",
+   "id": 3,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "drain"
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32780,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 256,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 33024,
+   "maximum": 33280,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535
+    }
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 256,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 8,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 256,
+   "flags": 4,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "status",
+   "flags": 256,
+   "expected": {
+    "result": 16777472
+   }
+  },
+  {
+   "kind": "status",
+   "flags": 1279,
+   "expected": {
+    "result": 524288
+   }
+  },
+  {
+   "kind": "drain"
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 150,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": true
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 2,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "event",
+   "name": "auto",
+   "manual": 0,
+   "initial": 0,
+   "expected": {
+    "created": true
+   }
+  },
+  {
+   "kind": "event",
+   "name": "manual",
+   "manual": 1,
+   "initial": 1,
+   "expected": {
+    "created": true
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "auto"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32777,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "auto"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 2,
+   "handles": [
+    "auto",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 4,
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 2,
+   "handles": [
+    "manual",
+    "auto"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 4,
+   "expected": {
+    "result": 2,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "auto"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 4,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "signal",
+   "name": "auto",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "auto"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 4,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "auto"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 4,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 2,
+   "handles": [
+    "auto",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 5,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "signal",
+   "name": "auto",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 2,
+   "handles": [
+    "auto",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 2,
+   "handles": [
+    "auto",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 5,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "signal",
+   "name": "auto",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 2,
+   "handles": [
+    "auto",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 5,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "invalid"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 64,
+   "handles": [
+    "manual",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 4294967295,
+    "error": 87,
+    "waited": false
+   }
+  },
+  {
+   "kind": "drain"
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "invalid"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 4294967295,
+    "error": 6,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 64,
+   "handles": [
+    "manual",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 4294967295,
+    "error": 87,
+    "waited": false
+   }
+  },
+  {
+   "kind": "signal",
+   "name": "auto",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 2,
+   "handles": [
+    "auto",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 1,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "auto"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "signal",
+   "name": "auto",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 2,
+   "handles": [
+    "auto",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 5,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32778,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 2,
+   "handles": [
+    "auto",
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "auto"
+   ],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 32768,
+   "flags": 0,
+   "expected": {
+    "result": 258,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 0,
+   "handles": [],
+   "timeout": 0,
+   "mask": 1279,
+   "flags": 16,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "wait-input",
+   "count": 1,
+   "handles": [
+    "manual"
+   ],
+   "timeout": 0,
+   "mask": 0,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "waited": false
+   }
+  },
+  {
+   "kind": "close",
+   "name": "auto",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "close",
+   "name": "manual",
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "drain"
+  },
+  {
+   "kind": "status",
+   "flags": 1279,
+   "expected": {
+    "result": 0
+   }
+  }
+ ]
+}
