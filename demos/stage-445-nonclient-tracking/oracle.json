@@ -1,0 +1,918 @@
+{
+ "fixtureSources": "a6d803af217e53a3bc0270165aa18f2115d49c86bdc15454b7085d6b59e88854",
+ "clr": "10.0.10",
+ "initial": {
+  "F": {
+   "style": 80674816,
+   "extendedStyle": 256,
+   "outer": [
+    -32000,
+    -32000,
+    -31600,
+    -31700
+   ],
+   "client": [
+    -31992,
+    -31969,
+    -31608,
+    -31708
+   ]
+  },
+  "G": {
+   "style": 80216064,
+   "extendedStyle": 256,
+   "outer": [
+    -32000,
+    -32000,
+    -31700,
+    -31800
+   ],
+   "client": [
+    -31992,
+    -31969,
+    -31708,
+    -31808
+   ]
+  }
+ },
+ "operations": [
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 561,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 562,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 533,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "F",
+   "msg": 534,
+   "wParam": 0,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "F",
+   "msg": 532,
+   "wParam": 1,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "F",
+   "msg": 532,
+   "wParam": 2,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "F",
+   "msg": 532,
+   "wParam": 3,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "F",
+   "msg": 532,
+   "wParam": 4,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "F",
+   "msg": 532,
+   "wParam": 5,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "F",
+   "msg": 532,
+   "wParam": 6,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "F",
+   "msg": 532,
+   "wParam": 7,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "F",
+   "msg": 532,
+   "wParam": 8,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "minmax",
+   "target": "F",
+   "seed": 1000,
+   "expected": {
+    "result": 0,
+    "info": [
+     1000,
+     1001,
+     1002,
+     1003,
+     1004,
+     1005,
+     1006,
+     1007,
+     1008,
+     1009
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 162,
+   "wParam": 2,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 162,
+   "wParam": 20,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 162,
+   "wParam": 8,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 162,
+   "wParam": 9,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 162,
+   "wParam": 1,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 162,
+   "wParam": 10,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 162,
+   "wParam": 13,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 160,
+   "wParam": 2,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 160,
+   "wParam": 20,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 160,
+   "wParam": 8,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 160,
+   "wParam": 9,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 160,
+   "wParam": 1,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 160,
+   "wParam": 10,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 160,
+   "wParam": 13,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 165,
+   "wParam": 2,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 165,
+   "wParam": 3,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "F",
+   "msg": 165,
+   "wParam": 1,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 561,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 562,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 533,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "G",
+   "msg": 534,
+   "wParam": 0,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "G",
+   "msg": 532,
+   "wParam": 1,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "G",
+   "msg": 532,
+   "wParam": 2,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "G",
+   "msg": 532,
+   "wParam": 3,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "G",
+   "msg": 532,
+   "wParam": 4,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "G",
+   "msg": 532,
+   "wParam": 5,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "G",
+   "msg": 532,
+   "wParam": 6,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "G",
+   "msg": 532,
+   "wParam": 7,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "rect",
+   "target": "G",
+   "msg": 532,
+   "wParam": 8,
+   "rect": [
+    -31995,
+    -31994,
+    -31795,
+    -31844
+   ],
+   "expected": {
+    "result": 0,
+    "rect": [
+     -31995,
+     -31994,
+     -31795,
+     -31844
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "minmax",
+   "target": "G",
+   "seed": 1000,
+   "expected": {
+    "result": 0,
+    "info": [
+     1000,
+     1001,
+     1002,
+     1003,
+     1004,
+     1005,
+     1006,
+     1007,
+     1008,
+     1009
+    ],
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 162,
+   "wParam": 2,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 162,
+   "wParam": 20,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 162,
+   "wParam": 8,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 162,
+   "wParam": 9,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 162,
+   "wParam": 1,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 162,
+   "wParam": 10,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 162,
+   "wParam": 13,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 160,
+   "wParam": 2,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 160,
+   "wParam": 20,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 160,
+   "wParam": 8,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 160,
+   "wParam": 9,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 160,
+   "wParam": 1,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 160,
+   "wParam": 10,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 160,
+   "wParam": 13,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 165,
+   "wParam": 2,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 165,
+   "wParam": 3,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "plain",
+   "target": "G",
+   "msg": 165,
+   "wParam": 1,
+   "lParam": -2096135324,
+   "expected": {
+    "result": 0,
+    "log": []
+   }
+  }
+ ]
+}
