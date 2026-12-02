@@ -328,7 +328,10 @@ namespace PortableCompiler
                 }
 
                 // The caller checked null. The fixed point covers reachable
-                // managed allocations and boxes with supported slot bodies.
+                // managed allocations and boxes with supported slot bodies,
+                // including objects that crossed an export (decision 0143).
+                // Only a receiver forged by a foreign Wasm instance with
+                // canonically equal types reaches this fail-fast trap.
                 code[length++] = 0x00; // unreachable
                 code[length++] = 0x0b; // end
                 sizes[function] = length - bodyOffsets[function];
