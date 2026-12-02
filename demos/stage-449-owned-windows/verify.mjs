@@ -207,41 +207,53 @@ try {
         }));
         return (0, eval)("(" + source + ")")(fetched[0], fetched.slice(1), oracle, instantiateManagedModule, createWindowState);
     }, { source: exercise.toString(), oracle, paths: [...assets.keys()] });
-    // Differences that come only from other applications' windows, which a browser page has none of:
+    // Differences that come only from other applications' windows, which a browser page has none of,
+    // each counted:
     // - Windows' top-level chains continue into them ("other"); the launch's chains end (NULL).
-    // - WM_WINDOWPOS*'s insertAfter can name one, so the replay compares window, message and flags.
+    // - WM_WINDOWPOS*'s hwndInsertAfter for the top of the z-order names the last topmost window,
+    //   another application's ("other"); the launch has no topmost windows, so the top is 0.
     // - An activated window that is already the launch's topmost still rose above another
     //   application's window on Windows (WM_WINDOWPOSCHANGED); in the launch it does not move.
-    let foreign = 0;
+    // Every insert-after that names one of the app's own windows is compared exactly.
+    // Separately, child K: the oracle creates it with CreateWindowExW, which sends K's WM_NCCREATE and
+    // WM_CREATE and O's WM_PARENTNOTIFY. The host diagnoses guest CreateWindowExW of child windows, so
+    // the replay registers K from the host and those creation messages do not exist; they are counted.
+    let foreign = 0, hostChildMessages = 0;
     const activations = [];
     oracle.operations.forEach((operation, index) => { if (operation.kind === "activate") activations.push(index); });
-    const withoutInsertAfter = messages => messages.map(message =>
-        message.msg === 0x46 || message.msg === 0x47 ? { ...message, insertAfter: undefined } : message);
     const expectedFor = (operation, index) => {
         const expected = structuredClone(operation.expected);
         if (operation.kind === "neighbors")
             for (const key of Object.keys(expected.next)) if (expected.next[key] === "other") { expected.next[key] = "zero"; foreign++; }
-        if (operation.kind === "create" && operation.name === "K") expected.messages = null;
+        if (operation.kind === "create" && operation.name === "K") {
+            hostChildMessages += expected.messages.length;
+            expected.messages = null;
+        }
         if (expected.messages) {
             const alreadyTop = operation.kind === "activate" && edge.topBefore[activations.indexOf(index)] === operation.name;
-            expected.messages = withoutInsertAfter(expected.messages.filter(message => {
+            expected.messages = expected.messages.filter(message => {
                 const dropped = alreadyTop && message.msg === 0x47 && message.window === operation.name;
                 if (dropped) foreign++;
                 return !dropped;
-            }));
+            }).map(message => {
+                if ((message.msg === 0x46 || message.msg === 0x47) && message.insertAfter === "other") {
+                    foreign++;
+                    return { ...message, insertAfter: "zero" };
+                }
+                return message;
+            });
         }
         return expected;
     };
-    const comparable = result => result.messages ? { ...result, messages: withoutInsertAfter(result.messages) } : result;
     for (const [index, operation] of oracle.operations.entries())
-        assert.deepEqual(comparable(edge.results[index]), expectedFor(operation, index),
+        assert.deepEqual(edge.results[index], expectedFor(operation, index),
             `Windows parity for operation ${index} (${JSON.stringify({ ...operation, expected: undefined })})`);
     const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
         compiler: sha256(compiler), fixture: sha256(fixture), clr: oracle.clr, edge: browser.version(),
         operations: oracle.operations.length
     }, null, 2) + "\n");
-    console.log(`Owned windows matched ${oracle.operations.length} Windows x86 operations (${foreign} results differ only by other applications' windows), in Edge ${browser.version()}.`);
+    console.log(`Owned windows matched ${oracle.operations.length} Windows x86 operations in Edge ${browser.version()} (${foreign} values name other applications' windows; ${hostChildMessages} creation messages of host-registered child K).`);
 } finally {
     await browser.close();
     await server.close();

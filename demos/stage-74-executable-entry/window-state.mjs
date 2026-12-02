@@ -131,20 +131,17 @@ export function createWindowState() {
     // of the tree gets WM_WINDOWPOSCHANGING in that order (others with SWP_NOACTIVATE); the ones
     // that must move get WM_WINDOWPOSCHANGED. A window moves when a window outside the tree is
     // above it, or when it falls outside the longest run of the tree that keeps its order.
+    // hwndInsertAfter (also in WM_WINDOWPOSCHANGED) is the window's predecessor in the list, or the
+    // top (0 here; on Windows the last topmost window, another application's) for: the first
+    // window; the activated window when it is the tree's root; and the first window after the
+    // activated window's subtree when the rest of the tree does not move. This rule reproduces all
+    // five activations the Stage 449 oracle records; other tree shapes are not recorded.
     function raiseGroup(handle, inPositionChange, frame, write) {
         const root = ownershipRoot(handle);
         const list = ownershipOrder(handle, 0);
+        const subtreeLength = list.length;
         if (root !== handle) list.push(...ownershipOrder(root, handle));
         const inList = new Set(list);
-        list.forEach((window, index) => {
-            const request = [window, index === 0 ? 0 : list[index - 1], 0, 0, 0, 0,
-                window === handle ? activationPositionFlags : activationPositionFlags | noActivateFlag];
-            write(request);
-            send(window, windowPosChangingMessage, 0, frame);
-            const view = new DataView(memory.buffer);
-            if (request.some((value, i) => view.getInt32(frame + 4 * i, true) !== value))
-                throw Error("StandardWasm: WM_WINDOWPOSCHANGING that changes an activation's z-order move is not implemented by this host");
-        });
         const old = zOrder.filter(window => windows.has(window));
         const firstOutsider = old.findIndex(window => !inList.has(window));
         const moved = new Set(old.filter((window, index) => inList.has(window) && firstOutsider >= 0 && index > firstOutsider));
@@ -158,13 +155,25 @@ export function createWindowState() {
         const still = new Set();
         for (let i = lengths.length ? lengths.indexOf(Math.max(...lengths)) : -1; i >= 0; i = previous[i]) still.add(kept[i]);
         for (const window of kept) if (!still.has(window)) moved.add(window);
+        const restMoves = list.slice(subtreeLength).some(window => moved.has(window));
+        const insertAfter = list.map((window, index) =>
+            index === 0 || (window === handle && handle === root) || (index === subtreeLength && !restMoves) ? 0 : list[index - 1]);
+        list.forEach((window, index) => {
+            const request = [window, insertAfter[index], 0, 0, 0, 0,
+                window === handle ? activationPositionFlags : activationPositionFlags | noActivateFlag];
+            write(request);
+            send(window, windowPosChangingMessage, 0, frame);
+            const view = new DataView(memory.buffer);
+            if (request.some((value, i) => view.getInt32(frame + 4 * i, true) !== value))
+                throw Error("StandardWasm: WM_WINDOWPOSCHANGING that changes an activation's z-order move is not implemented by this host");
+        });
         zOrder.splice(0, zOrder.length, ...list, ...zOrder.filter(window => !inList.has(window)));
         reorderedWindows = true;
         for (const window of list) if (moved.has(window)) notifyTopLevel(window, "zorder");
-        for (const window of list) {
+        for (const [index, window] of list.entries()) {
             if (!moved.has(window) || !windows.has(window) || (inPositionChange && window === handle)) continue;
             const outer = windows.get(window).geometry?.outer ?? [0, 0, 0, 0];
-            write([window, 0, outer[0], outer[1], outer[2] - outer[0], outer[3] - outer[1],
+            write([window, insertAfter[index], outer[0], outer[1], outer[2] - outer[0], outer[3] - outer[1],
                 window === handle ? activatedPositionFlags : activatedPositionFlags | noActivateFlag]);
             send(window, windowPosChangedMessage, 0, frame);
         }
