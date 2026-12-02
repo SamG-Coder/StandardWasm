@@ -286,7 +286,7 @@ namespace PortableCompiler
 
         // Read only the stack effect. Normal call binding still validates the
         // signature, the target and the types of every argument and result.
-        private static int TemporaryCallDepth(byte[] image, int[] layout, int[] heaps, int methodCount,
+        internal static int TemporaryCallDepth(byte[] image, int[] layout, int[] heaps, int methodCount,
             int kind, int row, int depth, bool construction)
         {
             int blob;

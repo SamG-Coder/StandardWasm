@@ -166,6 +166,9 @@ namespace PeLibrary
                 }
                 if (layout != 0x10)
                 {
+                    // Decision 0109: CoreLib Vector64/128/256<T> declare exactly their natural size.
+                    if (size == 0 && layout == 0x08)
+                        size = CoreVectorLayouts.ProvenSize(image, streams, methods, counts, row, fields, first, end);
                     int supported = DefaultPacking(image, streams, methods, counts, row, IndexWidth(counts[2]),
                         layout == 0x08 ? fields : 0, first, end, size);
                     if (supported < 0)
