@@ -351,6 +351,10 @@ namespace PortableCompiler
             bool externalObjects = false, externalVectors = false;
             // Any reachable ldind/stind needs the host-lent memory 0 (decision 0060).
             bool linearMemory = false;
+            // Decision 0104's platform exception trap applies only without a bundled CoreLib, whose
+            // exception classes otherwise throw as ordinary catchable objects.
+            var coreLibFound = new int[1];
+            bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             for (int export = 0; export < exportCount; export++)
             {
@@ -863,7 +867,7 @@ namespace PortableCompiler
                     // Decision 0104: constant-false hardware feature queries prune accelerated paths first.
                     IsaFolding.Lower(image, layout, heaps, records, catchRegion, parameters);
                     WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
-                    PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion);
+                    PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion, coreLibBundled);
                     UnsafeCalls.Lower(image, layout, heaps, records, catchRegion);
                     SimdVectors.Lower(image, layout, heaps, records);
                     ArrayClone.Lower(image, layout, heaps, records);
