@@ -140,7 +140,7 @@ function bindEntry(implementation, key, state) {
 // On Windows, a callee that dereferences null or an unmapped address raises an access violation,
 // which the CLR does not turn into a catchable exception: the process ends. Here the entry throws
 // a host Error instead, which no managed catch clause can intercept either.
-function nativeBytes(state, address, length) {
+export function nativeBytes(state, address, length) {
     if (!(state.memory instanceof WebAssembly.Memory))
         throw Error("StandardWasm: a native entry dereferences a pointer, but the host set no state.memory");
     const bytes = new Uint8Array(state.memory.buffer);

@@ -3,7 +3,10 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { root, run } from "../../scripts/toolchain.mjs";
-import { normalizeDll, windowsScalars } from "../../scripts/native-imports.mjs";
+import { normalizeDll, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
+import { createPlatformServices, createWindowState } from "../stage-74-executable-entry/platform-services.mjs";
+import { createGdiHost } from "../stage-74-executable-entry/gdi-host.mjs";
+import { createUser32Registry } from "../stage-74-executable-entry/user32-host.mjs";
 
 // Static WinForms blocker census. Host-side analysis only: it publishes the
 // unchanged Stage 72 reference app, walks its call graph against the installed
@@ -50,8 +53,13 @@ for (const name of ["WinFormsReference.Program::Main", "WinFormsReference.Refere
 assert.match(census.compiler.entry.site, /^\[[^,]+, MethodDef \d+, IL /);
 console.log(`Census: ${census.graph.reachedMethods} reached methods; entry stops at ${census.compiler.entry.site} ` +
     `(${census.compiler.entry.category}). Results in ${output}`);
-// Stage 156 (decision 0083): which reached DLL entry points the browser host registry implements.
+// Stage 156 (decision 0083): which reached DLL entry points the browser host registry implements:
+// every registry a launch registers (resource-host.mjs): the lane E platform services, the lane C
+// USER32 registry and the lane D GDI host included.
+const launchWindows = createWindowState();
+const launchRegistry = { ...windowsScalars, ...windowsClock, ...createPlatformServices({ windows: launchWindows }),
+    ...createUser32Registry(launchWindows), ...createGdiHost({}).registry };
 const registered = census.pinvoke.byDll.flatMap(dll => dll.reachedEntryPoints.map(entry => normalizeDll(dll.dll) + "!" + entry))
-    .filter(key => Object.hasOwn(windowsScalars, key));
+    .filter(key => Object.hasOwn(launchRegistry, key));
 console.log(`Native registry: implements ${registered.length} of ${census.pinvoke.reachedDistinctEntryPoints} reached DLL entry points` +
     (registered.length ? ` (${registered.join(", ")}).` : "."));
