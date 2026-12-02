@@ -443,12 +443,14 @@ namespace PortableCompiler
                 }
                 else if (kind == RuntimeTypeDisplayName || kind == ReadReflection && PeLibrary.ReflectionMembers.IsTypeText(operand))
                 {
-                    int receiver = Spill(spills, maximum, spillFlags, PeLibrary.RuntimeTypeMetadata.Type, top);
+                    // A Type-class receiver shares the descriptor's eqref representation (decision 0110).
+                    int receiver = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = GuardNull(code, used, receiver);
                     used = Local(code, used, 0x20, receiver);
                     code[used++] = 0x10;
                     int form = kind == RuntimeTypeDisplayName ? RuntimeTypeNames.Display :
-                        operand == PeLibrary.ReflectionMembers.TypeName ? RuntimeTypeNames.Simple : RuntimeTypeNames.Namespace;
+                        operand == PeLibrary.ReflectionMembers.TypeName ? RuntimeTypeNames.Simple :
+                        operand == PeLibrary.ReflectionMembers.TypeFullName ? RuntimeTypeNames.FullName : RuntimeTypeNames.Namespace;
                     int[] fixups = reflection.TypeTextFixups(form);
                     used = WasmIndexFixups.Write(code, used, frameShape[7], fixups);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, String, top));

@@ -8,10 +8,13 @@ namespace PeLibrary
         internal const int DelegateReference = 0x85;
         // Keep layout IDs above primitive, packed storage and generic scalar keys.
         internal const int FirstClass = 0x400, MaxClasses = 4096, MaxTypeDepth = 236;
-        // Header: type count, occupied field and auxiliary slots, enum list head, delegate list head.
-        private const int Header = 5, Width = 14, Assembly = 0, TypeRow = 1, FirstField = 2, Fields = 3, Storage = 4;
+        // Header: type count, occupied field and auxiliary slots, enum list head, delegate list head,
+        // descriptor widening state (decision 0110).
+        private const int Header = 6, Width = 15, Assembly = 0, TypeRow = 1, FirstField = 2, Fields = 3, Storage = 4;
         private const int Base = 5, ShapeFlags = 6, FieldTable = 7, Filling = 8, Interfaces = 9;
         private const int Arguments = 10, Arity = 11, Element = 12, ExplicitSlots = 13;
+        // Decision 0110: the runtime descriptor kind (Type or Module) a CoreLib class can hold.
+        private const int DescriptorKindSlot = 14;
         private const int ValueShape = 0x40000000, NullableShape = 0x20000000, InlineArrayShape = 0x10000000, ByRefLikeShape = 0x08000000;
         private const int ArrayEnumerableShape = 0x04000000;
         private const int ArrayListShape = 0x02000000;
@@ -19,6 +22,13 @@ namespace PeLibrary
         private const int FieldStorageBits = 16, FieldStorageMask = (1 << FieldStorageBits) - 1;
         private const int EnumHead = 3, EnumKeyBase = 0x100000;
         internal const int DelegateHead = 4; // Stage 204: DelegateShapes entries
+        // Decision 0110 (#315): bit 0 lets the current method widen a descriptor to the linked
+        // Type class. Bit 1 records that some method in the program did, so a Type-class value
+        // may hold a descriptor.
+        private const int DescriptorWideningSlot = 5;
+        // Bit 2 is a verification-only probe for a Type class that cannot share the descriptor's
+        // representation (Mono): a method that verifies under it fails only on that representation.
+        internal const int WideningAllowed = 1, DescriptorsWidened = 2, RepresentationProbe = 4;
         internal const int FieldMapStart = Header + MaxClasses * Width;
 
         // The header stores the type count, occupied field and auxiliary slots,
@@ -557,7 +567,60 @@ namespace PeLibrary
         internal static bool IsNullableValueType(int[] registry, int type) =>
             IsValueType(registry, type) && (registry[Slot(type) + ShapeFlags] & NullableShape) != 0;
 
-        internal static int Representation(int[] registry, int type) => IsInterface(registry, type) ? ObjectReference : type;
+        internal static int Representation(int[] registry, int type) =>
+            IsInterface(registry, type) || IsDescriptorReference(registry, type) ? ObjectReference : type;
+
+        internal static int DescriptorWidening(int[] registry) => registry[DescriptorWideningSlot];
+        internal static void SetDescriptorWidening(int[] registry, int state) => registry[DescriptorWideningSlot] = state;
+
+        // The verifier accepts a descriptor where a linked Type class is expected only in the
+        // fallback analysis of a method that no descriptor demand could otherwise satisfy.
+        internal static bool WidensDescriptorTo(int[] registry, int descriptor, int type) =>
+            DescriptorKind(registry, type) == descriptor &&
+            ((registry[DescriptorWideningSlot] & WideningAllowed) != 0 && IsDescriptorReference(registry, type) ||
+                (registry[DescriptorWideningSlot] & RepresentationProbe) != 0);
+
+        // The descriptor kind of CoreLib Type, MemberInfo (Type) or Module (Module), else 0.
+        internal static int DescriptorKind(int[] registry, int type) =>
+            type >= FirstClass && type - FirstClass < registry[0] ? registry[Slot(type) + DescriptorKindSlot] : 0;
+
+        internal static bool IsTypeReferenceClass(int[] registry, int type) => DescriptorKind(registry, type) != 0;
+
+        internal static bool HasTypeReferenceClass(int[] registry)
+        {
+            for (int index = 0; index < registry[0]; index++)
+                if (IsTypeReferenceClass(registry, FirstClass + index)) return true;
+            return false;
+        }
+
+        // A Type-class value may be a descriptor. Operations that need a real Type subclass
+        // instance (dispatch, subclass casts, GetType) cannot handle it and are diagnosed.
+        internal static bool MayHoldDescriptor(int[] registry, int type) =>
+            (registry[DescriptorWideningSlot] & DescriptorsWidened) != 0 && IsDescriptorReference(registry, type);
+
+        internal static bool HasDescriptorReference(int[] registry)
+        {
+            for (int index = 0; index < registry[0]; index++)
+                if (IsDescriptorReference(registry, FirstClass + index)) return true;
+            return false;
+        }
+
+        internal static void MarkTypeReference(int[] registry, int type, int descriptor) =>
+            registry[Slot(type) + DescriptorKindSlot] = descriptor;
+
+        // Decision 0110 (#315): a linked System.Type, its MemberInfo base or System.Reflection.Module
+        // without stored instance fields uses the eqref representation of its runtime descriptor.
+        // A descriptor then widens to that class without a Wasm conversion and keeps its identity.
+        // Every subclass keeps its own struct, which is an eqref subtype. Mono's Type stores _impl,
+        // so its layout stays a struct and descriptors do not widen to it.
+        internal static bool IsDescriptorReference(int[] registry, int type)
+        {
+            if (!IsTypeReferenceClass(registry, type)) return false;
+            int fields = LayoutFieldCount(registry, type);
+            for (int field = 0; field < fields; field++)
+                if (LayoutFieldType(registry, type, field) != 0) return false;
+            return true;
+        }
         internal static int AssemblyOf(int[] registry, int type) => registry[Slot(type) + Assembly];
         internal static int TypeDef(int[] registry, int type) => registry[Slot(type) + TypeRow];
         internal static int FirstRow(int[] registry, int type) => registry[Slot(type) + FirstField];

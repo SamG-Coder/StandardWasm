@@ -121,6 +121,9 @@ namespace PortableCompiler
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||
                 target == ObjectLayouts.ObjectReference && IsObjectReference(source) ||
+                // Decision 0110 (#315): the descriptor is the runtime Type object itself.
+                (source == RuntimeTypeMetadata.Type || source == RuntimeTypeMetadata.Module) &&
+                    ObjectLayouts.WidensDescriptorTo(objects, source, expected) ||
                 target == ObjectLayouts.DelegateReference && source == ObjectLayouts.EventHandlerReference ||
                 target == ObjectLayouts.DelegateReference && DelegateShapes.IsKey(source) ||
                 DelegateShapes.IsKey(source) && DelegateShapes.IsKey(expected) &&

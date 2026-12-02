@@ -14,6 +14,11 @@ namespace PortableCompiler
         internal readonly int[] TypeNameFixups = new int[1];
         internal readonly int[] TypeSimpleNameFixups = new int[1];
         internal readonly int[] TypeNamespaceFixups = new int[1];
+        internal readonly int[] TypeFullNameFixups = new int[1];
+        // Decision 0110: the first Type-class receiver of a descriptor read (owner, row, IL offset).
+        internal readonly int[] TypeClassRead = { -1, 0, 0 };
+        // Decision 0110: the first FullName read, located if a generic descriptor needs its text.
+        internal readonly int[] FullNameRead = { -1, 0, 0 };
         internal readonly int[] TypeGenericKindFixups = new int[1];
         internal readonly int[] TypeEnumKindFixups = new int[1];
         internal readonly int[] TypeValueKindFixups = new int[1];
@@ -52,7 +57,8 @@ namespace PortableCompiler
         internal int ResourceOpen { get; private set; }
 
         internal int[] TypeTextFixups(int form) => form == RuntimeTypeNames.Display ? TypeNameFixups :
-            form == RuntimeTypeNames.Simple ? TypeSimpleNameFixups : TypeNamespaceFixups;
+            form == RuntimeTypeNames.Simple ? TypeSimpleNameFixups :
+            form == RuntimeTypeNames.FullName ? TypeFullNameFixups : TypeNamespaceFixups;
 
         internal int BindResource(BundleImages bundle)
         {

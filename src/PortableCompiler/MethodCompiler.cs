@@ -310,6 +310,7 @@ namespace PortableCompiler
             // Closed instantiations have distinct field slices and argument
             // vectors even when they share a CLI definition.
             var objects = new int[ObjectLayouts.FieldMapStart + imageBytes / 6 + interfaces * 2 + output.Length / 4];
+            if (typeCalls.DescriptorsWidened) ObjectLayouts.SetDescriptorWidening(objects, ObjectLayouts.DescriptorsWidened);
             var projections = new ValueFieldProjections((int)features[2], objects);
             if (projections.ReferenceVector < 0) return projections.ReferenceVector;
             // One MethodDef can have a body per closed declaring instantiation.
@@ -1070,7 +1071,8 @@ namespace PortableCompiler
                     }
                     if (hasReferenceBox)
                         ReferenceBoxCalls.Bind(objects, records, catchRegion, arities, offsets, signatures, virtualTypes);
-                    var descriptorMismatch = new int[ReadOnlyCharacterCalls.MismatchWidth];
+                    var descriptorMismatch = new int[RuntimeTypeCalls.MismatchWidth];
+                    ObjectLayouts.SetDescriptorWidening(objects, ObjectLayouts.DescriptorWidening(objects) & ~ObjectLayouts.WideningAllowed);
                     while (true)
                     {
                         for (int i = 0; i < descriptorMismatch.Length; i++) descriptorMismatch[i] = 0;
@@ -1142,7 +1144,54 @@ namespace PortableCompiler
                                 return Reemit;
                             }
                         }
-                        return resourceOpen && status == -1 ? -2 : status;
+                        // Decision 0110: withdraw a descriptor demand this body or call cannot meet.
+                        int refusedCall = descriptorMismatch[RuntimeTypeCalls.RefusedTarget] - 1;
+                        if (descriptorMismatch[RuntimeTypeCalls.RefusedResult] != 0 && typeCalls.Refuse(owner, source, -1) ||
+                            refusedCall >= 0 && rows[refusedCall] > 0 &&
+                            typeCalls.Refuse(owners[refusedCall], rows[refusedCall], descriptorMismatch[RuntimeTypeCalls.RefusedArgument]))
+                        {
+                            features[0] = hostFeatures | hostUse[0];
+                            return Reemit;
+                        }
+                        // Decision 0110 (#315): no descriptor demand applies. Verify once more with
+                        // descriptors widened to the linked Type class, which shares their eqref.
+                        int widening = ObjectLayouts.DescriptorWidening(objects);
+                        if (status != -1 || (widening & (ObjectLayouts.WideningAllowed | ObjectLayouts.RepresentationProbe)) != 0 ||
+                            !ObjectLayouts.HasTypeReferenceClass(objects))
+                            return resourceOpen && status == -1 ? -2 : status;
+                        int failedAt = location.Length != 0 ? location[2] : -1;
+                        if (ObjectLayouts.HasDescriptorReference(objects))
+                        {
+                            ObjectLayouts.SetDescriptorWidening(objects, widening | ObjectLayouts.WideningAllowed);
+                            status = AnalyzeAgain(records, depths, states, maximum, frame, result, signatures, offsets, arities,
+                                location, catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates,
+                                descriptorMismatch, contexts);
+                            if (status != -1) widening = widening | ObjectLayouts.WideningAllowed;
+                        }
+                        if (status == -1)
+                        {
+                            // The body may be valid IL that needs a descriptor as a Type class with its
+                            // own struct (Mono's Type stores _impl). That conversion is unsupported, so
+                            // report it at the original failure.
+                            ObjectLayouts.SetDescriptorWidening(objects, widening | ObjectLayouts.RepresentationProbe);
+                            status = AnalyzeAgain(records, depths, states, maximum, frame, result, signatures, offsets, arities,
+                                location, catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates,
+                                descriptorMismatch, contexts);
+                            ObjectLayouts.SetDescriptorWidening(objects, widening);
+                            if (status >= 0)
+                            {
+                                if (location.Length != 0) location[2] = failedAt;
+                                return -2;
+                            }
+                        }
+                        if (status < 0) return resourceOpen && status == -1 ? -2 : status;
+                        if (!typeCalls.DescriptorsWidened)
+                        {
+                            // Earlier bodies were checked without the guards for widened descriptors.
+                            typeCalls.DescriptorsWidened = true;
+                            features[0] = hostFeatures | hostUse[0];
+                            return Reemit;
+                        }
                     }
                     if (reflection.AssemblyMetadata.Vector != 0)
                     {
@@ -1431,6 +1480,13 @@ namespace PortableCompiler
                             {
                                 int top = states[pc * maximum + depths[pc] - 2];
                                 dispatch.ObserveReceiver(top);
+                                if (kind == BranchIl.ReadReflection)
+                                {
+                                    if (ObjectLayouts.IsDescriptorReference(objects, top) && reflection.TypeClassRead[0] < 0)
+                                        CompileLocation.Set(reflection.TypeClassRead, owner, source, pc);
+                                    if (operation == ReflectionMembers.TypeFullName && reflection.FullNameRead[0] < 0)
+                                        CompileLocation.Set(reflection.FullNameRead, owner, source, pc);
+                                }
                                 // The public Wasm ABI exposes storage supertypes.
                                 // A foreign array can lack the managed allocation's type ID.
                                 if (externalVectors && kind == BranchIl.GetObjectType && (top == ObjectReference || IsArray(top)))
@@ -1821,6 +1877,13 @@ namespace PortableCompiler
             }
             length = receiverDemand.WriteCarriers(moduleCode, length, functions, contexts, sizes, bodyOffsets);
             if (length < 0) return length;
+            // Decision 0110: descriptor reads on Type-class values are exact only while every such
+            // value is a descriptor or null.
+            if (reflection.TypeClassRead[0] >= 0 && dispatch.AllocatesTypeSubclass(objects))
+            {
+                CompileLocation.Set(location, reflection.TypeClassRead[0], reflection.TypeClassRead[1], reflection.TypeClassRead[2]);
+                return -2;
+            }
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
                 hostImports, location, reflection, primitiveArrays);
             if (length < 0) return length;
@@ -1886,7 +1949,7 @@ namespace PortableCompiler
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
-            for (int nameForm = RuntimeTypeNames.Display; nameForm <= RuntimeTypeNames.Namespace; nameForm++)
+            for (int nameForm = RuntimeTypeNames.Display; nameForm <= RuntimeTypeNames.FullName; nameForm++)
             {
                 int[] fixups = reflection.TypeTextFixups(nameForm);
                 if (fixups[0] == 0) continue;
@@ -1899,6 +1962,8 @@ namespace PortableCompiler
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
                 length = RuntimeTypeNames.Write(bundle, moduleCode, length, objects, globals, literals, literalSize, nameForm);
+                if (length == -2 && nameForm == RuntimeTypeNames.FullName)
+                    CompileLocation.Set(location, reflection.FullNameRead[0], reflection.FullNameRead[1], reflection.FullNameRead[2]);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -5077,6 +5142,17 @@ namespace PortableCompiler
             for (int function = 0; function < functions; function++)
                 if (contexts[function] == context && rows[function] == row && owners[function] == owner) return function;
             return -1;
+        }
+
+        // Decision 0110: rerun stack analysis from a clean state under a changed widening mode.
+        private static int AnalyzeAgain(int[] records, int[] depths, int[] states, int maximum, int[] frame, int result,
+            int[] signatures, int[] offsets, int[] arities, int[] location, int[] catchRegion, byte[] outgoingNulls,
+            int[] outgoingReferences, int[] objects, int[] virtualTypes, byte[] allocatedStates, int[] descriptorMismatch, int[] contexts)
+        {
+            for (int i = 0; i < depths.Length; i++) depths[i] = 0;
+            for (int i = 0; i < allocatedStates.Length; i++) allocatedStates[i] = 0;
+            return StackDepths.Analyze(records, depths, states, maximum, frame, result, signatures, offsets, arities, location,
+                catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates, descriptorMismatch, contexts);
         }
 
         internal static int Register(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int row,
