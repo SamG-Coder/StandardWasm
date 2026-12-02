@@ -1,0 +1,56 @@
+{"event":"Main"}
+{"event":"Resize","target":"form","client":[320,80],"focus":null}
+{"event":"Run","client":[320,80],"focus":null}
+{"event":"HandleCreated","target":"form","client":[320,80],"focus":null}
+{"event":"Load","target":"form","client":[320,80],"focus":null,"dpi":96,"font":"Segoe UI","fontPoints":900,"bounds":[0,0,336,119]}
+{"event":"Enter","target":"name","client":[320,80],"focus":"name"}
+{"event":"Shown","target":"form","client":[320,80],"focus":"name"}
+{"event":"Layout","target":"form","client":[320,80],"focus":"name","controls":[{"name":"prompt","bounds":[12,15,39,15],"text":"Name"},{"name":"name","bounds":[60,12,160,23],"text":""},{"name":"apply","bounds":[228,11,75,25],"text":"Apply"},{"name":"grow","bounds":[228,42,75,25],"text":"Grow"},{"name":"status","bounds":[12,47,39,15],"text":"Ready"}]}
+{"event":"BeginInvoke","target":"form","client":[320,80],"focus":"name"}
+{"event":"Timer","target":"form","client":[320,80],"focus":"name"}
+{"event":"MouseDown","target":"name","client":[320,80],"focus":"name","button":1048576,"x":78,"y":9}
+{"event":"Click","target":"name","client":[320,80],"focus":"name"}
+{"event":"MouseUp","target":"name","client":[320,80],"focus":"name","button":1048576,"x":78,"y":9}
+{"event":"KeyDown","target":"name","client":[320,80],"focus":"name","key":65}
+{"event":"KeyPress","target":"name","client":[320,80],"focus":"name","char":"a"}
+{"event":"TextChanged","target":"name","client":[320,80],"focus":"name","text":"a"}
+{"event":"KeyUp","target":"name","client":[320,80],"focus":"name","key":65}
+{"event":"KeyDown","target":"name","client":[320,80],"focus":"name","key":68}
+{"event":"KeyPress","target":"name","client":[320,80],"focus":"name","char":"d"}
+{"event":"TextChanged","target":"name","client":[320,80],"focus":"name","text":"ad"}
+{"event":"KeyUp","target":"name","client":[320,80],"focus":"name","key":68}
+{"event":"KeyDown","target":"name","client":[320,80],"focus":"name","key":65}
+{"event":"KeyPress","target":"name","client":[320,80],"focus":"name","char":"a"}
+{"event":"TextChanged","target":"name","client":[320,80],"focus":"name","text":"ada"}
+{"event":"KeyUp","target":"name","client":[320,80],"focus":"name","key":65}
+{"event":"Leave","target":"name","client":[320,80],"focus":"apply"}
+{"event":"Enter","target":"apply","client":[320,80],"focus":"apply"}
+{"event":"MouseDown","target":"apply","client":[320,80],"focus":"apply","button":1048576,"x":37,"y":12}
+{"event":"TextChanged","target":"status","client":[320,80],"focus":"apply","text":"Hello, ada"}
+{"event":"Click","target":"apply","client":[320,80],"focus":"apply"}
+{"event":"MouseUp","target":"apply","client":[320,80],"focus":"apply","button":1048576,"x":37,"y":12}
+{"event":"Leave","target":"apply","client":[320,80],"focus":"name"}
+{"event":"Enter","target":"name","client":[320,80],"focus":"name"}
+{"event":"MouseDown","target":"name","client":[320,80],"focus":"name","button":1048576,"x":78,"y":9}
+{"event":"Click","target":"name","client":[320,80],"focus":"name"}
+{"event":"MouseUp","target":"name","client":[320,80],"focus":"name","button":1048576,"x":78,"y":9}
+{"event":"KeyDown","target":"name","client":[320,80],"focus":"name","key":32}
+{"event":"KeyPress","target":"name","client":[320,80],"focus":"name","char":" "}
+{"event":"TextChanged","target":"name","client":[320,80],"focus":"name","text":"ada "}
+{"event":"KeyUp","target":"name","client":[320,80],"focus":"name","key":32}
+{"event":"KeyDown","target":"name","client":[320,80],"focus":"name","key":76}
+{"event":"KeyPress","target":"name","client":[320,80],"focus":"name","char":"l"}
+{"event":"TextChanged","target":"name","client":[320,80],"focus":"name","text":"ada l"}
+{"event":"KeyUp","target":"name","client":[320,80],"focus":"name","key":76}
+{"event":"TextChanged","target":"status","client":[320,80],"focus":"name","text":"Hello, ada l"}
+{"event":"Click","target":"apply","client":[320,80],"focus":"name"}
+{"event":"KeyUp","target":"name","client":[320,80],"focus":"name","key":13}
+{"event":"Leave","target":"name","client":[320,80],"focus":"grow"}
+{"event":"Enter","target":"grow","client":[320,80],"focus":"grow"}
+{"event":"MouseDown","target":"grow","client":[320,80],"focus":"grow","button":1048576,"x":37,"y":12}
+{"event":"Resize","target":"form","client":[360,100],"focus":"grow"}
+{"event":"Click","target":"grow","client":[360,100],"focus":"grow"}
+{"event":"MouseUp","target":"grow","client":[360,100],"focus":"grow","button":1048576,"x":37,"y":12}
+{"event":"FormClosing","target":"form","client":[360,100],"focus":"grow","reason":3}
+{"event":"FormClosed","target":"form","client":[360,100],"focus":"grow","reason":3}
+{"event":"Exit","client":[360,100],"focus":null}

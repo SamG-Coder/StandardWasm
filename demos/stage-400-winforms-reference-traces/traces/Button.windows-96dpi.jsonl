@@ -1,0 +1,38 @@
+{"event":"Main"}
+{"event":"Resize","target":"form","client":[310,88],"focus":null}
+{"event":"Run","client":[310,88],"focus":null}
+{"event":"HandleCreated","target":"form","client":[310,88],"focus":null}
+{"event":"Load","target":"form","client":[310,88],"focus":null,"dpi":96,"font":"Segoe UI","fontPoints":900,"bounds":[0,0,326,127]}
+{"event":"Enter","target":"first","client":[310,88],"focus":"first"}
+{"event":"Shown","target":"form","client":[310,88],"focus":"first"}
+{"event":"Layout","target":"form","client":[310,88],"focus":"first","controls":[{"name":"first","bounds":[12,12,90,27],"text":"First"},{"name":"second","bounds":[110,12,90,27],"text":"Second"},{"name":"disabled","bounds":[208,12,90,27],"text":"Disabled"},{"name":"flat","bounds":[12,48,90,27],"text":"Flat"},{"name":"auto","bounds":[110,48,111,25],"text":"Auto sized button"}]}
+{"event":"BeginInvoke","target":"form","client":[310,88],"focus":"first"}
+{"event":"Timer","target":"form","client":[310,88],"focus":"first"}
+{"event":"MouseDown","target":"first","client":[310,88],"focus":"first","button":1048576,"x":45,"y":13}
+{"event":"Click","target":"first","client":[310,88],"focus":"first"}
+{"event":"MouseUp","target":"first","client":[310,88],"focus":"first","button":1048576,"x":45,"y":13}
+{"event":"Leave","target":"first","client":[310,88],"focus":"second"}
+{"event":"Enter","target":"second","client":[310,88],"focus":"second"}
+{"event":"KeyUp","target":"second","client":[310,88],"focus":"second","key":9}
+{"event":"KeyDown","target":"second","client":[310,88],"focus":"second","key":32}
+{"event":"KeyPress","target":"second","client":[310,88],"focus":"second","char":" "}
+{"event":"Click","target":"second","client":[310,88],"focus":"second"}
+{"event":"KeyUp","target":"second","client":[310,88],"focus":"second","key":32}
+{"event":"Leave","target":"second","client":[310,88],"focus":"flat"}
+{"event":"Enter","target":"flat","client":[310,88],"focus":"flat"}
+{"event":"KeyUp","target":"flat","client":[310,88],"focus":"flat","key":9}
+{"event":"Click","target":"flat","client":[310,88],"focus":"flat"}
+{"event":"KeyUp","target":"flat","client":[310,88],"focus":"flat","key":13}
+{"event":"Leave","target":"flat","client":[310,88],"focus":"auto"}
+{"event":"Enter","target":"auto","client":[310,88],"focus":"auto"}
+{"event":"MouseDown","target":"auto","client":[310,88],"focus":"auto","button":1048576,"x":55,"y":12}
+{"event":"Click","target":"auto","client":[310,88],"focus":"auto"}
+{"event":"MouseUp","target":"auto","client":[310,88],"focus":"auto","button":1048576,"x":55,"y":12}
+{"event":"Leave","target":"auto","client":[310,88],"focus":"first"}
+{"event":"Enter","target":"first","client":[310,88],"focus":"first"}
+{"event":"MouseDown","target":"first","client":[310,88],"focus":"first","button":1048576,"x":45,"y":13}
+{"event":"Click","target":"first","client":[310,88],"focus":"first"}
+{"event":"MouseUp","target":"first","client":[310,88],"focus":"first","button":1048576,"x":45,"y":13}
+{"event":"FormClosing","target":"form","client":[310,88],"focus":"first","reason":3}
+{"event":"FormClosed","target":"form","client":[310,88],"focus":"first","reason":3}
+{"event":"Exit","client":[310,88],"focus":null}

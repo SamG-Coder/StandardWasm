@@ -1,0 +1,27 @@
+{"event":"Main"}
+{"event":"Resize","target":"form","client":[260,52],"focus":null}
+{"event":"Run","client":[260,52],"focus":null}
+{"event":"HandleCreated","target":"form","client":[260,52],"focus":null}
+{"event":"Load","target":"form","client":[260,52],"focus":null,"dpi":96,"font":"Segoe UI","fontPoints":900,"bounds":[0,0,276,91]}
+{"event":"Enter","target":"ask","client":[260,52],"focus":"ask"}
+{"event":"Shown","target":"form","client":[260,52],"focus":"ask"}
+{"event":"Layout","target":"form","client":[260,52],"focus":"ask","controls":[{"name":"ask","bounds":[12,12,80,27],"text":"Ask"},{"name":"answer","bounds":[104,17,63,15],"text":"No answer"}]}
+{"event":"BeginInvoke","target":"form","client":[260,52],"focus":"ask"}
+{"event":"Timer","target":"form","client":[260,52],"focus":"ask"}
+{"event":"MouseDown","target":"ask","client":[260,52],"focus":"ask","button":1048576,"x":40,"y":13}
+{"event":"MessageBoxShowing","target":"ask","client":[260,52],"focus":"ask"}
+{"event":"MessageBoxResult","target":"ask","client":[260,52],"focus":"ask","result":7}
+{"event":"TextChanged","target":"answer","client":[260,52],"focus":"ask","text":"Answer 7"}
+{"event":"Click","target":"ask","client":[260,52],"focus":"ask"}
+{"event":"MouseUp","target":"ask","client":[260,52],"focus":"ask","button":1048576,"x":40,"y":13}
+{"event":"KeyUp","target":"ask","client":[260,52],"focus":"ask","key":13}
+{"event":"MouseDown","target":"ask","client":[260,52],"focus":"ask","button":1048576,"x":40,"y":13}
+{"event":"MessageBoxShowing","target":"ask","client":[260,52],"focus":"ask"}
+{"event":"MessageBoxResult","target":"ask","client":[260,52],"focus":"ask","result":2}
+{"event":"TextChanged","target":"answer","client":[260,52],"focus":"ask","text":"Answer 2"}
+{"event":"Click","target":"ask","client":[260,52],"focus":"ask"}
+{"event":"MouseUp","target":"ask","client":[260,52],"focus":"ask","button":1048576,"x":40,"y":13}
+{"event":"KeyUp","target":"ask","client":[260,52],"focus":"ask","key":27}
+{"event":"FormClosing","target":"form","client":[260,52],"focus":"ask","reason":3}
+{"event":"FormClosed","target":"form","client":[260,52],"focus":"ask","reason":3}
+{"event":"Exit","client":[260,52],"focus":null}
