@@ -395,8 +395,8 @@ namespace PortableCompiler
                     if (kind == Load)
                     {
                         pushed = StackType(frame[operand]);
-                        if (frameCells[operand] == Native)
-                            used = NativeFrameWasm.LoadWord(code, used, cellLocals[operand]);
+                        if (NativeFrameWasm.IsWord(frameCells[operand]))
+                            used = NativeFrameWasm.LoadWord(code, used, cellLocals[operand], frameCells[operand]);
                         else if (frameCells[operand] < 0)
                             used = NativeAggregates.Load(code, used, nativePlans, -frameCells[operand], cellLocals[operand], 0);
                         else if (IsValueLocation(frameCells[operand]))
@@ -905,8 +905,8 @@ namespace PortableCompiler
                     int source = states[state + top];
                     int spilled = Spill(spills, maximum, spillFlags, source, top);
                     int type = frame[operand], backing = inlineLocations[operand];
-                    if (frameCells[operand] == Native)
-                        used = NativeFrameWasm.StoreWord(code, used, cellLocals[operand], spilled, source);
+                    if (NativeFrameWasm.IsWord(frameCells[operand]))
+                        used = NativeFrameWasm.StoreWord(code, used, cellLocals[operand], spilled, source, frameCells[operand]);
                     else if (frameCells[operand] < 0)
                         used = NativeFrameWasm.StoreAggregate(code, used, nativePlans, objects, -frameCells[operand],
                             cellLocals[operand], spilled, source, type, spills, maximum, spillFlags, top);
