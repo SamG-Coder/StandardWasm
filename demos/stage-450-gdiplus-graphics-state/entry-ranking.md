@@ -5,8 +5,8 @@ Microsoft.WindowsDesktop.App 10.0.10 win-x86). A dependent is a reached managed 
 the entry's P/Invoke declaration, directly or through other reached methods. The large tier
 (1,240–1,449) is everything that `Control`, `Font`, `Image` and `Graphics` construction reaches.
 "Host" marks the entries the browser host implements: Stages 450/451 (items 1–3) and Stage 452
-(item 4 part 1, bitmaps and images). Fonts and strings (item 5, lane D) and streams, codecs and
-ImageAttributes (item 4 part 2) follow.
+(item 4: bitmaps, images, ImageAttributes and textures). Fonts and strings (item 5, lane D) and
+streams, codecs and icons (item 4 part 2b) follow.
 
 | Dependents | Entry | Host |
 | ---: | --- | --- |
@@ -45,8 +45,8 @@ ImageAttributes (item 4 part 2) follow.
 | 1334 | `GdipGetEmHeight` |  |
 | 1334 | `GdipGetLineSpacing` |  |
 | 1331 | `GdipCreateFontFromLogfontW` |  |
-| 1312 | `GdipCreateImageAttributes` |  |
-| 1301 | `GdipSetImageAttributesColorKeys` |  |
+| 1312 | `GdipCreateImageAttributes` | yes |
+| 1301 | `GdipSetImageAttributesColorKeys` | yes |
 | 1300 | `GdipGetTextRenderingHint` | yes |
 | 1296 | `GdipCreateMatrix` | yes |
 | 1294 | `GdipGetStringFormatFlags` |  |
@@ -75,8 +75,8 @@ ImageAttributes (item 4 part 2) follow.
 | 1249 | `GdipCombineRegionRegion` | yes |
 | 1246 | `GdipGetLogFontW` |  |
 | 1242 | `GdipCreateFromHWND` | yes |
-| 1240 | `GdipGetPropertyItem` |  |
-| 1240 | `GdipGetPropertyItemSize` |  |
+| 1240 | `GdipGetPropertyItem` | yes |
+| 1240 | `GdipGetPropertyItemSize` | yes |
 | 1240 | `GdipGetRegionHRgn` | yes |
 | 1238 | `GdipGetRegionBounds` | yes |
 | 172 | `GdipCreatePen1` | yes |
@@ -89,12 +89,12 @@ ImageAttributes (item 4 part 2) follow.
 | 111 | `GdipDrawRectangle` | yes |
 | 110 | `GdipGetClip` | yes |
 | 104 | `GdipSaveGraphics` | yes |
-| 92 | `GdipCreateTexture` |  |
+| 92 | `GdipCreateTexture` | yes |
 | 87 | `GdipCloneRegion` | yes |
 | 81 | `GdipDrawLine` | yes |
-| 81 | `GdipGetTextureTransform` |  |
-| 81 | `GdipSetImageAttributesWrapMode` |  |
-| 81 | `GdipSetTextureTransform` |  |
+| 81 | `GdipGetTextureTransform` | yes |
+| 81 | `GdipSetImageAttributesWrapMode` | yes |
+| 81 | `GdipSetTextureTransform` | yes |
 | 81 | `GdipTranslateMatrix` | yes |
 | 77 | `GdipSetClipRect` | yes |
 | 77 | `GdipSetClipRegion` | yes |
@@ -107,9 +107,9 @@ ImageAttributes (item 4 part 2) follow.
 | 41 | `GdipSetPenDashArray` | yes |
 | 37 | `GdipGetPenDashCount` | yes |
 | 36 | `GdipSetPenDashStyle` | yes |
-| 35 | `GdipSetImageAttributesColorMatrix` |  |
+| 35 | `GdipSetImageAttributesColorMatrix` | yes |
 | 32 | `GdipBitmapSetPixel` | yes |
-| 32 | `GdipSetImageAttributesRemapTable` |  |
+| 32 | `GdipSetImageAttributesRemapTable` | yes |
 | 26 | `GdipDeletePen` | yes |
 | 24 | `GdipGetStringFormatAlign` |  |
 | 24 | `GdipGetStringFormatHotkeyPrefix` |  |
@@ -145,7 +145,7 @@ ImageAttributes (item 4 part 2) follow.
 | 3 | `GdipDeleteFontFamily` |  |
 | 3 | `GdipDeletePath` | yes |
 | 3 | `GdipDeleteStringFormat` |  |
-| 3 | `GdipDisposeImageAttributes` |  |
+| 3 | `GdipDisposeImageAttributes` | yes |
 | 3 | `GdipSetPenColor` | yes |
 | 3 | `GdipSetSolidFillColor` | yes |
 | 2 | `GdipIsMatrixEqual` | yes |
