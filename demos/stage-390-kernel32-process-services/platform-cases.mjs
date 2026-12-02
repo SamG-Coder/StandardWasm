@@ -101,7 +101,8 @@ export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, sum
     const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
     const browser = await chromium.launch({ channel: "msedge" });
     try {
-        const page = await browser.newPage();
+        // platform.timeZone (an IANA id, Stage 491) also pins the page's own time zone, as a browser in that zone runs.
+        const page = await browser.newPage(platform.timeZone ? { timezoneId: platform.timeZone } : {});
         await page.route("http://127.0.0.1/**", route => {
             const path = new URL(route.request().url()).pathname;
             if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });

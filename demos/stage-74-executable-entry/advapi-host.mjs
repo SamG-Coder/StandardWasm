@@ -11,10 +11,11 @@
 // Write access is diagnosed: the snapshot is read-only, and silently pretending to write would
 // lose data.
 import { nativeBytes } from "../../scripts/native-imports.mjs";
+import { timeZoneRegistrySnapshot } from "./time-zone-host.mjs";
 
 const errorSuccess = 0, errorFileNotFound = 2, errorInvalidHandle = 6, errorInvalidParameter = 87, errorMoreData = 234;
 const errorNoMoreItems = 259;
-export const registryTypes = Object.freeze({ string: 1, dword: 4 });
+export const registryTypes = Object.freeze({ string: 1, binary: 3, dword: 4 });
 const predefined = new Map([
     [0x80000000 | 0, "HKEY_CLASSES_ROOT"], [0x80000001 | 0, "HKEY_CURRENT_USER"], [0x80000002 | 0, "HKEY_LOCAL_MACHINE"],
     [0x80000003 | 0, "HKEY_USERS"], [0x80000005 | 0, "HKEY_CURRENT_CONFIG"]]);
@@ -22,17 +23,14 @@ const predefined = new Map([
 // MAXIMUM_ALLOWED-free bits a reader may pass. Anything else asks for write access.
 const readAccess = 0x00020019 | 0x0100 | 0x0200 | 0x0001 | 0x0008 | 0x0010;
 
-// Windows English (United States) values. The UTC zone's MUI_* indirect strings are omitted, so
-// CoreLib uses the plain Std/Dlt/Display strings, which are the ones tzres.dll resolves to.
+// Windows English (United States) values. Decision 0155: every time zone key Windows has (time-zones.json, recorded by
+// tools/TimeZoneSnapshot, UTC included), with the MUI_* indirect strings omitted, so CoreLib uses the plain
+// Std/Dlt/Display strings, which are the ones tzres.dll resolves to.
 export const browserRegistrySnapshot = Object.freeze({
     "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize": {
         AppsUseLightTheme: { type: registryTypes.dword, value: 1 },
     },
-    "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Time Zones\\UTC": {
-        Display: { type: registryTypes.string, value: "(UTC) Coordinated Universal Time" },
-        Dlt: { type: registryTypes.string, value: "Coordinated Universal Time" },
-        Std: { type: registryTypes.string, value: "Coordinated Universal Time" },
-    },
+    ...timeZoneRegistrySnapshot(registryTypes),
 });
 
 // The key paths of a snapshot, with every ancestor as an (empty) key, case-folded. Each key lists its subkeys' names
@@ -72,6 +70,7 @@ function readWide(state, address) {
 
 // The value's bytes as RegQueryValueEx returns them: REG_SZ in UTF-16 with its terminating NUL.
 function encode({ type, value }) {
+    if (type === registryTypes.binary) return Uint8Array.from(value);
     if (type === registryTypes.dword) {
         const bytes = new Uint8Array(4);
         new DataView(bytes.buffer).setUint32(0, value >>> 0, true);
