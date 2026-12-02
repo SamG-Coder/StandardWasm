@@ -80,6 +80,10 @@ namespace PortableCompiler
             {
                 if (IsSpanReference(image, layout, heaps, start, start + size, next, writable: key == 3))
                     return key == 3 ? TakeCharacterSpanLocation : TakeStaticByteLocation;
+                // GetReference(Span<byte>), as NumberBuffer.DigitsPtr takes over its stackalloc digits:
+                // the same (owner, offset) location as the read-only span's.
+                if (key == 5 && IsSpanReference(image, layout, heaps, start, start + size, next, writable: true))
+                    return TakeStaticByteLocation;
                 if (key == 3 && IsSpanReference(image, layout, heaps, start, start + size, next, writable: false))
                     return TakeReadOnlyCharacterLocation;
             }
