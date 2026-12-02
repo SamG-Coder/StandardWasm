@@ -64,3 +64,11 @@ those classes (`VirtualDispatch.AllocatesTypeSubclass`).
 nested types use `+` and arrays use `[]`. A closed generic `FullName` lists assembly-qualified
 arguments, which is not implemented. If any closed generic descriptor exists, the first
 `FullName` read is reported as -2.
+
+## Covariant reference-array views (#334)
+
+The same verification-only probe also accepts a reference array viewed through a covariant array
+type, such as `T[]` as `object[]` (ECMA-335 I.8.7.1). Wasm GC arrays with mutable elements are
+invariant, and each reference array has its own array type, so the view has no representation.
+A method that verifies only with that view is reported as -2 at its first failing instruction
+instead of -1. Stage 396 covers this case.

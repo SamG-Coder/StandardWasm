@@ -340,6 +340,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [381 · GDI fills, blits, lines and pixels](stage-381-gdi-fills-and-blits/README.md) | `npm run demo -- stage-381-gdi-fills-and-blits` | Reproduce Windows GDI pixels bit for bit for FillRect, PatBlt/BitBlt raster operations, StretchBlt, Rectangle, cosmetic lines, Polyline, FrameRect and clipping |
 | [382 · GDI text metrics](stage-382-gdi-text-metrics/README.md) | `npm run demo -- stage-382-gdi-text-metrics` | Match GetTextMetricsW and GetTextExtentPoint32W exactly for Segoe UI 9 pt at 96–192 DPI, Microsoft Sans Serif and Tahoma |
 | [395 · Runtime type text](stage-395-runtime-type-text/README.md) | `npm run demo -- stage-395-runtime-type-text` | Read `Type.FullName` on runtime type descriptors and `FullName`, `Name`, `Namespace` and `Assembly` through `System.Type`-typed values, matching the x86 CLR in Edge |
+| [396 · Covariant array views](stage-396-covariant-array-views/README.md) | `npm run demo -- stage-396-covariant-array-views` | Report reference arrays viewed through a covariant array type (`object[] a = new Type[1]`) as located -2 diagnostics instead of malformed IL, with own-type controls matching the x86 CLR in Edge |
 | [400 · WinForms reference traces](stage-400-winforms-reference-traces/README.md) | `npm run demo -- stage-400-winforms-reference-traces --no-rebuild` | Capture 18 unchanged WinForms fixtures on Windows, replay them in Edge through the Stage 74 launcher, and write the gate summary to results.md |
 
 ## Adding a stage
