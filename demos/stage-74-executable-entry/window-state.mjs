@@ -879,7 +879,8 @@ export function createDefaultWindowProcedure(memory, windows) {
         if (message >= userMessage) return 0;
         // Lane D2, decision 0156: WM_COMMAND, WM_NOTIFY, WM_DRAWITEM and WM_CTLCOLOR* from the BUTTON
         // and STATIC system classes.
-        const color = defaultControlMessage(windows.gdi?.(), { memory, system: 0 }, message, wparam >>> 0);
+        const color = defaultControlMessage(windows.gdi?.(), { memory, system: 0 }, message, wparam >>> 0, hwnd >>> 0,
+            handle => windows.classState?.()?.classLong(windows.getWindowClass(handle), -10));
         if (color !== undefined) return color;
         const uiState = defaultUiStateMessage(windows, hwnd, message, wparam >>> 0, lparam | 0,
             (target, m, w, l) => windows.dispatchWindowMessage(target, m, w, l));

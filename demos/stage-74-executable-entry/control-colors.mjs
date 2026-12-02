@@ -13,13 +13,21 @@ const COLOR_WINDOW = 5, COLOR_WINDOWTEXT = 8, COLOR_3DFACE = 15;
 const WM_CTLCOLORMSGBOX = 0x0132, WM_CTLCOLOREDIT = 0x0133, WM_CTLCOLORLISTBOX = 0x0134, WM_CTLCOLORSCROLLBAR = 0x0137,
     WM_CTLCOLORSTATIC = 0x0138;
 
-const WM_DRAWITEM = 0x002b, WM_NOTIFY = 0x004e, WM_COMMAND = 0x0111;
+const WM_ERASEBKGND = 0x0014, WM_DRAWITEM = 0x002b, WM_NOTIFY = 0x004e, WM_COMMAND = 0x0111, WM_PRINTCLIENT = 0x0318;
 
 // The default for a control's message to its parent: WM_COMMAND, WM_NOTIFY and WM_DRAWITEM are
 // answered with 0 (a notification nobody handles; NM_CUSTOMDRAW's 0 is CDRF_DODEFAULT, so the
-// control draws itself), and WM_CTLCOLOR* as defaultControlColor. Undefined for any other message.
-export function defaultControlMessage(gdi, state, message, wparam) {
-    if (message === WM_COMMAND || message === WM_NOTIFY || message === WM_DRAWITEM) return 0;
+// control draws itself), and WM_CTLCOLOR* as defaultControlColor. A themed control's
+// DrawThemeParentBackground sends the parent WM_ERASEBKGND and WM_PRINTCLIENT: for a class without
+// a background brush both answer 0 and draw nothing (Stage 498); a class with a brush is a named
+// error until measured. classBrush(hwnd) reads the window's class hbrBackground. Undefined for any
+// other message.
+export function defaultControlMessage(gdi, state, message, wparam, hwnd, classBrush) {
+    if (message === WM_COMMAND || message === WM_NOTIFY || message === WM_DRAWITEM || message === WM_PRINTCLIENT) return 0;
+    if (message === WM_ERASEBKGND) {
+        if (classBrush?.(hwnd)) throw Error("StandardWasm user32!DefWindowProcW: WM_ERASEBKGND with a class background brush is not implemented on this path");
+        return 0;
+    }
     return defaultControlColor(gdi, state, message, wparam);
 }
 

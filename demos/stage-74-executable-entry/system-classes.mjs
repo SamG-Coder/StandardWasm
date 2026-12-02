@@ -48,6 +48,7 @@ const BP_PUSHBUTTON = 1, PBS_NORMAL = 1, PBS_HOT = 2, PBS_PRESSED = 3, PBS_DISAB
 const TMT_TEXTCOLOR = 3803, TRANSPARENT = 1, WM_CTLCOLORSTATIC = 0x0138;
 const DT_CENTER = 0x1, DT_RIGHT = 0x2, DT_VCENTER = 0x4, DT_WORDBREAK = 0x10, DT_SINGLELINE = 0x20, DT_EXPANDTABS = 0x40,
     DT_NOPREFIX = 0x800, DT_HIDEPREFIX = 0x100000;
+const COLOR_3DSHADOW = 16, COLOR_3DHILIGHT = 20;
 const SS_TYPEMASK = 0x1f, SS_LEFT = 0, SS_CENTER = 1, SS_RIGHT = 2, SS_NOPREFIX = 0x80;
 const BS_PUSHBUTTON = 0, BS_DEFPUSHBUTTON = 1, BS_OWNERDRAW = 0xb, BS_NOTIFY = 0x4000, BS_TYPEMASK = 0xf;
 const DLGC_DEFPUSHBUTTON = 0x10, DLGC_UNDEFPUSHBUTTON = 0x20, DLGC_STATIC = 0x100, DLGC_BUTTON = 0x2000;
@@ -199,7 +200,10 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
         withFrame(frame => {
             const rect = writeRect(frame, [0, 0, width, height]), content = frame + 16, color = frame + 32, name = frame + 64;
             call("uxtheme!DrawThemeParentBackground", hwnd, hdc, 0);
-            if (parent) send(parent, WM_CTLCOLORBTN, hdc, hwnd);
+            // The parent's button brush fills the client area before the themed part (measured: a
+            // parent that paints no background still leaves COLOR_3DFACE around the part's corners).
+            const brush = parent ? send(parent, WM_CTLCOLORBTN, hdc, hwnd) : 0;
+            if (brush) call("user32!FillRect", hdc, rect, brush);
             const itemState = (state & BST_PUSHED ? CDIS_SELECTED : 0) | (enabled ? 0 : CDIS_DISABLED) |
                 (state & BST_FOCUS ? CDIS_FOCUS : 0) | (state & BST_HOT ? CDIS_HOT : 0);
             for (const stage of [CDDS_PREERASE, CDDS_PREPAINT]) {
@@ -388,7 +392,6 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
         const type = style(hwnd) & SS_TYPEMASK;
         if (type !== SS_LEFT && type !== SS_CENTER && type !== SS_RIGHT)
             throw fail("STATIC", "style type 0x" + type.toString(16) + " is not implemented");
-        if (!windows.isWindowEnabled(hwnd)) throw fail("STATIC", "painting disabled statics is not implemented");
         const parent = parentOf(hwnd), [width, height] = clientSize(hwnd);
         withFrame(frame => {
             const rect = writeRect(frame, [0, 0, width, height]), name = frame + 32;
@@ -401,8 +404,28 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
                 const font = fonts.get(hwnd >>> 0);
                 if (font) call("gdi32!SelectObject", hdc, font);
                 const align = type === SS_CENTER ? DT_CENTER : type === SS_RIGHT ? DT_RIGHT : 0;
-                call("user32!DrawTextW", hdc, writeString(name, text), -1, rect, align | DT_WORDBREAK | DT_EXPANDTABS |
-                    (style(hwnd) & SS_NOPREFIX ? DT_NOPREFIX : DT_HIDEPREFIX));
+                const format = align | DT_WORDBREAK | DT_EXPANDTABS | (style(hwnd) & SS_NOPREFIX ? DT_NOPREFIX : DT_HIDEPREFIX);
+                if (windows.isWindowEnabled(hwnd)) {
+                    call("user32!DrawTextW", hdc, writeString(name, text), -1, rect, format);
+                    return;
+                }
+                // Disabled: the classic embossed text DrawState draws (measured, Stage 498): the text
+                // aliased, once in COLOR_3DHILIGHT one pixel down and right, then in COLOR_3DSHADOW in
+                // place, transparently.
+                const logfont = frame + 16 + 2 * (text.length + 1) + 4 & ~3;
+                const current = call("gdi32!GetCurrentObject", hdc, 6);
+                if (call("gdi32!GetObjectW", current, 92, logfont) !== 92) throw fail("STATIC", "the selected font has no LOGFONT");
+                view().setUint8(logfont + 26, 3); // NONANTIALIASED_QUALITY
+                const aliased = call("gdi32!CreateFontIndirectW", logfont);
+                call("gdi32!SelectObject", hdc, aliased);
+                call("gdi32!SetBkMode", hdc, TRANSPARENT);
+                const shifted = writeRect(logfont + 92, [1, 1, width + 1, height + 1]);
+                call("gdi32!SetTextColor", hdc, call("user32!GetSysColor", COLOR_3DHILIGHT));
+                call("user32!DrawTextW", hdc, writeString(name, text), -1, shifted, format);
+                call("gdi32!SetTextColor", hdc, call("user32!GetSysColor", COLOR_3DSHADOW));
+                call("user32!DrawTextW", hdc, writeString(name, text), -1, rect, format);
+                call("gdi32!SelectObject", hdc, current);
+                call("gdi32!DeleteObject", aliased);
             } finally {
                 call("gdi32!RestoreDC", hdc, saved);
             }
