@@ -15,10 +15,12 @@ import { createFileRegistry } from "./file-host.mjs";
 import { createImmRegistry } from "./imm-host.mjs";
 import { createKernel32Registry } from "./kernel32-host.mjs";
 import { createOleRegistry } from "./ole-host.mjs";
+import { createSessionNotificationRegistry } from "./wtsapi-host.mjs";
 export { createWindowState } from "./window-state.mjs";
 
 export function createPlatformServices({ windows, apartment = "sta", registry, filesystem, culture }) {
     return { ...windowsPointers, ...createKernel32Registry({ windows, culture }), ...createOleRegistry({ apartment }),
         ...createAdvapiRegistry(registry ? { snapshot: registry } : {}), ...createFileRegistry({ filesystem }),
-        ...createCommonControlsRegistry(), ...createImmRegistry({ windows }) };
+        ...createCommonControlsRegistry(), ...createImmRegistry({ windows }),
+        ...createSessionNotificationRegistry({ windows }) };
 }
