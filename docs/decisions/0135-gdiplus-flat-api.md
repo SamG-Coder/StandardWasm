@@ -233,4 +233,6 @@ items), `ImageAttributes` and texture brushes are part 2 of item 4.
 
 `createGdiplusHost({ onApproximation })` reports each approximation kind the tolerance table above
 lists the first time a drawing uses it: "antialiased strokes", "Bezier flattening" and "linear
-gradient interpolation". A launch can then say its pixels are not Windows-exact.
+gradient interpolation". A launch can then say its pixels are not Windows-exact. The default reports
+through `console.warn`, as `text-host.mjs` does for fonts outside its snapshot, so a launch that
+passes nothing, such as `resource-host.mjs`, still warns.
