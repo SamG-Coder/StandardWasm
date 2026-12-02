@@ -1,7 +1,7 @@
 import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, join } from "node:path";
 import { chromium } from "playwright-core";
@@ -420,8 +420,10 @@ try {
         if (path === "/stage-73-executable-intake/loader/pe.mjs")
             return route.fulfill({ contentType: "text/javascript",
                 body: readFileSync(new URL("../stage-73-executable-intake/loader/pe.mjs", import.meta.url)) });
-        if (["/resource-host.mjs", "/com-host.mjs", "/dynamic-library-host.mjs", "/win32-host.mjs", "/full-path-host.mjs", "/long-path-host.mjs", "/win32-path-input.mjs", "/win32-upcase.mjs", "/activation-context.mjs", "/dpi-awareness.mjs", "/display-context.mjs", "/window-state.mjs", "/window-rect.mjs", "/window-messages.mjs", "/thread-handle-host.mjs", "/window-station-host.mjs"].includes(path))
-            return route.fulfill({ contentType: "text/javascript", body: readFileSync(new URL("." + path, import.meta.url)) });
+        // Every launch host module of this stage, as the launch server serves them (launch-server.mjs).
+        if (/^\/[a-z0-9-]+\.(mjs|json)$/u.test(path) && existsSync(new URL("." + path, import.meta.url)))
+            return route.fulfill({ contentType: path.endsWith(".json") ? "application/json" : "text/javascript",
+                body: readFileSync(new URL("." + path, import.meta.url)) });
         return route.abort();
     });
     await page.goto(base);

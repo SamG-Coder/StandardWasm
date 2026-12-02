@@ -64,7 +64,7 @@ export function createNativeSymbolLookup(memory, libraries, errors) {
 
 export function createWin32Host(memory, executablePath, assets = [], windows = createWindowState(),
     errors = { system: 0, pinvoke: 0 }, dynamicLibraries, windowCreationMetrics, win32FileSystem, desktop = false,
-    displayCapabilities, onWinEvent) {
+    displayCapabilities, onWinEvent, gdi) {
     if (desktop && dynamicLibraries && !dynamicLibraries.hasLibrary("user32.dll")) {
         dynamicLibraries.registerLibrary("user32.dll", new Map([["DefWindowProcW", {
             signature: windowProcedureSignature,
@@ -115,7 +115,9 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     const bindProcedure = token => isProcedure(token)
         ? (handle, message, wparam, lparam) => dynamicLibraries.invoke(token, windowProcedureSignature, handle, message, wparam, lparam)
         : undefined;
-    const displayContexts = createDisplayContexts(windows, hwnd => classes.style(windows.getWindowClass(hwnd)), displayCapabilities);
+    // gdi: lane D's gdi-host, which owns window DCs (decision 0116).
+    const displayContexts = createDisplayContexts(windows, hwnd => classes.style(windows.getWindowClass(hwnd)),
+        displayCapabilities, gdi);
     const paint = createWindowPaint(memory, windows, displayContexts, setError);
     const getWindowLong = (handle, index) => windows.getWindowLong(handle, index, setError);
     function setWindowLong(handle, index, token) {
@@ -210,9 +212,11 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
         callWindowProcW(token, hwnd, message, wparam, lparam) {
             return dynamicLibraries.invoke(token, windowProcedureSignature, hwnd, message, wparam, lparam);
         },
-        ...createActivationContexts(memory, findManifest, value => { errors.system = value; }),
+        ...createActivationContexts(memory, findManifest, value => { errors.system = value; }, win32FileSystem),
         ...createDpiAwareness(value => { errors.system = value; }),
-        ...displayContexts,
+        getDC: hwnd => displayContexts.getDC(hwnd),
+        releaseDC: displayContexts.releaseDC,
+        getDeviceCaps: displayContexts.getDeviceCaps,
         isWindow: handle => windows.hasWindow(handle) ? 1 : 0,
         isWindowVisible: handle => windows.isWindowVisible(handle) ? 1 : 0,
         getActiveWindow: () => windows.getActiveWindow(),
