@@ -1,4 +1,4 @@
-import { createWindowSurfaces } from "./window-surfaces.mjs";
+import { sharedWindowSurfaces } from "./window-surfaces.mjs";
 
 export const displayContextImportNames = ["getDC", "releaseDC", "getDeviceCaps"];
 
@@ -21,7 +21,7 @@ export function browserDisplayCapabilities() {
 // that imports no GDI entry), handles are opaque tokens for GetDeviceCaps only.
 export function createDisplayContexts(windows, windowClassStyle, capabilities, gdi) {
     const contexts = new Map();
-    const surfaces = gdi && createWindowSurfaces(windows);
+    const surfaces = gdi && sharedWindowSurfaces(windows);
     return {
         // clip is the update region in client coordinates (BeginPaint), or undefined.
         getDC(hwnd, clip) {

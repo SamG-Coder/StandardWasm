@@ -8,7 +8,7 @@ import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 441 (#329 lane C3, decision 0127): activation and keyboard focus. Edge replays the Windows
+// Stage 441 (#329 lane C3, decision 0131): activation and keyboard focus. Edge replays the Windows
 // x86 oracle (recorded once with hidden windows at -32000: SetActiveWindow, SetFocus, EnableWindow,
 // DestroyWindow of the active window and DefWindowProcW's activation defaults, with every message
 // the windows receive), then a second launch checks the documented foreground behavior with real
@@ -195,7 +195,7 @@ const expectedOf = operation => {
 
 const pack = (x, y) => ((x & 0xffff) | (y << 16)) | 0;
 const context = -1073741809; // ISC_SHOWUIALL
-// The documented foreground sequences (decision 0127), in the recorded message order.
+// The documented foreground sequences (decision 0131), in the recorded message order.
 const focusMove = (from, to, notify) => [...(from ? [`${from} 8 ${to} 0`, `${from} 281 0 ${context}`] : []),
     `${to} 281 1 ${context}`, ...(notify ? [...(from ? [`${from} 282 1 0`] : []), `${to} 282 2 0`] : []), `${to} 7 ${from ?? "zero"} 0`];
 const switchTo = (from, to, how) => [`${from} 86 0 handle`, `${from} 6 0 ${to}`, `${to} 46 pos`, `${to} 47 pos`,
