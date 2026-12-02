@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { root, run } from "./toolchain.mjs";
 import { comparePixels, recordProfileTiming, timingOptions } from "../demos/stage-38-profile-rendering/measurements.mjs";
-import { captureWindows, windowsMachine, windowsReference } from "./windows-reference.mjs";
+import { captureWindows, unrecordedNote, windowsMachine, windowsReference } from "./windows-reference.mjs";
 
 process.chdir(root);
 const stage = "demos/stage-32-winforms-textbox";
@@ -37,7 +37,7 @@ const native = verify ? windowsReference(stage + "/windows-native.json", desktop
     return { recording: windowsMachine(1), ...JSON.parse(readFileSync(artifacts + "/native.json", "utf8")) };
 }) : null;
 // Native timing is a live measurement of a real WinForms form, so it is not recorded. Only
-// --capture-windows measures it; otherwise the timing evidence reports it as not measured.
+// --capture-windows measures it; otherwise the timing evidence reports it as not captured.
 const nativeTiming = benchmark && captureWindows;
 if (benchmark) mkdirSync(timingOutput, { recursive: true });
 if (nativeTiming) {
@@ -139,8 +139,12 @@ if (verify) {
         await page.getByRole("button", { name: "Clear" }).click();
         await record();
 
-        assert.equal(await input.evaluate(node => node === document.activeElement), true);
-        assert.deepEqual(states, native.states);
+        // Desktop/Program.cs asserts that Clear returns focus to the native text box, so focus always
+        // has a Windows counterpart. States and control bounds exist on Windows only in a
+        // --capture-windows recording.
+        assert.equal(await input.evaluate(node => node === document.activeElement ? node.id : null),
+            native.focusAfterClear ?? "name");
+        if (native.states) assert.deepEqual(states, native.states);
         const surfaceBounds = await surface.boundingBox();
         const button = page.getByRole("button", { name: "Clear" });
         async function bounds(locator) {
@@ -159,7 +163,8 @@ if (verify) {
             children: await page.locator("#profile").evaluate(node => Array.from(node.children)
                 .filter(child => child.matches("input, output, button, label")).map(child => child.id))
         };
-        assert.deepEqual(controls, native.controls);
+        if (native.controls) assert.deepEqual(controls, native.controls);
+        else console.log("Profile states and control bounds: browser-only check, " + unrecordedNote + ".");
         assert.deepEqual(states.map(state => state.input), ["", "Zo\u00eb \ud83d\ude80!", "Ada \ud83d\ude80!", "Ada \ud83d\ude80", ""]);
         const { changed: changedPixels } = await comparePixels(page, before, after, 0, [32, 116, 356, 90]);
         assert.ok(changedPixels > 100, "WebGPU preview pixels must change after editing.");
@@ -177,7 +182,10 @@ if (verify) {
             assert.equal(changed, 0, "Clearing must fully restore the initial frame.");
         }
         assert.deepEqual(errors, []);
-        const evidence = { engine: browser.version(), native: native.recording, states, controls, changedPixels, portable };
+        const evidence = { engine: browser.version(), native: native.recording,
+            comparedWithWindows: native.controls ? ["focusAfterClear", "states", "controls"] : ["focusAfterClear"],
+            ...(native.controls ? {} : { notComparedWithWindows: { states: unrecordedNote, controls: unrecordedNote } }),
+            states, controls, changedPixels, portable };
         writeFileSync(artifacts + "/browser.json", JSON.stringify(evidence, null, 2) + "\n");
         console.log(JSON.stringify(evidence, null, 2));
         if (benchmark) {

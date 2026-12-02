@@ -38,7 +38,7 @@ function summarize(values, count) {
 }
 
 // nativeMeasured is false unless --capture-windows ran the native WinForms benchmark (owner direction on
-// #329: routine runs open no desktop UI). The evidence then says native timing was not measured.
+// #329: routine runs open no desktop UI). The evidence then reports native timing as not captured.
 export async function recordProfileTiming(page, engine, output, nativeMeasured = true) {
     const { samples, repeats, warmup, values } = timingOptions;
     const count = samples * repeats;
@@ -92,7 +92,7 @@ export async function recordProfileTiming(page, engine, output, nativeMeasured =
         adapter: browser.adapter, clock: browser.clock, width: browser.width, height: browser.height,
         workload: timingOptions, parity,
         native: native ? { updateMs: summarize(native.updateMs, count), refreshMs: summarize(native.refreshMs, count) }
-            : "not measured (run with --capture-windows to time the native WinForms form)",
+            : "not captured (run with --capture-windows to time the native WinForms form)",
         webgpu: webgpuTiming(metrics.webgpu),
         ...(regional ? {
             webgpuRegion: webgpuTiming(metrics.webgpuRegion),

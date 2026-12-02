@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "./toolchain.mjs";
-import { windowsMachine, windowsReference } from "./windows-reference.mjs";
+import { unrecordedNote, windowsMachine, windowsReference } from "./windows-reference.mjs";
 import assert from "node:assert/strict";
 
 process.chdir(root);
@@ -221,7 +221,15 @@ if (verify) {
         await recordResize();
         await setSize(420, 240);
         await recordResize();
-        assert.deepEqual(resized, desktop.resized);
+        // Desktop/Program.cs asserts the round trip back to 420 x 240 (Result 32,35,350,94 and
+        // Increment 32,151,156,48), so that record always has a Windows counterpart. The other resize
+        // records exist on Windows only in a --capture-windows recording.
+        const roundTrip = desktop.resized?.at(-1) ?? desktop.roundTrip;
+        const finalResize = resized.at(-1);
+        assert.deepEqual({ client: finalResize.client, label: finalResize.label, increment: finalResize.increment },
+            { client: roundTrip.client, label: roundTrip.label, increment: roundTrip.increment });
+        if (desktop.resized) assert.deepEqual(resized, desktop.resized);
+        else console.log("Resize bounds before the 420 x 240 round trip: browser-only check, " + unrecordedNote + ".");
 
         const timing = await page.evaluate(() => window.measureRendering());
         await page.screenshot({ path: artifacts + "/browser.png" });
@@ -240,7 +248,10 @@ if (verify) {
             "The Canvas buffer must scale uniformly in a narrow viewport: " + JSON.stringify(narrowViewport));
         assert.deepEqual(errors, []);
         const evidence = {
-            engine: browser.version(), desktop: desktop.recording, sequence, controlCounts, dynamicBounds,
+            engine: browser.version(), desktop: desktop.recording,
+            comparedWithWindows: ["sequence", "labelLeft", "controlCounts", "dynamicBounds",
+                desktop.resized ? "resized" : "resized (420 x 240 round trip only)"],
+            ...(desktop.resized ? {} : { notComparedWithWindows: { resized: unrecordedNote } }), sequence, controlCounts, dynamicBounds,
             labelLeft: positions, movedEdgePixels: movedEdge, changedLabelPixels: changed, insertedPixels: inserted, instances, resized, narrowViewport, expandedTiming, ...timing
         };
         writeFileSync(artifacts + "/timing.json", JSON.stringify(evidence, null, 2) + "\n");

@@ -13,6 +13,12 @@ import { root } from "./toolchain.mjs";
 // results (the same rule as Stages 370-374).
 export const captureWindows = process.argv.includes("--capture-windows");
 
+// Some recordings hold only the values the desktop program itself asserts (it fails on Windows
+// otherwise), because no Windows run was ever recorded and the owner chose not to capture one.
+// Browser checks without a Windows counterpart are labelled with this note and are never reported
+// as compared with Windows.
+export const unrecordedNote = "no Windows reference recorded; owner direction 2026-12-02";
+
 // Paths are files or directories, relative to the repository root. Directories contribute every
 // .cs and .csproj file below them, excluding build output.
 export function windowsSourceHash(paths) {
