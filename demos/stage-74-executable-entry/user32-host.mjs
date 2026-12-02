@@ -1,5 +1,10 @@
 import { keyboardState, mapVirtualKey, translateKey } from "./keyboard-layout.mjs";
+import { createDpiMetricsRegistry } from "./dpi-metrics.mjs";
+import { usKeyboardLayout } from "./keyboard-layout.mjs";
 import { createMouseRegistry, mouseState } from "./mouse-input.mjs";
+import { createSystemMenuRegistry, systemMenuState } from "./system-menu.mjs";
+import { createWindowRelations } from "./window-relations.mjs";
+import { createWindowText } from "./window-text.mjs";
 import { createActivationRegistry, defaultActivationMessage } from "./window-activation.mjs";
 import { createSystemMetricsRegistry } from "./system-metrics.mjs";
 import { createCursorRegistry } from "./window-cursor.mjs";
@@ -123,8 +128,25 @@ export function createUser32Registry(windows) {
     // Stage 445: the move/size loop positions windows through the geometry host's SetWindowPos.
     mouse.useSetWindowPosition((hwnd, x, y, width, height, flags) =>
         geometry.entries["user32!SetWindowPos"]({ memory: windows.guestMemory(), system: 0 }, hwnd, 0, x, y, width, height, flags));
+    // Stage 448: a shown framed window repaints its caption after WM_SETTEXT and its close box after
+    // SC_CLOSE changes state.
+    const repaintFrame = (state, hwnd) => {
+        if (windows.hasWindow(hwnd) && windows.isWindowVisible(hwnd))
+            frame.paint(state.memory ?? windows.guestMemory(), hwnd, windows.getActiveWindow() === hwnd);
+    };
+    systemMenuState(windows).repaint = repaintFrame;
+    const text = createWindowText(windows, repaintFrame);
     return {
         ...geometry.entries,
+        // Stage 448: the Stage 401 startup entries.
+        ...createDpiMetricsRegistry(windows),
+        ...text.entries,
+        ...createWindowRelations(windows),
+        ...createSystemMenuRegistry(windows),
+        // The launch's keyboard layout is US English (Stage 374), the HKL the oracle records for the
+        // current thread; another thread ID returns NULL without an error.
+        "user32!GetKeyboardLayout": (_state, thread) =>
+            (thread >>> 0) === 0 || (thread >>> 0) === (windows.getCurrentThreadId() >>> 0) ? usKeyboardLayout : 0,
         // Stage 440: mouse capture and tracking, coordinates, cursors and the mouse metrics.
         ...createMouseRegistry(windows),
         ...createCursorRegistry(windows),
@@ -174,6 +196,8 @@ export function createUser32Registry(windows) {
                 if (activation !== undefined) return activation;
                 const shown = show.defaultMessage(message >>> 0);
                 if (shown !== undefined) return shown;
+                const texts = text.defaultMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
+                if (texts !== undefined) return texts;
             }
             creationDefaults ??= createDefaultWindowProcedure(state.memory, windows);
             return creationDefaults(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);

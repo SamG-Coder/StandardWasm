@@ -13,16 +13,31 @@ const hresultInvalidParameter = 0x80070057 | 0;
 const hresultAccessDenied = 0x80070005 | 0;
 const isValid = value => value >= unawareGdiScaled && value <= unaware;
 
-export function createDpiAwareness(setSystemError) {
+// Stage 448: the process awareness is shared per launch (keyed by its window state), so the typed
+// user32 registry's GetDpiForSystem sees what SetProcessDpiAwarenessContext set.
+const launches = new WeakMap();
+export function processDpiAwareness(windows) {
+    let state = launches.get(windows);
+    if (!state) launches.set(windows, state = { context: 0 });
+    return state;
+}
+
+// True once the process is system or per-monitor aware; an unaware process sees 96 DPI.
+export function isProcessDpiAware(windows) {
+    const context = processDpiAwareness(windows).context || unaware;
+    return context !== unaware && context !== unawareGdiScaled;
+}
+
+export function createDpiAwareness(setSystemError, windows) {
     // One process and one managed thread per launcher instance. Opaque Win32
     // thread-context handles are represented by their equivalent constants.
-    let processContext = 0;
-    const current = () => processContext || unaware;
+    const shared = windows ? processDpiAwareness(windows) : { context: 0 };
+    const current = () => shared.context || unaware;
 
     function trySet(value) {
         if (!isValid(value)) return invalidParameter;
-        if (processContext) return accessDenied;
-        processContext = value;
+        if (shared.context) return accessDenied;
+        shared.context = value;
         return 0;
     }
 
@@ -40,7 +55,7 @@ export function createDpiAwareness(setSystemError) {
             return Number(!error);
         },
         setProcessDPIAware() {
-            if (!processContext) processContext = systemAware;
+            if (!shared.context) shared.context = systemAware;
             return 1;
         },
         setProcessDpiAwareness(value) {

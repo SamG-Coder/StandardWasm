@@ -60,6 +60,7 @@ export function createWindowState() {
     let memory = null;
     let shownWindowInvalidator;
     let gdi;
+    let displayCapabilities;
     const frames = [];
     let frameDepth = 0;
     if (nextOwnerId > 0xfffffffe) throw new RangeError("Win32 window owner ID space is exhausted.");
@@ -238,6 +239,14 @@ export function createWindowState() {
         },
         gdi() {
             return gdi;
+        },
+        // Stage 448: the display capabilities the launch's GDI host reports (LOGPIXELSX and so on),
+        // or undefined when the page supplied none.
+        useDisplayCapabilities(capabilities) {
+            displayCapabilities = capabilities;
+        },
+        displayCapabilities() {
+            return displayCapabilities;
         },
         // Stage 442: ShowWindow flips WS_VISIBLE through this.
         setWindowStyle(handle, style) {
