@@ -129,7 +129,10 @@ namespace PortableCompiler
                     // A proven native layout exposes pointer fields as real
                     // addresses, including a void** vtable field.
                     bool pointerField = records[slot + 2 * BranchIl.Width + 3] == 0x4d;
-                    if (kind == GetField) next = Push(stack, allocated, depth - 1, pointerField ? Native : StackType(storage));
+                    // #356: load kind 0 is a nested struct without a native aggregate plan. A one-word
+                    // access would silently drop its fields, so it stays a located diagnostic.
+                    if ((kind == GetField || fieldStore) && records[slot + 2 * BranchIl.Width + 3] == 0) next = -2;
+                    else if (kind == GetField) next = Push(stack, allocated, depth - 1, pointerField ? Native : StackType(storage));
                     else if (kind == FieldAddress || kind == TakeProjectedFieldAddress) next = Push(stack, allocated, depth - 1, Native);
                     else next = Assignable(stack[depth - 1], storage, objects) || pointerField && IsNativeInteger(stack[depth - 1])
                         ? depth - 2 : -2;

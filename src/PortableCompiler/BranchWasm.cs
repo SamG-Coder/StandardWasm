@@ -2040,6 +2040,27 @@ namespace PortableCompiler
                         code[used++] = 0x6a;
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
                     }
+                    else if (load < 0)
+                    {
+                        // #356: a nested struct field (plan -load) is read or written whole at
+                        // p + offset, one memory access per stored field, as LoadObject/StoreObject do.
+                        int storage = FieldAccess.Storage(records[slot + 3]);
+                        used = LinearMemoryWasm.GuardNull(code, used, address);
+                        if (kind == GetField)
+                        {
+                            used = NativeAggregates.Load(code, used, nativePlans, -load, address, offset);
+                            used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(storage), top));
+                        }
+                        else
+                        {
+                            int value = Spill(spills, maximum, spillFlags, storage, top);
+                            if (states[state + top] == NullValue) used = ValueFieldsWasm.Clear(code, used, storage, value);
+                            used = ValueFieldsWasm.Materialize(code, used, storage, value);
+                            used = Local(code, used, 0x21, value);
+                            used = NativeAggregates.Store(code, used, nativePlans, objects, -load, address, offset,
+                                value, spills, maximum, spillFlags, top);
+                        }
+                    }
                     else
                     {
                         used = LinearMemoryWasm.GuardNull(code, used, address);

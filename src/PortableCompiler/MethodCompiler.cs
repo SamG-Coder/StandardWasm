@@ -3039,6 +3039,18 @@ namespace PortableCompiler
                             {
                                 records[slot + 2 * BranchIl.Width + 2] = native[0] + 1;
                                 records[slot + 2 * BranchIl.Width + 3] = native[1];
+                                // #356: a nested struct field has no load opcode (0). Record its native
+                                // aggregate plan as -plan so p->F reads and writes the whole struct.
+                                // Without a plan, 0 stays and a native access is a located -2. An ldflda
+                                // gets the plan too: `ldflda F; ldfld G` is folded to `ldfld F; ldfld G` below,
+                                // and the native ldflda path reads only the offset.
+                                int nestedType = ObjectLayouts.FieldType(objects, type, field);
+                                if (native[1] == 0 && ObjectLayouts.IsValueType(objects, nestedType))
+                                {
+                                    int nestedPlan = NativeAggregates.Plan(bundle, objects, nestedType, nativePlans);
+                                    if (nestedPlan < 0 && nestedPlan != -2) return nestedPlan;
+                                    if (nestedPlan > 0) records[slot + 2 * BranchIl.Width + 3] = -nestedPlan;
+                                }
                             }
                         }
                     }
