@@ -348,7 +348,8 @@ namespace PortableCompiler
             var byteTransfer = new NativeByteTransfer();
             var hostUse = new long[1];
             int functions = 0, length = 0, closedSignaturesThrough = 0;
-            bool externalObjects = false, externalVectors = false;
+            // An exported array lets the host supply vectors this module never allocated.
+            bool externalVectors = false;
             // Any reachable ldind/stind needs the host-lent memory 0 (decision 0060).
             bool linearMemory = false;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
@@ -373,14 +374,14 @@ namespace PortableCompiler
                 {
                     int type = signatures[offsets[index] + parameter];
                     if (IsArray(ExchangeLeaf(objects, type))) externalVectors = true;
-                    if (externalVectors || CanExchangeClass(objects, type)) externalObjects = true;
                     if (type == NullPointer || type == Vector128Word || IsManagedLocation(type) || IsValueLocation(type) || IsSpan(type) || RuntimeTypeMetadata.IsStorage(type) || ObjectLayouts.IsInterface(objects, type) || ObjectLayouts.IsValueType(objects, type))
                         return -2;
                 }
                 int result = signatures[offsets[index]];
-                // A foreign Wasm caller can mutate an escaped class or array
-                // that still has an alias inside the linked application.
-                if (CanExchangeClass(objects, result)) externalObjects = true;
+                // Decision 0143: classes may cross in either direction. Every managed object the
+                // host holds came from this module's allocations, which the dispatch fixed point
+                // already covers; a receiver forged by a foreign Wasm instance with canonically
+                // equal types reaches a dispatcher's unreachable guard instead of a guessed body.
                 if (result == NullPointer || result == Vector128Word || IsManagedLocation(result) || IsValueLocation(result) || IsSpan(result) ||
                     RuntimeTypeMetadata.IsStorage(result) || ObjectLayouts.IsValueType(objects, result)) return -2;
                 exports[export] = index;
@@ -1277,7 +1278,7 @@ namespace PortableCompiler
                     {
                         functions = LinkVirtualCalls(bundle, records, depths, states, allocatedStates, maximum, virtualTypes,
                             owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions, location,
-                            dispatch, externalObjects, owner, source, instantiations, reflection);
+                            dispatch, owner, source, instantiations, reflection);
                         if (functions < 0) return functions;
                     }
 
@@ -4801,7 +4802,7 @@ namespace PortableCompiler
         private static int LinkVirtualCalls(BundleImages bundle, int[] records,
             int[] depths, int[] states, byte[] allocatedStates, int maximum, int[] types, int[] owners, int[] rows, int[] contexts, int[] bases,
             int[] indices, int[] arities, int[] offsets, int[] signatures, int[] objects, int functions, int[] location,
-            VirtualDispatch dispatch, bool externalObjects, int callerOwner, int callerRow, MethodInstantiations instantiations,
+            VirtualDispatch dispatch, int callerOwner, int callerRow, MethodInstantiations instantiations,
             RuntimeReflectionPlan reflection)
         {
             for (int pc = 0; pc < depths.Length; pc++)
@@ -4906,7 +4907,7 @@ namespace PortableCompiler
                 }
                 else
                 {
-                    if (externalObjects || ObjectLayouts.IsValueType(objects, bound) ||
+                    if (ObjectLayouts.IsValueType(objects, bound) ||
                         !Assignable(bound, declared, objects)) return -2;
                     if (bound < ObjectLayouts.FirstClass)
                     {
@@ -4979,13 +4980,6 @@ namespace PortableCompiler
             for (int arg = 2; arg <= arity; arg++)
                 if (signatures[bound + arg] != types[shape + arg]) return false;
             return true;
-        }
-
-        private static bool CanExchangeClass(int[] objects, int type)
-        {
-            type = ExchangeLeaf(objects, type);
-            if (type >= ObjectLayouts.FirstClass) return !ObjectLayouts.IsValueType(objects, type);
-            return type == ObjectLayouts.ObjectReference || type == Delegate || type == EventHandlerReference;
         }
 
         private static int ExchangeLeaf(int[] objects, int type)
