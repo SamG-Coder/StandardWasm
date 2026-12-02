@@ -1,4 +1,4 @@
-# 0140 · GDI palettes on true-color surfaces
+# 0141 · GDI palettes on true-color surfaces
 
 Status: proposed by lane D2 of #329 (Claude), assigned by the coordinator. It builds on decision
 0116 (the GDI host). The palette object shape is the one lane D chose on #329.

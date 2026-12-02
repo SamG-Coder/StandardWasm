@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace GdiFixture
 {
-    // gdi32's palette entries and GDI+'s halftone palette (Stage 482, decision 0140).
+    // gdi32's palette entries and GDI+'s halftone palette (Stage 482, decision 0141).
     public static unsafe class Palettes
     {
         [DllImport("gdi32")] public static extern IntPtr CreatePalette(byte* logPalette);

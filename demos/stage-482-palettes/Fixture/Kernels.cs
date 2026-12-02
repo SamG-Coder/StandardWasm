@@ -4,7 +4,7 @@ using static GdiFixture.Plus;
 
 namespace GdiFixture
 {
-    // Stage 482 (lane D2 of #329, decision 0140): GDI palettes on 32-bpp memory DCs and GDI+'s
+    // Stage 482 (lane D2 of #329, decision 0141): GDI palettes on 32-bpp memory DCs and GDI+'s
     // halftone palette. Each kernel hashes return values and palette entries.
     public static unsafe class Kernels
     {

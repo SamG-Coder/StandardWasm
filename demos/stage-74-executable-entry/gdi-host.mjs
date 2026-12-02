@@ -65,7 +65,7 @@ function pixelOf(entry, color) {
 const colorOf = pixel => ((pixel & 0xff) << 16 | (pixel & 0xff00) | (pixel >>> 16 & 0xff)) >>> 0;
 
 // DEFAULT_PALETTE's 20 PALETTEENTRY values (red | green << 8 | blue << 16 | flags << 24), as Windows
-// 11 reports them (Stage 482, decision 0140).
+// 11 reports them (Stage 482, decision 0141).
 const defaultPaletteEntries = [0x000000, 0x000080, 0x008000, 0x008080, 0x800000, 0x800080, 0x808000, 0xc0c0c0, 0xc0dcc0,
     0xf0caa6, 0xf0fbff, 0xa4a0a0, 0x808080, 0x0000ff, 0x00ff00, 0x00ffff, 0xff0000, 0xff00ff, 0xffff00, 0xffffff];
 // Palette objects hold PALETTEENTRY values as a Uint32Array (red | green << 8 | blue << 16 |
@@ -1232,7 +1232,7 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         return 1;
     }
 
-    // Extensions (lane D2's gdi-palettes.mjs, decision 0140) add gdi32 entries over this host's
+    // Extensions (lane D2's gdi-palettes.mjs, decision 0141) add gdi32 entries over this host's
     // handle table and DC state: each is context => ({ Entry: (state, ...args) => result }),
     // registered as "gdi32!Entry". An extension may not redefine an entry.
     const context = {
@@ -1279,7 +1279,7 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             return { width: bitmap.width, height: bitmap.height, surface: bitmap.surface };
         },
         // A new HPALETTE holding PALETTEENTRY values (red | green << 8 | blue << 16 | flags << 24),
-        // and a palette's entries as bytes (decision 0140); GDI+'s halftone palette uses these.
+        // and a palette's entries as bytes (decision 0141); GDI+'s halftone palette uses these.
         createPalette(values) {
             if (!values.length) throw RangeError("StandardWasm GDI: createPalette needs at least one entry");
             return mint(tagPalette, { kind: "palette", entries: paletteValues(values) });

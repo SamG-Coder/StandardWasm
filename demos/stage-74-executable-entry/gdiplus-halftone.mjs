@@ -1,6 +1,6 @@
 // GDI+'s halftone palette (GdipCreateHalftonePalette), as Windows 11 x86 GDI+ returns it: 256
 // PALETTEENTRY values (red | green << 8 | blue << 16 | flags << 24, PC_NOCOLLAPSE = 4 on most
-// entries), captured from Windows by the Stage 482 probe and compared there (decision 0140).
+// entries), captured from Windows by the Stage 482 probe and compared there (decision 0141).
 const hex =
     "0000000000000080000080000000808000800000008000800080800000c0c0c000c0dcc000f0caa60404040404080808" +
     "040c0c0c0411111104161616041c1c1c042222220429292904555555044d4d4d044242420439393904807cff045050ff" +

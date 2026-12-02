@@ -1,4 +1,4 @@
-// gdi32's palette entries for the browser host (lane D2 of #329, decision 0140): an extension of
+// gdi32's palette entries for the browser host (lane D2 of #329, decision 0141): an extension of
 // gdi-host.mjs (createGdiHost({ extensions: [createGdiPalettes] })).
 //
 // Every surface the host draws on is 32-bpp, so palettes never map pixels. They exist so the

@@ -731,7 +731,7 @@ export function createGdiplusImages(context) {
         }),
 
         // ------------------------------------------------------------ palettes
-        // A new GDI HPALETTE with GDI+'s 256 halftone entries on every call (decision 0140). It
+        // A new GDI HPALETTE with GDI+'s 256 halftone entries on every call (decision 0141). It
         // returns a handle, not a status, so no GdiplusNotInitialized wrapper applies.
         GdipCreateHalftonePalette: () => gdi.createPalette(halftonePaletteEntries),
 
