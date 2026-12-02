@@ -1,0 +1,248 @@
+{
+ "fixtureSources": "9158452780ed026dcde5ba5c45a5a48656d1dcb39fe187906546e98daafa9467",
+ "clr": "10.0.10",
+ "os": "Microsoft Windows 10.0.26300",
+ "architecture": "X86",
+ "ansiCodePage": 1252,
+ "operations": [
+  {
+   "kind": "processorCount",
+   "args": [],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "background",
+   "args": [],
+   "expected": {
+    "value": 2,
+    "error": 0
+   }
+  },
+  {
+   "kind": "codePage",
+   "args": [
+    "65001"
+   ],
+   "expected": {
+    "value": 16193,
+    "error": 0
+   }
+  },
+  {
+   "kind": "codePage",
+   "args": [
+    "1252"
+   ],
+   "expected": {
+    "value": 16145,
+    "error": 0
+   }
+  },
+  {
+   "kind": "codePage",
+   "args": [
+    "437"
+   ],
+   "expected": {
+    "value": 16145,
+    "error": 0
+   }
+  },
+  {
+   "kind": "codePage",
+   "args": [
+    "20127"
+   ],
+   "expected": {
+    "value": 16145,
+    "error": 0
+   }
+  },
+  {
+   "kind": "codePage",
+   "args": [
+    "28591"
+   ],
+   "expected": {
+    "value": 16145,
+    "error": 0
+   }
+  },
+  {
+   "kind": "codePage",
+   "args": [
+    "1200"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 87
+   }
+  },
+  {
+   "kind": "codePage",
+   "args": [
+    "12345"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 87
+   }
+  },
+  {
+   "kind": "clearVariant",
+   "args": [
+    "0"
+   ],
+   "expected": {
+    "value": 131072,
+    "error": 0
+   }
+  },
+  {
+   "kind": "clearVariant",
+   "args": [
+    "1"
+   ],
+   "expected": {
+    "value": 131072,
+    "error": 0
+   }
+  },
+  {
+   "kind": "clearVariant",
+   "args": [
+    "3"
+   ],
+   "expected": {
+    "value": 131072,
+    "error": 0
+   }
+  },
+  {
+   "kind": "clearVariant",
+   "args": [
+    "5"
+   ],
+   "expected": {
+    "value": 131072,
+    "error": 0
+   }
+  },
+  {
+   "kind": "clearVariant",
+   "args": [
+    "11"
+   ],
+   "expected": {
+    "value": 131072,
+    "error": 0
+   }
+  },
+  {
+   "kind": "clearVariant",
+   "args": [
+    "20"
+   ],
+   "expected": {
+    "value": 131072,
+    "error": 0
+   }
+  },
+  {
+   "kind": "clearVariant",
+   "args": [
+    "64"
+   ],
+   "expected": {
+    "value": 131072,
+    "error": 0
+   }
+  },
+  {
+   "kind": "clearVariant",
+   "args": [
+    "32767"
+   ],
+   "expected": {
+    "value": 196695,
+    "error": 0
+   }
+  },
+  {
+   "kind": "clearNull",
+   "args": [],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "autoComplete",
+   "args": [
+    "zero",
+    "2"
+   ],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  },
+  {
+   "kind": "autoComplete",
+   "args": [
+    "e1",
+    "2"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "autoComplete",
+   "args": [
+    "e1",
+    "4"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "autoComplete",
+   "args": [
+    "e1",
+    "6"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "destroyWindow",
+   "args": [
+    "e1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "autoComplete",
+   "args": [
+    "e1",
+    "2"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  }
+ ]
+}

@@ -63,9 +63,12 @@ export function createWindowGeometry(windows) {
         }
     }
 
+    // Stage 445: visible and framed top-level windows move and size (the frame's WM_NCCALCSIZE is
+    // window-frame.mjs's); a visible or framed child still needs sibling clipping and stays a
+    // diagnostic.
     function requireSupported(entry, hwnd) {
-        if ((style(hwnd) & (visibleStyle | borderStyles)) !== 0 || (extendedStyle(hwnd) & borderExtendedStyles) !== 0)
-            throw diagnostic(entry, "on a visible or framed window");
+        if (isChild(hwnd) && ((style(hwnd) & (visibleStyle | borderStyles)) !== 0 || (extendedStyle(hwnd) & borderExtendedStyles) !== 0))
+            throw diagnostic(entry, "on a visible or framed child window");
         if (!windows.getWindowGeometry(hwnd)) throw diagnostic(entry, "on a window without geometry");
     }
 
@@ -125,8 +128,17 @@ export function createWindowGeometry(windows) {
             const clientSized = newClient[2] - newClient[0] !== client[2] - client[0] ||
                 newClient[3] - newClient[1] !== client[3] - client[1];
             // A hidden window is never redrawn, and unchanged parts are reported as such.
-            const changed = requestFlags | noRedraw | (moved ? 0 : noMove) | (sized ? 0 : noSize) |
+            const shown = windows.isWindowVisible(hwnd);
+            const changed = requestFlags | (shown ? 0 : noRedraw) | (moved ? 0 : noMove) | (sized ? 0 : noSize) |
                 (clientMoved ? 0 : noClientMove) | (clientSized ? 0 : noClientSize);
+            // Stage 445: a shown window that changes size repaints its frame before
+            // WM_WINDOWPOSCHANGED and has its client invalidated. The host invalidates the whole
+            // client, a superset of the area Windows exposes (decision 0134).
+            if (shown && sized && (requestFlags & noRedraw) === 0) {
+                windows.dispatchWindowMessage(hwnd, 0x0085, 1, 0); // WM_NCPAINT
+                if (!windows.hasWindow(hwnd)) return 1;
+                windows.invalidateShownWindow(hwnd);
+            }
             writeInts(memory, frame, [hwnd, after, left, top, newWidth, newHeight, changed]);
             windows.dispatchWindowMessage(hwnd, windowPosChanged, 0, frame);
             return 1;
@@ -145,6 +157,8 @@ export function createWindowGeometry(windows) {
             return 0;
         }
         windows.dispatchWindowMessage(hwnd, uahDestroyMessage, 0, 0);
+        // Stage 441: destroying the active window deactivates the thread before WM_DESTROY.
+        if (windows.hasWindow(hwnd)) windows.releaseActivation(hwnd);
         const parent = parentOf(hwnd);
         if (parent !== 0 && (extendedStyle(hwnd) & noParentNotify) === 0 && windows.hasWindow(parent)) {
             const id = windows.getWindowLong(hwnd, -12, () => {});
