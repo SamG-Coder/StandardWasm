@@ -120,6 +120,7 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     }
     const isProcedure = token => dynamicLibraries?.hasTarget(token, windowProcedureSignature);
     const classes = createWindowClassState(memory, isProcedure, setError);
+    windows.useClassState?.(classes);
     // Lane D2, decision 0156: the BUTTON and STATIC system classes. Their window procedures are host
     // functions registered as ordinary WNDPROC tokens, so creation, subclassing and CallWindowProcW
     // treat them like any other procedure.

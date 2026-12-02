@@ -314,7 +314,7 @@
    ]
   },
   {
-   "call": "log",
+   "call": "ClearLog",
    "args": []
   },
   {

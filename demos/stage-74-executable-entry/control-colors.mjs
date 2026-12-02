@@ -13,6 +13,16 @@ const COLOR_WINDOW = 5, COLOR_WINDOWTEXT = 8, COLOR_3DFACE = 15;
 const WM_CTLCOLORMSGBOX = 0x0132, WM_CTLCOLOREDIT = 0x0133, WM_CTLCOLORLISTBOX = 0x0134, WM_CTLCOLORSCROLLBAR = 0x0137,
     WM_CTLCOLORSTATIC = 0x0138;
 
+const WM_DRAWITEM = 0x002b, WM_NOTIFY = 0x004e, WM_COMMAND = 0x0111;
+
+// The default for a control's message to its parent: WM_COMMAND, WM_NOTIFY and WM_DRAWITEM are
+// answered with 0 (a notification nobody handles; NM_CUSTOMDRAW's 0 is CDRF_DODEFAULT, so the
+// control draws itself), and WM_CTLCOLOR* as defaultControlColor. Undefined for any other message.
+export function defaultControlMessage(gdi, state, message, wparam) {
+    if (message === WM_COMMAND || message === WM_NOTIFY || message === WM_DRAWITEM) return 0;
+    return defaultControlColor(gdi, state, message, wparam);
+}
+
 // The default for one WM_CTLCOLOR* message, or undefined for any other message. gdi: the launch's
 // gdi-host (its gdi32 and user32 colour entries).
 export function defaultControlColor(gdi, state, message, hdc) {

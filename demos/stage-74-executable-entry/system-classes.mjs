@@ -29,10 +29,12 @@
 
 import { systemCursorHandle } from "./window-cursor.mjs";
 
+const WM_CREATE = 0x0001, WM_NOTIFYFORMAT_MESSAGE = 0x0055, WM_CHANGEUISTATE = 0x0127, WM_QUERYUISTATE = 0x0129,
+    UIS_INITIALIZE = 3;
 const WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008, WM_ENABLE = 0x000a, WM_SETTEXT = 0x000c, WM_GETTEXT = 0x000d,
     WM_GETTEXTLENGTH = 0x000e, WM_PAINT = 0x000f, WM_SETFONT = 0x0030, WM_GETFONT = 0x0031, WM_DRAWITEM = 0x002b,
     WM_NOTIFY = 0x004e, WM_NCDESTROY = 0x0082, WM_NCHITTEST = 0x0084, WM_GETDLGCODE = 0x0087, WM_KEYDOWN = 0x0100,
-    WM_KEYUP = 0x0101, WM_COMMAND = 0x0111, WM_CTLCOLORBTN = 0x0135, WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201,
+    WM_KEYUP = 0x0101, WM_CHAR = 0x0102, WM_COMMAND = 0x0111, WM_CTLCOLORBTN = 0x0135, WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201,
     WM_LBUTTONUP = 0x0202, WM_LBUTTONDBLCLK = 0x0203, WM_CAPTURECHANGED = 0x0215, WM_MOUSELEAVE = 0x02a3,
     WM_PRINTCLIENT = 0x0318;
 const BM_GETCHECK = 0x00f0, BM_SETCHECK = 0x00f1, BM_GETSTATE = 0x00f2, BM_SETSTATE = 0x00f3, BM_SETSTYLE = 0x00f4,
@@ -62,10 +64,16 @@ const typeNames = ["BS_PUSHBUTTON", "BS_DEFPUSHBUTTON", "BS_CHECKBOX", "BS_AUTOC
 // context: { memory, windows, defWindowProc(hwnd, message, wparam, lparam), mouse (mouse-input's
 // mouseState: setCapture, releaseCapture, getCapture) }.
 // Returns [{ name, style, extraBytes, cursor, procedure(hwnd, message, wparam, lparam) }].
-export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
+export function createSystemClasses({ memory, windows, defWindowProc: basicDefault, mouse }) {
     // The launch's native registry (gdi32, user32 DrawTextW, uxtheme), connected by resource-host
     // once it exists; painting uses it.
     let native = null;
+    // Unhandled messages go to the launch's typed DefWindowProcW (user32-host: frame, child geometry,
+    // mouse, activation, show, text and WM_CTLCOLOR* defaults) once the registry is connected,
+    // else to window-state's basic default procedure.
+    const defWindowProc = (hwnd, message, wparam, lparam) => native?.["user32!DefWindowProcW"]
+        ? native["user32!DefWindowProcW"]({ memory: memoryNow(), system: 0 }, hwnd, message, wparam, lparam)
+        : basicDefault(hwnd, message, wparam, lparam);
     const call = (name, ...args) => {
         const entry = native?.[name];
         if (!entry) throw fail("system classes", "painting needs " + name + " from the launch's native registry");
@@ -241,10 +249,12 @@ export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
     function drawOwner(hwnd, hdc) {
         const parent = parentOf(hwnd);
         if (!parent) return;
-        // Windows asks the parent for the button's brush twice before WM_DRAWITEM (measured).
+        // Windows asks the parent for the button's brush twice and fills the client area with it
+        // before WM_DRAWITEM (measured).
         send(parent, WM_CTLCOLORBTN, hdc, hwnd);
-        send(parent, WM_CTLCOLORBTN, hdc, hwnd);
+        const brush = send(parent, WM_CTLCOLORBTN, hdc, hwnd);
         const state = stateOf(hwnd), [width, height] = clientSize(hwnd);
+        if (brush) withFrame(frame => call("user32!FillRect", hdc, writeRect(frame, [0, 0, width, height]), brush));
         const itemState = (state & BST_PUSHED ? ODS_SELECTED : 0) | (windows.isWindowEnabled(hwnd) ? 0 : ODS_DISABLED) |
             (state & BST_FOCUS ? ODS_FOCUS : 0) | ODS_NOACCEL | ODS_NOFOCUSRECT;
         withFrame(frame => {
@@ -260,6 +270,18 @@ export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
         const text = textMessage(hwnd, message, wparam, lparam);
         if (text !== undefined) return text;
         switch (message) {
+            // comctl32 v6 asks the parent for its notify format and keyboard-cue state, then
+            // initializes its own cue state (Stage 497).
+            case WM_CREATE: {
+                buttonType(hwnd);
+                const parent = parentOf(hwnd);
+                if (parent) {
+                    send(parent, WM_NOTIFYFORMAT_MESSAGE, hwnd, 3);
+                    send(parent, WM_QUERYUISTATE, 0, 0);
+                }
+                send(hwnd, WM_CHANGEUISTATE, UIS_INITIALIZE, 0);
+                return defWindowProc(hwnd, message, wparam, lparam);
+            }
             case WM_GETDLGCODE: {
                 const type = buttonType(hwnd);
                 return DLGC_BUTTON | (type === BS_PUSHBUTTON ? DLGC_UNDEFPUSHBUTTON : type === BS_DEFPUSHBUTTON ? DLGC_DEFPUSHBUTTON : 0);
@@ -344,6 +366,8 @@ export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
                 return 0;
             }
             case WM_ENABLE: return 0;
+            // Characters do nothing to a button (DefWindowProc answers WM_CHAR with 0).
+            case WM_CHAR: return 0;
             case WM_PRINTCLIENT:
                 if (buttonType(hwnd) === BS_OWNERDRAW) { drawOwner(hwnd, wparam); return 0; }
                 paintPushButton(hwnd, wparam);

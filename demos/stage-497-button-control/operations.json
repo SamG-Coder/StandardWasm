@@ -103,7 +103,7 @@
    ]
   },
   {
-   "call": "log",
+   "call": "ClearLog",
    "args": []
   },
   {
@@ -589,34 +589,6 @@
   {
    "call": "CtlColor",
    "args": [
-    311,
-    0
-   ]
-  },
-  {
-   "call": "CtlColor",
-   "args": [
-    311,
-    1
-   ]
-  },
-  {
-   "call": "CtlColor",
-   "args": [
-    311,
-    2
-   ]
-  },
-  {
-   "call": "CtlColor",
-   "args": [
-    311,
-    3
-   ]
-  },
-  {
-   "call": "CtlColor",
-   "args": [
     312,
     0
    ]
@@ -971,6 +943,10 @@
     75,
     23
    ]
+  },
+  {
+   "call": "pixels",
+   "args": []
   },
   {
    "call": "log",

@@ -48,14 +48,25 @@ public static unsafe class Controls
         logCount++;
     }
 
+    // Whether a log entry's field (1: wParam, 2: lParam) holds an HWND.
+    private static bool HwndField(int message, int field) => field == 1
+        ? message == 0x7 || message == 0x8 || message == 0x55 || message == 0x1004e
+        : message == 0x111 || message == 0x210 || message == 0x6 || (message >= 0x132 && message <= 0x138) || message == 0x3002b;
+
     private static LRESULT ParentProcedure(HWND window, uint message, WPARAM wParam, LPARAM lParam)
     {
         nint hwnd = window.Value, wparam = (nint)wParam.Value, lparam = lParam.Value;
-        // wParam is an HDC for WM_ERASEBKGND, WM_PRINTCLIENT and WM_CTLCOLOR*; lParam a pointer for
-        // WM_DRAWITEM and WM_NOTIFY, whose fields follow as extra entries (0x10000 * n + message).
-        bool hdcParameter = message == 0x14 || message == 0x318 || (message >= 0x132 && message <= 0x138);
-        bool pointerParameter = message == 0x2b || message == 0x4e;
-        Append((int)message, hdcParameter ? (wparam != 0 ? 1 : 0) : Normalize(wparam), pointerParameter ? (lparam != 0 ? 1 : 0) : Normalize(lparam));
+        // Values are logged as given, except: HWNDs become -1000 - slot (only in the fields that
+        // carry one), and HDCs, pointers and thread IDs, which differ between runs, become 1 when
+        // non-zero. WM_DRAWITEM's and WM_NOTIFY's structures follow as extra entries
+        // (0x10000 * n + message).
+        bool hwndWParam = message == 0x7 || message == 0x8 || message == 0x55;                 // SETFOCUS, KILLFOCUS, NOTIFYFORMAT
+        bool hwndLParam = message == 0x111 || message == 0x210 || message == 0x6 || (message >= 0x132 && message <= 0x138);
+        bool opaqueWParam = message == 0x14 || message == 0x318 || (message >= 0x132 && message <= 0x138); // HDCs
+        bool opaqueLParam = message == 0x2b || message == 0x4e || message == 0x46 || message == 0x47 || message == 0x1c;
+        nint w = hwndWParam ? Normalize(wparam) : opaqueWParam ? (wparam != 0 ? 1 : 0) : wparam;
+        nint l = hwndLParam ? Normalize(lparam) : opaqueLParam ? (lparam != 0 ? 1 : 0) : lparam;
+        Append((int)message, (int)w, (int)l);
         int* fields = (int*)lparam;
         if (message == 0x2b && lparam != 0)
         {
@@ -167,7 +178,7 @@ public static unsafe class Controls
         // Messages the parent got during creation carry the new HWND before it had a slot.
         for (int i = start; i < logCount; i++)
             for (int field = 1; field <= 2; field++)
-                if (log[3 * i + field] == (int)hwnd) log[3 * i + field] = -1000 - slotCount;
+                if (log[3 * i + field] == (int)hwnd && HwndField(log[3 * i], field)) log[3 * i + field] = -1000 - slotCount;
         return slotCount;
     }
 

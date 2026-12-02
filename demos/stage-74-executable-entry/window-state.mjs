@@ -1,6 +1,7 @@
 import { defaultActivationMessage } from "./window-activation.mjs";
 import { getNonClientInsets } from "./window-rect.mjs";
-import { defaultControlColor } from "./control-colors.mjs";
+import { defaultControlMessage } from "./control-colors.mjs";
+import { defaultUiStateMessage } from "./ui-state.mjs";
 
 const disabledStyle = 0x08000000; // WS_DISABLED
 const childStyle = 0x40000000; // WS_CHILD
@@ -63,7 +64,7 @@ export function createWindowState() {
     // Guest memory 0 for the WINDOWPOS of activation (useMemory); a page per nested activation.
     let memory = null;
     let shownWindowInvalidator;
-    let gdi;
+    let gdi, classState;
     let displayCapabilities;
     const frames = [];
     let frameDepth = 0;
@@ -321,6 +322,14 @@ export function createWindowState() {
         // Stage 443: lane D's GDI host, which draws the browser frame (resource-host.mjs lends it).
         useGdi(gdiHost) {
             gdi = gdiHost;
+        },
+        // Lane D2, decision 0156: the launch's window-class state (win32-host's), for the class
+        // queries (GetClassNameW, GetClassLongW).
+        useClassState(state) {
+            classState = state;
+        },
+        classState() {
+            return classState;
         },
         gdi() {
             return gdi;
@@ -685,7 +694,17 @@ export function createWindowClassState(memory, isProcedure, setError) {
     }
 
     const systemRecords = new WeakSet();
+    const recordNames = new WeakMap();
     return {
+        // A class record's name as registered, and one of its GetClassLongW fields: GCL_STYLE (-26),
+        // GCL_WNDPROC (-24), GCL_CBCLSEXTRA (-20), GCL_CBWNDEXTRA (-18), GCL_HMODULE (-16), GCL_HICON
+        // (-14), GCL_HCURSOR (-12), GCL_HBRBACKGROUND (-10), GCL_MENUNAME (-8); undefined otherwise.
+        className: record => recordNames.get(record),
+        classLong(record, index) {
+            const fields = classFields.get(record);
+            const slot = { [-26]: 0, [-24]: 1, [-20]: 2, [-18]: 3, [-16]: 4, [-14]: 5, [-12]: 6, [-10]: 7, [-8]: 8 }[index | 0];
+            return fields && slot !== undefined ? fields[slot] : undefined;
+        },
         style(record) {
             return classFields.get(record)?.[0] ?? 0;
         },
@@ -708,6 +727,7 @@ export function createWindowClassState(memory, isProcedure, setError) {
             const fields = Int32Array.of(style, procedure, 0, extraBytes, 0, 0, cursor, background, 0);
             const record = {};
             classFields.set(record, fields);
+            recordNames.set(record, name);
             systemRecords.add(record);
             entry.system = record;
             return entry.atom;
@@ -764,6 +784,7 @@ export function createWindowClassState(memory, isProcedure, setError) {
                 fields[index] = view.getInt32(address + 4 * index, true);
             const record = {};
             classFields.set(record, fields);
+            recordNames.set(record, name);
             entry.modules.set(module, record);
             return entry.atom;
         },
@@ -856,9 +877,13 @@ export function createDefaultWindowProcedure(memory, windows) {
         // WM_USER and above are class-private, WM_APP and registered-string messages. DefWindowProc
         // processes none of them and returns 0 for any window (Stage 421 oracle).
         if (message >= userMessage) return 0;
-        // Lane D2, decision 0156: WM_CTLCOLOR* from the BUTTON and STATIC system classes.
-        const color = defaultControlColor(windows.gdi?.(), { memory, system: 0 }, message, wparam >>> 0);
+        // Lane D2, decision 0156: WM_COMMAND, WM_NOTIFY, WM_DRAWITEM and WM_CTLCOLOR* from the BUTTON
+        // and STATIC system classes.
+        const color = defaultControlMessage(windows.gdi?.(), { memory, system: 0 }, message, wparam >>> 0);
         if (color !== undefined) return color;
+        const uiState = defaultUiStateMessage(windows, hwnd, message, wparam >>> 0, lparam | 0,
+            (target, m, w, l) => windows.dispatchWindowMessage(target, m, w, l));
+        if (uiState !== undefined) return uiState;
         // Stage 441: activation and focus defaults apply to every window.
         const activation = defaultActivationMessage(windows, hwnd, message, wparam, lparam);
         if (activation !== undefined) return activation;

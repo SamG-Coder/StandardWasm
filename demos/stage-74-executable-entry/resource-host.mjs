@@ -1,4 +1,5 @@
 import { createUser32Registry } from "./user32-host.mjs";
+import { createWindowClassQueries } from "./window-class-queries.mjs";
 import { createWindowState } from "./window-state.mjs";
 import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImportModule, nativeKey, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { comActivationName, createComHost, isComDispatchSignature } from "./com-host.mjs";
@@ -287,6 +288,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         registry["kernel32!FreeLibrary"] = dynamicLibraries ? (state, module) => dynamicLibraries.freeLibrary(module)
             : state => { state.system = 126; return 0; };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
+        // Lane D2, decision 0156: GetClassNameW and GetClassLongW over win32-host's class state.
+        Object.assign(registry, createWindowClassQueries(windows));
         // Stage 441: activation writes WINDOWPOS into memory 0.
         if (memory) windows.useMemory(memory);
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.

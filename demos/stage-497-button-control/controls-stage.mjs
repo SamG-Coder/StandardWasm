@@ -24,8 +24,8 @@ const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artif
 const compiler = readFileSync(compilerPath);
 const companions = ["System.Private.CoreLib", "System.Runtime", "System.Runtime.InteropServices", "netstandard"]
     .map(name => readFileSync(join(runtime.directory, name + ".dll")));
-const exportNames = [...new Set(oracle.operations.map(({ call }) => call).filter(call => call !== "log" && call !== "pixels")),
-    "LogCount", "LogField", "ClearLog", "PixelCount", "PixelAt", "InitStep"];
+const exportNames = [...new Set([...oracle.operations.map(({ call }) => call).filter(call => call !== "log" && call !== "pixels"),
+    "LogCount", "LogField", "ClearLog", "PixelCount", "PixelAt", "InitStep"])];
 
 async function exercise(compilerBytes, images, operations, names, instantiateManagedModule, createWindowState) {
     const { instance: { exports: tool } } = await WebAssembly.instantiate(compilerBytes);
