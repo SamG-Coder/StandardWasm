@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { normalizeDll, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { createPlatformServices, createWindowState } from "../stage-74-executable-entry/platform-services.mjs";
+import { createGdiHost } from "../stage-74-executable-entry/gdi-host.mjs";
 
 // Static WinForms blocker census. Host-side analysis only: it publishes the
 // unchanged Stage 72 reference app, walks its call graph against the installed
@@ -52,8 +53,10 @@ assert.match(census.compiler.entry.site, /^\[[^,]+, MethodDef \d+, IL /);
 console.log(`Census: ${census.graph.reachedMethods} reached methods; entry stops at ${census.compiler.entry.site} ` +
     `(${census.compiler.entry.category}). Results in ${output}`);
 // Stage 156 (decision 0083): which reached DLL entry points the browser host registry implements:
-// every registry a launch registers (resource-host.mjs), including the lane E platform services.
-const launchRegistry = { ...windowsScalars, ...windowsClock, ...createPlatformServices({ windows: createWindowState() }) };
+// every registry a launch registers (resource-host.mjs): the lane E platform services and the
+// lane D GDI host included.
+const launchRegistry = { ...windowsScalars, ...windowsClock, ...createPlatformServices({ windows: createWindowState() }),
+    ...createGdiHost({}).registry };
 const registered = census.pinvoke.byDll.flatMap(dll => dll.reachedEntryPoints.map(entry => normalizeDll(dll.dll) + "!" + entry))
     .filter(key => Object.hasOwn(launchRegistry, key));
 console.log(`Native registry: implements ${registered.length} of ${census.pinvoke.reachedDistinctEntryPoints} reached DLL entry points` +

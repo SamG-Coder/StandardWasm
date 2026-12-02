@@ -1,0 +1,15 @@
+{
+  "description": "Click a radio, move with arrow keys inside the group, select in a second container.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "green", "until": "Click:green" },
+    { "key": "Down", "down": "Enter:blue", "until": "KeyUp:blue" },
+    { "key": "Down", "down": "Enter:red", "until": "KeyUp:red" },
+    { "click": "large", "until": "Click:large" },
+    { "click": "pushlike", "until": "Click:pushlike" },
+    { "key": "Up", "down": "Enter:large", "until": "KeyUp:large" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

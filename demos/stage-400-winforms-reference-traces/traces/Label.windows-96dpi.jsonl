@@ -1,0 +1,24 @@
+{"event":"Main"}
+{"event":"Resize","target":"form","client":[300,130],"focus":null}
+{"event":"Run","client":[300,130],"focus":null}
+{"event":"HandleCreated","target":"form","client":[300,130],"focus":null}
+{"event":"SizeChanged","target":"fixed","client":[300,130],"focus":null,"bounds":[12,36,120,40]}
+{"event":"Load","target":"form","client":[300,130],"focus":null,"dpi":96,"font":"Segoe UI","fontPoints":900,"bounds":[0,0,316,169]}
+{"event":"Enter","target":"change","client":[300,130],"focus":"change"}
+{"event":"Shown","target":"form","client":[300,130],"focus":"change"}
+{"event":"Layout","target":"form","client":[300,130],"focus":"change","controls":[{"name":"plain","bounds":[12,12,35,15],"text":"Short"},{"name":"fixed","bounds":[12,36,120,40],"text":"Centered"},{"name":"wrap","bounds":[144,36,122,45],"text":"A longer caption that wraps inside its maximum width."},{"name":"change","bounds":[12,92,90,27],"text":"Change"}]}
+{"event":"BeginInvoke","target":"form","client":[300,130],"focus":"change"}
+{"event":"Timer","target":"form","client":[300,130],"focus":"change"}
+{"event":"MouseDown","target":"change","client":[300,130],"focus":"change","button":1048576,"x":45,"y":13}
+{"event":"SizeChanged","target":"plain","client":[300,130],"focus":"change","bounds":[12,12,233,15]}
+{"event":"SizeChanged","target":"wrap","client":[300,130],"focus":"change","bounds":[144,36,64,15]}
+{"event":"Click","target":"change","client":[300,130],"focus":"change"}
+{"event":"MouseUp","target":"change","client":[300,130],"focus":"change","button":1048576,"x":45,"y":13}
+{"event":"MouseDown","target":"change","client":[300,130],"focus":"change","button":1048576,"x":45,"y":13}
+{"event":"SizeChanged","target":"plain","client":[300,130],"focus":"change","bounds":[12,12,35,15]}
+{"event":"SizeChanged","target":"wrap","client":[300,130],"focus":"change","bounds":[144,36,122,45]}
+{"event":"Click","target":"change","client":[300,130],"focus":"change"}
+{"event":"MouseUp","target":"change","client":[300,130],"focus":"change","button":1048576,"x":45,"y":13}
+{"event":"FormClosing","target":"form","client":[300,130],"focus":"change","reason":3}
+{"event":"FormClosed","target":"form","client":[300,130],"focus":"change","reason":3}
+{"event":"Exit","client":[300,130],"focus":null}

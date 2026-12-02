@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { root } from "../../scripts/toolchain.mjs";
 import { serveIntake } from "../stage-73-executable-intake/server.mjs";
+import { gdiAssets } from "./gdi-assets.mjs";
 
 export function launchAssets(compiler, route) {
     const stage = join(root, "demos/stage-74-executable-entry");
@@ -17,7 +18,8 @@ export function launchAssets(compiler, route) {
             "thread-handle-host", "window-station-host",
             "platform-services", "kernel32-host", "ole-host", "advapi-host"].map(name => [
             route + "/" + name + ".mjs", ["text/javascript", join(stage, name + ".mjs")]
-        ])
+        ]),
+        ...gdiAssets(route, stage)
     ];
 }
 

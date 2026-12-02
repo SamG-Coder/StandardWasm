@@ -1,0 +1,16 @@
+{
+  "description": "Type into the TextBox, apply with a click and with Enter, grow the form, close it.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "name", "until": "MouseUp:name" },
+    { "type": "ada", "until": "KeyUp:name", "count": 3 },
+    { "click": "apply", "until": "Click:apply" },
+    { "click": "name", "until": "MouseUp:name" },
+    { "type": " l", "until": "KeyUp:name", "count": 2 },
+    { "key": "Enter", "down": "Click:apply", "until": "KeyUp:name" },
+    { "click": "grow", "until": "Click:grow" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

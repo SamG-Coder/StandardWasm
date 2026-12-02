@@ -1,0 +1,13 @@
+{
+  "description": "Move the splitter from buttons in each panel, Tab across panels, type into the docked TextBox.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "widen", "until": "Click:widen" },
+    { "click": "narrow", "until": "Click:narrow" },
+    { "click": "notes", "until": "MouseUp:notes" },
+    { "type": "split", "until": "KeyUp:notes", "count": 5 },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

@@ -4,6 +4,7 @@ import { createDynamicLibraryHost, createNativeIndirectDispatch, nativeIndirectS
 import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32ImportNames, win32MemoryImports } from "./win32-host.mjs";
 import { createWindowsVersionHost, windowsVersionModule } from "./windows-version.mjs";
 import { createPlatformServices, createWindowState } from "./platform-services.mjs";
+import { createGdiHost } from "./gdi-host.mjs";
 
 export const resourceImportModule = "standardwasm:resources";
 
@@ -244,6 +245,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
+        Object.assign(registry, createGdiHost({ displayCapabilities: platform?.displayCapabilities }).registry); // lane D, decision 0116
         Object.assign(imports, nativeImports(module, registry, errors));
     }
     if (requestedWin32.size) {

@@ -1,0 +1,14 @@
+{
+  "description": "Keyboard selection and check toggling. Mouse clicks are not scripted: the native ListView's drag detection makes WinForms raise MouseUp at the real cursor position.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "key": "Down", "until": "KeyUp:view" },
+    { "key": "Down", "until": "KeyUp:view" },
+    { "key": "Space", "until": "KeyUp:view" },
+    { "key": "End", "until": "KeyUp:view" },
+    { "key": "Home", "until": "KeyUp:view" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "description": "Click tool buttons, toggle a checked button twice, type into a ToolStripTextBox.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "tools.new", "until": "ItemClicked:tools" },
+    { "click": "tools.bold", "until": "CheckedChanged:tools" },
+    { "click": "tools.new", "until": "ItemClicked:tools" },
+    { "click": "tools.bold", "until": "CheckedChanged:tools" },
+    { "click": "tools.search", "until": "Enter:tools" },
+    { "type": "find", "down": "TextChanged:tools", "until": "TextChanged:tools", "count": 4 },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}
