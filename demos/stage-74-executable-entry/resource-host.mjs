@@ -253,11 +253,13 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         if (memory) errors.memory = memory;
         // Lane E platform services; the window state they create is the one the USER32 host gets below.
         const services = createPlatformServices({ windows: windows ??= createWindowState(), apartment: platform?.apartment,
-            filesystem: platform?.win32FileSystem, culture: platform?.culture });
+            filesystem: platform?.win32FileSystem, culture: platform?.culture, icu: platform?.icu });
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
+        // Stage 441: activation writes WINDOWPOS into memory 0.
+        if (memory) windows.useMemory(memory);
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
         gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities });
         Object.assign(registry, gdi.registry);
@@ -274,6 +276,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         const usesFileSystem = requestedWin32.has("getFullPathNameW") || requestedWin32.has("getLongPathNameW") ||
             requestedWin32.has("deleteFileW") || requestedWin32.has("createActCtxW");
         const filesystem = usesFileSystem ? platform?.win32FileSystem : undefined;
+        if (memory) (windows ??= createWindowState()).useMemory(memory);
         imports[win32ImportModule] = createWin32Host(memory, executablePath, usesModules ? assets : [], windows, errors, dynamicLibraries,
             platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent,
             gdi);

@@ -886,6 +886,9 @@ namespace PortableCompiler
                     // Decision 0105: proved alias-free pins of primitive arrays.
                     if (pinned != null)
                     {
+                        // fixed (char* p = span) over a Span<char>(void*, int): the span's native address.
+                        NativeSpanPins.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
+                            records, pinned, frame, parameters, locals, catchRegion);
                         status = PinnedArrays.Lower(bundle, image, layout, heaps, owner, records, pinned, frame,
                             parameters, locals, catchRegion, globals, location);
                         if (status < 0)
@@ -966,6 +969,9 @@ namespace PortableCompiler
                     {
                         PinnedByteSpans.Lower(bundle, image, heaps, layout, owner, context, methodArguments,
                             objects, records, pinned, frame, parameters, locals, catchRegion, literals);
+                        // #273: CoreLib read-only fixed strings, proved before decision 0077's copy applies.
+                        if (pinned != null)
+                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion);
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
                         if (status < 0) return status;
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
@@ -974,6 +980,8 @@ namespace PortableCompiler
                         ScopedValuePins.Lower(bundle, image, layout, heaps, owner, source, count, localBlob,
                             records, catchRegion, frame, parameters, locals, objects, nativePlans);
                     }
+                    // #273: remaining CoreLib FastAllocateString calls, after every pass that matches them.
+                    CoreStringAllocation.Lower(image, layout, heaps, records);
                     virtualUsed[0] = 0;
                     var inlineLocations = new int[parameters + locals];
                     var frameCells = new int[parameters + locals];
@@ -3836,7 +3844,11 @@ namespace PortableCompiler
                         if ((span == BranchIl.NativeCharacterSpan || span == BranchIl.NativeByteSpan ||
                             span == BranchIl.NativeInt32Span) && opcode == 0x73)
                         {
+                            // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (CoreLib's Kernel32.GetMessage).
+                            bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
+                                owner, member, context, methodArguments, objects);
                             records[slot] = span;
+                            records[slot + 1] = readOnlyView ? 1 : 0;
                             records[slot + 3] = 0;
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                             continue;

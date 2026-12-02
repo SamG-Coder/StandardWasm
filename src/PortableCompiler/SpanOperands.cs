@@ -98,9 +98,10 @@ namespace PortableCompiler
                 }
             }
             // ldloca span; pointer; length; call .ctor(void*, int): a native view stored to the local.
-            // #273: byte and Int32 views (NativeByteSpan, NativeInt32Span) take the same form.
-            if (!field && (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.WritableByteSpan ||
-                spanType == SignatureTypes.WritableInt32Span) && records[call] == Load &&
+            // ReadOnlySpan<char> views (NativeSpanPins) and (#273) byte and Int32 views take the same form.
+            if (!field && (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.CharacterSpan ||
+                spanType == SignatureTypes.WritableByteSpan || spanType == SignatureTypes.WritableInt32Span) &&
+                records[call] == Load &&
                 SignatureTypes.IsNativeInteger(frame[records[call + 1]]))
             {
                 int size = Next(records, call, clauses);
@@ -112,8 +113,12 @@ namespace PortableCompiler
                             context, methodArguments, objects, constructor: true) : 0;
                     if (native == NativeCharacterSpan || native == NativeByteSpan || native == NativeInt32Span)
                     {
+                        // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (the operand held the member row).
+                        bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
+                            owner, records[constructor + 1], context, methodArguments, objects);
                         records[address] = Nop;
                         records[constructor] = native;
+                        records[constructor + 1] = native == NativeCharacterSpan && readOnlyView ? 1 : 0;
                         records[constructor + 3] = records[address + 1] + 1;
                         hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                         return 1;
@@ -445,6 +450,15 @@ namespace PortableCompiler
                 (records[next] == Call && records[next + 3] == 0 && IsStaticValueCall(image, layout, heaps, records[next + 1]) ||
                     IsDirectMemberCall(records, next) && IsStaticValueMember(image, layout, heaps, records[next + 1])))
                 next = Next(records, next, clauses);
+            // #273: an index plus or minus a constant (span[i + 1] in CoreLib's InvariantModeCasing.ToLower).
+            // Both operands are values, so the arithmetic cannot reach the span's address.
+            else if (next >= 0 && records[read] == Load && records[next] == Constant)
+            {
+                int arithmetic = Next(records, next, clauses);
+                if (arithmetic >= 0 && records[arithmetic] == Binary &&
+                    (records[arithmetic + 1] == 0x6a || records[arithmetic + 1] == 0x6b))
+                    next = Next(records, arithmetic, clauses);
+            }
             return next;
         }
 

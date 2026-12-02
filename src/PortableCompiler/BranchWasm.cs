@@ -583,6 +583,26 @@ namespace PortableCompiler
                         SpanWasm.TakeLocation(code, used, view, locationType);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, locationType, top));
                 }
+                else if (kind == NativeSpanPointer)
+                {
+                    // [native Span<char>] -> [byte address, or 0 for an empty span as GetPinnableReference
+                    // returns a null reference]. NativeSpanPins proved the owner is linear memory.
+                    // A default span is a null descriptor, which is empty as well.
+                    int view = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top);
+                    used = Local(code, used, 0x20, view);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04; code[used++] = 0x7f; // if (result i32)
+                    used = Const(code, used, 0);
+                    code[used++] = 0x05;
+                    used = SpanWasm.LoadField(code, used, view, 2);
+                    code[used++] = 0x04; code[used++] = 0x7f; // if (result i32): nonempty
+                    used = SpanWasm.LoadField(code, used, view, 1);
+                    code[used++] = 0x05;
+                    used = Const(code, used, 0);
+                    code[used++] = 0x0b;
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
+                }
                 else if (kind == TakeFreshCharacterLocation)
                 {
                     // [fresh String] -> [CharacterLocation (Chars, 0)]. The string came from
@@ -1779,7 +1799,9 @@ namespace PortableCompiler
                 }
                 else if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 {
-                    int viewType = kind == NativeByteSpan ? WritableByteSpan : kind == NativeInt32Span ? WritableInt32Span : WritableCharacterSpan;
+                    // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (NativeSpanPins).
+                    int viewType = kind == NativeByteSpan ? WritableByteSpan : kind == NativeInt32Span ? WritableInt32Span :
+                        operand == 1 ? CharacterSpan : WritableCharacterSpan;
                     used = NativeCharacterViewWasm.Create(code, used,
                         Spill(spills, maximum, spillFlags, Native, top - 1), Spill(spills, maximum, spillFlags, I32, top), viewType);
                     int destination = records[slot + 3];

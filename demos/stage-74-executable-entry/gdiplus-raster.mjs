@@ -333,8 +333,10 @@ export function compositeMask(target, mask, shade, inClip, fast) {
                 pa = (a * coverage + 128) >> 8; pr = (r * coverage + 128) >> 8; pg = (g * coverage + 128) >> 8; pb = (b * coverage + 128) >> 8;
             }
             const d = pixels[at], inverse = 255 - pa;
-            pixels[at] = ((pa + div255((d >>> 24) * inverse)) << 24 | (pr + div255((d >>> 16 & 0xff) * inverse)) << 16 |
-                (pg + div255((d >>> 8 & 0xff) * inverse)) << 8 | (pb + div255((d & 0xff) * inverse))) >>> 0;
+            // Each channel saturates at 255: a premultiplied color above its alpha (an
+            // ImageAttributes clamp color is taken raw) must not carry into its neighbor.
+            const blend = (s, shift) => Math.min(255, s + div255((d >>> shift & 0xff) * inverse));
+            pixels[at] = (blend(pa, 24) << 24 | blend(pr, 16) << 16 | blend(pg, 8) << 8 | blend(pb, 0)) >>> 0;
             touched = true;
         }
     }

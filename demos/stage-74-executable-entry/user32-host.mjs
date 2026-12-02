@@ -1,5 +1,10 @@
 import { keyboardState, mapVirtualKey, translateKey } from "./keyboard-layout.mjs";
+import { createMouseRegistry, mouseState } from "./mouse-input.mjs";
+import { createActivationRegistry, defaultActivationMessage } from "./window-activation.mjs";
+import { createSystemMetricsRegistry } from "./system-metrics.mjs";
+import { createCursorRegistry } from "./window-cursor.mjs";
 import { createWindowGeometry } from "./window-geometry.mjs";
+import { createWindowShow } from "./window-show.mjs";
 import { threadMessageQueue, writeMessage } from "./window-messages.mjs";
 import { createDefaultWindowProcedure } from "./window-state.mjs";
 
@@ -111,8 +116,23 @@ export function createUser32Registry(windows) {
     const geometry = createWindowGeometry(windows);
     let creationDefaults;
     const setError = state => error => { state.system = error; };
+    const mouse = mouseState(windows);
+    const show = createWindowShow(windows);
     return {
         ...geometry.entries,
+        // Stage 440: mouse capture and tracking, coordinates, cursors and the mouse metrics.
+        ...createMouseRegistry(windows),
+        ...createCursorRegistry(windows),
+        ...createSystemMetricsRegistry(),
+        // Stage 441: the foreground state.
+        ...createActivationRegistry(windows),
+        // Stage 442: ShowWindow, and SetWindowPos with SWP_SHOWWINDOW/SWP_HIDEWINDOW.
+        ...show.entries,
+        "user32!SetWindowPos"(state, hwnd, after, x, y, width, height, flags) {
+            if (show.handlesSetWindowPos(flags)) return show.setWindowPosVisibility(state, hwnd, flags);
+            return geometry.entries["user32!SetWindowPos"](state, hwnd, after, x, y, width, height, flags);
+        },
+
         // The window-queue handle entries also have dedicated Stage 74 bindings. WinForms' own
         // CsWin32 declarations (for example SetActiveWindow without SetLastError capture) reach
         // them through the typed table instead, with the same window-state semantics.
@@ -134,10 +154,33 @@ export function createUser32Registry(windows) {
         "user32!DefWindowProcW"(state, hwnd, message, wParam, lParam) {
             const handled = geometry.defaultGeometryMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
             if (handled !== undefined) return handled;
+            if (windows.hasWindow(hwnd)) {
+                const mouseResult = mouse.defaultMessage(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
+                if (mouseResult !== undefined) return mouseResult;
+                const activation = defaultActivationMessage(windows, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
+                if (activation !== undefined) return activation;
+                const shown = show.defaultMessage(message >>> 0);
+                if (shown !== undefined) return shown;
+            }
             creationDefaults ??= createDefaultWindowProcedure(state.memory, windows);
             return creationDefaults(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
         },
         "user32!GetMessageW": getMessageW,
+        // Stage 441: PeekMessageW with WinForms' CsWin32 shape (BOOL, HWND) over the same queue as
+        // the Stage 315 win32 binding: an invalid HWND filter fails with 1400, PM_REMOVE (bit 0)
+        // removes, and the high word is the QS_* filter.
+        "user32!PeekMessageW"(state, pointer, hwnd, minimum, maximum, flags) {
+            const filter = hwnd >>> 0;
+            if (!validFilter(filter)) {
+                state.system = invalidWindow;
+                return 0;
+            }
+            const at = messageAddress(state, pointer);
+            const entry = queue.take(filter, minimum >>> 0, maximum >>> 0, flags >>> 16, (flags & 1) !== 0);
+            if (!entry) return 0;
+            writeMessage(state.memory, at, entry);
+            return 1;
+        },
         "user32!TranslateMessage"(state, pointer) {
             const { hwnd, message, lParam, wParam } = readMessage(state, pointer);
             // The oracle returns 0 for a thread (null HWND) key message and posts nothing.
