@@ -241,7 +241,7 @@ namespace PortableCompiler
             var addressedFields = new AddressedFields();
             var typeCalls = new RuntimeTypeCalls();
             var readOnlyCharacters = new ReadOnlyCharacterCalls();
-            var reach = new CollectionReach();
+            var reach = new CollectionReach(keepConservative: rootProbe);
             int status = Reemit;
             while (status == Reemit)
                 status = CompileProgramPass(bundle, entries, output, location, features, addressedFields, typeCalls, stubs, rootProbe, natives, readOnlyCharacters, reach);
