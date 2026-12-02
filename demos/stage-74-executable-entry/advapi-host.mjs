@@ -14,6 +14,7 @@ import { nativeBytes } from "../../scripts/native-imports.mjs";
 import { timeZoneRegistrySnapshot } from "./time-zone-host.mjs";
 
 const errorSuccess = 0, errorFileNotFound = 2, errorInvalidHandle = 6, errorInvalidParameter = 87, errorMoreData = 234;
+const errorNoMoreItems = 259;
 export const registryTypes = Object.freeze({ string: 1, binary: 3, dword: 4 });
 const predefined = new Map([
     [0x80000000 | 0, "HKEY_CLASSES_ROOT"], [0x80000001 | 0, "HKEY_CURRENT_USER"], [0x80000002 | 0, "HKEY_LOCAL_MACHINE"],
@@ -32,18 +33,24 @@ export const browserRegistrySnapshot = Object.freeze({
     ...timeZoneRegistrySnapshot(registryTypes),
 });
 
-// The key paths of a snapshot, with every ancestor as an (empty) key, case-folded.
+// The key paths of a snapshot, with every ancestor as an (empty) key, case-folded. Each key lists its subkeys' names
+// (decision 0153: enumerated sorted case-insensitively, as a hive stores them) and keeps its values in snapshot
+// order (enumerated in creation order, Stage 426).
 function indexSnapshot(snapshot) {
     const keys = new Map();
     for (const [path, values] of Object.entries(snapshot)) {
         const parts = path.split("\\");
         for (let i = 1; i <= parts.length; i++) {
             const prefix = parts.slice(0, i).join("\\").toUpperCase();
-            if (!keys.has(prefix)) keys.set(prefix, { path: parts.slice(0, i).join("\\"), values: new Map() });
+            if (!keys.has(prefix)) {
+                keys.set(prefix, { path: parts.slice(0, i).join("\\"), values: new Map(), children: [] });
+                if (i > 1) keys.get(parts.slice(0, i - 1).join("\\").toUpperCase()).children.push(parts[i - 1]);
+            }
         }
         const key = keys.get(path.toUpperCase());
-        for (const [name, value] of Object.entries(values)) key.values.set(name.toUpperCase(), value);
+        for (const [name, value] of Object.entries(values)) key.values.set(name.toUpperCase(), { name, ...value });
     }
+    for (const key of keys.values()) key.children.sort((a, b) => a.toUpperCase() < b.toUpperCase() ? -1 : a.toUpperCase() > b.toUpperCase() ? 1 : 0);
     return keys;
 }
 
@@ -84,6 +91,25 @@ export function createAdvapiRegistry({ snapshot = browserRegistrySnapshot } = {}
     const pathOf = handle => predefined.has(handle) ? predefined.get(handle) : open.get(handle);
     const writeHandle = (state, address, value) =>
         new DataView(nativeBytes(state, address, 4).buffer).setUint32(address >>> 0, value >>> 0, true);
+    const keyOf = handle => {
+        const path = pathOf(handle);
+        return path === undefined ? undefined : keys.get(path.toUpperCase());
+    };
+    // Every key's last write is the time the launch's snapshot was taken (a FILETIME of now).
+    const snapshotTime = BigInt(Date.now()) * 10000n + 116444736000000000n;
+    const writeFileTime = (state, address) =>
+        new DataView(nativeBytes(state, address, 8).buffer).setBigUint64(address >>> 0, snapshotTime, true);
+    // Writes name and its NUL when *length (in characters) holds both, storing the length without the NUL; otherwise
+    // leaves both alone and reports false.
+    function writeName(state, text, address, length) {
+        const view = new DataView(nativeBytes(state, length, 4).buffer);
+        if (view.getUint32(length >>> 0, true) <= text.length) return false;
+        const target = new DataView(nativeBytes(state, address, 2 * text.length + 2).buffer);
+        for (let i = 0; i < text.length; i++) target.setUint16((address >>> 0) + 2 * i, text.charCodeAt(i), true);
+        target.setUint16((address >>> 0) + 2 * text.length, 0, true);
+        view.setUint32(length >>> 0, text.length, true);
+        return true;
+    }
 
     return {
         // RegOpenKeyExW(hKey, lpSubKey, ulOptions, samDesired, phkResult)
@@ -128,6 +154,67 @@ export function createAdvapiRegistry({ snapshot = browserRegistrySnapshot } = {}
             if ((data >>> 0) === 0) return errorSuccess;
             if (capacity < bytes.length) return errorMoreData;
             nativeBytes(state, data, bytes.length).set(bytes, data >>> 0);
+            return errorSuccess;
+        },
+        // Decision 0153 (Stage 426). RegEnumKeyExW(hKey, dwIndex, lpName, lpcchName, lpReserved, lpClass, lpcchClass,
+        // lpftLastWriteTime): subkeys sorted case-insensitively. A name buffer that can't hold the name and its NUL is
+        // ERROR_MORE_DATA with *lpcchName unchanged; past the last subkey is ERROR_NO_MORE_ITEMS. Keys have no class.
+        "advapi32!RegEnumKeyExW": (state, handle, index, name, nameLength, reserved, className, classLength, lastWrite) => {
+            const key = keyOf(handle);
+            if (!key) return errorInvalidHandle;
+            if ((reserved >>> 0) !== 0) return errorInvalidParameter;
+            if ((index >>> 0) >= key.children.length) return errorNoMoreItems;
+            const child = key.children[index >>> 0];
+            if (!writeName(state, child, name, nameLength)) return errorMoreData;
+            if ((className >>> 0) !== 0) writeName(state, "", className, classLength);
+            if ((lastWrite >>> 0) !== 0) writeFileTime(state, lastWrite);
+            return errorSuccess;
+        },
+        // RegEnumValueW(hKey, dwIndex, lpValueName, lpcchValueName, lpReserved, lpType, lpData, lpcbData): values in
+        // creation order. A short name buffer is ERROR_MORE_DATA; a short data buffer is ERROR_MORE_DATA with the size
+        // needed in *lpcbData; a null lpData reports the size alone.
+        "advapi32!RegEnumValueW": (state, handle, index, name, nameLength, reserved, type, data, size) => {
+            const key = keyOf(handle);
+            if (!key) return errorInvalidHandle;
+            if ((reserved >>> 0) !== 0) return errorInvalidParameter;
+            const values = [...key.values.values()];
+            if ((index >>> 0) >= values.length) return errorNoMoreItems;
+            const value = values[index >>> 0];
+            if (!writeName(state, value.name, name, nameLength)) return errorMoreData;
+            if ((type >>> 0) !== 0) new DataView(nativeBytes(state, type, 4).buffer).setUint32(type >>> 0, value.type, true);
+            if ((size >>> 0) === 0) return errorSuccess;
+            const bytes = encode(value);
+            const view = new DataView(nativeBytes(state, size, 4).buffer);
+            const capacity = view.getUint32(size >>> 0, true);
+            view.setUint32(size >>> 0, bytes.length, true);
+            if ((data >>> 0) === 0) return errorSuccess;
+            if (capacity < bytes.length) return errorMoreData;
+            nativeBytes(state, data, bytes.length).set(bytes, data >>> 0);
+            return errorSuccess;
+        },
+        // RegQueryInfoKeyW(hKey, lpClass, lpcchClass, lpReserved, lpcSubKeys, lpcbMaxSubKeyLen, lpcbMaxClassLen,
+        // lpcValues, lpcbMaxValueNameLen, lpcbMaxValueLen, lpcbSecurityDescriptor, lpftLastWriteTime): name lengths in
+        // characters without the NUL, data lengths in bytes. A security descriptor isn't modelled.
+        "advapi32!RegQueryInfoKeyW": (state, handle, className, classLength, reserved, subKeys, maxSubKey, maxClass, valueCount,
+            maxValueName, maxValue, security, lastWrite) => {
+            const key = keyOf(handle);
+            if (!key) return errorInvalidHandle;
+            if ((reserved >>> 0) !== 0) return errorInvalidParameter;
+            if ((security >>> 0) !== 0)
+                throw new Error("StandardWasm: advapi32 RegQueryInfoKeyW security descriptor sizes are not modelled.");
+            const values = [...key.values.values()];
+            const put = (address, value) => {
+                if ((address >>> 0) !== 0) new DataView(nativeBytes(state, address, 4).buffer).setUint32(address >>> 0, value, true);
+            };
+            if ((className >>> 0) !== 0) writeName(state, "", className, classLength);
+            else put(classLength, 0);
+            put(subKeys, key.children.length);
+            put(maxSubKey, Math.max(0, ...key.children.map(child => child.length)));
+            put(maxClass, 0);
+            put(valueCount, values.length);
+            put(maxValueName, Math.max(0, ...values.map(value => value.name.length)));
+            put(maxValue, Math.max(0, ...values.map(value => encode(value).length)));
+            if ((lastWrite >>> 0) !== 0) writeFileTime(state, lastWrite);
             return errorSuccess;
         },
         // RegCloseKey(hKey): predefined keys close successfully and stay usable.
