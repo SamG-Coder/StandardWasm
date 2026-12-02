@@ -25,6 +25,24 @@ export function createWindowState() {
     let focusChange = 0;
     let messageRoot = 0;
     let destroyedWindows = 0;
+    // Top-level windows, top first. A new window starts on top (decision 0128's presenter adapter,
+    // window-adapter.mjs); activation and ShowWindow reorder and notify through the same list.
+    const zOrder = [];
+    const topLevelListeners = new Set();
+    const isTopLevel = (handle, window) => handle !== messageRoot && !window.attributes.messageOnly && (window.style & childStyle) === 0;
+    // Listeners run synchronously after the change. One that throws does not stop the others; its
+    // error is rethrown once every listener has run.
+    function notifyTopLevel(handle, kind) {
+        let failure;
+        for (const listener of [...topLevelListeners]) {
+            try {
+                listener(handle, kind);
+            } catch (error) {
+                failure ??= error;
+            }
+        }
+        if (failure) throw failure;
+    }
     if (nextOwnerId > 0xfffffffe) throw new RangeError("Win32 window owner ID space is exhausted.");
     // A launch currently owns one process and one GUI thread. These IDs
     // belong to the guest, independent of the renderer's OS identities.
@@ -67,8 +85,13 @@ export function createWindowState() {
     function register(style, dispatch, attributes = {}) {
         if (nextHandle > 0xffffffff) throw new Error("Win32 window handle space is exhausted.");
         const handle = nextHandle++;
-        windows.set(handle, { style: style | 0, dispatch, title: "", attributes: { ...attributes },
-            extra: new DataView(new ArrayBuffer(attributes.extraBytes ?? 0)) });
+        const window = { style: style | 0, dispatch, title: "", attributes: { ...attributes },
+            extra: new DataView(new ArrayBuffer(attributes.extraBytes ?? 0)) };
+        windows.set(handle, window);
+        if (isTopLevel(handle, window)) {
+            zOrder.unshift(handle);
+            notifyTopLevel(handle, "create");
+        }
         return handle;
     }
 
@@ -87,8 +110,27 @@ export function createWindowState() {
                 const parent = window.attributes.parent >>> 0;
                 changeFocus(windows.has(parent) ? parent : 0);
             }
+            const topLevel = isTopLevel(handle, window);
+            if (zOrder.includes(handle)) zOrder.splice(zOrder.indexOf(handle), 1);
             if (windows.delete(handle)) destroyedWindows++;
+            if (topLevel) notifyTopLevel(handle, "destroy");
             return true;
+        },
+        // Top-level windows, top of the z-order first.
+        zOrder() {
+            return zOrder.filter(handle => windows.has(handle));
+        },
+        // listener(hwnd, kind) after a top-level window's create, destroy, move, size, show, hide
+        // or zorder change. Returns the unsubscribe function.
+        onTopLevelChange(listener) {
+            if (typeof listener !== "function") throw TypeError("onTopLevelChange needs a function");
+            topLevelListeners.add(listener);
+            return () => topLevelListeners.delete(listener);
+        },
+        // For the modules that change visibility or order (ShowWindow, activation).
+        notifyTopLevelChange(handle, kind) {
+            const window = windows.get(handle >>> 0);
+            if (window && isTopLevel(handle >>> 0, window)) notifyTopLevel(handle >>> 0, kind);
         },
         getActiveWindow() {
             return activeWindow;
@@ -178,7 +220,14 @@ export function createWindowState() {
         },
         setWindowGeometry(handle, outer, client) {
             const window = windows.get(handle >>> 0);
-            if (window) window.geometry = { outer, client };
+            if (!window) return;
+            const previous = window.geometry?.outer;
+            window.geometry = { outer, client };
+            if (!isTopLevel(handle >>> 0, window) || !previous) return;
+            const moved = outer[0] !== previous[0] || outer[1] !== previous[1];
+            const sized = outer[2] - outer[0] !== previous[2] - previous[0] || outer[3] - outer[1] !== previous[3] - previous[1];
+            if (moved) notifyTopLevel(handle >>> 0, "move");
+            if (sized) notifyTopLevel(handle >>> 0, "size");
         },
         getWindowGeometry(handle) {
             const geometry = windows.get(handle >>> 0)?.geometry;

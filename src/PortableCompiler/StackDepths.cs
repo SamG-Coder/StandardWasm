@@ -297,6 +297,11 @@ namespace PortableCompiler
             for (int i = constructed; i < arity; i++)
             {
                 int argument = stack[start + i - constructed];
+                // #273 (lane B) and #401: an unmanaged pointer passed where a managed byref is expected
+                // is valid but unverifiable IL, as in CoreLib's Number.WriteTwoDigits passing its
+                // TChar* to Unsafe.CopyBlockUnaligned(ref byte, ...). A native address cannot become a
+                // managed location here, so it is unsupported, not malformed. PointerByrefMix also
+                // covers a byref to a pointer parameter and a byref of another element type.
                 int parameter = types[offset + 1 + i];
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ? -2 : -1;
