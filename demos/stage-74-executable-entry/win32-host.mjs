@@ -91,6 +91,10 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
         if (!asset.loadedFromBytes && readPeResource(asset.bytes, 24, 2, 0) &&
             register(asset.path, nextHandle)) moduleImages.set(nextHandle++, asset.bytes);
     }
+    // The running executable's own image (handle 1, GetModuleHandleW(NULL)) when its file is among
+    // the assets, for moduleImage. It does not change GetModuleHandleW.
+    const executableImage = executablePath === undefined ? undefined : assets.find(asset =>
+        !asset.loadedFromBytes && typeof asset.path === "string" && normalize(asset.path) === normalize(executablePath))?.bytes;
 
     const setError = value => { errors.system = value; };
     function getWindowThreadProcessId(handle, processPointer) {
@@ -203,6 +207,15 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     }
 
     return {
+        // Lane D2 (#417, decision 0139): the PE file image behind a module handle this host
+        // returned, for resource lookups such as LoadIconW(hInstance, ...). Covers the executable
+        // (when its file is an asset) and the manifested DLLs GetModuleHandleW resolves. Any other
+        // handle, including browser native-library handles, returns undefined; the caller reports
+        // a located error rather than guessing. Not a Wasm import (it is not in win32ImportNames).
+        moduleImage(handle) {
+            const key = handle >>> 0;
+            return key === executableHandle ? executableImage : moduleImages.get(key);
+        },
         getModuleHandleW,
         loadLibraryExW,
         getProcAddress,

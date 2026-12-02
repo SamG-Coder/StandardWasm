@@ -21,6 +21,8 @@ namespace PortableCompiler
         // The Mono line (8f248bc1) numbered ReadOnlyInt16Span 0x94, which main had given to
         // RuntimeTypeLocation; it takes the next free code when both histories meet.
         internal const int RuntimeTypeLocation = 0x94, ReadOnlyInt16Span = 0x95, ReadOnlyInt64Span = 0x97;
+        // Lane B type codes 0xA0-0xA7 (#273, #329).
+        internal const int WritableInt32Span = 0xA0;
         internal const int Vector128Word = SimdValueStorage.Vector128Word; // Nominal Vector128<UInt16>, Wasm v128 (Stage 323).
         // Reference locations retain their nominal element type in the verifier,
         // even when their Wasm representation is the shared object cell.
@@ -63,10 +65,20 @@ namespace PortableCompiler
             location == EventHandlerLocation ? ObjectLayouts.EventHandlerReference : location - ReferenceLocationBase;
 
         internal static bool IsSpan(int type) => type == ObjectSpan || type == CharacterSpan || type == WritableCharacterSpan ||
-            type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == ReadOnlyInt16Span ||
+            type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == WritableInt32Span ||
+            type == ReadOnlyInt16Span ||
             type == ReadOnlyInt64Span; // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
 
-        internal static bool IsWritableSpan(int type) => type == WritableCharacterSpan || type == WritableByteSpan;
+        internal static bool IsWritableSpan(int type) =>
+            type == WritableCharacterSpan || type == WritableByteSpan || type == WritableInt32Span;
+
+        // log2 of a writable span's element size, which native views (#273) scale by.
+        internal static int ElementShift(int type) =>
+            type == WritableByteSpan || type == ReadOnlyByteSpan ? 0 : type == WritableInt32Span || type == ReadOnlyInt32Span ? 2 : 1;
+
+        // The managed location that a writable span's element address gives.
+        internal static int ElementLocationType(int type) =>
+            type == WritableByteSpan ? WritableByteLocation : type == WritableInt32Span ? Int32Location : CharacterLocation;
         internal const byte NullPointer = PointerStorage.NullPointer, NativeZero = PointerStorage.NativeZero;
         // Keep the located CLI type in the verifier even though all cells share a Wasm heap.
         private const int ValueLocationBase = 65536;

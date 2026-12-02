@@ -2,6 +2,7 @@ import { createUser32Registry } from "./user32-host.mjs";
 import { createWindowState } from "./window-state.mjs";
 import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImportModule, nativeKey, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { comActivationName, createComHost, isComDispatchSignature } from "./com-host.mjs";
+import { callbackImportModule, createCallbackImports, parseRetainName } from "./callback-host.mjs";
 import { createDynamicLibraryHost, createNativeIndirectDispatch, nativeIndirectSignature, scopedUtf16Signature } from "./dynamic-library-host.mjs";
 import { bindMonoLocale, monoLocaleEntry, monoLocaleModule } from "./mono-locale-host.mjs";
 import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32ImportNames, win32MemoryImports } from "./win32-host.mjs";
@@ -108,8 +109,15 @@ export function createMonitorHost() {
     // stays in the GC, and unused monitor keys can be collected.
     const depth = new WeakMap();
     return {
+        // delta 1 enters, -1 exits (0 for an unmatched Exit). Decision 0144: delta 0 asks whether this
+        // thread holds the lock (Pulse, PulseAll, Wait); delta 2 is a Monitor.Wait that only another
+        // thread's Pulse could end, which a one-thread launch can never deliver.
         changeMonitorDepth(target, delta) {
             const current = depth.get(target) ?? 0;
+            if (delta === 0) return current > 0 ? 1 : 0;
+            if (delta === 2)
+                throw new Error("StandardWasm: Monitor.Wait without a zero timeout would wait for another thread's " +
+                    "Pulse, but a launch runs managed code on one thread (decision 0144).");
             if (delta === -1 && current === 0) return 0;
             const next = current + delta;
             if (next === 0) depth.delete(target);
@@ -135,6 +143,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     let wantsNativeSymbol = false;
     let wantsMonoLocale = false;
     const nativeIndirectRequests = new Set();
+    const requestedCallbacks = new Set();
     for (const { module: owner, name, kind } of WebAssembly.Module.imports(module)) {
         if (owner === fatalImportModule) {
             if (kind !== "function" || !fatalImportNames.has(name) || requestedFatal.has(name))
@@ -176,6 +185,12 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             if (kind !== "function" || (name !== comActivationName && !isComDispatchSignature(name)) || requestedCom.has(name))
                 throw Error("The generated module requests an invalid COM dispatch import.");
             requestedCom.add(name);
+            continue;
+        }
+        if (owner === callbackImportModule) {
+            if (kind !== "function" || !parseRetainName(name) || requestedCallbacks.has(name))
+                throw Error("The generated module requests an invalid callback import.");
+            requestedCallbacks.add(name);
             continue;
         }
         if (owner === nativeIndirectImportModule) {
@@ -239,9 +254,11 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         requestedWin32.has("setWindowLongW") || requestedWin32.has("setWindowLongPtrW") || requestedWin32.has("setClassLongW") ||
         requestedWin32.has("getModuleHandleW") &&
         (platform?.win32Desktop === true || typeof platform?.configureNativeLibraries === "function");
-    if (wantsNativeIndirect || wantsNativeSymbol || requestedLibrary) {
+    if (wantsNativeIndirect || wantsNativeSymbol || requestedLibrary || requestedCallbacks.size) {
         dynamicLibraries = createDynamicLibraryHost(errors);
-        const { invoke, invokeScoped, hasTarget, ...registry } = dynamicLibraries;
+        // Only the guest's own retain imports mint managed callback tokens (decision 0130).
+        const { invoke, invokeScoped, hasTarget, retainCallback, ...registry } = dynamicLibraries;
+        if (requestedCallbacks.size) imports[callbackImportModule] = createCallbackImports(requestedCallbacks, retainCallback);
         platform?.configureNativeLibraries?.({ memory, errors, ...registry });
         if (wantsNativeIndirect) {
             const dispatch = {};
@@ -280,7 +297,9 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             });
         }
         // Lane D2: icons (decision 0139), and GDI+ (decision 0135) over them.
-        const icons = createIconHost({ gdi });
+        // LoadIconW/LoadImageW with an hInstance read the module's PE image through win32-host's
+        // moduleImage (#417); win32-host is created below, only when the module imports it.
+        const icons = createIconHost({ gdi, moduleImage: handle => imports[win32ImportModule]?.moduleImage(handle) });
         useIconImages(windows, icons.iconImage); // SetCursor shows created cursors (lane C3)
         Object.assign(registry, icons.registry);
         Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage }).registry);

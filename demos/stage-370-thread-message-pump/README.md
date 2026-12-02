@@ -35,8 +35,9 @@ The browser also checks:
 - An unimplemented user32 entry (`LockWorkStation`) raises `EntryPointNotFoundException`.
 - `SendMessageW(HWND_BROADCAST)` is a host diagnostic.
 
+Managed window procedures called from `DispatchMessageW` and `SendMessageW` are covered by [Stage 421](../stage-421-managed-window-procedures/README.md) (decision 0130).
+
 Not covered yet:
-- Managed window procedures called from `DispatchMessageW`, which need retained callback tokens (decision 0098).
 - Sent messages from other threads, `WM_TIMER` and TIMERPROC, and paint versus quit ordering.
 
 [Microsoft Win32 documentation](https://learn.microsoft.com/en-us/windows/win32/winmsg/using-messages-and-message-queues)
