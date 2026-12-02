@@ -25,6 +25,9 @@ const bootstrapChain = ["stage-117-winforms-census", "stage-14-winforms-webgpu",
     "stage-70-profile-caption-redraw", "stage-17-dense-webgpu", "stage-152-finalization-root-tracing",
     "stage-160-native-receiver-demand"];
 
+// Build Stage 380's GDI oracle and its shared gdi32 declarations (decision 0116).
+const gdiChain = ["stage-380-gdi-device-contexts", "stage-381-gdi-fills-and-blits", "stage-382-gdi-text-metrics"];
+
 function command(stage) {
     switch (stage) {
         case "stage-74-executable-entry": case "stage-110-console-arguments": case "stage-151-interactive-stdin":
@@ -58,8 +61,8 @@ mkdirSync(logs, { recursive: true });
 // Every stage compiles through the same driver; build it once so their builds are skipped.
 run("dotnet", ["build", "tools/PortableCompiler.Driver", "-c", "Release"]);
 
-const chained = new Set([...executableChain, ...bootstrapChain]);
-const chains = [executableChain, bootstrapChain].map(chain => chain.filter(stage => stages.includes(stage)));
+const chained = new Set([...executableChain, ...bootstrapChain, ...gdiChain]);
+const chains = [executableChain, bootstrapChain, gdiChain].map(chain => chain.filter(stage => stages.includes(stage)));
 const free = stages.filter(stage => !chained.has(stage));
 const results = [];
 const started = Date.now();
