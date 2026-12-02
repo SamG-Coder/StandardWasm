@@ -440,6 +440,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [462 · CoreLib read-only string pins](stage-462-corelib-readonly-string-pins/README.md) | `npm run demo -- stage-462-corelib-readonly-string-pins` | Compile the CoreCLR x86 CoreLib's `TextInfo.ToLowerAsciiInvariant`, whose read-only `fixed` string pin is proved (decision 0112), matching the CLR in Node and Edge, with a located -2 for a pin that is not |
 | [463 · Read-only span pins](stage-463-read-only-span-pins/README.md) | `npm run demo -- stage-463-read-only-span-pins` | Pin a `ReadOnlySpan<char>` with `fixed (char* p = &MemoryMarshal.GetReference(span))` and read through it (decision 0112), matching the x86 CLR in Edge, with a located -2 for a write through the pin |
 | [464 · Block copies into linear memory](stage-464-copy-block-to-native/README.md) | `npm run demo -- stage-464-copy-block-to-native` | Copy static or native bytes into a native buffer with `Unsafe.CopyBlockUnaligned`, as CoreLib's `Number.WriteTwoDigits` does, matching the x86 CLR in Edge, with a located -2 for a managed destination |
+| [500 · Generic type definitions](stage-500-generic-type-definitions/README.md) | `npm run demo -- stage-500-generic-type-definitions` | Answer `Type.IsGenericTypeDefinition` from runtime type descriptors, as `Nullable.GetUnderlyingType` does, matching the x86 CLR in Edge |
 
 ## Adding a stage
 
