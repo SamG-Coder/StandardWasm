@@ -212,7 +212,7 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
         callWindowProcW(token, hwnd, message, wparam, lparam) {
             return dynamicLibraries.invoke(token, windowProcedureSignature, hwnd, message, wparam, lparam);
         },
-        ...createActivationContexts(memory, findManifest, value => { errors.system = value; }),
+        ...createActivationContexts(memory, findManifest, value => { errors.system = value; }, win32FileSystem),
         ...createDpiAwareness(value => { errors.system = value; }),
         getDC: hwnd => displayContexts.getDC(hwnd),
         releaseDC: displayContexts.releaseDC,

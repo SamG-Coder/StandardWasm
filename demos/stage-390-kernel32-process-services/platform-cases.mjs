@@ -64,6 +64,15 @@ async function runCases(compiler, images, cases, modules, platform = {}) {
         }
         const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
         const module = await WebAssembly.compile(code);
+        // platform.production: instantiate through the Stage 74 launch host (resource-host.mjs), so
+        // the dedicated standardwasm:win32 bindings and the typed registries run together (Stage 394).
+        if (platform.production) {
+            const { exports } = await modules.resource.instantiateManagedModule(module, build, [], {}, "Fixture.exe", undefined,
+                undefined, { win32FileSystem: platform.filesystem, apartment: test.apartment ?? "sta" });
+            results.push({ name: test.name, value: String(exports.run()), expected: test.expected,
+                imports: nativeEntries(module).map(entry => entry.key) });
+            continue;
+        }
         const memory = new WebAssembly.Memory({ initial: 1 });
         const state = { system: 0, pinvoke: 0, memory };
         const { createPlatformServices, createWindowState } = modules.services;
@@ -93,8 +102,8 @@ export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, sum
             if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
             if (path.startsWith("/repo/")) {
                 const file = normalize(join(root, path.slice("/repo/".length)));
-                if (!file.startsWith(normalize(root)) || !file.endsWith(".mjs")) return route.fulfill({ status: 404 });
-                return route.fulfill({ contentType: "text/javascript", body: readFileSync(file) });
+                if (!file.startsWith(normalize(root)) || !/\.(mjs|json)$/u.test(file)) return route.fulfill({ status: 404 });
+                return route.fulfill({ contentType: file.endsWith(".json") ? "application/json" : "text/javascript", body: readFileSync(file) });
             }
             return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
         });
@@ -103,6 +112,7 @@ export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, sum
             const modules = {
                 native: await import("/repo/scripts/native-imports.mjs"),
                 services: await import("/repo/demos/stage-74-executable-entry/platform-services.mjs"),
+                resource: platform.production ? await import("/repo/demos/stage-74-executable-entry/resource-host.mjs") : undefined,
             };
             const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
             return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, modules, platform);
