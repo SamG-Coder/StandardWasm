@@ -9,7 +9,12 @@ import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32Impo
 import { createWindowsVersionHost, windowsVersionModule } from "./windows-version.mjs";
 import { createPlatformServices } from "./platform-services.mjs";
 import { createGdiHost } from "./gdi-host.mjs";
+import { createPresenterSource } from "./presenter.mjs";
+import { createWindowManagerAdapter } from "./window-adapter.mjs";
+import { createGdiPalettes } from "./gdi-palettes.mjs";
 import { createGdiplusHost } from "./gdiplus-host.mjs";
+import { createIconHost } from "./icon-host.mjs";
+import { useIconImages } from "./window-cursor.mjs";
 import { createUxThemeHost } from "./uxtheme-host.mjs";
 
 export const resourceImportModule = "standardwasm:resources";
@@ -263,15 +268,32 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         if (memory) errors.memory = memory;
         // Lane E platform services; the window state they create is the one the USER32 host gets below.
         const services = createPlatformServices({ windows: windows ??= createWindowState(), apartment: platform?.apartment,
-            filesystem: platform?.win32FileSystem, culture: platform?.culture });
+            filesystem: platform?.win32FileSystem, culture: platform?.culture, icu: platform?.icu });
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
+        // Stage 441: activation writes WINDOWPOS into memory 0.
+        if (memory) windows.useMemory(memory);
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
-        gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities });
+        gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities, extensions: [createGdiPalettes] });
         Object.assign(registry, gdi.registry);
-        Object.assign(registry, createGdiplusHost({ gdi }).registry); // lane D2, decision 0135
+        windows.useGdi(gdi); // Stage 443: the browser-drawn frame draws through this GDI host.
+        // Lane D, decision 0128: a launch that can show windows (platform.present posts to the
+        // page) presents each top-level window's surface. EndPaint and ReleaseDC are the paint
+        // completion points; window-manager changes arrive through lane C3's adapter.
+        if (typeof platform?.present === "function") {
+            const presenter = createPresenterSource({ adapter: createWindowManagerAdapter(windows), post: platform.present });
+            gdi.onWindowDCReleased(surface => {
+                presenter.surfaceReleased(surface);
+                presenter.flush();
+            });
+        }
+        // Lane D2: icons (decision 0139), and GDI+ (decision 0135) over them.
+        const icons = createIconHost({ gdi });
+        useIconImages(windows, icons.iconImage); // SetCursor shows created cursors (lane C3)
+        Object.assign(registry, icons.registry);
+        Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.
         Object.assign(registry, createUxThemeHost({ gdi, appThemed: platform?.visualStyles !== false,
             dpi: platform?.displayCapabilities?.[88] ?? 96 }).registry);
@@ -284,6 +306,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         const usesFileSystem = requestedWin32.has("getFullPathNameW") || requestedWin32.has("getLongPathNameW") ||
             requestedWin32.has("deleteFileW") || requestedWin32.has("createActCtxW");
         const filesystem = usesFileSystem ? platform?.win32FileSystem : undefined;
+        if (memory) (windows ??= createWindowState()).useMemory(memory);
         imports[win32ImportModule] = createWin32Host(memory, executablePath, usesModules ? assets : [], windows, errors, dynamicLibraries,
             platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent,
             gdi);

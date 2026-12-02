@@ -10,7 +10,8 @@ namespace PortableCompiler
         // Search modes (#273). Forward and Last return the matching index or -1. EndsWith and
         // StartsWith compare one end of the span with a single needle and return 1 or 0, so an
         // empty span gives 0 (false), as MemoryExtensions does.
-        internal const int Forward = 0, Last = 1, EndsWith = 2, StartsWith = 3;
+        // InRange returns the first index whose unit lies in [first, second] (IndexOfAnyInRange).
+        internal const int Forward = 0, Last = 1, EndsWith = 2, StartsWith = 3, InRange = 4;
 
         // Search the evaluated view's current UTF-16 range. A negative
         // second local index means the caller supplied just one needle.
@@ -44,13 +45,14 @@ namespace PortableCompiler
             used = Read(code, used, view, index, nativeViews);
             if (second >= 0) used = Local(code, used, 0x22, result);
             used = Local(code, used, 0x20, first);
-            code[used++] = 0x46; // i32.eq
+            // #273: an inclusive range compares unsigned UTF-16 units; an empty range (second < first) never matches.
+            code[used++] = mode == InRange ? (byte)0x4f : (byte)0x46; // i32.ge_u or i32.eq
             if (second >= 0)
             {
                 used = Local(code, used, 0x20, result);
                 used = Local(code, used, 0x20, second);
-                code[used++] = 0x46;
-                code[used++] = 0x72; // i32.or
+                code[used++] = mode == InRange ? (byte)0x4d : (byte)0x46; // i32.le_u or i32.eq
+                code[used++] = mode == InRange ? (byte)0x71 : (byte)0x72; // i32.and or i32.or
             }
             code[used++] = 0x04; code[used++] = 0x40;
             used = Local(code, Local(code, used, 0x20, index), 0x21, result);
@@ -95,7 +97,7 @@ namespace PortableCompiler
             return Local(code, used, 0x21, needle);
         }
 
-        private static int Read(byte[] code, int used, int view, int index, bool nativeViews)
+        internal static int Read(byte[] code, int used, int view, int index, bool nativeViews)
         {
             if (nativeViews)
             {
