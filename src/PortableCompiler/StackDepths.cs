@@ -1149,6 +1149,17 @@ namespace PortableCompiler
             return depth + 1;
         }
 
+        // The nearest proper base class of `left` that `right` is assignable to, or 0. Interfaces
+        // and non-class types have no class chain to merge along.
+        private static int CommonBaseClass(int[] objects, int left, int right)
+        {
+            if (left < FirstClass || right < FirstClass || IsInterface(objects, left) || IsInterface(objects, right))
+                return 0;
+            for (int type = Parent(objects, left); type >= FirstClass; type = Parent(objects, type))
+                if (Assignable(right, type, objects)) return type;
+            return 0;
+        }
+
         private static int Edge(int pc, int count, int maximum, int[] stack, int[] depths,
             int[] states, int[] pending, int head, int[] objects, byte[] allocated, byte[] allocatedStates)
         {
@@ -1189,7 +1200,13 @@ namespace PortableCompiler
                         // if the new predecessor widens its verified input.
                         if (!IsReference(current) || !IsReference(incoming)) return -1;
                         if (Assignable(incoming, current, objects)) continue;
-                        if (!Assignable(current, incoming, objects)) return -1;
+                        // Sibling classes (`c ? new A() : new B()`) merge to their closest common
+                        // base class (ECMA-335 III.1.8.1.3), the type consumers then verify against.
+                        if (!Assignable(current, incoming, objects))
+                        {
+                            incoming = CommonBaseClass(objects, current, incoming);
+                            if (incoming == 0) return -1;
+                        }
                     }
                     states[offset + i] = incoming;
                     changed = true;

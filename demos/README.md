@@ -386,6 +386,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [379 · Field stores into address-taken struct locals](stage-379-frame-struct-field-stores/README.md) | `npm run demo -- stage-379-frame-struct-field-stores` | Write `s.F = value` into a struct local whose address escapes, through its native frame slot (#343), matching the x86 CLR in Node and Edge |
 | [430 · CoreLib vectors as sized layouts](stage-430-core-vector-layouts/README.md) | `npm run demo -- stage-430-core-vector-layouts` | Store Vector64/128/256 fields as proven sized layouts (decision 0109) and call a private protected generic base constructor, matching the x86 CLR in Node and Edge; SIMD operations stay diagnosed |
 | [431 · Constrained calls on UInt32](stage-431-unsigned-constrained-calls/README.md) | `npm run demo -- stage-431-unsigned-constrained-calls` | Call UInt32 CompareTo/Equals through `constrained.` on a generic T (CoreLib argument guards), matching the x86 CLR in Node and Edge; Int64 stays diagnosed |
+| [473 · Sibling class joins](stage-473-sibling-class-joins/README.md) | `npm run demo -- stage-473-sibling-class-joins` | Conditionals over sibling classes merge to their common base class instead of -1 (#329 sweep), matching the x86 CLR in Edge |
 
 ## Adding a stage
 
