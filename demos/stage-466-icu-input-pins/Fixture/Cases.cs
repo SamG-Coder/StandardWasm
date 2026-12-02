@@ -36,13 +36,21 @@ namespace IcuInputPins
             }
         }
 
-        private static int Find(IntPtr h, ReadOnlySpan<char> source, ReadOnlySpan<char> target, bool last)
+        // One call per helper: a pinned pointer passed to an ICU input has exactly one use (decision 0112).
+        private static int Find(IntPtr h, ReadOnlySpan<char> source, ReadOnlySpan<char> target)
         {
             int match = -1;
             fixed (char* pSource = &MemoryMarshal.GetReference(source))
             fixed (char* pTarget = &MemoryMarshal.GetReference(target))
-                return last ? Pal.LastIndexOf(h, pTarget, target.Length, pSource, source.Length, None, &match)
-                    : Pal.IndexOf(h, pTarget, target.Length, pSource, source.Length, None, &match);
+                return Pal.IndexOf(h, pTarget, target.Length, pSource, source.Length, None, &match);
+        }
+
+        private static int FindLast(IntPtr h, ReadOnlySpan<char> source, ReadOnlySpan<char> target)
+        {
+            int match = -1;
+            fixed (char* pSource = &MemoryMarshal.GetReference(source))
+            fixed (char* pTarget = &MemoryMarshal.GetReference(target))
+                return Pal.LastIndexOf(h, pTarget, target.Length, pSource, source.Length, None, &match);
         }
 
         private static int Compare(IntPtr h, ReadOnlySpan<char> left, ReadOnlySpan<char> right, int options)
@@ -73,7 +81,7 @@ namespace IcuInputPins
         {
             IntPtr h = Pal.SortHandle("en-US");
             ReadOnlySpan<char> text = "abcabc";
-            return Pack(Pack(Pack(0, Find(h, text, "bc", false)), Find(h, text, "bc", true)), Find(h, text, "zz", false) + 50);
+            return Pack(Pack(Pack(0, Find(h, text, "bc")), FindLast(h, text, "bc")), Find(h, text, "zz") + 50);
         }
 
         public static long Comparisons()

@@ -92,7 +92,8 @@ and hands both to `GlobalizationNative_StartsWith`. The rule follows the coordin
 - **Direct flow only.** A stack simulation from `ldloc p` allows argument expressions (loads, constants,
   conversions, field reads, span lengths and calls above the pointer) until the call that consumes `p`.
   Nothing may duplicate, store, advance or combine `p`. That load is then the pointer's only use, before or
-  after the call.
+  after the call. The rule is conservative: two loads on exclusive branches (`c ? IndexOf(p) : LastIndexOf(p)`)
+  are rejected too.
 - **Outputs stay -2:** `pMatchedLength`, `GetSortKey`'s `sortKey`, and every casing or normalization
   destination.
 
