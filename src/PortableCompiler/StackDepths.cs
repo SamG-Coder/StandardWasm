@@ -342,7 +342,8 @@ namespace PortableCompiler
                 return Match(stack, depth - 1, Vector128Word) ? Push(stack, allocated, depth - 2, I32) : -2;
             }
             if (kind == TakeStaticByteLocation)
-                return Match(stack, depth, ReadOnlyByteSpan) ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
+                return Match(stack, depth, ReadOnlyByteSpan) || Match(stack, depth, WritableByteSpan)
+                    ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
             if (kind == TakeCharacterSpanLocation)
                 return Match(stack, depth, WritableCharacterSpan) ? Push(stack, allocated, depth - 1, CharacterLocation) : -2;
             if (kind == TakeReadOnlyCharacterLocation)
@@ -713,6 +714,10 @@ namespace PortableCompiler
             if (kind == FunctionAddress) return Push(stack, allocated, depth, Native);
             // Unsafe.AsPointer preserves an address that already lives in memory 0.
             // A managed heap location requires separate pinning support.
+            // Unsafe.AsPointer(ref byte) over a byte location (NumberBuffer.DigitsPtr): its linear address
+            // when the location is native-backed; the emitter traps for a managed owner.
+            if (kind == NativeAddressView && extra == StaticByteLocation && Match(stack, depth, StaticByteLocation))
+                return Push(stack, allocated, depth - 1, Native);
             if (kind == NativeAddressView || kind == NativeFieldPointer)
                 return depth > 0 && IsNativeInteger(stack[depth - 1]) ? depth : -2;
             if (kind == ReinterpretManagedLocation)
