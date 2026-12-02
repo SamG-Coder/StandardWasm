@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../stage-340-window-paint-delivery/Fixture/PaintGuest.cs" Link="PaintGuest.cs" />
+  </ItemGroup>
+</Project>
