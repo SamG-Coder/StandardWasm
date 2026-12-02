@@ -10,9 +10,9 @@ which browser host answers the entry ([registry-keys.mjs](registry-keys.mjs)): `
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (370, 616, 469 ms). App SHA-256 `4396f631001e4bd5…`.
 
-151 bindings of 146 distinct entries: 145 answered by a browser host, **1 missing**.
+151 bindings of 146 distinct entries: 146 answered by a browser host, **0 missing**.
 
-Missing, in first-use order: `ucrtbase!_aligned_malloc`.
+Missing, in first-use order: .
 
 | # | Entry | Found on Windows | Browser host | After |
 | ---: | --- | --- | --- | --- |
@@ -114,7 +114,7 @@ Missing, in first-use order: `ucrtbase!_aligned_malloc`.
 | 96 | `oleaut32!LoadRegTypeLib` | yes | registry | System.Collections.NonGeneric |
 | 97 | `oleacc!CreateStdAccessibleObject` | yes | registry | System.Collections.NonGeneric |
 | 98 | `ole32!CoCreateInstance` | yes | registry | System.Collections.NonGeneric |
-| 99 | `ucrtbase!_aligned_malloc` | yes | **missing** | System.Collections.NonGeneric |
+| 99 | `ucrtbase!_aligned_malloc` | yes | compiler | System.Collections.NonGeneric |
 | 100 | `oleacc!LresultFromObject` | yes | registry | System.Collections.NonGeneric |
 | 101 | `ole32!PropVariantClear` | yes | registry | System.Collections.NonGeneric |
 | 102 | `gdi32!SetTextColor` | yes | registry | System.Collections.NonGeneric |
@@ -172,9 +172,9 @@ Missing, in first-use order: `ucrtbase!_aligned_malloc`.
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (805, 398, 356 ms). App SHA-256 `8b538358a8e17849…`.
 
-152 bindings of 147 distinct entries: 146 answered by a browser host, **1 missing**.
+152 bindings of 147 distinct entries: 147 answered by a browser host, **0 missing**.
 
-Missing, in first-use order: `ucrtbase!_aligned_malloc`.
+Missing, in first-use order: .
 
 | # | Entry | Found on Windows | Browser host | After |
 | ---: | --- | --- | --- | --- |
@@ -277,7 +277,7 @@ Missing, in first-use order: `ucrtbase!_aligned_malloc`.
 | 97 | `oleaut32!LoadRegTypeLib` | yes | registry | System.Collections.NonGeneric |
 | 98 | `oleacc!CreateStdAccessibleObject` | yes | registry | System.Collections.NonGeneric |
 | 99 | `ole32!CoCreateInstance` | yes | registry | System.Collections.NonGeneric |
-| 100 | `ucrtbase!_aligned_malloc` | yes | **missing** | System.Collections.NonGeneric |
+| 100 | `ucrtbase!_aligned_malloc` | yes | compiler | System.Collections.NonGeneric |
 | 101 | `oleacc!LresultFromObject` | yes | registry | System.Collections.NonGeneric |
 | 102 | `ole32!PropVariantClear` | yes | registry | System.Collections.NonGeneric |
 | 103 | `gdi32!SetTextColor` | yes | registry | System.Collections.NonGeneric |

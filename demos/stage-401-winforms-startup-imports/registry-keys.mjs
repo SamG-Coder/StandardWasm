@@ -21,7 +21,8 @@ import { createWindowsVersionHost } from "../stage-74-executable-entry/windows-v
 
 // Which browser host answers module!entry: "registry" (typed native imports, decision 0083),
 // "win32" (the compiler's named standardwasm:win32 imports, matched by lower-camel entry name as
-// win32-host.mjs lists them), "windows-version" (the CoreLib version leaf), or null for none.
+// win32-host.mjs lists them), "windows-version" (the CoreLib version leaf), "compiler" (an allocator the
+// compiler lowers onto the module's native heap, decision 0138, so no host answers it), or null for none.
 export function createServedBy() {
     const keys = registryKeys();
     const version = new Set(Object.keys(createWindowsVersionHost()));
@@ -30,6 +31,7 @@ export function createServedBy() {
         if (keys.has(module + "!" + entry)) return "registry";
         if (win32ImportNames.has(camel)) return "win32";
         if (version.has(camel)) return "windows-version";
+        if (compilerHeapEntries.has(module + "!" + entry)) return "compiler";
         return null;
     };
 }
@@ -55,6 +57,13 @@ export function checkMirror(resourceHostSource) {
         throw Error("Stage 401: registry-keys.mjs does not mirror resource-host.mjs: " + [...unknown, ...keys].join(", ") +
             ". Add them to registryKeys() and mirrored, or to mirrored.unrelated.");
 }
+
+// The entries src/PortableCompiler/NativeHeapImports.cs lowers (decision 0138). Keep in step with it.
+// _aligned_malloc's alignment check traps there as ucrt's invalid-parameter fast-fail does on Windows x86
+// (0xC0000409 for alignments 0, 3 and 24; lane E's probe on #329).
+export const compilerHeapEntries = new Set(["ucrtbase!malloc", "ucrtbase!calloc", "ucrtbase!free", "ucrtbase!_aligned_malloc",
+    "ucrtbase!_aligned_free", "ole32!CoTaskMemAlloc", "ole32!CoTaskMemFree", "kernel32!LocalAlloc", "kernel32!LocalFree",
+    "oleaut32!SysAllocStringLen", "oleaut32!SysFreeString"]);
 
 export function registryKeys() {
     const windows = createWindowState();
