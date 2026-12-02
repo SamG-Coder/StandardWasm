@@ -607,6 +607,24 @@ export function createGdiplusImages(context) {
             writeUint(state, "GdipCreateBitmapFromHBITMAP", out, mint(bitmap));
             return Ok;
         }),
+        GdipCreateBitmapFromHICON: entry("GdipCreateBitmapFromHICON", (state, hicon, out) => {
+            if ((out >>> 0) === 0) return InvalidParameter;
+            if (typeof context.iconImage !== "function")
+                throw Error("StandardWasm gdiplus!GdipCreateBitmapFromHICON: no icon host is connected (icon-host.mjs, decision 0139)");
+            const icon = context.iconImage(hicon);
+            if (!icon) return InvalidParameter;
+            // GDI+ keeps only the mask: AND-masked pixels become transparent, the rest opaque, and
+            // the icon's own alpha is dropped (measured, Stage 480).
+            const bitmap = newBitmap(state, "GdipCreateBitmapFromHICON", icon.width, icon.height, PixelFormat32bppARGB);
+            const store = storeOf(bitmap);
+            for (let y = 0; y < icon.height; y++)
+                for (let x = 0; x < icon.width; x++) {
+                    const i = y * icon.width + x;
+                    store.set(x, y, icon.mask[i] ? 0 : (0xff000000 | icon.pixels[i]) >>> 0);
+                }
+            writeUint(state, "GdipCreateBitmapFromHICON", out, mint(bitmap));
+            return Ok;
+        }),
         GdipCreateHBITMAPFromBitmap: withImage("GdipCreateHBITMAPFromBitmap", (state, image, out, background) => {
             if ((out >>> 0) === 0) return InvalidParameter;
             if (image.locked) return WrongState;
