@@ -910,7 +910,8 @@ namespace PortableCompiler
                     IsaFolding.Lower(image, layout, heaps, records, catchRegion, parameters);
                     WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
                     PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion, coreLibBundled);
-                    UnsafeCalls.Lower(image, layout, heaps, records, catchRegion);
+                    UnsafeCalls.Lower(image, layout, heaps, records, catchRegion,
+                        new UnsafeCalls.Context(bundle, owner, context, methodArguments, objects));
                     VolatileCalls.Lower(image, layout, heaps, records, catchRegion);
                     SimdVectors.Lower(image, layout, heaps, records);
                     ArrayClone.Lower(image, layout, heaps, records);
