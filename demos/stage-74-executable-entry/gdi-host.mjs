@@ -1202,6 +1202,37 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             if (!dc || dc.memory) return 0;
             return gdi.DeleteDC({}, hdc);
         },
+        // Premultiplied-alpha compositing for other drawing hosts (uxtheme, decision 0125).
+        // rect and clip are logical [l, t, r, b] (clip may be null); sample(x, y) gets the offset
+        // inside rect and returns a premultiplied 0xAARRGGBB pixel or null. Each channel, alpha
+        // included, becomes src + (dst * (255 - a) + 127) / 255, as AlphaBlend with AC_SRC_ALPHA
+        // does. Returns false for a handle that is not a live DC.
+        composite(hdc, entry, rect, clip, sample) {
+            const dc = dcOf(hdc);
+            if (!dc) return false;
+            const [left, top] = toDevice(dc, rect[0], rect[1]);
+            let region = Region.intersectRegions(Region.rectRegion(...deviceRect(dc, ...rect)), effectiveClip(dc));
+            if (clip) region = Region.intersectRegions(region, Region.rectRegion(...deviceRect(dc, ...clip)));
+            const surface = surfaceOf(dc, entry);
+            const [ox, oy] = dc.origin ?? [0, 0];
+            for (const [l, t, r, b] of region) {
+                const block = surface.read(l + ox, t + oy, r - l, b - t);
+                for (let y = t, k = 0; y < b; y++)
+                    for (let x = l; x < r; x++, k++) {
+                        const source = sample(x - left, y - top);
+                        if (source === null) continue;
+                        const alpha = source >>> 24, destination = block[k];
+                        let pixel = 0;
+                        for (let shift = 0; shift < 32; shift += 8) {
+                            const value = (source >>> shift & 0xff) + Math.floor(((destination >>> shift & 0xff) * (255 - alpha) + 127) / 255);
+                            pixel |= Math.min(255, value) << shift;
+                        }
+                        block[k] = pixel >>> 0;
+                    }
+                surface.write(l + ox, t + oy, r - l, b - t, block);
+            }
+            return true;
+        },
         debug: { get lastDIBits() { return lastDIBits; }, objectCount: () => live }
     };
 }
