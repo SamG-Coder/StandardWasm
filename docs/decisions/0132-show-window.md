@@ -1,6 +1,6 @@
-# 0128 · ShowWindow and visibility
+# 0132 · ShowWindow and visibility
 
-Status: proposed by lane C3 of #329, Stage 442. It builds on decisions 0127 (activation) and 0126.
+Status: proposed by lane C3 of #329, Stage 442. It builds on decisions 0131 (activation) and 0126.
 
 ## Problem
 
@@ -22,7 +22,7 @@ whose flags WinForms reads.
 
    `user32!SetWindowPos` sends show and hide requests here and everything else to
    `window-geometry.mjs`.
-2. Activating commands on hidden top-level windows nest decision 0127's activation between
+2. Activating commands on hidden top-level windows nest decision 0131's activation between
    `WM_WINDOWPOSCHANGING` and `WM_WINDOWPOSCHANGED`, as the recording orders them. They are
    documented, not recorded, because a background recorder activates as a background thread.
 3. A window that becomes visible on the virtual screen is invalidated with an erase request through

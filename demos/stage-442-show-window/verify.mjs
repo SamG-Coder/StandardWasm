@@ -8,7 +8,7 @@ import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 442 (#329 lane C3, decision 0128): ShowWindow and visibility. Edge replays the Windows x86
+// Stage 442 (#329 lane C3, decision 0132): ShowWindow and visibility. Edge replays the Windows x86
 // oracle (recorded once with off-screen tool windows and non-activating commands: SW_HIDE,
 // SW_SHOWNA, SW_SHOWNOACTIVATE, child shows and SetWindowPos show/hide, with every message), then
 // checks the documented activating SW_SHOW on a shown window, which is invalidated for painting.

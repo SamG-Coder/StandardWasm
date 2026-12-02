@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-// Stage 441 (#329 lane C3, decision 0127): activation, keyboard focus and enabling, declared with the
+// Stage 441 (#329 lane C3, decision 0131): activation, keyboard focus and enabling, declared with the
 // CsWin32 shapes WinForms uses (decision 0107 words). None of these entries has a dedicated compiler
 // binding.
 public static unsafe class FocusActivation

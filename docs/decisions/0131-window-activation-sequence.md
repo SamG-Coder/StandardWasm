@@ -1,4 +1,4 @@
-# 0127 · The window activation sequence and the launch's foreground
+# 0131 · The window activation sequence and the launch's foreground
 
 Status: proposed by lane C3 of #329, Stage 441. It builds on decision 0126 (input resolved during
 retrieval), lane C's window state (Stages 309, 310 and 370) and lane E's IMM32 host (decision 0122).

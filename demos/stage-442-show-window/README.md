@@ -2,7 +2,7 @@
 
 Run `npm run demo -- stage-442-show-window` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge, with a self-hosted or natively built compiler (`STANDARDWASM_COMPILER_PATH`).
 
-Part of #329 lane C (lane C3), [decision 0128](../../docs/decisions/0128-show-window.md). The host side is `window-show.mjs` in `demos/stage-74-executable-entry/`. It builds on Stage 441's activation.
+Part of #329 lane C (lane C3), [decision 0132](../../docs/decisions/0132-show-window.md). The host side is `window-show.mjs` in `demos/stage-74-executable-entry/`. It builds on Stage 441's activation.
 
 The fixture declares `ShowWindow(HWND, SHOW_WINDOW_CMD)`, `IsWindowVisible`, `IsIconic`, `IsZoomed`, `GetActiveWindow`, `SetWindowPos` (with WinForms' `SET_WINDOW_POS_FLAGS`), `PeekMessageW` and `DefWindowProcW` with the CsWin32 shapes WinForms uses.
 

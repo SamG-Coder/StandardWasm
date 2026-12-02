@@ -2,7 +2,7 @@
 
 Run `npm run demo -- stage-441-focus-activation` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge, with a self-hosted or natively built compiler (`STANDARDWASM_COMPILER_PATH`).
 
-Part of #329 lane C (lane C3), [decision 0127](../../docs/decisions/0127-window-activation-sequence.md). The host side is `window-state.mjs` (`activate`, `changeFocus`, the z-order) and `window-activation.mjs` in `demos/stage-74-executable-entry/`.
+Part of #329 lane C (lane C3), [decision 0131](../../docs/decisions/0131-window-activation-sequence.md). The host side is `window-state.mjs` (`activate`, `changeFocus`, the z-order) and `window-activation.mjs` in `demos/stage-74-executable-entry/`.
 
 The fixture declares these user32 entries with WinForms' CsWin32 shapes: `SetActiveWindow`, `GetActiveWindow`, `SetFocus`, `GetFocus`, `GetForegroundWindow`, `SetForegroundWindow`, `EnableWindow`, `IsWindowEnabled`, `DestroyWindow`, `PeekMessageW`, `DispatchMessageW` and `DefWindowProcW`. `SetActiveWindow`, `SetFocus` and `EnableWindow` lower to their existing dedicated win32 bindings. The rest are typed registry entries. Both paths share the window state.
 

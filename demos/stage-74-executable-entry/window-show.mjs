@@ -1,4 +1,4 @@
-// Stage 442 (#329 lane C3, decision 0128): ShowWindow, SetWindowPos with SWP_SHOWWINDOW or
+// Stage 442 (#329 lane C3, decision 0132): ShowWindow, SetWindowPos with SWP_SHOWWINDOW or
 // SWP_HIDEWINDOW, IsIconic and IsZoomed.
 //
 // Recorded (the Stage 442 Windows x86 oracle: tool windows at (-32000, -32000) with
@@ -23,7 +23,7 @@
 //
 // Documented, not recorded (a background process activates as a background thread, which a focused
 // browser page never is): SW_SHOW, SW_SHOWNORMAL, SW_RESTORE and SW_SHOWDEFAULT on a hidden
-// top-level window activate it. The recorded order nests the activation (decision 0127, with only
+// top-level window activate it. The recorded order nests the activation (decision 0131, with only
 // WM_WINDOWPOSCHANGING for its z-order move) between WM_WINDOWPOSCHANGING (SWP_SHOWWINDOW |
 // NOSIZE | NOMOVE, 0x43) and WM_WINDOWPOSCHANGED (0x1847).
 //
@@ -80,8 +80,10 @@ export function createWindowShow(windows) {
         if (windows.isWindowVisible(hwnd)) windows.invalidateShownWindow?.(hwnd);
     }
 
+    // Flips WS_VISIBLE and tells the presenter (window-adapter.mjs) about a top-level window.
     function setVisible(hwnd, visible) {
         windows.setWindowStyle(hwnd, visible ? style(hwnd) | visibleStyle : style(hwnd) & ~visibleStyle);
+        windows.notifyTopLevelChange(hwnd, visible ? "show" : "hide");
     }
 
     // WM_SIZE and WM_MOVE on the first show, when creation did not send them.
