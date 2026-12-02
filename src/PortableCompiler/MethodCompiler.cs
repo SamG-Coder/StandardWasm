@@ -1021,6 +1021,9 @@ namespace PortableCompiler
                         return status;
                     status = ArrayInitializers.LowerRankTwo(image, heaps, layout, records, catchRegion, literals, literalSize, location);
                     if (status < 0) return status;
+                    // #273: before the static span passes, which would take a stackalloc initializer's field.
+                    status = StackallocInitializers.Lower(image, layout, heaps, records, catchRegion, literals, literalSize, location);
+                    if (status < 0) return status;
                     status = StaticByteSpans.Lower(bundle, image, layout, heaps, owner, context, methodArguments,
                         records, objects, catchRegion, literals, literalSize, location);
                     if (status < 0) return status;
@@ -1510,7 +1513,8 @@ namespace PortableCompiler
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
-                        if (kind == BranchIl.CopyBlockUnaligned && depths[pc] != 0) linearMemory = true;
+                        if ((kind == BranchIl.CopyBlockUnaligned || kind == BranchIl.InitializeBlock ||
+                            kind == BranchIl.StaticDataCopy) && depths[pc] != 0) linearMemory = true;
                         if ((kind == BranchIl.LoadIndirect || kind == BranchIl.StoreIndirect) && depths[pc] != 0)
                         {
                             int address = pc * maximum + depths[pc] - (kind == BranchIl.LoadIndirect ? 2 : 3);
@@ -4026,7 +4030,7 @@ namespace PortableCompiler
                             span == BranchIl.NativeInt32Span) && opcode == 0x73)
                         {
                             // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (CoreLib's Kernel32.GetMessage).
-                            bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
+                            bool readOnlyView = SpanMetadata.IsReadOnlyViewInstantiation(bundle, image, layout, heaps,
                                 owner, member, context, methodArguments, objects);
                             records[slot] = span;
                             records[slot + 1] = readOnlyView ? 1 : 0;

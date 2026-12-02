@@ -453,6 +453,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [463 · Read-only span pins](stage-463-read-only-span-pins/README.md) | `npm run demo -- stage-463-read-only-span-pins` | Pin a `ReadOnlySpan<char>` with `fixed (char* p = &MemoryMarshal.GetReference(span))` and read through it (decision 0112), matching the x86 CLR in Edge, with a located -2 for a write through the pin |
 | [464 · Block copies into linear memory](stage-464-copy-block-to-native/README.md) | `npm run demo -- stage-464-copy-block-to-native` | Copy static or native bytes into a native buffer with `Unsafe.CopyBlockUnaligned`, as CoreLib's `Number.WriteTwoDigits` does, matching the x86 CLR in Edge, with a located -2 for a managed destination |
 | [500 · Generic type definitions](stage-500-generic-type-definitions/README.md) | `npm run demo -- stage-500-generic-type-definitions` | Answer `Type.IsGenericTypeDefinition` from runtime type descriptors, as `Nullable.GetUnderlyingType` does, matching the x86 CLR in Edge |
+| [502 · Stackalloc initializers](stage-502-stackalloc-initializers/README.md) | `npm run demo -- stage-502-stackalloc-initializers` | Fill `stackalloc` element initializers (RVA bytes, repeated values, wider elements) in linear memory, matching the x86 CLR in Edge |
 
 ## Adding a stage
 
