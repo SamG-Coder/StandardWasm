@@ -22,7 +22,7 @@
 // - All drawing happens in MM_TEXT: device = logical - window origin + viewport origin.
 //   Clip regions are kept in device coordinates, as in GDI.
 
-import { createCanvasBackend } from "./gdi-backend-canvas.mjs";
+import { createCanvasBackend, createGuestSurface } from "./gdi-backend-canvas.mjs";
 import * as Region from "./gdi-region.mjs";
 import { actualFace, createTextHost, describeLogFont, logFontBytes, stockLogFonts, textMetricBytes } from "./text-host.mjs";
 import { blendChannel, channelsOf, decorationOf, glyphSet, maxLevel } from "./gdi-glyphs.mjs";
@@ -98,6 +98,9 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
     }
 
     function release(handle) {
+        // A DIB section's pixels go back to the guest-page arena.
+        const dib = objects.get(handle)?.dib;
+        if (dib) dibArena(dib.memory).free.push([dib.address, dib.bytes]);
         objects.delete(handle);
         freeIndices.push(handle & 0xffff);
         live--;
@@ -368,6 +371,28 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
     // A 1-bpp bitmap's bit at (x, y).
     const monochromeBit = (bitmap, x, y) => (bitmap.rows[y * monochromeStride(bitmap.width) + (x >> 3)] >> (7 - (x & 7))) & 1;
 
+    // DIB section pixels live in guest memory, in pages this host appends with memory.grow and
+    // owns (the resource-host and GDI+ pattern), reused first-fit once their bitmap is deleted.
+    const arenas = new WeakMap();
+    const dibArena = memory => { let arena = arenas.get(memory); if (!arena) arenas.set(memory, arena = { free: [] }); return arena; };
+    function allocateDib(memory, bytes) {
+        const arena = dibArena(memory), size = Math.ceil(bytes / 8) * 8;
+        const index = arena.free.findIndex(([, length]) => length >= size);
+        let address;
+        if (index >= 0) {
+            const [start, length] = arena.free[index];
+            address = start;
+            if (length === size) arena.free.splice(index, 1);
+            else arena.free[index] = [start + size, length - size];
+        } else {
+            const pageSize = 65536, pages = Math.ceil(size / pageSize);
+            address = memory.grow(pages) * pageSize;
+            if (pages * pageSize > size) arena.free.push([address + size, pages * pageSize - size]);
+        }
+        new Uint8Array(memory.buffer, address, size).fill(0);
+        return { address, bytes: size };
+    }
+
     function deleteObject(handle) {
         const object = objectOf(handle);
         if (!object || object.kind === "dc" || object.kind === "dead-dc") return 0;
@@ -462,7 +487,15 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
                 case "brush": bytes = [object.style, object.dcColor ? 0xffffff : object.color, 0]; break;
                 case "bitmap": {
                     const widthBytes = object.bitsPerPixel === 1 ? ((object.width + 15) >> 4) * 2 : object.width * 4;
-                    bytes = [0, object.width, object.height, widthBytes, 1 | (object.bitsPerPixel << 16), 0];
+                    bytes = [0, object.width, object.height, widthBytes, 1 | (object.bitsPerPixel << 16), object.dib ? object.dib.address : 0];
+                    // A DIB section answers a buffer of DIBSECTION size (84 bytes on x86) with the
+                    // BITMAP, its BITMAPINFOHEADER (height reported positive even when top-down),
+                    // the BI_BITFIELDS masks (zero for BI_RGB), hSection 0 and offset 0 (measured).
+                    if (object.dib && (buffer === 0 ? false : size >= 84)) {
+                        const dib = object.dib;
+                        bytes = bytes.concat([40, object.width, object.height, 1 | (32 << 16), dib.compression, object.width * object.height * 4, 0, 0, 0, 0],
+                            dib.compression === 3 ? [0xff0000, 0xff00, 0xff] : [0, 0, 0], [0, 0]);
+                    }
                     break;
                 }
                 case "font": {
@@ -517,6 +550,54 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             }
             return handle;
         },
+        // A 32-bpp DIB section: pixels in guest memory at *ppvBits, 0x00RRGGBB, top-down for a
+        // negative biHeight and bottom-up otherwise; direct writes to them are what GDI reads.
+        CreateDIBSection(state, hdc, info, usage, ppvBits, section, offset) {
+            const entry = "gdi32!CreateDIBSection";
+            if (hdc !== 0 && !dcOf(hdc)) return 0;
+            const header = guest(state, entry, info, 40);
+            const [size, width, height] = readInts(header, 3);
+            const planes = header.getUint16(12, true), bitCount = header.getUint16(14, true), compression = header.getInt32(16, true);
+            if (size < 40 || width <= 0 || height === 0 || planes !== 1) return fail(state, errorInvalidParameter);
+            if (usage !== 0) throw Error("StandardWasm " + entry + ": DIB_PAL_COLORS is not implemented");
+            if ((section >>> 0) !== 0) throw Error("StandardWasm " + entry + ": file-mapping sections are not implemented");
+            if (bitCount !== 32 || (compression !== 0 && compression !== 3))
+                throw Error("StandardWasm " + entry + ": " + bitCount + "-bpp compression " + compression + " DIB sections are not implemented");
+            if (compression === 3) {
+                const masks = readInts(guest(state, entry, info + 40, 12), 3).map(mask => mask >>> 0);
+                if (masks[0] !== 0xff0000 || masks[1] !== 0xff00 || masks[2] !== 0xff)
+                    throw Error("StandardWasm " + entry + ": BI_BITFIELDS masks other than 0x00FF0000/0x0000FF00/0x000000FF are not implemented");
+            }
+            if (!(state.memory instanceof WebAssembly.Memory)) throw Error("StandardWasm " + entry + " places pixels in guest memory, but the host set no state.memory");
+            const rows = Math.abs(height);
+            const { address, bytes } = allocateDib(state.memory, width * rows * 4);
+            const handle = mint(tagBitmap, { kind: "bitmap", width, height: rows, bitsPerPixel: 32,
+                surface: createGuestSurface(state.memory, address, width, rows, height > 0),
+                dib: { memory: state.memory, address, bytes, compression } });
+            if (!handle) { dibArena(state.memory).free.push([address, bytes]); return 0; }
+            if ((ppvBits >>> 0) !== 0) guest(state, entry, ppvBits, 4).setUint32(0, address, true);
+            return handle;
+        },
+        // GDI batches nothing in this host, so there is never anything to flush.
+        GdiFlush() { return 1; },
+        // The color a DC would draw for color. On a 32-bpp target that is the RGB value itself
+        // (PALETTERGB flags dropped) and PALETTEINDEX(i) is the DC palette's entry i (measured).
+        GetNearestColor(state, hdc, color) {
+            const dc = dcOf(hdc);
+            if (!dc) return clrInvalid;
+            const target = dc.memory ? objectOf(dc.state.bitmap) : null;
+            if (target && target.bitsPerPixel !== 32)
+                throw Error("StandardWasm gdi32!GetNearestColor: a " + target.bitsPerPixel + "-bpp target is not implemented");
+            const flags = color >>> 24;
+            if (flags === 0 || flags === 2) return color & 0xffffff;
+            if (flags === 1) {
+                const entries = objectOf(dc.state.palette)?.entries;
+                const index = color & 0xffff;
+                if (!entries || index >= entries.length) throw Error("StandardWasm gdi32!GetNearestColor: palette index " + index + " is outside the DC palette");
+                return entries[index] & 0xffffff;
+            }
+            throw Error("StandardWasm gdi32!GetNearestColor: COLORREF 0x" + (color >>> 0).toString(16) + " is not implemented");
+        },
         CreateCompatibleBitmap(state, hdc, width, height) {
             const dc = dcOf(hdc);
             if (!dc) return 0;
@@ -530,6 +611,27 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             const header = guest(state, "gdi32!GetDIBits", info, 40);
             const [size, width, height] = readInts(header, 3);
             const bitCount = header.getUint16(14, true), compression = header.getInt32(16, true);
+            // With no bits buffer GetDIBits describes the bitmap (measured, Stage 386): with
+            // biBitCount 0 it fills the header only; with biBitCount already set it also writes the
+            // color table, the BI_BITFIELDS masks for 32 bpp or the black/white palette for 1 bpp.
+            if (bits === 0) {
+                if (size < 40) return 0;
+                const monochromeQuery = bitmap.bitsPerPixel === 1;
+                if (bitmap.bitsPerPixel !== 32 && !monochromeQuery)
+                    throw Error("StandardWasm gdi32!GetDIBits: describing a " + bitmap.bitsPerPixel + "-bpp bitmap is not implemented");
+                const stride = monochromeQuery ? ((bitmap.width + 31) >> 5) * 4 : bitmap.width * 4;
+                if (bitCount === 0) {
+                    writeInts(header, [40, bitmap.width, bitmap.height, 1 | (bitmap.bitsPerPixel << 16), monochromeQuery ? 0 : 3,
+                        stride * bitmap.height, 0, 0, monochromeQuery ? 2 : 0, monochromeQuery ? 2 : 0]);
+                } else if (monochromeQuery) {
+                    header.setInt32(32, 0, true); header.setInt32(36, 0, true);
+                    writeInts(guest(state, "gdi32!GetDIBits", info + 40, 8), [0, 0xffffff]);
+                } else if (bitCount === 32 && compression === 3) {
+                    writeInts(guest(state, "gdi32!GetDIBits", info + 40, 12), [0xff0000, 0xff00, 0xff]);
+                } else if (bitCount !== 32 || compression !== 0)
+                    throw Error("StandardWasm gdi32!GetDIBits: describing as " + bitCount + "-bpp compression " + compression + " is not implemented");
+                return 1;
+            }
             const monochrome = bitmap.bitsPerPixel === 1 && bitmap.rows;
             if (size < 40 || bits === 0 || usage !== 0 || bitCount !== 32 || compression !== 0 || (bitmap.bitsPerPixel !== 32 && !monochrome))
                 throw Error("StandardWasm gdi32!GetDIBits: only 32-bpp BI_RGB scanlines of 32-bpp and 1-bpp bitmaps are implemented");

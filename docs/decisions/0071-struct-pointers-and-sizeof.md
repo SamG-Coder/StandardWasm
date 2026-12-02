@@ -51,10 +51,16 @@ its 4-byte native width.
   - `p[i].F` is `sizeof` scaling followed by the field access.
 - **Memory import.** A module imports the lent memory only when a reachable
   field access has a native receiver after stack analysis.
+- **Linked fields (#380, Stage 422).** A field of a struct defined in another
+  bundle assembly (a MemberRef field) gets the same measured offset when it is
+  linked, so `p->F` and stores into an address-taken struct local (#343) work
+  across assemblies. WinForms' CsWin32 structs live in
+  `System.Windows.Forms.Primitives`, so this is the shape it uses throughout.
+  A struct reached only through `S*` is registered as a value layout, as it is
+  for a FieldDef.
 
 ## Still diagnosed
 
 - whole struct values copied through a pointer (`*p = s`, `s = *p`)
-- linked (cross-assembly) struct fields through a pointer
 - `fixed` and pinning (decision 0025)
 - `calli`
