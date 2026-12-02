@@ -1,0 +1,205 @@
+{
+ "fixtureSources": "98ecd64169ed4701b8c333a4ff8ffe5df6dfc3b50ebf874d5ca7f79b8b24f2b1",
+ "clr": "10.0.10",
+ "os": "Microsoft Windows 10.0.26300",
+ "architecture": "X86",
+ "operations": [
+  {
+   "kind": "ctrlHandler",
+   "args": [
+    "4096",
+    "1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "ctrlHandler",
+   "args": [
+    "4096",
+    "1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "ctrlHandler",
+   "args": [
+    "4096",
+    "0"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "ctrlHandler",
+   "args": [
+    "4096",
+    "0"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "ctrlHandler",
+   "args": [
+    "4096",
+    "0"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 87
+   }
+  },
+  {
+   "kind": "ctrlHandler",
+   "args": [
+    "0",
+    "1"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "ctrlHandler",
+   "args": [
+    "0",
+    "0"
+   ],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "startupInfo",
+   "args": [],
+   "expected": {
+    "value": 6291524,
+    "error": 0
+   }
+  },
+  {
+   "kind": "createInstance",
+   "args": [
+    "1",
+    "1"
+   ],
+   "expected": {
+    "value": -2147217068,
+    "error": 0
+   }
+  },
+  {
+   "kind": "createInstance",
+   "args": [
+    "1",
+    "0"
+   ],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  },
+  {
+   "kind": "createInstance",
+   "args": [
+    "0",
+    "0"
+   ],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  },
+  {
+   "kind": "regTypeLib",
+   "args": [
+    "1",
+    "1"
+   ],
+   "expected": {
+    "value": -2147315683,
+    "error": 0
+   }
+  },
+  {
+   "kind": "regTypeLib",
+   "args": [
+    "1",
+    "0"
+   ],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  },
+  {
+   "kind": "regTypeLib",
+   "args": [
+    "0",
+    "0"
+   ],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  },
+  {
+   "kind": "stdAccessible",
+   "args": [
+    "zero",
+    "1"
+   ],
+   "expected": {
+    "value": -2147463163,
+    "error": 0
+   }
+  },
+  {
+   "kind": "stdAccessible",
+   "args": [
+    "w1",
+    "0"
+   ],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  },
+  {
+   "kind": "lresultOfNull",
+   "args": [],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  },
+  {
+   "kind": "clientsListening",
+   "args": [],
+   "expected": {
+    "value": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "raiseOnNull",
+   "args": [],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  }
+ ]
+}

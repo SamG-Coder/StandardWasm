@@ -28,6 +28,7 @@ const codePageAliases = new Set([0, 1, 3]);
 const singleByteCodePages = new Set([1252, 437, 20127, 28591]);
 // The launch thread's ThreadHandle: CurrentThreadWasm.BackingMarker (int.MinValue).
 const launchThreadHandle = -0x80000000;
+const startupInfoSize = 68; // STARTUPINFOW on wasm32 and x86
 
 const now = () => performance.now();
 // Lets `milliseconds` of host time pass. The calling thread is blocked on Windows as well.
@@ -68,6 +69,10 @@ function deadlock(entry, detail) {
 export function createKernel32Registry({ windows, initialErrorMode = 0, culture = launchCulture() }) {
     let threadErrorMode = initialErrorMode;
     let background = false;
+    // Decision 0147 (Stage 418): SetConsoleCtrlHandler's handler list and the Ctrl+C ignore flag. A launch
+    // has no console, so no handler is ever invoked; registration and removal follow Windows.
+    const consoleHandlers = [];
+    let ignoreCtrlC = false;
     function launchThread(thread, entry) {
         if ((thread | 0) !== launchThreadHandle)
             throw new Error("StandardWasm: ThreadNative_" + entry + " was given thread handle " + thread +
@@ -230,6 +235,26 @@ export function createKernel32Registry({ windows, initialErrorMode = 0, culture 
         "qcall!ThreadNative_SetIsBackground": (state, thread, value) => {
             launchThread(thread, "SetIsBackground");
             background = value !== 0;
+        },
+        // SetConsoleCtrlHandler(HandlerRoutine, Add). A handler may be added more than once and each removal
+        // removes one; removing one that isn't registered is ERROR_INVALID_PARAMETER. A null handler sets or
+        // clears the process's Ctrl+C ignore flag (Stage 418 records all of these).
+        "kernel32!SetConsoleCtrlHandler": (state, handler, add) => {
+            if ((handler >>> 0) === 0) { ignoreCtrlC = add !== 0; return 1; }
+            if (add !== 0) { consoleHandlers.push(handler >>> 0); return 1; }
+            const at = consoleHandlers.lastIndexOf(handler >>> 0);
+            if (at < 0) { state.system = errorInvalidParameter; return 0; }
+            consoleHandlers.splice(at, 1);
+            return 1;
+        },
+        // GetStartupInfoW(LPSTARTUPINFOW): a plain launch, as CreateProcessW with a zeroed STARTUPINFOW
+        // gives: cb 68 and every other field zero, so no STARTF_USESHOWWINDOW and no inherited handles.
+        // Windows' lpReserved, lpDesktop and lpTitle point at process-lifetime strings a launch doesn't
+        // have; they are null here (Stage 418 records lpReserved as a profile difference).
+        "kernel32!GetStartupInfoW": (state, info) => {
+            const bytes = nativeBytes(state, info, startupInfoSize);
+            bytes.fill(0, info >>> 0, (info >>> 0) + startupInfoSize);
+            new DataView(bytes.buffer).setUint32(info >>> 0, startupInfoSize, true);
         },
         // GetCPInfo(CodePage, LPCPINFO): CPINFO { UINT MaxCharSize; BYTE DefaultChar[2]; BYTE LeadByte[12]; }.
         // The launch's code pages are UTF-8 (also its ANSI, OEM and thread code page) and the single-byte
