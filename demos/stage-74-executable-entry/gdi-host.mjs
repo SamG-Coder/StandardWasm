@@ -67,6 +67,7 @@ const colorOf = pixel => ((pixel & 0xff) << 16 | (pixel & 0xff00) | (pixel >>> 1
 export function createGdiHost({ backend = createCanvasBackend(), displayCapabilities, systemColors = windowsSystemColors,
     onApproximateFont } = {}) {
     const text = createTextHost(backend, onApproximateFont);
+    let windowDCReleased;
     const objects = new Map();
     const freeIndices = [];
     const reuse = new Map(); // index -> last uniqueness byte
@@ -1200,8 +1201,14 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         releaseWindowDC(hdc) {
             const dc = dcOf(hdc);
             if (!dc || dc.memory) return 0;
-            return gdi.DeleteDC({}, hdc);
+            const surface = dc.surface;
+            const result = gdi.DeleteDC({}, hdc);
+            // Paint completion for the presenter (decision 0128): EndPaint and ReleaseDC end here.
+            windowDCReleased?.(surface);
+            return result;
         },
+        // Registers the presenter's listener for released window DCs (one listener).
+        onWindowDCReleased(listener) { windowDCReleased = listener; },
         // Premultiplied-alpha compositing for other drawing hosts (uxtheme, decision 0125).
         // rect and clip are logical [l, t, r, b] (clip may be null); sample(x, y) gets the offset
         // inside rect and returns a premultiplied 0xAARRGGBB pixel or null. Each channel, alpha
