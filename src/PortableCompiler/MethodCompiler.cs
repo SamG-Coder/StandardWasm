@@ -2998,10 +2998,64 @@ namespace PortableCompiler
                 if (kind == BranchIl.ConstrainedStatic)
                 {
                     var symbol = new int[3];
+                    int member = records[slot + 3];
+                    int[] genericTypes = null;
+                    if ((uint)member >> 24 == 0x2b)
+                    {
+                        // Decision 0156: a generic static virtual method, such as
+                        // `constrained. TInteger call INumberBase<TInteger>::CreateTruncating<uint>`.
+                        // The slot is the MethodSpec's target; its type arguments close over the caller.
+                        var specCounts = new int[45];
+                        if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], specCounts) < 0) return -1;
+                        var spec = new int[MethodSpecifications.Width];
+                        int specStatus = MethodSpecifications.Read(image, heaps, layout, specCounts, member & 0xffffff, spec);
+                        if (specStatus < 0) return specStatus;
+                        genericTypes = new int[spec[MethodSpecifications.Arity]];
+                        specStatus = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
+                            context, objects, methodArguments, spec, genericTypes);
+                        if (specStatus < 0) return specStatus;
+                        int specTarget = spec[MethodSpecifications.Target];
+                        member = ((specTarget & 1) == 0 ? 0x06000000 : 0x0a000000) | (specTarget >> 1);
+                    }
                     int status = StaticInterfaceSlots.Resolve(bundle, image, layout, heaps, owner, records[slot + 1],
-                        records[slot + 3], context, methodArguments, objects, symbol);
+                        member, context, methodArguments, objects, symbol, genericTypes);
                     if (status < 0) return status;
                     int targetOwner = symbol[0], row = symbol[1], targetContext = symbol[2];
+                    if (genericTypes != null)
+                    {
+                        byte[] genericImage = bundle.Get(targetOwner);
+                        var genericLayout = new int[4];
+                        var genericHeaps = new int[8];
+                        if (CompressedTables.FindWithHeaps(genericImage, genericLayout, genericHeaps) < 0) return -1;
+                        var deferred = new int[8];
+                        var constructors = new int[genericTypes.Length];
+                        int constraints = GenericParameters.Check(genericImage, genericHeaps, genericLayout, row,
+                            genericTypes, objects, deferred, method: true, constructors: constructors);
+                        if (constraints < 0) return constraints;
+                        int constructed = GenericConstructorConstraints.Check(bundle, objects, genericTypes, constructors);
+                        if (constructed < 0) return constructed;
+                        if (constraints != 0)
+                        {
+                            constraints = BundleConstraints.Check(bundle, genericImage, genericLayout, genericHeaps,
+                                targetOwner, objects, genericTypes, deferred, method: true, context: targetContext);
+                            if (constraints < 0) return constraints;
+                        }
+                        int instance = instantiations.Find(owners, rows, contexts, functions, targetOwner, row, targetContext, genericTypes);
+                        if (instance < 0)
+                        {
+                            functions = Register(bundle, genericImage, genericLayout, genericHeaps, targetOwner, row, targetContext,
+                                owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
+                                allowVirtual: true, methodArguments: genericTypes);
+                            if (functions < 0) return functions;
+                            instance = functions - 1;
+                            // Reserve before decoding the body so self-recursion reuses the slot.
+                            instantiations.Record(instance, owners.Length, genericTypes);
+                        }
+                        records[slot] = BranchIl.Call;
+                        records[slot + 1] = instance;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     if (parameterCount == 0 && result == Native)
                     {
                         int pointer = StaticRvaPointers.Lower(bundle, image, layout, heaps, owner, context, methodArguments,
@@ -3016,8 +3070,10 @@ namespace PortableCompiler
                         var targetLayout = new int[4];
                         var targetHeaps = new int[8];
                         if (CompressedTables.FindWithHeaps(implementationImage, targetLayout, targetHeaps) < 0) return -1;
+                        // A static virtual default body (decision 0156) is itself flagged virtual; it
+                        // is called directly here, with the closed interface as its context.
                         functions = Register(bundle, implementationImage, targetLayout, targetHeaps, targetOwner, row, targetContext,
-                            owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions);
+                            owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions, allowVirtual: true);
                         if (functions < 0) return functions;
                         function = functions - 1;
                     }

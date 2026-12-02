@@ -547,7 +547,9 @@ namespace PortableCompiler
                         uint member = ImageBytes.U32(image, (uint)(start + pc));
                         pc += 4;
                         uint table = member >> 24;
-                        if ((member & 0xffffff) == 0 || (table != 0x0a && table != 6)) return -2;
+                        // A MethodSpec member is a generic static virtual method (decision 0156);
+                        // constrained instance calls on generic methods remain unsupported.
+                        if ((member & 0xffffff) == 0 || (table != 0x0a && table != 6 && !(table == 0x2b && call == 0x28))) return -2;
                         kind = call == 0x28 ? ConstrainedStatic : ConstrainedInstance;
                         comparison = (int)member;
                     }
