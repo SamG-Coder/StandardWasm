@@ -106,10 +106,11 @@ export function createAdvapiRegistry({ snapshot = browserRegistrySnapshot } = {}
         },
         // RegQueryValueExW(hKey, lpValueName, lpReserved, lpType, lpData, lpcbData)
         "advapi32!RegQueryValueExW": (state, handle, valueName, reserved, type, data, size) => {
-            // Parameter errors leave *lpType alone. Past them Windows sets it to REG_NONE (0) first,
-            // so a bad handle or a missing value reads back 0 (Stage 391).
+            // Parameter errors and a null key leave *lpType alone. Past them Windows sets it to
+            // REG_NONE (0) first, so a stale handle or a missing value reads back 0 (Stage 391).
             if ((reserved >>> 0) !== 0) return errorInvalidParameter;
             if ((data >>> 0) !== 0 && (size >>> 0) === 0) return errorInvalidParameter;
+            if (handle === 0) return errorInvalidHandle;
             const setType = value => {
                 if ((type >>> 0) !== 0) new DataView(nativeBytes(state, type, 4).buffer).setUint32(type >>> 0, value, true);
             };

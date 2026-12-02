@@ -18,7 +18,7 @@ Type services = Assembly.LoadFrom(fixture).GetType("ProcessServicesFixture.Servi
 string Run(string name, ApartmentState apartment)
 {
     string? value = null;
-    var thread = new Thread(() => value = (string)services.GetMethod(name)!.Invoke(null, null)!);
+    var thread = new Thread(() => value = services.GetMethod(name)!.Invoke(null, null)!.ToString());
     thread.SetApartmentState(apartment);
     thread.Start();
     thread.Join();
@@ -28,12 +28,12 @@ string Run(string name, ApartmentState apartment)
 var cases = new List<object>();
 foreach (string name in new[] { "PseudoHandles", "Identities", "Clocks", "SystemTimeFields", "ThreadErrorMode",
     "CriticalSections", "ConditionVariableTimeout", "AutoResetEvent", "ManualResetEvent", "TimedWait", "MultipleObjects",
-    "HandleErrors", "OleSingleThreaded", "OleMultithreaded", "RuntimeIdentity" })
+    "ClosedHandle", "WrongHandles", "OleSingleThreaded", "OleReserved", "OleMultithreaded", "RuntimeIdentity" })
 {
     MethodInfo method = services.GetMethod(name)!;
     string apartment = name == "OleMultithreaded" ? "mta" : "sta";
     // The launch's thread is the CLR's main thread, so its managed identity is read there.
-    string expected = name == "RuntimeIdentity" ? (string)method.Invoke(null, null)! :
+    string expected = name == "RuntimeIdentity" ? method.Invoke(null, null)!.ToString()! :
         Run(name, apartment == "mta" ? ApartmentState.MTA : ApartmentState.STA);
     cases.Add(new { name, apartment, row = method.MetadataToken & 0xffffff, expected });
 }

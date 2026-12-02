@@ -11,7 +11,9 @@ them with no compiler change. On the x86 CLR they call the real `kernel32` and `
 results are the oracle. In Edge the same DLL runs against
 `demos/stage-74-executable-entry/kernel32-host.mjs` and `ole-host.mjs`, which the Stage 74 launch
 registers through `platform-services.mjs`. Each case returns properties that hold on both systems,
-never a raw ID or clock value:
+never a raw ID or clock value. They are packed into one `long`: up to six fields of -100..899, three
+decimal digits each, with booleans as bit masks. General string and `Int32` formatting isn't
+lowered yet, so the cases don't build strings.
 
 | Case | What it checks |
 | --- | --- |
@@ -25,8 +27,10 @@ never a raw ID or clock value:
 | AutoResetEvent, ManualResetEvent | `CreateEventExW` flags, `SetEvent`/`ResetEvent`, one release per auto-reset signal |
 | TimedWait | a 20 ms wait on an unsignaled event lets the time pass and returns `WAIT_TIMEOUT` |
 | MultipleObjects | WaitAny index, WaitAll consumption, count 0 = `WAIT_FAILED` with error 87 |
-| HandleErrors | closed and wrong-type handles = error 6, invalid flags = error 87, closing a pseudo handle succeeds |
-| OleSingleThreaded | in the runtime's STA: `S_OK`, nested `S_FALSE`, reserved pointer `E_INVALIDARG`, balanced uninitialize |
+| ClosedHandle | a closed handle fails `CloseHandle`, `SetEvent` and waits with error 6 |
+| WrongHandles | `SetEvent` on the process = error 6, a process wait times out, invalid flags = error 87, closing a pseudo handle succeeds |
+| OleSingleThreaded | in the runtime's STA: `S_OK`, nested `S_FALSE`, `S_OK` again after balanced uninitialization |
+| OleReserved | a reserved pointer = `E_INVALIDARG` |
 | OleMultithreaded | in an MTA: `RPC_E_CHANGED_MODE` |
 | RuntimeIdentity | CoreLib InternalCalls on the main thread: `Environment.CurrentManagedThreadId` = 2, `GC.MaxGeneration` = 2 |
 

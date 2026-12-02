@@ -3,10 +3,11 @@ using System.Runtime.InteropServices;
 
 namespace ProcessServicesFixture
 {
-    // Stage 390 (issues #274 and #329, lane E): KERNEL32 process services and OLE32 apartment
-    // initialization through decision 0083 typed native imports. On the x86 CLR every call goes
-    // to the real DLL. In Wasm, kernel32-host.mjs and ole-host.mjs answer them. Each case returns
-    // a string of properties that hold on both, never a raw identity or clock value.
+    // Stage 390 (issues #274 and #329, lane E, decision 0113): KERNEL32 process services and OLE32
+    // apartment initialization through decision 0083 typed native imports. On the x86 CLR every
+    // call goes to the real DLL. In Wasm, kernel32-host.mjs and ole-host.mjs answer them. Each
+    // case returns observations that hold on both systems, never a raw identity or clock value,
+    // packed into one long: up to six fields of -100..899 (see Pack), booleans as bit masks.
     [StructLayout(LayoutKind.Sequential)]
     public struct SystemTime
     {
@@ -59,34 +60,41 @@ namespace ProcessServicesFixture
     public static unsafe class Services
     {
         private const uint EventAllAccess = 0x1F0003, ManualReset = 1, InitialSet = 2;
-        private const int WaitTimeout = 0x102;
 
-        private static string Join(params object[] values) => string.Join(",", values);
-        private static ulong InterruptTime() { ulong value; Native.QueryUnbiasedInterruptTime(&value); return value; }
+        // Appends one field of -100..899 as three decimal digits.
+        private static long Pack(long packed, int value) => packed * 1000 + value + 100;
+        private static int Bit(bool value, int position) => value ? 1 << position : 0;
+        // The 64-bit outputs live in stackalloc memory: the compiler does not yet take the native
+        // address of a ulong local (status -1 at the conv.u, reported on #329).
+        private static ulong InterruptTime() { ulong* value = stackalloc ulong[1]; Native.QueryUnbiasedInterruptTime(value); return *value; }
         private static IntPtr Event(uint flags) => Native.CreateEventExW(IntPtr.Zero, null, flags, EventAllAccess);
 
         // GetCurrentProcess and GetCurrentThread return the documented pseudo handles.
-        public static string PseudoHandles() => Join((int)Native.GetCurrentProcess(), (int)Native.GetCurrentThread());
+        public static long PseudoHandles() => Pack(Pack(0, (int)Native.GetCurrentProcess()), (int)Native.GetCurrentThread());
 
         // The IDs are nonzero, stable, and name different objects.
-        public static string Identities()
+        public static long Identities()
         {
             uint process = Native.GetCurrentProcessId(), thread = Native.GetCurrentThreadId();
-            return Join(process != 0, thread != 0, process != thread,
-                process == Native.GetCurrentProcessId(), thread == Native.GetCurrentThreadId());
+            return Bit(process != 0, 0) | Bit(thread != 0, 1) | Bit(process != thread, 2) |
+                Bit(process == Native.GetCurrentProcessId(), 3) | Bit(thread == Native.GetCurrentThreadId(), 4);
         }
 
         // Both clocks are monotonic, and a 20 ms Sleep advances the interrupt time by at least 10 ms.
-        public static string Clocks()
+        public static long Clocks()
         {
             ulong ticks = Native.GetTickCount64(), time = InterruptTime();
             Native.Sleep(20);
             ulong after = InterruptTime();
-            return Join(Native.GetTickCount64() >= ticks, after >= time + 100000, Native.QueryUnbiasedInterruptTime(&time));
+            return Pack(Bit(Native.GetTickCount64() >= ticks, 0) | Bit(after >= time + 100000, 1) | Bit(InterruptTime() >= after, 2),
+                QueryResult());
         }
 
+        // The BOOL QueryUnbiasedInterruptTime returns.
+        private static int QueryResult() { ulong* value = stackalloc ulong[1]; return Native.QueryUnbiasedInterruptTime(value); }
+
         // A UTC SYSTEMTIME with fields in range and the weekday its date has.
-        public static string SystemTimeFields()
+        public static long SystemTimeFields()
         {
             SystemTime time;
             Native.GetSystemTime(&time);
@@ -94,13 +102,14 @@ namespace ProcessServicesFixture
             if (m < 3) { y--; m += 12; }
             // Zeller's congruence, shifted so that 0 is Sunday as in SYSTEMTIME.
             int weekday = (time.Day + 13 * (m + 1) / 5 + y + y / 4 - y / 100 + y / 400 + 6) % 7;
-            return Join(time.Year >= 2026, time.Month >= 1 && time.Month <= 12, time.Day >= 1 && time.Day <= 31,
-                time.Hour < 24, time.Minute < 60, time.Second < 60, time.Milliseconds < 1000, time.DayOfWeek == weekday);
+            return Bit(time.Year >= 2026, 0) | Bit(time.Month >= 1 && time.Month <= 12, 1) | Bit(time.Day >= 1 && time.Day <= 31, 2) |
+                Bit(time.Hour < 24, 3) | Bit(time.Minute < 60, 4) | Bit(time.Second < 60, 5) | Bit(time.Milliseconds < 1000, 6) |
+                Bit(time.DayOfWeek == weekday, 7);
         }
 
         // The previous mode comes back, an undefined bit is ERROR_INVALID_PARAMETER and changes
         // nothing, and a null output pointer is allowed.
-        public static string ThreadErrorMode()
+        public static long ThreadErrorMode()
         {
             uint initial, previous;
             int set = Native.SetThreadErrorMode(1, &initial);
@@ -108,11 +117,11 @@ namespace ProcessServicesFixture
             int error = Marshal.GetLastWin32Error();
             int restore = Native.SetThreadErrorMode(initial, &previous);
             int quiet = Native.SetThreadErrorMode(initial, null);
-            return Join(initial, set, invalid, error, restore, previous, quiet);
+            return Pack(Pack(Pack(Pack(0, (int)initial), set | invalid << 1 | restore << 2 | quiet << 3), error), (int)previous);
         }
 
         // A critical section is recursive for its owning thread.
-        public static string CriticalSections()
+        public static long CriticalSections()
         {
             CriticalSection section;
             Native.InitializeCriticalSection(&section);
@@ -123,33 +132,35 @@ namespace ProcessServicesFixture
             Native.EnterCriticalSection(&section);
             Native.LeaveCriticalSection(&section);
             Native.DeleteCriticalSection(&section);
-            return "entered";
+            return 1;
         }
 
-        // Nobody else can wake the sleeper: it times out with ERROR_TIMEOUT and holds the
+        // Nobody else can wake the sleeper: it times out with ERROR_TIMEOUT (1460) and holds the
         // critical section again at its old depth.
-        public static string ConditionVariableTimeout()
+        public static long ConditionVariableTimeout()
         {
-            CriticalSection section;
-            ConditionVariable variable;
-            variable.Pointer = (IntPtr)1;
-            Native.InitializeConditionVariable(&variable);
-            Native.InitializeCriticalSection(&section);
-            Native.EnterCriticalSection(&section);
-            Native.EnterCriticalSection(&section);
-            Native.WakeConditionVariable(&variable);
+            // Both live in stackalloc memory: a method with both as address-taken struct locals is
+            // a method-level -2 in the compiler today (reported on #329).
+            CriticalSection* section = stackalloc CriticalSection[1];
+            ConditionVariable* variable = stackalloc ConditionVariable[1];
+            variable->Pointer = (IntPtr)1;
+            Native.InitializeConditionVariable(variable);
+            Native.InitializeCriticalSection(section);
+            Native.EnterCriticalSection(section);
+            Native.EnterCriticalSection(section);
+            Native.WakeConditionVariable(variable);
             ulong before = InterruptTime();
-            int slept = Native.SleepConditionVariableCS(&variable, &section, 20);
+            int slept = Native.SleepConditionVariableCS(variable, section, 20);
             int error = Marshal.GetLastWin32Error();
             bool waited = InterruptTime() >= before + 100000;
-            Native.LeaveCriticalSection(&section);
-            Native.LeaveCriticalSection(&section);
-            Native.DeleteCriticalSection(&section);
-            return Join((long)variable.Pointer, slept, error, waited);
+            Native.LeaveCriticalSection(section);
+            Native.LeaveCriticalSection(section);
+            Native.DeleteCriticalSection(section);
+            return Pack(Pack(Pack(Pack(Pack(0, (int)variable->Pointer), slept), error / 10), error % 10), waited ? 1 : 0);
         }
 
         // An auto-reset event releases one wait and resets itself.
-        public static string AutoResetEvent()
+        public static long AutoResetEvent()
         {
             IntPtr handle = Event(0);
             int before = Native.WaitForSingleObject(handle, 0);
@@ -157,31 +168,32 @@ namespace ProcessServicesFixture
             int first = Native.WaitForSingleObject(handle, 0);
             int second = Native.WaitForSingleObject(handle, 0);
             int initial = Native.WaitForSingleObject(Event(InitialSet), 0);
-            return Join(handle != IntPtr.Zero, before, set, first, second, initial, Native.CloseHandle(handle));
+            int closed = Native.CloseHandle(handle);
+            return Pack(Pack(Pack(Pack(Pack(0, Bit(handle != IntPtr.Zero, 0) | set << 1 | closed << 2), before), first), second), initial);
         }
 
         // A manual-reset event stays signaled until ResetEvent.
-        public static string ManualResetEvent()
+        public static long ManualResetEvent()
         {
             IntPtr handle = Event(ManualReset | InitialSet);
             int first = Native.WaitForSingleObject(handle, 0), second = Native.WaitForSingleObject(handle, 0);
             int reset = Native.ResetEvent(handle);
             int after = Native.WaitForSingleObject(handle, 0);
-            return Join(first, second, reset, after, Native.CloseHandle(handle));
+            return Pack(Pack(Pack(Pack(Pack(0, first), second), reset), after), Native.CloseHandle(handle));
         }
 
         // A finite wait on an unsignaled event lets its time pass, then times out.
-        public static string TimedWait()
+        public static long TimedWait()
         {
             IntPtr handle = Event(0);
             ulong before = InterruptTime();
             int result = Native.WaitForSingleObject(handle, 20);
             bool waited = InterruptTime() >= before + 100000;
-            return Join(result, waited, Native.CloseHandle(handle));
+            return Pack(Pack(Pack(0, result), waited ? 1 : 0), Native.CloseHandle(handle));
         }
 
         // WaitAny returns the lowest signaled index; WaitAll needs every handle signaled.
-        public static string MultipleObjects()
+        public static long MultipleObjects()
         {
             IntPtr* handles = stackalloc IntPtr[3];
             handles[0] = Event(0);
@@ -196,11 +208,11 @@ namespace ProcessServicesFixture
             int none = Native.WaitForMultipleObjects(0, handles, 0, 0);
             int error = Marshal.GetLastWin32Error();
             for (int i = 0; i < 3; i++) Native.CloseHandle(handles[i]);
-            return Join(any, all, allSet, afterAll, none, error);
+            return Pack(Pack(Pack(Pack(Pack(Pack(0, any), all), allSet), afterAll), none), error);
         }
 
-        // Invalid handles and flags fail with the documented errors.
-        public static string HandleErrors()
+        // A closed handle fails CloseHandle, SetEvent and waits with ERROR_INVALID_HANDLE.
+        public static long ClosedHandle()
         {
             IntPtr handle = Event(0);
             int closed = Native.CloseHandle(handle);
@@ -210,34 +222,41 @@ namespace ProcessServicesFixture
             int setError = Marshal.GetLastWin32Error();
             int wait = Native.WaitForSingleObject(handle, 0);
             int waitError = Marshal.GetLastWin32Error();
+            return Pack(Pack(Pack(Pack(Pack(0, closed | again << 1 | set << 2), againError), setError), wait), waitError);
+        }
+
+        // A handle of the wrong type, undefined flags, and closing a pseudo handle.
+        public static long WrongHandles()
+        {
             int process = Native.SetEvent(Native.GetCurrentProcess());
             int processError = Marshal.GetLastWin32Error();
             int processWait = Native.WaitForSingleObject(Native.GetCurrentProcess(), 0);
             IntPtr flags = Event(4);
             int flagsError = Marshal.GetLastWin32Error();
             int pseudo = Native.CloseHandle(Native.GetCurrentThread());
-            return Join(closed, again, againError, set, setError, wait, waitError, process, processError, processWait,
-                (int)flags, flagsError, pseudo);
+            return Pack(Pack(Pack(Pack(Pack(0, process | pseudo << 1), processError), processWait), (int)flags), flagsError);
         }
 
-        // In the [STAThread] apartment the runtime already initialized COM, so OleInitialize
-        // reports S_FALSE, nests, and refuses a reserved pointer.
-        public static string OleSingleThreaded()
+        // In the [STAThread] apartment the runtime already initialized COM. OleInitialize nests,
+        // and balanced uninitialization starts over.
+        public static long OleSingleThreaded()
         {
             int first = Native.OleInitialize(IntPtr.Zero);
             int second = Native.OleInitialize(IntPtr.Zero);
-            int reserved = Native.OleInitialize((IntPtr)4);
             Native.OleUninitialize();
             Native.OleUninitialize();
             int again = Native.OleInitialize(IntPtr.Zero);
             Native.OleUninitialize();
-            return Join(first, second, reserved, again);
+            return Pack(Pack(Pack(0, first), second), again);
         }
 
-        // The main thread's managed ID and the GC's oldest generation (CoreLib InternalCalls).
-        public static string RuntimeIdentity() => Join(Environment.CurrentManagedThreadId, GC.MaxGeneration);
+        // A reserved pointer is E_INVALIDARG.
+        public static int OleReserved() => Native.OleInitialize((IntPtr)4);
 
         // In the multithreaded apartment OLE cannot initialize.
-        public static string OleMultithreaded() => Join(Native.OleInitialize(IntPtr.Zero));
+        public static int OleMultithreaded() => Native.OleInitialize(IntPtr.Zero);
+
+        // The main thread's managed ID and the GC's oldest generation (CoreLib InternalCalls).
+        public static long RuntimeIdentity() => Pack(Pack(0, Environment.CurrentManagedThreadId), GC.MaxGeneration);
     }
 }

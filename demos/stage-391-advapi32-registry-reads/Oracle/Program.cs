@@ -14,7 +14,8 @@ foreach (string name in new[] { "netstandard", "System.Runtime", "System.Runtime
     files.Add(Path.Combine(runtimeDirectory, name + ".dll"));
 Type registry = Assembly.LoadFrom(fixture).GetType("RegistryReadsFixture.Registry", throwOnError: true)!;
 var cases = new List<object>();
-foreach (string name in new[] { "UtcZoneNames", "AppsUseLightTheme", "CaseInsensitive", "Sizes", "Errors", "PredefinedKeys" })
+foreach (string name in new[] { "UtcStandard", "UtcStandardText", "UtcDisplay", "UtcDisplayText", "AppsUseLightTheme", "CaseInsensitive",
+    "Sizes", "MissingKey", "MissingValue", "ParameterErrors", "NullKey", "ClosedKey", "PredefinedKeys" })
 {
     MethodInfo method = registry.GetMethod(name)!;
     cases.Add(new { name, row = method.MetadataToken & 0xffffff, expected = method.Invoke(null, null)!.ToString() });

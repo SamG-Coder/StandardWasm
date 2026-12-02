@@ -55,8 +55,13 @@ async function runCases(compiler, images, cases, modules) {
         bytes[4] = 3;
         bytes.set([0x72, 0x75, 0x6e], 8);
         const status = build.CompileBundleDetailed(bundle, upload(bytes), output, location);
-        if (status < 1 || status > capacity)
-            throw Error(test.name + " returned " + status + " at " + [0, 1, 2].map(i => build.ReadDiagnostic(location, i)));
+        // A compiler status is reported as the case's value, so every case is seen in one run;
+        // it can never equal a CLR result.
+        if (status < 1 || status > capacity) {
+            results.push({ name: test.name, value: "compiler status " + status + " at [" +
+                [0, 1, 2].map(i => build.ReadDiagnostic(location, i)) + "]", expected: test.expected, imports: [] });
+            continue;
+        }
         const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
         const module = await WebAssembly.compile(code);
         const memory = new WebAssembly.Memory({ initial: 1 });

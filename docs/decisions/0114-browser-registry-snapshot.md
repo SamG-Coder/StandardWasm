@@ -36,8 +36,9 @@ and `Microsoft.Win32.Registry`, so the decision 0083 thunk already lowers them.
   - Opening a predefined key with an empty name returns that key, and closing a predefined key
     succeeds.
   - `RegQueryValueExW`: a non-null reserved pointer, or a buffer without a size, is
-    `ERROR_INVALID_PARAMETER`, with `*lpType` untouched. Past those checks, `*lpType` becomes
-    `REG_NONE` first, so a bad handle (`ERROR_INVALID_HANDLE`) or a missing value reads back 0.
+    `ERROR_INVALID_PARAMETER`, and a null `HKEY` is `ERROR_INVALID_HANDLE`, each with `*lpType`
+    untouched. Past those checks, `*lpType` becomes `REG_NONE` first, so a stale handle
+    (`ERROR_INVALID_HANDLE`) or a missing value reads back 0.
   - A size query without a buffer returns the size. A short buffer is `ERROR_MORE_DATA` with the
     needed size and the type.
   - `REG_SZ` data is UTF-16 with its terminating NUL.

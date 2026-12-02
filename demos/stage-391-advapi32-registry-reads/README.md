@@ -17,15 +17,21 @@ two places:
 `RegCloseKey` from `browserRegistrySnapshot`, which holds exactly those keys. Their signatures are
 the blittable ones CoreLib and `Microsoft.Win32.Registry` use, so the decision 0083 thunk lowers
 them with no compiler change. The fixture is an ordinary .NET Standard 2.0 library. On the x86 CLR
-it reads the real registry:
+it reads the real registry. Like Stage 390, each case packs its fields into one `long`. String
+data is compared through its 32-bit FNV-1a hash over the UTF-16 units:
 
 | Case | What it checks |
 | --- | --- |
-| UtcZoneNames | open with `KEY_READ`, `Std` and `Display` as `REG_SZ` with their byte sizes including the NUL |
+| UtcStandard, UtcDisplay | open with `KEY_READ`, then `Std` and `Display` as `REG_SZ` with their byte sizes, including the NUL |
+| UtcStandardText, UtcDisplayText | the hash of each string |
 | AppsUseLightTheme | `REG_DWORD`, 4 bytes, 0 or 1 (the value itself is the machine's choice) |
-| CaseInsensitive | upper-case key path, mixed-case value name |
+| CaseInsensitive | an upper-case key path and a mixed-case value name return the same bytes |
 | Sizes | a size query without a buffer; a 10-byte buffer = `ERROR_MORE_DATA` with the needed size and type |
-| Errors | missing key = 2 with a null output handle; missing value = 2 with type `REG_NONE`; a reserved pointer or a buffer without a size = 87 with the type untouched; a closed handle = 6 |
+| MissingKey | error 2 with a null output handle |
+| MissingValue | error 2, type `REG_NONE`, size untouched |
+| ParameterErrors | a reserved pointer, or a buffer without a size, = error 87 with the type untouched |
+| NullKey | a null `HKEY` = error 6 with the type untouched |
+| ClosedKey | a closed key fails `RegCloseKey` and the query with error 6, and the query sets the type to `REG_NONE` |
 | PredefinedKeys | opening `HKLM` with an empty name returns `HKLM`; closing predefined keys succeeds |
 
 The runner first checks, without compiling, that write access (`KEY_SET_VALUE`) is an explicit
