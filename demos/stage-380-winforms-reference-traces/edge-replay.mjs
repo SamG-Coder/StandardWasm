@@ -89,11 +89,15 @@ async function launcherResult(page) {
     return { state: launcherState, compilerStatus, diagnostic, exitCode, missingFramework };
 }
 
+// Compiler status codes as the launcher reports them; -4 is decision 0080.
+const statusMeaning = { [-2]: "unsupported construct", [-3]: "workspace exhausted", [-4]: "missing dependency" };
+
 function stopReason(launcher, reached, divergence) {
     if (reached.trace === "passed") return null;
     if (reached.compiles !== "passed") {
         if (launcher.state === "unsupported")
             return "compiler stopped with status " + launcher.compilerStatus +
+                (statusMeaning[launcher.compilerStatus] ? " (" + statusMeaning[launcher.compilerStatus] + ")" : "") +
                 (launcher.diagnostic ? " at assembly " + launcher.diagnostic[0] + ", MethodDef row " + launcher.diagnostic[1] +
                     (launcher.diagnostic[2] >= 0 ? " IL_" + launcher.diagnostic[2].toString(16).padStart(4, "0") : "") : "");
         if (launcher.state === "framework-missing") return "launcher reported the framework missing";

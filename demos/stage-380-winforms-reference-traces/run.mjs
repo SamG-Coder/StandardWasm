@@ -97,6 +97,7 @@ async function replayAll() {
     const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
     const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || (existsSync(edge) ? edge : undefined) });
     environment.edge = browser.version();
+    environment.compiler = { sha256: sha256(compiler), source: spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim() };
     environment.suppliedFramework = { version: runtime.version, assets: framework.map(path => path.slice(path.lastIndexOf("\\") + 1)) };
     try {
         for (const result of results) {
@@ -121,9 +122,10 @@ async function replayAll() {
 // then the supplied framework files in the order the page received them (companions.mjs).
 function describeStop(result, framework) {
     const diagnostic = result.edge.launcher.diagnostic;
-    if (!diagnostic || diagnostic[1] <= 0) return null;
+    if (!diagnostic) return null;
     const assembly = diagnostic[0] === 0 ? join(result.publish, result.exe.replace(/\.exe$/i, ".dll")) : framework[diagnostic[0] - 1];
     if (!assembly) return null;
+    if (diagnostic[1] <= 0) return basename(assembly);
     const described = spawnSync("dotnet", [capture, "--describe", assembly, String(diagnostic[1])], { encoding: "utf8" });
     if (described.status !== 0) return null;
     return basename(assembly) + " " + described.stdout.trim();
@@ -188,7 +190,8 @@ function writeSummary() {
         "",
         `Windows: ${environment.windows} ${environment.windowsVersion}, ${environment.dpi} DPI, ` +
         `.NET SDK ${environment.sdk}, Windows Desktop ${environment.desktopRuntime}` +
-        (environment.edge ? `. Edge ${environment.edge}, supplied framework ${environment.suppliedFramework.version}.` : "."),
+        (environment.edge ? `. Edge ${environment.edge}, supplied framework ${environment.suppliedFramework.version}, ` +
+            `compiler from \`${environment.compiler.source.slice(0, 10)}\` (sha256 \`${environment.compiler.sha256.slice(0, 16)}…\`).` : "."),
         "",
         "Gates: **compiles** (the self-hosted compiler accepted the publish in Edge) · **run** (the trace reached " +
         "`Application.Run`) · **window** (the form handle was created) · **paints** (the form painted) · **trace** " +

@@ -53,7 +53,14 @@ format, the input semantics and the comparison rules. In brief:
 - The Windows run must match the checked-in [traces](traces/) exactly. Three consecutive x64 runs and two x86 runs on the capture machine matched.
 
 Today the browser build stops before `Application.Run`. The driver reports the launcher state and
-the compiler diagnostic, and marks the later gates as not reached.
+the compiler diagnostic, and marks the later gates as not reached. On main `fa4ef5ca`, all 18 fixtures
+stop at `System.Windows.Forms.Application::Run` IL_0000 with status -4. That status means a missing
+dependency (decision 0080) in the Stage 74 framework set. The trace writer itself compiles.
+
+The Edge replay supplies the same Windows Desktop and CoreLib framework files that Stage 74
+supplies for the Stage 72 app, plus `System.Console` and `System.Runtime.InteropServices`, which
+the trace writer references. Set `STANDARDWASM_COMPILER_PATH` with `--no-rebuild` to test a
+specific compiler build.
 
 ## Limitations
 
