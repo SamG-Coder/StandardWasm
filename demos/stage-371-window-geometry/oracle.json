@@ -1,0 +1,1057 @@
+{
+ "fixtureSources": "8bdb81e97a4753e777351860f05d512b1589824723d65b45d38f2c257f28a9b8",
+ "clr": "10.0.10",
+ "initial": {
+  "A": {
+   "outer": [
+    10,
+    20,
+    110,
+    70
+   ],
+   "client": [
+    0,
+    0,
+    100,
+    50
+   ]
+  },
+  "C": {
+   "outer": [
+    13,
+    24,
+    33,
+    34
+   ],
+   "client": [
+    0,
+    0,
+    20,
+    10
+   ]
+  },
+  "D": {
+   "outer": [
+    16,
+    27,
+    24,
+    36
+   ],
+   "client": [
+    0,
+    0,
+    8,
+    9
+   ]
+  },
+  "E": {
+   "outer": [
+    14,
+    25,
+    19,
+    30
+   ],
+   "client": [
+    0,
+    0,
+    5,
+    5
+   ]
+  },
+  "F": {
+   "outer": [
+    12,
+    22,
+    18,
+    28
+   ],
+   "client": [
+    0,
+    0,
+    6,
+    6
+   ]
+  }
+ },
+ "operations": [
+  {
+   "kind": "query",
+   "target": "A",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     10,
+     20,
+     110,
+     70
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     100,
+     50
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "C",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     13,
+     24,
+     33,
+     34
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     20,
+     10
+    ]
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "C",
+   "expected": {
+    "parent": "A",
+    "error": 0
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "A",
+   "expected": {
+    "parent": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "set-position",
+   "target": "A",
+   "x": 30,
+   "y": 40,
+   "width": 200,
+   "height": 80,
+   "flags": 20,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       30,
+       40,
+       200,
+       80,
+       20
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 131,
+      "detail": [
+       30,
+       40,
+       230,
+       120
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       30,
+       40,
+       200,
+       80,
+       28
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 3,
+      "detail": [
+       0,
+       2621470
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 5,
+      "detail": [
+       0,
+       5243080
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "A",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     30,
+     40,
+     230,
+     120
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     200,
+     80
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "C",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     33,
+     44,
+     53,
+     54
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     20,
+     10
+    ]
+   }
+  },
+  {
+   "kind": "set-position",
+   "target": "A",
+   "x": 31,
+   "y": 41,
+   "width": 0,
+   "height": 0,
+   "flags": 21,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       31,
+       41,
+       0,
+       0,
+       21
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       31,
+       41,
+       200,
+       80,
+       2077
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 3,
+      "detail": [
+       0,
+       2687007
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "set-position",
+   "target": "A",
+   "x": 31,
+   "y": 41,
+   "width": 200,
+   "height": 80,
+   "flags": 20,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       31,
+       41,
+       200,
+       80,
+       20
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "set-position",
+   "target": "A",
+   "x": 0,
+   "y": 0,
+   "width": 150,
+   "height": 60,
+   "flags": 22,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       0,
+       0,
+       150,
+       60,
+       22
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 131,
+      "detail": [
+       31,
+       41,
+       181,
+       101
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       31,
+       41,
+       150,
+       60,
+       4126
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 5,
+      "detail": [
+       0,
+       3932310
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "A",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     31,
+     41,
+     181,
+     101
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     150,
+     60
+    ]
+   }
+  },
+  {
+   "kind": "set-position",
+   "target": "A",
+   "x": 0,
+   "y": 0,
+   "width": 0,
+   "height": 0,
+   "flags": 23,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       0,
+       0,
+       0,
+       0,
+       23
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "set-position",
+   "target": "A",
+   "x": 12,
+   "y": 13,
+   "width": -5,
+   "height": -6,
+   "flags": 20,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       12,
+       13,
+       0,
+       0,
+       20
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 131,
+      "detail": [
+       12,
+       13,
+       12,
+       13
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       12,
+       13,
+       0,
+       0,
+       28
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 3,
+      "detail": [
+       0,
+       851980
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 5,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "A",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     12,
+     13,
+     12,
+     13
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "target": "A",
+   "x": 5,
+   "y": 6,
+   "width": 70,
+   "height": 30,
+   "repaint": 1,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       5,
+       6,
+       70,
+       30,
+       20
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 131,
+      "detail": [
+       5,
+       6,
+       75,
+       36
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       5,
+       6,
+       70,
+       30,
+       28
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 3,
+      "detail": [
+       0,
+       393221
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 5,
+      "detail": [
+       0,
+       1966150
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "A",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     5,
+     6,
+     75,
+     36
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     70,
+     30
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "C",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     8,
+     10,
+     28,
+     20
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     20,
+     10
+    ]
+   }
+  },
+  {
+   "kind": "set-position",
+   "target": "C",
+   "x": 1,
+   "y": 2,
+   "width": 30,
+   "height": 40,
+   "flags": 20,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       1,
+       2,
+       30,
+       40,
+       20
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 131,
+      "detail": [
+       1,
+       2,
+       31,
+       42
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 71,
+      "detail": [
+       1,
+       2,
+       30,
+       40,
+       28
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 3,
+      "detail": [
+       0,
+       131073
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 5,
+      "detail": [
+       0,
+       2621470
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "C",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     6,
+     8,
+     36,
+     48
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     30,
+     40
+    ]
+   }
+  },
+  {
+   "kind": "set-position",
+   "target": "C",
+   "x": 9,
+   "y": 9,
+   "width": 0,
+   "height": 0,
+   "flags": 21,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 70,
+      "detail": [
+       9,
+       9,
+       0,
+       0,
+       21
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 71,
+      "detail": [
+       9,
+       9,
+       30,
+       40,
+       2077
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 3,
+      "detail": [
+       0,
+       589833
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "C",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     14,
+     15,
+     44,
+     55
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     30,
+     40
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "target": "D",
+   "x": 2,
+   "y": 3,
+   "width": 4,
+   "height": 5,
+   "repaint": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "D",
+      "msg": 70,
+      "detail": [
+       2,
+       3,
+       4,
+       5,
+       28
+      ]
+     },
+     {
+      "window": "D",
+      "msg": 131,
+      "detail": [
+       2,
+       3,
+       6,
+       8
+      ]
+     },
+     {
+      "window": "D",
+      "msg": 71,
+      "detail": [
+       2,
+       3,
+       4,
+       5,
+       28
+      ]
+     },
+     {
+      "window": "D",
+      "msg": 3,
+      "detail": [
+       0,
+       196610
+      ]
+     },
+     {
+      "window": "D",
+      "msg": 5,
+      "detail": [
+       0,
+       327684
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "target": "D",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     7,
+     9,
+     11,
+     14
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     4,
+     5
+    ]
+   }
+  },
+  {
+   "kind": "set-position",
+   "target": "invalid",
+   "x": 1,
+   "y": 2,
+   "width": 3,
+   "height": 4,
+   "flags": 20,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "log": []
+   }
+  },
+  {
+   "kind": "move",
+   "target": "invalid",
+   "x": 1,
+   "y": 2,
+   "width": 3,
+   "height": 4,
+   "repaint": 0,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "log": []
+   }
+  },
+  {
+   "kind": "query",
+   "target": "E",
+   "expected": {
+    "outerResult": 1,
+    "outer": [
+     15,
+     16,
+     20,
+     21
+    ],
+    "clientResult": 1,
+    "client": [
+     0,
+     0,
+     5,
+     5
+    ]
+   }
+  },
+  {
+   "kind": "destroy",
+   "target": "E",
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "E",
+      "msg": 144,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 528,
+      "detail": [
+       589826,
+       "E"
+      ]
+     },
+     {
+      "window": "E",
+      "msg": 2,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "E",
+      "msg": 130,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "destroy",
+   "target": "C",
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 144,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 528,
+      "detail": [
+       458754,
+       "C"
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 2,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 130,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "C",
+   "expected": {
+    "parent": "zero",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "destroy",
+   "target": "A",
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 144,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 2,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "D",
+      "msg": 2,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 2,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "D",
+      "msg": 130,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 130,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 130,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "D",
+   "expected": {
+    "parent": "zero",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "parent",
+   "target": "F",
+   "expected": {
+    "parent": "zero",
+    "error": 1400
+   }
+  },
+  {
+   "kind": "destroy",
+   "target": "invalid",
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "log": []
+   }
+  }
+ ]
+}

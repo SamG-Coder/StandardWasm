@@ -137,6 +137,19 @@ namespace PortableCompiler
         {
             int moduleLength = description & 0xffff, nameLength = description >> 16;
             if (shape[0] != arities[current]) return -1;
+            // Decision 0107: a by-value value type crosses as the Wasm word of its lowered type.
+            for (int i = 0; i < shape[0]; i++)
+                if (types[i] == NativeThunks.ValueWord)
+                {
+                    int word = NativeValueWord(objects, signatures[offsets[current] + 1 + i]);
+                    if (word < 0) return -2;
+                    types[i] = (byte)word;
+                }
+            if (shape[1] == NativeThunks.ValueWord)
+            {
+                shape[1] = NativeValueWord(objects, signatures[offsets[current]]);
+                if (shape[1] < 0) return -2;
+            }
             int entry = natives.Add(owner, source, module, moduleLength, name, nameLength, types, shape[0], shape[1]);
             int present = natives.Helper(NativeImportTable.PresentHelper);
             int library = natives.Helper(NativeImportTable.LibraryHelper);
@@ -183,6 +196,18 @@ namespace PortableCompiler
             NativeThunks.Records(records, current, shape[0], entry, nativeBase + present, nativeBase + library,
                 nativeBase + entry, clear, save, missing, kind);
             return functions;
+        }
+
+        // The Wasm value type a by-value value type crosses a native import as: an enum's lowered
+        // integer, or the single int or nint field of a sequential one-word wrapper such as HWND
+        // (UnmanagedCallbackSignatures.AbiWord). -1 for anything else, which stays a located -2.
+        private static int NativeValueWord(int[] objects, int type)
+        {
+            if (type == SignatureTypes.I64) return 0x7e;
+            if (SignatureTypes.IsInteger(type) || type == SignatureTypes.Native) return 0x7f;
+            if (type < ObjectLayouts.FirstClass) return -1;
+            int word = UnmanagedCallbackSignatures.AbiWord(objects, type);
+            return word == SignatureTypes.I32 || word == SignatureTypes.Native ? 0x7f : -1;
         }
 
         // Imported functions precede defined functions. Discovery can add

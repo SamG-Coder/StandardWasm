@@ -764,14 +764,24 @@ namespace PortableCompiler
                     int first = depth - arity;
                     for (int i = 0; i < arity; i++)
                     {
-                        int source = states[state + first + i];
-                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, first + i), source, signatures[shape + 1 + i]);
+                        int source = states[state + first + i], target = signatures[shape + 1 + i];
+                        int spill = Spill(spills, maximum, spillFlags, source, first + i);
+                        if (IsNativeWordValue(objects, target))
+                        {
+                            // Decision 0107: a one-word wrapper crosses as its field. A null
+                            // representation is the default value, whose field is zero.
+                            used = ValueFieldsWasm.Materialize(code, used, target, spill);
+                            used = Gc(code, used, 2, target); // struct.get
+                            code[used++] = 0;
+                        }
+                        else used = LoadOperand(code, used, spill, source, target);
                     }
                     code[used++] = 0x10;
                     used = WasmBinary.Unsigned(code, used, records[slot + 3]);
                     int returned = signatures[shape];
                     if (returned != Void)
                     {
+                        if (IsNativeWordValue(objects, returned)) used = Gc(code, used, 0, returned); // struct.new
                         used = NormalizeSlot(code, used, returned);
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
                     }
@@ -2677,6 +2687,11 @@ namespace PortableCompiler
             code[used++] = StackSpillWasm.NullRef;
             return used;
         }
+
+        // A by-value native import operand that is a GC struct wrapper (decision 0107), as
+        // opposed to a scalar, an enum lowered to its integer, or a pointer.
+        private static bool IsNativeWordValue(int[] objects, int type) =>
+            type >= FirstClass && IsValueType(objects, type);
 
         internal static int NormalizeSlot(byte[] code, int used, int type)
         {

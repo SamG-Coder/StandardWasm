@@ -28,9 +28,25 @@ function isRoutedImportModule(name) {
     return name === comImportModule || name === nativeIndirectImportModule;
 }
 
+// Imports that the compiler places in the native table without being typed native entries
+// themselves: the named Win32 leaves (Win32NamedBinding, EnumThreadWindowsWasm), the CoreLib
+// version leaf and the fail-fast writers. The other standardwasm:win32 imports form a fixed group.
+const win32TableLeaves = new Set(["postThreadMessageW", "postMessageW", "peekMessageW", "notifyWinEvent",
+    "sendMessageTimeoutW", "getWindowRect", "getClientRect", "beginPaint", "endPaint", "getUpdateRect",
+    "validateRect", "isWindowVisible", "deleteFileW", "enumThreadWindows"]);
+
+function isTableImport({ module, name }) {
+    return isNativeImportModule(module) || isRoutedImportModule(module) || module === "standardwasm:windows-version" ||
+        module === "standardwasm:fatal" || module === "standardwasm:win32" && win32TableLeaves.has(name);
+}
+
+// The native table is the suffix of the import section (WasmImports.WriteEntries writes it after
+// every fixed group), and present(k)/library(k) count every slot in it. Leaves owned by other
+// host groups therefore keep their slots here, so later indices still line up (Stage 370).
 function nativeDeclarations(module) {
-    return WebAssembly.Module.imports(module)
-        .filter(entry => isNativeImportModule(entry.module) || isRoutedImportModule(entry.module));
+    const all = WebAssembly.Module.imports(module);
+    const start = all.findIndex(isTableImport);
+    return start < 0 ? [] : all.slice(start).filter(entry => entry.kind === "function");
 }
 
 // A DLL name as the Windows loader compares it: case-insensitive, with ".dll" optional.
@@ -47,7 +63,7 @@ export function nativeKey(module, name) {
 
 // The native entries a compiled module requires, in table order: [{ module, name, key }].
 export function nativeEntries(module) {
-    return nativeDeclarations(module).filter(entry => entry.kind === "function")
+    return nativeDeclarations(module).filter(entry => isNativeImportModule(entry.module) || isRoutedImportModule(entry.module))
         .map(entry => ({ module: entry.module, name: entry.name, key: nativeKey(entry.module, entry.name) }));
 }
 
@@ -58,8 +74,8 @@ export function nativeImports(module, registry, state = { system: 0, pinvoke: 0 
     const helpers = new Set();
     let nativeCount = 0;
     const entries = nativeDeclarations(module).map(({ module: owner, name, kind }) => {
-        // Routed calls use their own registries and still occupy a native-table slot.
-        if (isRoutedImportModule(owner)) return null;
+        // Routed calls and other host groups' leaves are bound elsewhere and still occupy a slot.
+        if (!isNativeImportModule(owner)) return null;
         const separator = name.lastIndexOf("::");
         if (kind !== "function" || !name || name.includes("\0") || owner.includes("\0") ||
             (owner.startsWith("native:") && !normalizeDll(owner.slice("native:".length))) ||
@@ -89,7 +105,7 @@ export function nativeImports(module, registry, state = { system: 0, pinvoke: 0 
         if (entry === null || entry.module === nativeHelperModule) continue;
         imports[entry.module] ??= Object.create(null);
         imports[entry.module][entry.name] = Object.hasOwn(registry, entry.key)
-            ? (...args) => registry[entry.key](state, ...args)
+            ? bindEntry(registry[entry.key], entry.key, state)
             // Unreachable from compiled code, which checks present(k) first; kept explicit.
             : () => { throw new Error("StandardWasm: native entry " + entry.key + " is not implemented by this host"); };
     }
@@ -103,6 +119,17 @@ export function nativeImports(module, registry, state = { system: 0, pinvoke: 0 
         };
     }
     return imports;
+}
+
+// An entry marked `suspending` (Stage 370, decision 0026: GetMessageW) may return a Promise. It
+// becomes a JSPI WebAssembly.Suspending import, and the guest entry that reaches it must run
+// through WebAssembly.promising. An engine without JSPI is a diagnostic, not a degraded mode.
+function bindEntry(implementation, key, state) {
+    const call = (...args) => implementation(state, ...args);
+    if (implementation.suspending !== true) return call;
+    if (typeof WebAssembly.Suspending !== "function")
+        throw Error("StandardWasm: native entry " + key + " needs JavaScript Promise Integration (WebAssembly.Suspending)");
+    return new WebAssembly.Suspending(call);
 }
 
 // Stage 365 (decision 0083, step 2): a pointer argument or result is a wasm32 address into the
