@@ -1,3 +1,3 @@
 import { verifyManagedDemo } from "../../scripts/managed-demo-parity.mjs";
 
-await verifyManagedDemo("stage-480-pinned-byte-arrays");
+await verifyManagedDemo("stage-507-pinned-byte-arrays");
