@@ -9,7 +9,7 @@ Part of #329 lane C (lane C3). Lane D's presenter (#384, decision 0128) reads wi
 | `topLevelWindows()` | Top-level HWNDs (WS_CHILD clear, not message-only), topmost first, shown or hidden. A new window starts on top. |
 | `windowInfo(hwnd)` | `{ visible, outer, client }`. Rectangles are `[l, t, r, b]` in the guest's screen coordinates, which are the device pixels of the launch's virtual display. `visible` is `IsWindowVisible`. It's `undefined` once the window is destroyed. |
 | `windowSurface(hwnd)` | The top-level window's backing surface, the one the client DCs draw on. `window-surfaces.mjs` now keeps one shared set per launch (`sharedWindowSurfaces`). |
-| `onTopLevelChange(listener)` | Calls `listener(hwnd, kind)` synchronously after a top-level `create`, `destroy`, `move` or `size`. `show`, `hide` and `zorder` follow with ShowWindow and activation (#397, #394). Returns the unsubscribe function. |
+| `onTopLevelChange(listener)` | Calls `listener(hwnd, kind)` synchronously after a top-level `create`, `destroy`, `move` or `size` (a client-only change reports `size`). `show`, `hide` and `zorder` follow with ShowWindow and activation (#397, #394). Returns the unsubscribe function. |
 
 `window-state.mjs` keeps the z-order and the listeners. `notifyTopLevelChange(hwnd, kind)` is the hook the ShowWindow and activation modules call.
 
