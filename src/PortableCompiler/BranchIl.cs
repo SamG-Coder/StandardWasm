@@ -168,6 +168,8 @@ namespace PortableCompiler
         internal const int CompareCharacterSpans = 476;
         // #273: Span<byte>/Span<bool> from a byte[] or bool[] (both Bytes), a writable managed view.
         internal const int WritableByteArrayAsSpan = 477;
+        // #315: Type.IsGenericTypeDefinition on a canonical descriptor ([canonical Type] -> [Boolean]).
+        internal const int RuntimeTypeIsGenericDefinition = 478;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
