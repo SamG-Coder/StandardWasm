@@ -64,6 +64,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         "/host/gdiplus-halftone.mjs": join(hostDirectory, "gdiplus-halftone.mjs"),
         "/host/gdi-palettes.mjs": join(hostDirectory, "gdi-palettes.mjs"),
         "/host/icon-host.mjs": join(hostDirectory, "icon-host.mjs"),
+        "/host/system-icons.json": join(hostDirectory, "system-icons.json"),
         "/host/window-cursor.mjs": join(hostDirectory, "window-cursor.mjs")
     };
     for (const file of [...extensions.map(extension => extension.file), ...assets]) modules["/host/" + file] = join(hostDirectory, file);
