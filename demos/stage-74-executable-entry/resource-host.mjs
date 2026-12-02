@@ -239,6 +239,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             imports[nativeIndirectImportModule] = dispatch;
         }
     }
+    let gdi;
     if (wantsNative) {
         // Pointer entries such as the kernel32 clock (decision 0104) dereference memory 0.
         if (memory) errors.memory = memory;
@@ -249,7 +250,9 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
-        Object.assign(registry, createGdiHost({ displayCapabilities: platform?.displayCapabilities }).registry); // lane D, decision 0116
+        // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
+        gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities });
+        Object.assign(registry, gdi.registry);
         Object.assign(imports, nativeImports(module, registry, errors));
     }
     if (requestedWin32.size) {
@@ -258,7 +261,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             requestedWin32.has("deleteFileW");
         const filesystem = usesFileSystem ? platform?.win32FileSystem : undefined;
         imports[win32ImportModule] = createWin32Host(memory, executablePath, usesModules ? assets : [], windows, errors, dynamicLibraries,
-            platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent);
+            platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent,
+            gdi);
     }
     if (requestedCom.size) {
         const { imports: dispatch, registerInterface, registerClass } = createComHost(memory);

@@ -1,0 +1,82 @@
+import { createCanvasBackend } from "./gdi-backend-canvas.mjs";
+
+// Lane C's half of the decision 0116 window-DC handoff (#329). Lane D's gdi-host owns every HDC;
+// lane C resolves an HWND (and, for BeginPaint, its update region) into the three values
+// gdi.acquireWindowDC takes:
+//   surface  the backing surface of the window's top-level ancestor, sized to its window
+//            rectangle. Child windows draw into it through their origin, as on Windows without
+//            per-child redirection.
+//   origin   the window's client top-left within that surface
+//   visible  the drawable region in DC (client) coordinates: empty for a window that is not
+//            visible, as Windows reports NULLREGION for a hidden window's DC (Stage 410 oracle);
+//            otherwise the client area, or the update region for BeginPaint.
+// Clipping visible children (WS_CLIPCHILDREN) and siblings needs z-order and is a host
+// diagnostic until it is modeled.
+
+const childStyle = 0x40000000, clipChildrenStyle = 0x02000000;
+
+export function createWindowSurfaces(windows, backend = createCanvasBackend()) {
+    const surfaces = new Map();
+    let screen;
+
+    const style = hwnd => windows.getWindowLong(hwnd, -16, () => {});
+    function topLevel(hwnd) {
+        while ((style(hwnd) & childStyle) !== 0) hwnd = windows.getWindowAttributes(hwnd).parent >>> 0;
+        return hwnd;
+    }
+
+    // One surface per top-level window, replaced (keeping the overlapping pixels) when its size
+    // changes.
+    function surfaceOf(top, width, height) {
+        let surface = surfaces.get(top);
+        if (surface && surface.width === width && surface.height === height) return surface;
+        const next = backend.createSurface(Math.max(1, width), Math.max(1, height));
+        if (surface) {
+            const w = Math.min(surface.width, next.width), h = Math.min(surface.height, next.height);
+            next.write(0, 0, w, h, surface.read(0, 0, w, h));
+        }
+        surfaces.set(top, next);
+        return next;
+    }
+
+    function screenDC() {
+        // GetDC(NULL): the virtual screen, as SIMPLEREGION of its size.
+        const width = Math.max(1, globalThis.screen?.width || 1024), height = Math.max(1, globalThis.screen?.height || 768);
+        if (!screen || screen.width !== width || screen.height !== height) screen = backend.createSurface(width, height);
+        return { surface: screen, origin: [0, 0], visible: [[0, 0, width, height]] };
+    }
+
+    return {
+        // The acquireWindowDC arguments for a client-area DC of hwnd. clip, when given, is the
+        // update region in client coordinates.
+        clientDC(hwnd, clip) {
+            hwnd >>>= 0;
+            if (hwnd === 0) return screenDC();
+            const top = topLevel(hwnd);
+            const topGeometry = windows.getWindowGeometry(top), geometry = windows.getWindowGeometry(hwnd);
+            const shown = windows.isWindowVisible(hwnd);
+            if (!topGeometry || !geometry) {
+                if (shown) throw Error("StandardWasm: a visible window without geometry has no device context surface");
+                return { surface: surfaceOf(top, 1, 1), origin: [0, 0], visible: [] };
+            }
+            const [outerLeft, outerTop, outerRight, outerBottom] = topGeometry.outer;
+            const [left, topEdge, right, bottom] = geometry.client;
+            const surface = surfaceOf(top, outerRight - outerLeft, outerBottom - outerTop);
+            const origin = [left - outerLeft, topEdge - outerTop];
+            if (!shown) return { surface, origin, visible: [] };
+            if ((style(hwnd) & clipChildrenStyle) !== 0 &&
+                windows.childWindows(hwnd).some(child => windows.isWindowVisible(child)))
+                throw Error("StandardWasm: WS_CLIPCHILDREN with visible children needs z-order clipping in this host");
+            const width = Math.max(0, right - left), height = Math.max(0, bottom - topEdge);
+            const client = [0, 0, width, height];
+            const visible = (clip ?? [client]).map(([x0, y0, x1, y1]) =>
+                [Math.max(0, x0), Math.max(0, y0), Math.min(width, x1), Math.min(height, y1)])
+                .filter(([x0, y0, x1, y1]) => x0 < x1 && y0 < y1);
+            return { surface, origin, visible };
+        },
+        // The backing surface of a top-level window, for lane D's presenter.
+        windowSurface(hwnd) {
+            return surfaces.get(topLevel(hwnd >>> 0));
+        }
+    };
+}

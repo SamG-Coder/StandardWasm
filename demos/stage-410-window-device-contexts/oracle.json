@@ -1,0 +1,110 @@
+{
+ "fixtureSources": "0d3dd5871cedf233280215f35e55f6b3c1b5bf83c1d7c286757d7d273f89068a",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "paint",
+   "target": "A",
+   "expected": {
+    "invalidated": 1,
+    "hdc": true,
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "erase": 0,
+    "rcPaint": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fill": 1,
+    "pixel": 4294967295
+   }
+  },
+  {
+   "kind": "paint",
+   "target": "C",
+   "expected": {
+    "invalidated": 1,
+    "hdc": true,
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "erase": 0,
+    "rcPaint": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fill": 1,
+    "pixel": 4294967295
+   }
+  },
+  {
+   "kind": "dc",
+   "target": "A",
+   "expected": {
+    "hdc": true,
+    "clip": 1,
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "released": 1,
+    "again": 0,
+    "after": 0
+   }
+  },
+  {
+   "kind": "dc",
+   "target": "C",
+   "expected": {
+    "hdc": true,
+    "clip": 1,
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "released": 1,
+    "again": 0,
+    "after": 0
+   }
+  },
+  {
+   "kind": "dc",
+   "target": "zero",
+   "expected": {
+    "hdc": true,
+    "clip": 2,
+    "box": [
+     0,
+     0,
+     1,
+     1
+    ],
+    "released": 1,
+    "again": 0,
+    "after": 0
+   }
+  },
+  {
+   "kind": "dc",
+   "target": "invalid",
+   "expected": {
+    "hdc": false
+   }
+  }
+ ]
+}
