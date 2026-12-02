@@ -62,6 +62,13 @@ namespace PortableCompiler
                 if (kind == Return)
                 {
                     if (depth == 1 && stack[0] == ReadOnlyCharacterLocation) return -2;
+                    // Decision 0107: a demanded descriptor result read from a Type-class slot.
+                    if (result == PeLibrary.RuntimeTypeMetadata.Type && depth == 1 &&
+                        PeLibrary.ObjectLayouts.IsDescriptorReference(objects, stack[0]))
+                    {
+                        descriptorMismatch[RuntimeTypeCalls.RefusedResult] = 1;
+                        return -2;
+                    }
                     if (result == Void ? depth != 0 : depth != 1 || !Assignable(stack[0], result, objects))
                         return -1;
                     continue;
@@ -219,6 +226,15 @@ namespace PortableCompiler
                                 {
                                     descriptorMismatch[ReadOnlyCharacterCalls.Target] = operand + 1;
                                     descriptorMismatch[ReadOnlyCharacterCalls.Argument] = i;
+                                    break;
+                                }
+                                if (expected == PeLibrary.RuntimeTypeMetadata.Type &&
+                                    PeLibrary.ObjectLayouts.IsDescriptorReference(objects, stack[start + i]))
+                                {
+                                    // Decision 0107: a Type-class argument for a descriptor parameter.
+                                    descriptorMismatch[RuntimeTypeCalls.RefusedTarget] = operand + 1;
+                                    descriptorMismatch[RuntimeTypeCalls.RefusedArgument] = i;
+                                    next = -2;
                                     break;
                                 }
                                 if (stack[start + i] == PeLibrary.RuntimeTypeMetadata.Type && expected >= FirstClass)
@@ -448,6 +464,8 @@ namespace PortableCompiler
             {
                 if (depth == 0) return -1;
                 int receiver = stack[depth - 1];
+                // Decision 0107: a descriptor's GetType is RuntimeType, which this path does not produce.
+                if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, receiver)) return -2;
                 if (receiver != NullValue && receiver != ObjectReference && receiver != String && !IsArray(receiver) &&
                     (receiver < FirstClass || receiver >= ConstructorAddress ||
                     IsValueType(objects, receiver))) return -2;
@@ -558,6 +576,9 @@ namespace PortableCompiler
                 if (depth < 1) return -1;
                 int source = stack[depth - 1];
                 if (source != NullValue && (!IsReference(source) || IsValueType(objects, source))) return -1;
+                // Decision 0107: a descriptor is not an instance of a Type subclass or interface layout.
+                if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, source) && operand != ObjectReference &&
+                    operand != PeLibrary.RuntimeTypeMetadata.Type && !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand)) return -2;
                 // The closed interface has no dynamic cast helper. Every
                 // input must already have the exact CLI interface type or be null.
                 if (extra == ReferenceCastWasm.ProvenInterface && source != NullValue && source != operand) return -2;

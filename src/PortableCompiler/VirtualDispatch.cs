@@ -104,6 +104,12 @@ namespace PortableCompiler
             for (int site = 0; site < sitesUsed; site += SiteWidth)
             {
                 int receiver = sites[site + Receiver], dispatcher = sites[site + Function];
+                // Decision 0107: a widened descriptor has no Type subclass slot bodies to select.
+                if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver))
+                {
+                    CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                    return -2;
+                }
                 if (receiver == ObjectReference)
                 {
                     CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);

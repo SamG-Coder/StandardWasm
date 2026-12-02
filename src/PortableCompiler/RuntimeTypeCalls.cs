@@ -6,9 +6,17 @@ namespace PortableCompiler
     // A changed signature requires a clean emission pass.
     internal sealed class RuntimeTypeCalls
     {
-        private const int Width = 4, ResultSlot = -1, Body = 0, ClosedBody = 1, Declaration = 2;
+        private const int Width = 4, ResultSlot = -1, Body = 0, ClosedBody = 1, Declaration = 2, Refused = 3;
+        // Decision 0107: stack-analysis slots after the read-only character entries. A body
+        // that cannot produce (or a caller that cannot supply) a demanded descriptor refuses it.
+        internal const int RefusedResult = ReadOnlyCharacterCalls.MismatchWidth, RefusedTarget = RefusedResult + 1,
+            RefusedArgument = RefusedTarget + 1, MismatchWidth = RefusedArgument + 1;
         private int[] slots = new int[16];
         private int used;
+
+        // Decision 0107: set once a method verified only with descriptors widened to the linked
+        // Type class. Every later emission pass starts with the guards that this enables.
+        internal bool DescriptorsWidened;
 
         internal bool Require(BundleImages bundle, int owner, int row, int argument, int type, int[] objects)
         {
@@ -55,16 +63,39 @@ namespace PortableCompiler
             int offset, int owner, int row, int argument, bool specialized)
         {
             if (signatures[offset] == expected || expected != RuntimeTypeMetadata.Type) return 0;
-            if (!RuntimeTypeLocals.IsLinkedSystemType(bundle, objects, signatures[offset])) return -2;
+            if (!RuntimeTypeLocals.IsLinkedSystemType(bundle, objects, signatures[offset]) ||
+                IsRefused(owner, row, argument)) return -2;
             if (Add(owner, row, argument, specialized ? ClosedBody : Body)) return MethodCompiler.Reemit;
             signatures[offset] = expected;
             return 0;
         }
 
+        private bool IsRefused(int owner, int row, int argument)
+        {
+            for (int entry = 0; entry < used; entry += Width)
+                if (slots[entry] == owner && slots[entry + 1] == row && slots[entry + 2] == argument && slots[entry + 3] == Refused)
+                    return true;
+            return false;
+        }
+
+        // Withdraw a body demand for one argument (-1 for the result). The slot keeps the
+        // nominal Type representation, and later demands for it are declined. Returns false if
+        // the slot was already refused, so the caller keeps its original diagnostic.
+        internal bool Refuse(int owner, int row, int argument)
+        {
+            if (IsRefused(owner, row, argument)) return false;
+            for (int entry = 0; entry < used; entry += Width)
+                if (slots[entry] == owner && slots[entry + 1] == row && slots[entry + 2] == argument &&
+                    (slots[entry + 3] == Body || slots[entry + 3] == ClosedBody))
+                    slots[entry + 3] = Refused;
+            return Add(owner, row, argument, Refused);
+        }
+
         private bool Add(int owner, int row, int argument, int kind = Body)
         {
             for (int entry = 0; entry < used; entry += Width)
-                if (slots[entry] == owner && slots[entry + 1] == row && slots[entry + 2] == argument && slots[entry + 3] == kind)
+                if (slots[entry] == owner && slots[entry + 1] == row && slots[entry + 2] == argument &&
+                    (slots[entry + 3] == kind || slots[entry + 3] == Refused))
                     return false;
             if (used == slots.Length)
             {

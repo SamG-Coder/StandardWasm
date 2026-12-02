@@ -285,6 +285,7 @@ namespace PortableCompiler
             // Closed instantiations have distinct field slices and argument
             // vectors even when they share a CLI definition.
             var objects = new int[ObjectLayouts.FieldMapStart + imageBytes / 6 + interfaces * 2 + output.Length / 4];
+            if (typeCalls.DescriptorsWidened) ObjectLayouts.SetDescriptorWidening(objects, ObjectLayouts.DescriptorsWidened);
             var projections = new ValueFieldProjections((int)features[2], objects);
             if (projections.ReferenceVector < 0) return projections.ReferenceVector;
             // One MethodDef can have a body per closed declaring instantiation.
@@ -1045,7 +1046,8 @@ namespace PortableCompiler
                     }
                     if (hasReferenceBox)
                         ReferenceBoxCalls.Bind(objects, records, catchRegion, arities, offsets, signatures, virtualTypes);
-                    var descriptorMismatch = new int[ReadOnlyCharacterCalls.MismatchWidth];
+                    var descriptorMismatch = new int[RuntimeTypeCalls.MismatchWidth];
+                    ObjectLayouts.SetDescriptorWidening(objects, ObjectLayouts.DescriptorWidening(objects) & ~ObjectLayouts.WideningAllowed);
                     while (true)
                     {
                         for (int i = 0; i < descriptorMismatch.Length; i++) descriptorMismatch[i] = 0;
@@ -1117,7 +1119,34 @@ namespace PortableCompiler
                                 return Reemit;
                             }
                         }
-                        return resourceOpen && status == -1 ? -2 : status;
+                        // Decision 0107: withdraw a descriptor demand this body or call cannot meet.
+                        int refusedCall = descriptorMismatch[RuntimeTypeCalls.RefusedTarget] - 1;
+                        if (descriptorMismatch[RuntimeTypeCalls.RefusedResult] != 0 && typeCalls.Refuse(owner, source, -1) ||
+                            refusedCall >= 0 && rows[refusedCall] > 0 &&
+                            typeCalls.Refuse(owners[refusedCall], rows[refusedCall], descriptorMismatch[RuntimeTypeCalls.RefusedArgument]))
+                        {
+                            features[0] = hostFeatures | hostUse[0];
+                            return Reemit;
+                        }
+                        // Decision 0107 (#315): no descriptor demand applies. Verify once more with
+                        // descriptors widened to the linked Type class, which shares their eqref.
+                        if (status != -1 || (ObjectLayouts.DescriptorWidening(objects) & ObjectLayouts.WideningAllowed) != 0 ||
+                            !ObjectLayouts.HasDescriptorReference(objects))
+                            return resourceOpen && status == -1 ? -2 : status;
+                        ObjectLayouts.SetDescriptorWidening(objects, ObjectLayouts.DescriptorWidening(objects) | ObjectLayouts.WideningAllowed);
+                        for (int i = 0; i < depths.Length; i++) depths[i] = 0;
+                        for (int i = 0; i < allocatedStates.Length; i++) allocatedStates[i] = 0;
+                        status = StackDepths.Analyze(records, depths, states, maximum, frame,
+                            result, signatures, offsets, arities, location, catchRegion, outgoingNulls, outgoingReferences,
+                            objects, virtualTypes, allocatedStates, descriptorMismatch, contexts);
+                        if (status < 0) return resourceOpen && status == -1 ? -2 : status;
+                        if (!typeCalls.DescriptorsWidened)
+                        {
+                            // Earlier bodies were checked without the guards for widened descriptors.
+                            typeCalls.DescriptorsWidened = true;
+                            features[0] = hostFeatures | hostUse[0];
+                            return Reemit;
+                        }
                     }
                     if (reflection.AssemblyMetadata.Vector != 0)
                     {

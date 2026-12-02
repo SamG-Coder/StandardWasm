@@ -8,17 +8,25 @@ namespace PeLibrary
         internal const int DelegateReference = 0x85;
         // Keep layout IDs above primitive, packed storage and generic scalar keys.
         internal const int FirstClass = 0x400, MaxClasses = 4096, MaxTypeDepth = 236;
-        // Header: type count, occupied field and auxiliary slots, enum list head, delegate list head.
-        private const int Header = 5, Width = 14, Assembly = 0, TypeRow = 1, FirstField = 2, Fields = 3, Storage = 4;
+        // Header: type count, occupied field and auxiliary slots, enum list head, delegate list head,
+        // descriptor widening state (decision 0107).
+        private const int Header = 6, Width = 14, Assembly = 0, TypeRow = 1, FirstField = 2, Fields = 3, Storage = 4;
         private const int Base = 5, ShapeFlags = 6, FieldTable = 7, Filling = 8, Interfaces = 9;
         private const int Arguments = 10, Arity = 11, Element = 12, ExplicitSlots = 13;
         private const int ValueShape = 0x40000000, NullableShape = 0x20000000, InlineArrayShape = 0x10000000, ByRefLikeShape = 0x08000000;
         private const int ArrayEnumerableShape = 0x04000000;
         private const int ArrayListShape = 0x02000000;
+        // Decision 0107 (#315): CoreLib System.Type or System.Reflection.MemberInfo.
+        private const int TypeReferenceShape = 0x01000000;
         internal const int ExplicitSlotWidth = 8;
         private const int FieldStorageBits = 16, FieldStorageMask = (1 << FieldStorageBits) - 1;
         private const int EnumHead = 3, EnumKeyBase = 0x100000;
         internal const int DelegateHead = 4; // Stage 204: DelegateShapes entries
+        // Decision 0107 (#315): bit 0 lets the current method widen a descriptor to the linked
+        // Type class. Bit 1 records that some method in the program did, so a Type-class value
+        // may hold a descriptor.
+        private const int DescriptorWideningSlot = 5;
+        internal const int WideningAllowed = 1, DescriptorsWidened = 2;
         internal const int FieldMapStart = Header + MaxClasses * Width;
 
         // The header stores the type count, occupied field and auxiliary slots,
@@ -557,7 +565,46 @@ namespace PeLibrary
         internal static bool IsNullableValueType(int[] registry, int type) =>
             IsValueType(registry, type) && (registry[Slot(type) + ShapeFlags] & NullableShape) != 0;
 
-        internal static int Representation(int[] registry, int type) => IsInterface(registry, type) ? ObjectReference : type;
+        internal static int Representation(int[] registry, int type) =>
+            IsInterface(registry, type) || IsDescriptorReference(registry, type) ? ObjectReference : type;
+
+        internal static int DescriptorWidening(int[] registry) => registry[DescriptorWideningSlot];
+        internal static void SetDescriptorWidening(int[] registry, int state) => registry[DescriptorWideningSlot] = state;
+
+        // The verifier accepts a descriptor where a linked Type class is expected only in the
+        // fallback analysis of a method that no descriptor demand could otherwise satisfy.
+        internal static bool WidensDescriptorTo(int[] registry, int type) =>
+            (registry[DescriptorWideningSlot] & WideningAllowed) != 0 && IsDescriptorReference(registry, type);
+
+        // A Type-class value may be a descriptor. Operations that need a real Type subclass
+        // instance (dispatch, subclass casts, GetType) cannot handle it and are diagnosed.
+        internal static bool MayHoldDescriptor(int[] registry, int type) =>
+            (registry[DescriptorWideningSlot] & DescriptorsWidened) != 0 && IsDescriptorReference(registry, type);
+
+        internal static bool HasDescriptorReference(int[] registry)
+        {
+            for (int index = 0; index < registry[0]; index++)
+                if (IsDescriptorReference(registry, FirstClass + index)) return true;
+            return false;
+        }
+
+        internal static void MarkTypeReference(int[] registry, int type) =>
+            registry[Slot(type) + ShapeFlags] = registry[Slot(type) + ShapeFlags] | TypeReferenceShape;
+
+        // Decision 0107 (#315): a linked System.Type (or its MemberInfo base) without stored
+        // instance fields uses the eqref representation of the runtime type descriptor. A
+        // descriptor then widens to that class without a Wasm conversion and keeps its identity.
+        // Every Type subclass keeps its own struct, which is an eqref subtype. Mono's Type stores
+        // _impl, so its layout stays a struct and descriptors do not widen to it.
+        internal static bool IsDescriptorReference(int[] registry, int type)
+        {
+            if (type < FirstClass || type - FirstClass >= registry[0] ||
+                (registry[Slot(type) + ShapeFlags] & TypeReferenceShape) == 0) return false;
+            int fields = LayoutFieldCount(registry, type);
+            for (int field = 0; field < fields; field++)
+                if (LayoutFieldType(registry, type, field) != 0) return false;
+            return true;
+        }
         internal static int AssemblyOf(int[] registry, int type) => registry[Slot(type) + Assembly];
         internal static int TypeDef(int[] registry, int type) => registry[Slot(type) + TypeRow];
         internal static int FirstRow(int[] registry, int type) => registry[Slot(type) + FirstField];
