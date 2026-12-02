@@ -3209,6 +3209,17 @@ namespace PortableCompiler
                         records[slot + 3] = linkedField[1];
                         field = linkedField[2];
                         readOnlyAddress = (linkedField[3] & 0x20) != 0;
+                        // #380: a value type from another bundle assembly (WinForms' CsWin32 structs in
+                        // System.Windows.Forms.Primitives) has the same decision 0071 native layout.
+                        int linkedType = FieldAccess.Owner(linkedField[1]);
+                        // A scoped native receiver's own fields are re-recorded below with its frame layout.
+                        if (linkedType >= ObjectLayouts.FirstClass)
+                        {
+                            int nativeStatus = RecordNativeField(bundle, objects, nativePlans, records, slot,
+                                ObjectLayouts.AssemblyOf(objects, linkedType), ObjectLayouts.TypeDef(objects, linkedType),
+                                field, linkedType, linkedType == scopedReceiver);
+                            if (nativeStatus < 0) return nativeStatus;
+                        }
                         if (kind == BranchIl.GetField && scopedReceiver != 0 &&
                             FieldAccess.Owner(linkedField[1]) == scopedReceiver && FieldAccess.Storage(linkedField[1]) == Native)
                             RecordScopedNativeField(bundle, objects, records, slot, scopedReceiver, field);
@@ -3230,28 +3241,9 @@ namespace PortableCompiler
                             initializesConstructorField && frame[0] == type)) return -2;
                         records[slot + 1] = fieldIndex;
                         records[slot + 3] = FieldAccess.Encode(type, ObjectLayouts.FieldType(objects, type, field));
-                        if (ObjectLayouts.IsValueType(objects, type) && records.Length > slot + 2 * BranchIl.Width + 3)
-                        {
-                            // Stage 143 (decision 0071): the same field through an S* address in memory 0.
-                            var native = new int[2];
-                            if (NativeValueLayouts.Field(bundle, owner, fieldOwner, field, native, scopedFrame: type == scopedReceiver) == 0)
-                            {
-                                records[slot + 2 * BranchIl.Width + 2] = native[0] + 1;
-                                records[slot + 2 * BranchIl.Width + 3] = native[1];
-                                // #356: a nested struct field has no load opcode (0). Record its native
-                                // aggregate plan as -plan so p->F reads and writes the whole struct.
-                                // Without a plan, 0 stays and a native access is a located -2. An ldflda
-                                // gets the plan too: `ldflda F; ldfld G` is folded to `ldfld F; ldfld G` below,
-                                // and the native ldflda path reads only the offset.
-                                int nestedType = ObjectLayouts.FieldType(objects, type, field);
-                                if (native[1] == 0 && ObjectLayouts.IsValueType(objects, nestedType))
-                                {
-                                    int nestedPlan = NativeAggregates.Plan(bundle, objects, nestedType, nativePlans);
-                                    if (nestedPlan < 0 && nestedPlan != -2) return nestedPlan;
-                                    if (nestedPlan > 0) records[slot + 2 * BranchIl.Width + 3] = -nestedPlan;
-                                }
-                            }
-                        }
+                        int nativeStatus = RecordNativeField(bundle, objects, nativePlans, records, slot, owner, fieldOwner,
+                            field, type, type == scopedReceiver);
+                        if (nativeStatus < 0) return nativeStatus;
                     }
                     int descriptor = records[slot + 3];
                     int declaring = FieldAccess.Owner(descriptor);
@@ -5305,6 +5297,32 @@ namespace PortableCompiler
             emission[0] = functions + 1;
             emission[1] = length;
             return index;
+        }
+
+        // Stage 143 (decision 0071): the same field through an S* address in memory 0. For a field of
+        // value type `type` (TypeDef `fieldOwner` of bundle assembly `assembly`, Field row `field`),
+        // records the native offset + 1 and load opcode in the record's third slot. Returns a status.
+        private static int RecordNativeField(BundleImages bundle, int[] objects, NativeAggregatePlans nativePlans,
+            int[] records, int slot, int assembly, int fieldOwner, int field, int type, bool scopedFrame)
+        {
+            if (!ObjectLayouts.IsValueType(objects, type) || records.Length <= slot + 2 * BranchIl.Width + 3) return 0;
+            var native = new int[2];
+            if (NativeValueLayouts.Field(bundle, assembly, fieldOwner, field, native, scopedFrame: scopedFrame) != 0) return 0;
+            records[slot + 2 * BranchIl.Width + 2] = native[0] + 1;
+            records[slot + 2 * BranchIl.Width + 3] = native[1];
+            // #356: a nested struct field has no load opcode (0). Record its native
+            // aggregate plan as -plan so p->F reads and writes the whole struct.
+            // Without a plan, 0 stays and a native access is a located -2. An ldflda
+            // gets the plan too: `ldflda F; ldfld G` is folded to `ldfld F; ldfld G` below,
+            // and the native ldflda path reads only the offset.
+            int nestedType = ObjectLayouts.FieldType(objects, type, field);
+            if (native[1] == 0 && ObjectLayouts.IsValueType(objects, nestedType))
+            {
+                int nestedPlan = NativeAggregates.Plan(bundle, objects, nestedType, nativePlans);
+                if (nestedPlan < 0 && nestedPlan != -2) return nestedPlan;
+                if (nestedPlan > 0) records[slot + 2 * BranchIl.Width + 3] = -nestedPlan;
+            }
+            return 0;
         }
 
         internal static int NextSignature(int[] offsets, int[] arities, int functions) =>
