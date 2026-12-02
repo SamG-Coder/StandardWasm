@@ -8,6 +8,7 @@ import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32Impo
 import { createWindowsVersionHost, windowsVersionModule } from "./windows-version.mjs";
 import { createPlatformServices } from "./platform-services.mjs";
 import { createGdiHost } from "./gdi-host.mjs";
+import { createUxThemeHost } from "./uxtheme-host.mjs";
 
 export const resourceImportModule = "standardwasm:resources";
 
@@ -259,6 +260,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
         gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities });
         Object.assign(registry, gdi.registry);
+        // Lane D, decision 0125: uxtheme draws through the same GDI host.
+        Object.assign(registry, createUxThemeHost({ gdi, appThemed: platform?.visualStyles !== false }).registry);
         if (wantsMonoLocale && platform?.monoLocaleIcu !== undefined)
             registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = bindMonoLocale(memory, platform.monoLocaleIcu);
         Object.assign(imports, nativeImports(module, registry, errors));
