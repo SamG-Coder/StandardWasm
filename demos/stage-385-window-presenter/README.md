@@ -23,4 +23,12 @@ composited in z-order over the white page, pixel for pixel. The steps cover:
 
 Each step also checks the client-element boxes.
 
-**Part 2** runs real C# windows through lane C3's window manager, once its adapter lands.
+**Part 2** (`verify-windows.mjs`) presents real windows. Two visible popups live in the launch's
+window state and are presented through `resource-host.mjs` (`platform.present`) and lane C3's
+adapter (`window-adapter.mjs`, #408). The C# guest from Stage 420 (`BeginPaint`, `FillRect`,
+`EndPaint`) paints them, and frames reach the page only through the GDI host's `EndPaint` hook.
+After each step, the Edge screenshot must equal the windows' surfaces composited in z-order, at
+100% and 150%. The steps are: painting both windows, restacking by activation, a move, a repaint
+and destruction. If the `EndPaint` flush is removed, the check fails at the first step.
+
+`verify.mjs` runs both parts. The intake page (Stage 73) shows a launch's windows in `#screen`.
