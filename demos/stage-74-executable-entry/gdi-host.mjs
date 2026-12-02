@@ -1222,6 +1222,16 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             if (handle) objectOf(handle).surface.write(0, 0, width, height, Uint32Array.from(pixels));
             return handle;
         },
+        // Lane D2's GDI+ host (decision 0135) draws onto a DC's pixels itself. Returns the surface,
+        // the DC origin on it, the visible clip in DC device coordinates and the logical-to-device
+        // offset, or undefined for an invalid HDC. GDI+ snapshots these at GdipCreateFromHDC.
+        drawingTarget(hdc) {
+            const dc = dcOf(hdc);
+            if (!dc) return undefined;
+            return { surface: surfaceOf(dc, "gdiplus!GdipCreateFromHDC"), origin: [...(dc.origin ?? [0, 0])],
+                clip: effectiveClip(dc).map(rect => [...rect]),
+                offset: [dc.state.viewportOrg[0] - dc.state.windowOrg[0], dc.state.viewportOrg[1] - dc.state.windowOrg[1]] };
+        },
         // Premultiplied-alpha compositing for other drawing hosts (uxtheme, decision 0125).
         // rect and clip are logical [l, t, r, b] (clip may be null); sample(x, y) gets the offset
         // inside rect and returns a premultiplied 0xAARRGGBB pixel or null. Each channel, alpha

@@ -183,12 +183,30 @@ namespace FixedStringFixture
             return before * 1000 + after;
         }
 
-        // Still diagnosed: pinned arrays and pinned element addresses (managed locations, #271/#273).
-        public static int RejectArray(char[] values)
+        // Decision 0105 (#374): `fixed (char* p = array)` over a primitive array now compiles as an
+        // alias-free copy pin that is written back. A null or empty array pins to null, as on the
+        // CLR. Writes through p are visible in the array after the fixed block.
+        public static int PinnedArray(int selection)
         {
+            string s = Pick(selection);
+            char[] values = s == null ? null : new char[s.Length];
+            for (int i = 0; values != null && i < values.Length; i++) values[i] = s[i];
+            // The length is read before the pin: decision 0105's proof rejects calls such as
+            // String.get_Length (a callvirt) while a pin is live.
+            int sum = 0, count = values == null ? 0 : values.Length;
             fixed (char* p = values)
-                return p == null ? -1 : p[0];
+            {
+                if (p == null) return values == null ? -1 : -2;
+                for (int i = 0; i < count; i++)
+                {
+                    sum = sum * 31 + p[i];
+                    p[i] = (char)(p[i] + 1);
+                }
+            }
+            return sum * 7 + values[0] + values[values.Length - 1];
         }
+
+        // Still diagnosed: a pinned element address (a managed location, #273).
 
         public static int RejectElement(char[] values)
         {
