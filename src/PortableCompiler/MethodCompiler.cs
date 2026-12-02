@@ -911,6 +911,7 @@ namespace PortableCompiler
                     WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
                     PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion, coreLibBundled);
                     UnsafeCalls.Lower(image, layout, heaps, records, catchRegion);
+                    VolatileCalls.Lower(image, layout, heaps, records, catchRegion);
                     SimdVectors.Lower(image, layout, heaps, records);
                     ArrayClone.Lower(image, layout, heaps, records);
                     WideTuples.Lower(image, layout, heaps, records, catchRegion);
