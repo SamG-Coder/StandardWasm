@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import * as locale from "../stage-74-executable-entry/mono-locale-host.mjs";
+import { checkIcuSidecar } from "./check-sidecar.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
@@ -25,7 +26,7 @@ const assets = Object.fromEntries(Object.entries({
     compiler: compilerPath,
     core,
     fixture: expected.assembly,
-    sidecar: process.env.STANDARDWASM_ICU_SIDECAR || join(root, "artifacts/stage336-icu.wasm"),
+    sidecar: process.env.STANDARDWASM_ICU_SIDECAR || join(root, "artifacts/icu-sidecar.wasm"),
     efigs: join(native, "icudt_EFIGS.dat"),
     full: join(native, "icudt.dat")
 }).map(([name, path]) => [name, readFileSync(path)]));
@@ -120,7 +121,9 @@ try {
     assert.deepEqual(node.rejected, [true, true, true, true]);
     assert.equal(node.preservedProfile, 0);
     const hashes = Object.fromEntries(Object.entries(assets).map(([key, bytes]) => [key, createHash("sha256").update(bytes).digest("hex")]));
-    const evidence = { hashes, clr: expected.runtime, node: process.version, edge: browser.version(), ...node };
+    // The shared sidecar's wider PAL interface (decision 0123), with the full ICU data.
+    const sidecar = checkIcuSidecar(assets.sidecar, assets.full);
+    const evidence = { hashes, clr: expected.runtime, node: process.version, edge: browser.version(), sidecar, ...node };
     writeFileSync(join(artifacts, "results.json"), JSON.stringify(evidence, null, 2) + "\n");
     console.log(JSON.stringify(evidence));
 } finally {

@@ -94,7 +94,8 @@ namespace PortableCompiler
                     return 1;
                 }
             }
-            if (!field && spanType == SignatureTypes.WritableCharacterSpan && records[call] == Load &&
+            if (!field && (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.CharacterSpan) &&
+                records[call] == Load &&
                 SignatureTypes.IsNativeInteger(frame[records[call + 1]]))
             {
                 int size = Next(records, call, clauses);
@@ -105,8 +106,12 @@ namespace PortableCompiler
                         SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
                             context, methodArguments, objects, constructor: true) == NativeCharacterSpan)
                     {
+                        // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (the operand held the member row).
+                        bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
+                            owner, records[constructor + 1], context, methodArguments, objects);
                         records[address] = Nop;
                         records[constructor] = NativeCharacterSpan;
+                        records[constructor + 1] = readOnlyView ? 1 : 0;
                         records[constructor + 3] = records[address + 1] + 1;
                         hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                         return 1;
@@ -137,7 +142,7 @@ namespace PortableCompiler
                 // Argument reads cannot replace the original span before the call.
                 // The descriptor snapshot still shares its backing storage.
                 int[] slice = FindSlice(bundle, image, layout, heaps, owner, context, methodArguments,
-                    records, call, spanType, objects, clauses, fieldCaller);
+                    records, call, spanType, objects, clauses, fieldCaller, field ? -1 : records[address + 1]);
                 if (slice != null)
                 {
                     int sliceCall = slice[0];
@@ -212,7 +217,7 @@ namespace PortableCompiler
 
         private static int[] FindSlice(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int context, int[] methodArguments, int[] records, int first, int spanType, int[] objects,
-            int[] clauses, int caller)
+            int[] clauses, int caller, int spanLocal = -1)
         {
             // Track only the operand stack above the original span address.
             // Stack analysis later verifies that both accumulated arguments are Int32.
@@ -230,6 +235,25 @@ namespace PortableCompiler
                     depth--;
                     slot = Next(records, slot, clauses);
                 }
+                else if (kind == FrameAddress && operand == spanLocal && spanLocal >= 0 &&
+                    AfterLengthRead(bundle, image, layout, heaps, owner, context, methodArguments, records, slot,
+                        spanType, objects, clauses) >= 0)
+                {
+                    // #273: the span's own Length (ldloca span; call get_Length) only reads it.
+                    depth++;
+                    slot = AfterLengthRead(bundle, image, layout, heaps, owner, context, methodArguments, records, slot,
+                        spanType, objects, clauses);
+                }
+                else if (StaticValueShape(image, layout, heaps, records, slot) >= 0 &&
+                    depth >= StaticValueShape(image, layout, heaps, records, slot) / 2)
+                {
+                    int shape = StaticValueShape(image, layout, heaps, records, slot);
+                    // #273: a static call that receives only values, such as
+                    // MemoryExtensions.LastIndexOf<char>(span, '+') in CoreLib's Type.FilterNameImpl.
+                    // It cannot reach the span's address beneath its arguments.
+                    depth = depth - shape / 2 + (shape & 1);
+                    slot = Next(records, slot, clauses);
+                }
                 else
                 {
                     if (depth >= 1 && depth <= 2 && IsDirectMemberCall(records, slot) &&
@@ -240,6 +264,63 @@ namespace PortableCompiler
                 }
             }
             return null;
+        }
+
+        // 2 * parameters + (1 when it returns a value) for a static call whose signature has no
+        // byref anywhere (a conservative byte scan), or -1. Instance calls give -1, so an instance
+        // accessor such as Slice still ends an argument run.
+        private static int StaticValueShape(byte[] image, int[] layout, int[] heaps, int[] records, int slot)
+        {
+            int kind = records[slot], blob;
+            if (kind == Call && records[slot + 3] == 0)
+                blob = MethodDefinitions.ReadColumn(image, layout, records[slot + 1], 4);
+            else if (kind == MemberCall && records[slot + 3] == 0x28)
+                blob = MemberSignature(image, layout, heaps, records[slot + 1]);
+            else if (kind == MethodSpecCall && (records[slot + 3] & MethodSpecCallvirt) == 0)
+            {
+                var counts = new int[45];
+                var spec = new int[MethodSpecifications.Width];
+                if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0 ||
+                    MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0) return -1;
+                int target = spec[MethodSpecifications.Target];
+                blob = (target & 1) == 0 ? MethodDefinitions.ReadColumn(image, layout, target >> 1, 4) :
+                    MemberSignature(image, layout, heaps, target >> 1);
+            }
+            else return -1;
+            if (blob < 1 || blob >= heaps[1]) return -1;
+            var next = new int[1];
+            int heapEnd = heaps[0] + heaps[1];
+            int size = ImageBytes.CompressedUnsigned(image, heaps[0] + blob, heapEnd, next);
+            int start = next[0], end = start + size;
+            if (size < 3 || end > heapEnd || (image[start] & 0x20) != 0) return -1;
+            int at = start + 1;
+            if ((image[start] & 0x10) != 0)
+            {
+                ImageBytes.CompressedUnsigned(image, at, end, next);
+                at = next[0];
+            }
+            int parameters = ImageBytes.CompressedUnsigned(image, at, end, next);
+            at = next[0];
+            if (parameters < 0 || at >= end) return -1;
+            for (int i = at; i < end; i++) if (image[i] == 0x10) return -1;
+            return 2 * parameters + (image[at] == 0x01 ? 0 : 1);
+        }
+
+        private static int MemberSignature(byte[] image, int[] layout, int[] heaps, int member)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            return AssemblyReferences.ReadMember(image, heaps, layout, member, reference) < 0 ? -1 : reference[5];
+        }
+
+        // The record after `ldloca span; call get_Length`, or -1.
+        private static int AfterLengthRead(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] records, int address, int spanType, int[] objects, int[] clauses)
+        {
+            int length = Next(records, address, clauses);
+            if (length < 0 || !IsDirectMemberCall(records, length) ||
+                SpanMetadata.Accessor(bundle, image, layout, heaps, owner, records[length + 1],
+                    context, methodArguments, spanType, objects) != SpanLength) return -1;
+            return Next(records, length, clauses);
         }
 
         private static bool IsIntegerBinary(int operation) =>
@@ -362,6 +443,15 @@ namespace PortableCompiler
                 (records[next] == Call && records[next + 3] == 0 && IsStaticValueCall(image, layout, heaps, records[next + 1]) ||
                     IsDirectMemberCall(records, next) && IsStaticValueMember(image, layout, heaps, records[next + 1])))
                 next = Next(records, next, clauses);
+            // #273: an index plus or minus a constant (span[i + 1] in CoreLib's InvariantModeCasing.ToLower).
+            // Both operands are values, so the arithmetic cannot reach the span's address.
+            else if (next >= 0 && records[read] == Load && records[next] == Constant)
+            {
+                int arithmetic = Next(records, next, clauses);
+                if (arithmetic >= 0 && records[arithmetic] == Binary &&
+                    (records[arithmetic + 1] == 0x6a || records[arithmetic + 1] == 0x6b))
+                    next = Next(records, arithmetic, clauses);
+            }
             return next;
         }
 

@@ -85,6 +85,10 @@ function createQueue(windows) {
     // The window-paint source. It is consulted only after no posted message or quit request
     // is eligible, because Windows synthesizes WM_PAINT on demand.
     let nextPaint = () => 0;
+    // Stage 440: the cursor position in screen coordinates, which each queued message records as
+    // its MSG.pt, and the position of the last message retrieved (GetMessagePos).
+    const cursor = [0, 0];
+    let lastPosition = [0, 0];
 
     function pruneDestroyedTargets() {
         const count = windows.getDestroyedWindowCount();
@@ -103,6 +107,37 @@ function createQueue(windows) {
         for (const resume of waiters.splice(0)) resume();
     }
 
+    // The first eligible hardware input (keyboard from Stage 374, mouse from Stage 440). Raw mouse
+    // entries are resolved in arrival order as the scan reaches them.
+    function takeInput(filter, minimum, maximum, queueStatus, remove, allMessages) {
+        const postedBefore = messages.length;
+        for (let index = 0; index < inputs.length; index++) {
+            const entry = inputs[index];
+            if (queueStatus !== 0 && (queueStatus & entry.status) === 0) continue;
+            if (entry.resolve && !entry.resolved) {
+                entry.resolved = true;
+                const kept = entry.resolve(entry) !== false;
+                if (!kept) inputs.splice(index--, 1);
+                if (messages.length !== postedBefore) return "posted";
+                if (!kept) continue;
+            }
+            const { hwnd, message } = entry;
+            if (!(allMessages || (message >= minimum && message <= maximum)) ||
+                !(filter === 0 || hwnd === filter || windows.isWindowChild(filter, hwnd))) continue;
+            if (!remove) return entry;
+            inputs.splice(index, 1);
+            entry.retrieved?.();
+            lastPosition = entry.pt;
+            // WM_MOUSEACTIVATE can eat a button message; the scan continues with the next input.
+            if (entry.deliver && entry.deliver(entry) === false) {
+                index--;
+                continue;
+            }
+            return entry;
+        }
+        return null;
+    }
+
     return {
         setPaintSource(source) {
             nextPaint = source;
@@ -112,7 +147,7 @@ function createQueue(windows) {
             pruneDestroyedTargets();
             if (messages.length === maximumPostedMessages) return false;
             messages.push({ hwnd: hwnd >>> 0, message: message >>> 0, wParam: wParam >>> 0, lParam: lParam | 0,
-                time: performance.now() >>> 0 });
+                time: performance.now() >>> 0, pt: cursor.slice() });
             wake();
             return true;
         },
@@ -122,8 +157,35 @@ function createQueue(windows) {
         postInput(hwnd, message, wParam, lParam, retrieved) {
             pruneDestroyedTargets();
             inputs.push({ hwnd: hwnd >>> 0, message: message >>> 0, wParam: wParam >>> 0, lParam: lParam | 0,
-                time: performance.now() >>> 0, retrieved });
+                time: performance.now() >>> 0, pt: cursor.slice(), retrieved, status: 0x01 });
             wake();
+        },
+        // Stage 440 (decision 0126): raw mouse input. The target window, message and coordinates
+        // are not known when the browser event arrives, because hit testing sends WM_NCHITTEST,
+        // which only a guest import may do (decision 0026). entry.resolve() runs the first time a
+        // retrieval scans the entry, inside PeekMessageW or GetMessageW, and fills hwnd, message,
+        // wParam and lParam, or returns false to drop the input. entry.deliver() runs when the
+        // entry is removed and sends WM_MOUSEACTIVATE and WM_SETCURSOR; false eats the message.
+        // status is QS_MOUSEMOVE (0x02) or QS_MOUSEBUTTON (0x04). A move replaces an unresolved
+        // move at the tail, as Windows coalesces pending mouse moves.
+        postMouseInput(entry) {
+            pruneDestroyedTargets();
+            const last = inputs[inputs.length - 1];
+            const record = { hwnd: 0, message: 0, wParam: 0, lParam: 0, pt: entry.pt.slice(), ...entry };
+            if (entry.coalesce && last?.coalesce && !last.resolved) inputs[inputs.length - 1] = record;
+            else inputs.push(record);
+            wake();
+        },
+        // The cursor position later posts record (mouse-input.mjs moves it).
+        setCursorPosition(x, y) {
+            cursor[0] = x | 0;
+            cursor[1] = y | 0;
+        },
+        cursorPosition() {
+            return cursor.slice();
+        },
+        lastMessagePosition() {
+            return lastPosition.slice();
         },
         // PostQuitMessage sets a flag rather than posting. A later request replaces the exit code.
         quit(code) {
@@ -147,29 +209,25 @@ function createQueue(windows) {
                 (filter === 0 || (threadOnly ? hwnd === 0 : hwnd === filter || windows.isWindowChild(filter, hwnd))));
             if (index >= 0) {
                 const entry = messages[index];
-                if (remove) messages.splice(index, 1);
-                return entry;
-            }
-            const keyEligible = queueStatus === 0 || (queueStatus & 0x01) !== 0; // QS_KEY
-            const input = !keyEligible || threadOnly ? -1 : inputs.findIndex(({ hwnd, message }) =>
-                (allMessages || (message >= minimum && message <= maximum)) &&
-                (filter === 0 || hwnd === filter || windows.isWindowChild(filter, hwnd)));
-            if (input >= 0) {
-                const entry = inputs[input];
                 if (remove) {
-                    inputs.splice(input, 1);
-                    entry.retrieved?.();
+                    messages.splice(index, 1);
+                    lastPosition = entry.pt;
                 }
                 return entry;
             }
+            const input = threadOnly ? null : takeInput(filter, minimum, maximum, queueStatus, remove, allMessages);
+            // Resolving mouse input can post (WM_MOUSELEAVE), so look at the posted list again.
+            if (input === "posted") return this.take(filter, minimum, maximum, queueStatus, remove);
+            if (input) return input;
             if (postedEligible && quitCode !== null && messages.length === 0 && inputs.length === 0) {
-                const entry = { hwnd: 0, message: quitMessage, wParam: quitCode >>> 0, lParam: 0, time: performance.now() >>> 0 };
+                const entry = { hwnd: 0, message: quitMessage, wParam: quitCode >>> 0, lParam: 0, time: performance.now() >>> 0,
+                    pt: cursor.slice() };
                 if (remove) quitCode = null;
                 return entry;
             }
             const paintTarget = nextPaint(filter, minimum, maximum, queueStatus);
             if (paintTarget !== 0)
-                return { hwnd: paintTarget, message: 0x000f, wParam: 0, lParam: 0, time: performance.now() >>> 0 };
+                return { hwnd: paintTarget, message: 0x000f, wParam: 0, lParam: 0, time: performance.now() >>> 0, pt: cursor.slice() };
             // The Windows oracle returns timers for QS_POSTMESSAGE as well as QS_TIMER, and never
             // returns a thread timer for the thread-only (-1) filter.
             if (queueStatus !== 0 && (queueStatus & 0x18) === 0) return null;
@@ -179,7 +237,7 @@ function createQueue(windows) {
                 (filter === 0 || entry.hwnd === filter || windows.isWindowChild(filter, entry.hwnd)));
             if (!timer) return null;
             if (remove) timer.due = now + timer.period;
-            return { hwnd: timer.hwnd, message: timerMessage, wParam: timer.id, lParam: 0, time: now >>> 0 };
+            return { hwnd: timer.hwnd, message: timerMessage, wParam: timer.id, lParam: 0, time: now >>> 0, pt: cursor.slice() };
         },
         // SetTimer without a TIMERPROC. A window timer keeps its ID; a thread timer (null HWND)
         // gets a new system ID unless it names an existing thread timer.
@@ -216,16 +274,17 @@ function createQueue(windows) {
     };
 }
 
-// Native x86 MSG has seven 32-bit words. The queue records no cursor position, so pt is zero.
-export function writeMessage(memory, pointer, { hwnd, message, wParam, lParam, time }) {
+// Native x86 MSG has seven 32-bit words. pt is the cursor position the queue recorded with the
+// message (Stage 440), or zero before any mouse input.
+export function writeMessage(memory, pointer, { hwnd, message, wParam, lParam, time, pt = [0, 0] }) {
     const view = new DataView(memory.buffer);
     view.setUint32(pointer, hwnd, true);
     view.setUint32(pointer + 4, message, true);
     view.setUint32(pointer + 8, wParam, true);
     view.setInt32(pointer + 12, lParam, true);
     view.setUint32(pointer + 16, time, true);
-    view.setInt32(pointer + 20, 0, true);
-    view.setInt32(pointer + 24, 0, true);
+    view.setInt32(pointer + 20, pt[0], true);
+    view.setInt32(pointer + 24, pt[1], true);
 }
 
 // nextPaint is the window-paint source; see threadMessageQueue.
