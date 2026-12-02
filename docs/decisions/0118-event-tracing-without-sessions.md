@@ -37,6 +37,5 @@ Stage 392 records every rule above against the real advapi32.
 
 - A launch cannot be traced: a future browser trace session (for example the developer tools)
   would need its own decision to enable providers and receive events.
-- The EventPipe QCalls (`EventPipeInternal_*`) behind the same `EventSource` are runtime entries
-  with no Windows DLL to compare against. They are not registered, so a reached call raises
-  `EntryPointNotFoundException` (decision 0083) until a CoreLib-level fixture covers them.
+- The EventPipe QCalls (`EventPipeInternal_*`) behind the same `EventSource` are covered by
+  decision 0140 (Stage 481), which compares them with the CLR's own EventPipe through CoreLib.
