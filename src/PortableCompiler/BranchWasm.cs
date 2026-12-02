@@ -1775,9 +1775,9 @@ namespace PortableCompiler
                     else used = SpanWasm.FromOwner(code, used, Spill(spills, maximum, spillFlags, states[state + top], top), type, false);
                     used = Local(code, used, 0x21, target >= 0 ? target : Spill(spills, maximum, spillFlags, type, top));
                 }
-                else if (kind == NativeCharacterSpan || kind == NativeByteSpan)
+                else if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 {
-                    int viewType = kind == NativeByteSpan ? WritableByteSpan : WritableCharacterSpan;
+                    int viewType = kind == NativeByteSpan ? WritableByteSpan : kind == NativeInt32Span ? WritableInt32Span : WritableCharacterSpan;
                     used = NativeCharacterViewWasm.Create(code, used,
                         Spill(spills, maximum, spillFlags, Native, top - 1), Spill(spills, maximum, spillFlags, I32, top), viewType);
                     int destination = records[slot + 3];
@@ -1796,14 +1796,14 @@ namespace PortableCompiler
                 else if (kind == SpanAddress)
                 {
                     int type = records[slot + 3];
-                    bool bytes = type == WritableByteSpan;
-                    int location = bytes ? WritableByteLocation : CharacterLocation;
+                    int location = ElementLocationType(type);
+                    int vector = type == WritableByteSpan ? Bytes : type == WritableInt32Span ? Ints : Chars;
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
                     int index = Spill(spills, maximum, spillFlags, I32, top);
-                    if (frameShape[25] != 0) used = NativeCharacterViewWasm.ElementLocation(code, used, view, index, bytes);
+                    if (frameShape[25] != 0) used = NativeCharacterViewWasm.ElementLocation(code, used, view, index, ElementShift(type));
                     else
                     {
-                        used = SpanWasm.Address(code, used, bytes ? Bytes : Chars, view, index);
+                        used = SpanWasm.Address(code, used, vector, view, index);
                         used = Gc(code, used, 0, location); // struct.new traced location
                     }
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, location, top - 1));
@@ -1857,8 +1857,9 @@ namespace PortableCompiler
                     int type = records[slot + 3];
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
                     int index = Spill(spills, maximum, spillFlags, I32, top);
-                    used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span || type == WritableByteSpan)
-                        ? NativeCharacterViewWasm.Read(code, used, view, index, type == WritableByteSpan)
+                    used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span ||
+                        type == WritableByteSpan || type == WritableInt32Span)
+                        ? NativeCharacterViewWasm.Read(code, used, view, index, ElementShift(type))
                         : SpanWasm.Read(code, used, operand, view, index);
                     if (type == ReadOnlyInt16Span) code[used++] = 0xc1; // i32.extend16_s
                     int resultType = type == ObjectSpan ? ObjectReference : type == ReadOnlyInt64Span ? I64 : I32;
@@ -1913,16 +1914,18 @@ namespace PortableCompiler
                     int type = states[state + top];
                     int address = Spill(spills, maximum, spillFlags, type, top);
                     bool packed = IsPacked16ReadLocation(type);
-                    bool nativeBytes = frameShape[25] != 0 && type == WritableByteLocation;
+                    bool nativeBytes = frameShape[25] != 0 && (type == WritableByteLocation || type == Int32Location);
                     if (frameShape[25] != 0 && packed)
                         used = NativeCharacterViewWasm.ReadLocation(code, used, address);
                     else if (nativeBytes)
                     {
-                        // #273: a null owner is a native byte view's location (NumberBuffer digits).
+                        // #273: a null owner is a native byte or Int32 view's location (NumberBuffer digits,
+                        // NumberToStringFormat's stackalloc int[4]).
+                        bool ints = type == Int32Location;
                         used = NativeCharacterViewWasm.OpenByteLocation(code, used, address, I32);
-                        used = LinearMemoryWasm.Load(code, used, 0x47); // ldind.u1
+                        used = LinearMemoryWasm.Load(code, used, ints ? 0x4a : 0x47); // ldind.i4 or ldind.u1
                         code[used++] = 0x05;
-                        used = ValueFieldProjectionWasm.Read(code, used, frameShape[7], address, Bytes, type, projections);
+                        used = ValueFieldProjectionWasm.Read(code, used, frameShape[7], address, ints ? Ints : Bytes, type, projections);
                         code[used++] = 0x0b;
                     }
                     else if (packed || type == BooleanLocation || type == StaticByteLocation || type == WritableByteLocation ||
@@ -1951,13 +1954,14 @@ namespace PortableCompiler
                     int source = Spill(spills, maximum, spillFlags, value, top);
                     if (frameShape[25] != 0 && IsPacked16Location(type))
                         used = NativeCharacterViewWasm.WriteLocation(code, used, address, source);
-                    else if (frameShape[25] != 0 && type == WritableByteLocation)
+                    else if (frameShape[25] != 0 && (type == WritableByteLocation || type == Int32Location))
                     {
-                        // #273: a null owner is a native byte view's location (NumberBuffer digits).
+                        // #273: a null owner is a native byte or Int32 view's location.
+                        bool ints = type == Int32Location;
                         used = NativeCharacterViewWasm.OpenByteLocation(code, used, address, Void);
-                        used = LinearMemoryWasm.Store(code, Local(code, used, 0x20, source), 0x52); // stind.i1
+                        used = LinearMemoryWasm.Store(code, Local(code, used, 0x20, source), ints ? 0x54 : 0x52); // stind.i4 or stind.i1
                         code[used++] = 0x05;
-                        used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, Bytes, type, projections);
+                        used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, ints ? Ints : Bytes, type, projections);
                         code[used++] = 0x0b;
                     }
                     else if (IsPacked16Location(type) || type == BooleanLocation || type == WritableByteLocation ||

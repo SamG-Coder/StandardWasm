@@ -135,10 +135,11 @@ namespace PortableCompiler
                 // instance void .ctor(!0[], int32, int32).
                 bool ranged = size == 8 && U32(image, (uint)start) == 0x1d010320 &&
                     U32(image, (uint)(start + 4)) == 0x08080013;
+                bool native = size == 6 && U32(image, (uint)start) == 0x0f010220 && U16(image, (uint)(start + 4)) == 0x0801;
                 if (type == WritableByteSpan)
                     // #273: instance void .ctor(void*, int) gives a native byte view, as for characters.
-                    return ranged ? BranchIl.WritableByteArraySpan : size == 6 && U32(image, (uint)start) == 0x0f010220 &&
-                        U16(image, (uint)(start + 4)) == 0x0801 ? BranchIl.NativeByteSpan : 0;
+                    return ranged ? BranchIl.WritableByteArraySpan : native ? BranchIl.NativeByteSpan : 0;
+                if (type == WritableInt32Span) return native ? BranchIl.NativeInt32Span : 0;
                 if (type == ReadOnlyByteSpan && ranged) return BranchIl.ReadOnlyByteArraySpan;
                 // instance void .ctor(void*, int).
                 if (type == WritableCharacterSpan && size == 6 && U32(image, (uint)start) == 0x0f010220 &&

@@ -171,6 +171,9 @@ namespace PortableCompiler
                     return WritableCharacterSpan;
                 if (type == ReadOnlyByteSpan && SpanMetadata.IsDefinition(image, layout, heaps, head[0], writable: true))
                     return WritableByteSpan;
+                // #273: Span<int>, for example NumberToStringFormat's stackalloc int[4].
+                if (type == ReadOnlyInt32Span && SpanMetadata.IsDefinition(image, layout, heaps, head[0], writable: true))
+                    return WritableInt32Span;
             }
             if (head[1] == 0x12 && count == 2 && arguments[0] == GenericScalar.Key(3) &&
                 arguments[1] == GenericScalar.Key(0x18) &&

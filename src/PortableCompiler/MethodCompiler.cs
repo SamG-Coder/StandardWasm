@@ -1725,7 +1725,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.InvalidCast;
                             else if (kind == BranchIl.CombineHandler || kind == BranchIl.RemoveHandler)
                                 tags = ExceptionTypes.Argument; // decision 0092: mismatched nominal types
-                            else if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan || kind == BranchIl.SpanSlice ||
+                            else if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan ||
+                                kind == BranchIl.NativeInt32Span || kind == BranchIl.SpanSlice ||
                                 kind == BranchIl.WritableByteArraySpan || kind == BranchIl.ReadOnlyByteArraySpan ||
                                 kind == BranchIl.StringAsSpan && operation != 0)
                                 tags = ExceptionTypes.ArgumentOutOfRange;
@@ -3553,7 +3554,7 @@ namespace PortableCompiler
                     records[slot + 1] = empty;
                     continue;
                 }
-                if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan)
+                if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan || kind == BranchIl.NativeInt32Span)
                 {
                     hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                     continue;
@@ -3832,7 +3833,8 @@ namespace PortableCompiler
                         }
                         int span = SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps,
                             owner, member, context, methodArguments, objects, opcode == 0x73);
-                        if ((span == BranchIl.NativeCharacterSpan || span == BranchIl.NativeByteSpan) && opcode == 0x73)
+                        if ((span == BranchIl.NativeCharacterSpan || span == BranchIl.NativeByteSpan ||
+                            span == BranchIl.NativeInt32Span) && opcode == 0x73)
                         {
                             records[slot] = span;
                             records[slot + 3] = 0;

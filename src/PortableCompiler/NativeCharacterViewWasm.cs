@@ -21,31 +21,34 @@ namespace PortableCompiler
             return Gc(code, used, 0, type);
         }
 
-        internal static int ElementLocation(byte[] code, int used, int view, int index, bool bytes = false)
+        // shift is log2 of the element size: 0 for bytes, 1 for characters, 2 for Int32.
+        internal static int ElementLocation(byte[] code, int used, int view, int index, int shift = 1)
         {
-            int location = bytes ? WritableByteLocation : CharacterLocation;
+            int location = shift == 0 ? WritableByteLocation : shift == 2 ? Int32Location : CharacterLocation;
             used = OpenAccess(code, used, view, index, location);
             used = NullOwner(code, used);
-            used = LinearAddress(code, used, view, index, bytes);
+            used = LinearAddress(code, used, view, index, shift);
             used = Gc(code, used, 0, location);
             code[used++] = 0x05; // else: owning array and element index
-            used = SpanWasm.CheckedArrayAddress(code, used, bytes ? Bytes : Chars, view, index);
+            used = SpanWasm.CheckedArrayAddress(code, used, Vector(shift), view, index);
             used = Gc(code, used, 0, location);
             code[used++] = 0x0b;
             return used;
         }
 
-        internal static int Read(byte[] code, int used, int view, int index, bool bytes = false)
+        internal static int Read(byte[] code, int used, int view, int index, int shift = 1)
         {
             used = OpenAccess(code, used, view, index, I32);
             // Reuse the consumed index local to hold the address across the null check.
-            used = LinearAddress(code, used, view, index, bytes);
+            used = LinearAddress(code, used, view, index, shift);
             used = Local(code, used, 0x21, index);
             used = LinearMemoryWasm.GuardNull(code, used, index);
-            used = LinearMemoryWasm.Load(code, Local(code, used, 0x20, index), bytes ? 0x47 : 0x49); // ldind.u1 or ldind.u2
+            // ldind.u1, ldind.u2 or ldind.i4
+            used = LinearMemoryWasm.Load(code, Local(code, used, 0x20, index), shift == 0 ? 0x47 : shift == 2 ? 0x4a : 0x49);
             code[used++] = 0x05;
-            used = SpanWasm.CheckedArrayAddress(code, used, bytes ? Bytes : Chars, view, index);
-            used = Gc(code, used, 0x0d, bytes ? Bytes : Chars);
+            used = SpanWasm.CheckedArrayAddress(code, used, Vector(shift), view, index);
+            // Int32 elements are unpacked (array.get); bytes and characters are packed (array.get_u).
+            used = Gc(code, used, shift == 2 ? 0x0b : 0x0d, Vector(shift));
             code[used++] = 0x0b;
             return used;
         }
@@ -93,7 +96,7 @@ namespace PortableCompiler
             return used;
         }
 
-        // A byte location read or write: linear memory for a null owner, otherwise the existing
+        // A byte or Int32 location read or write: linear memory for a null owner, otherwise the existing
         // array-backed access, which the caller emits between Open/Else and End.
         internal static int OpenByteLocation(byte[] code, int used, int location, int type) =>
             OpenLocation(code, used, location, type);
@@ -134,6 +137,8 @@ namespace PortableCompiler
             return used;
         }
 
+        private static int Vector(int shift) => shift == 0 ? Bytes : shift == 2 ? Ints : Chars;
+
         private static int NullOwner(byte[] code, int used)
         {
             code[used++] = 0xd0; // ref.null eq
@@ -141,13 +146,13 @@ namespace PortableCompiler
             return used;
         }
 
-        internal static int LinearAddress(byte[] code, int used, int view, int index, bool bytes = false)
+        internal static int LinearAddress(byte[] code, int used, int view, int index, int shift = 1)
         {
             used = SpanWasm.LoadField(code, used, view, 1);
             used = Local(code, used, 0x20, index);
-            if (!bytes)
+            if (shift != 0)
             {
-                used = Const(code, used, 1);
+                used = Const(code, used, shift);
                 code[used++] = 0x74; // i32.shl
             }
             code[used++] = 0x6a; // i32.add

@@ -94,19 +94,23 @@ namespace PortableCompiler
                     return 1;
                 }
             }
-            if (!field && spanType == SignatureTypes.WritableCharacterSpan && records[call] == Load &&
+            // ldloca span; pointer; length; call .ctor(void*, int): a native view stored to the local.
+            // #273: byte and Int32 views (NativeByteSpan, NativeInt32Span) take the same form.
+            if (!field && (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.WritableByteSpan ||
+                spanType == SignatureTypes.WritableInt32Span) && records[call] == Load &&
                 SignatureTypes.IsNativeInteger(frame[records[call + 1]]))
             {
                 int size = Next(records, call, clauses);
                 if (size >= 0 && (records[size] == Constant || records[size] == Load))
                 {
                     int constructor = Next(records, size, clauses);
-                    if (constructor >= 0 && IsDirectMemberCall(records, constructor) &&
-                        SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
-                            context, methodArguments, objects, constructor: true) == NativeCharacterSpan)
+                    int native = constructor >= 0 && IsDirectMemberCall(records, constructor)
+                        ? SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
+                            context, methodArguments, objects, constructor: true) : 0;
+                    if (native == NativeCharacterSpan || native == NativeByteSpan || native == NativeInt32Span)
                     {
                         records[address] = Nop;
-                        records[constructor] = NativeCharacterSpan;
+                        records[constructor] = native;
                         records[constructor + 3] = records[address + 1] + 1;
                         hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                         return 1;

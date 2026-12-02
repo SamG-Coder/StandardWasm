@@ -410,10 +410,10 @@ namespace PortableCompiler
                 return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan :
                     kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan) : depth - 1;
             }
-            if (kind == NativeCharacterSpan || kind == NativeByteSpan)
+            if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32
-                    ? extra == 0 ? Push(stack, allocated, depth - 2,
-                        kind == NativeByteSpan ? WritableByteSpan : WritableCharacterSpan) : depth - 2 : -2;
+                    ? extra == 0 ? Push(stack, allocated, depth - 2, kind == NativeByteSpan ? WritableByteSpan :
+                        kind == NativeInt32Span ? WritableInt32Span : WritableCharacterSpan) : depth - 2 : -2;
             if (kind == SpanAsReadOnly)
             {
                 bool signed = extra == ReadOnlyInt16Span;
@@ -424,7 +424,7 @@ namespace PortableCompiler
                 return Match(stack, depth, WritableByteSpan) ? Push(stack, allocated, depth - 1, ReadOnlyByteSpan) : -2;
             if (kind == SpanAddress)
                 return IsWritableSpan(extra) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
-                    ? Push(stack, allocated, depth - 2, extra == WritableByteSpan ? WritableByteLocation : CharacterLocation) : -2;
+                    ? Push(stack, allocated, depth - 2, ElementLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == ArrayClear)
