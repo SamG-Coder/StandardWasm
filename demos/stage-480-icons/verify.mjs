@@ -6,6 +6,10 @@ await runGdiPlusStage({
     stage: "stage-480-icons",
     fixture: "Fixture",
     assemblyFile: "IconFixture.dll",
+    // GetIconInfo's 1-bpp mask bitmap waits for lane D's gdi.createMonochromeBitmap (requested on #329).
+    browserExpected: {
+        IconInfoBitmaps: "threw Error: StandardWasm user32!GetIconInfo: the 1-bpp mask bitmap needs lane D's gdi.createMonochromeBitmap"
+    },
     summary: "CreateIconFromResourceEx for 1/4/8/24/32-bpp icon and cursor images, DrawIconEx in DI_IMAGE, DI_MASK and " +
         "DI_NORMAL (AND/XOR and alpha icons), stretching, origins and clips, icon lifetime and shared system cursors, " +
         "CopyImage and GdipCreateBitmapFromHICON"

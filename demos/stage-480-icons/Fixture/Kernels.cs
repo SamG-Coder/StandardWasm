@@ -150,5 +150,34 @@ namespace GdiFixture
             Stop();
             return result;
         }
+        public static long IconInfoBitmaps()
+        {
+            long result = 0;
+            IconInfo info;
+            BitmapObject bitmap;
+            int* pixels = stackalloc int[16];
+            IntPtr dc = Gdi.CreateCompatibleDC(IntPtr.Zero);
+            for (int k = 0; k < 3; k++)
+            {
+                IntPtr icon = k == 0 ? Make(32, false, true) : k == 1 ? Make(8, false, false) : Make(32, true, true);
+                result = Mix(result, GetIconInfo(icon, &info));
+                result = Mix(result, Mix(Mix(info.Icon, info.HotspotX), info.HotspotY));
+                result = Mix(result, Gdi.GetObject(info.Mask, sizeof(BitmapObject), &bitmap));
+                result = Mix(result, Mix(Mix(Mix(bitmap.Width, bitmap.Height), bitmap.BitsPixel), bitmap.Planes));
+                result = Mix(result, Gdi.GetObject(info.Color, sizeof(BitmapObject), &bitmap));
+                result = Mix(result, Mix(Mix(Mix(bitmap.Width, bitmap.Height), bitmap.BitsPixel), bitmap.Planes));
+                BitmapInfoHeader header = new BitmapInfoHeader { Size = 40, Width = 4, Height = -4, Planes = 1, BitCount = 32 };
+                result = Mix(result, Gdi.GetDIBits(dc, info.Color, 0, 4, pixels, &header, 0));
+                for (int i = 0; i < 16; i++) result = Mix(result, pixels[i]);
+                BitmapInfoHeader maskHeader = new BitmapInfoHeader { Size = 40, Width = 4, Height = -4, Planes = 1, BitCount = 32 };
+                result = Mix(result, Gdi.GetDIBits(dc, info.Mask, 0, 4, pixels, &maskHeader, 0));
+                for (int i = 0; i < 16; i++) result = Mix(result, pixels[i]);
+                result = Mix(result, Gdi.DeleteObject(info.Mask));
+                result = Mix(result, Gdi.DeleteObject(info.Color));
+                DestroyIcon(icon);
+            }
+            Gdi.DeleteDC(dc);
+            return result;
+        }
     }
 }
