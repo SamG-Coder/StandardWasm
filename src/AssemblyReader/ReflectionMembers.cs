@@ -6,7 +6,8 @@ namespace PeLibrary
     internal static class ReflectionMembers
     {
         internal const int TypeModule = 1, TypeAssembly = 2, ModuleAssembly = 3, ModuleName = 4,
-            ResourceStream = 5, ExecutingAssembly = 6, TypeName = 7, TypeNamespace = 8, AssemblyGetType = 9;
+            ResourceStream = 5, ExecutingAssembly = 6, TypeName = 7, TypeNamespace = 8, AssemblyGetType = 9,
+            TypeFullName = 10;
 
         internal const int EntryGetter = 1, EntrySetter = 2, MonoEntryLeaf = 3;
 
@@ -76,7 +77,7 @@ namespace PeLibrary
         private static bool TypeLookupFlags(byte[] image, int start, int end) =>
             end - start == 3 && image[start] == 0x0e && image[start + 1] == 2 && image[start + 2] == 2;
 
-        internal static bool IsTypeText(int member) => member == TypeName || member == TypeNamespace;
+        internal static bool IsTypeText(int member) => member == TypeName || member == TypeNamespace || member == TypeFullName;
 
         internal static bool IsCoreTypeAssemblyGetter(byte[] image, int[] heaps, int[] layout, int row)
         {
@@ -97,6 +98,7 @@ namespace PeLibrary
             if ((MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x450) != 0x440) return 0;
             uint name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
             int kind = MatchesAscii(image, heaps, name, "get_Namespace") ? TypeNamespace :
+                MatchesAscii(image, heaps, name, "get_FullName") ? TypeFullName :
                 MatchesAscii(image, heaps, name, "get_Name") ? TypeName : 0;
             if (kind == 0) return 0;
             var counts = new int[45];
@@ -174,6 +176,11 @@ namespace PeLibrary
             else if (owner == Type && MatchesAscii(image, heaps, name, "get_Namespace"))
             {
                 kind = TypeNamespace;
+                result = String;
+            }
+            else if (owner == Type && MatchesAscii(image, heaps, name, "get_FullName"))
+            {
+                kind = TypeFullName;
                 result = String;
             }
             else if (owner == Module && Named(image, heap, length, name, 8, 0x5f746567, 0x656d614e, 0)) // get_Name

@@ -443,12 +443,14 @@ namespace PortableCompiler
                 }
                 else if (kind == RuntimeTypeDisplayName || kind == ReadReflection && PeLibrary.ReflectionMembers.IsTypeText(operand))
                 {
-                    int receiver = Spill(spills, maximum, spillFlags, PeLibrary.RuntimeTypeMetadata.Type, top);
+                    // A Type-class receiver shares the descriptor's eqref representation (decision 0110).
+                    int receiver = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = GuardNull(code, used, receiver);
                     used = Local(code, used, 0x20, receiver);
                     code[used++] = 0x10;
                     int form = kind == RuntimeTypeDisplayName ? RuntimeTypeNames.Display :
-                        operand == PeLibrary.ReflectionMembers.TypeName ? RuntimeTypeNames.Simple : RuntimeTypeNames.Namespace;
+                        operand == PeLibrary.ReflectionMembers.TypeName ? RuntimeTypeNames.Simple :
+                        operand == PeLibrary.ReflectionMembers.TypeFullName ? RuntimeTypeNames.FullName : RuntimeTypeNames.Namespace;
                     int[] fixups = reflection.TypeTextFixups(form);
                     used = WasmIndexFixups.Write(code, used, frameShape[7], fixups);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, String, top));
@@ -762,14 +764,24 @@ namespace PortableCompiler
                     int first = depth - arity;
                     for (int i = 0; i < arity; i++)
                     {
-                        int source = states[state + first + i];
-                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, first + i), source, signatures[shape + 1 + i]);
+                        int source = states[state + first + i], target = signatures[shape + 1 + i];
+                        int spill = Spill(spills, maximum, spillFlags, source, first + i);
+                        if (IsNativeWordValue(objects, target))
+                        {
+                            // Decision 0107: a one-word wrapper crosses as its field. A null
+                            // representation is the default value, whose field is zero.
+                            used = ValueFieldsWasm.Materialize(code, used, target, spill);
+                            used = Gc(code, used, 2, target); // struct.get
+                            code[used++] = 0;
+                        }
+                        else used = LoadOperand(code, used, spill, source, target);
                     }
                     code[used++] = 0x10;
                     used = WasmBinary.Unsigned(code, used, records[slot + 3]);
                     int returned = signatures[shape];
                     if (returned != Void)
                     {
+                        if (IsNativeWordValue(objects, returned)) used = Gc(code, used, 0, returned); // struct.new
                         used = NormalizeSlot(code, used, returned);
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
                     }
@@ -2678,6 +2690,11 @@ namespace PortableCompiler
             code[used++] = StackSpillWasm.NullRef;
             return used;
         }
+
+        // A by-value native import operand that is a GC struct wrapper (decision 0107), as
+        // opposed to a scalar, an enum lowered to its integer, or a pointer.
+        private static bool IsNativeWordValue(int[] objects, int type) =>
+            type >= FirstClass && IsValueType(objects, type);
 
         internal static int NormalizeSlot(byte[] code, int used, int type)
         {

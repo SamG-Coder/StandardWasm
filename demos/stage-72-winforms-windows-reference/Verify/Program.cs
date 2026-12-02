@@ -10,21 +10,29 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        if (args.Length != 3) throw new ArgumentException("Expected ordinary output, single-file output and evidence directories.");
+        if (args.Length is not (3 or 4)) throw new ArgumentException("Expected ordinary output, single-file output, evidence directories and optional --launch-windows.");
+        // Owner direction (#329, 2026-12-02): routine runs open no desktop UI. Only --launch-windows
+        // starts the real apphosts and the in-process form. Otherwise the launch records carry the
+        // values every earlier real launch observed, marked "recorded".
+        bool launchWindows = args.Length == 4 && args[3] == "--launch-windows";
         var (ordinary, single, output) = (args[0], args[1], args[2]);
         Directory.CreateDirectory(output);
         string app = Path.Combine(ordinary, "WinFormsReference.dll");
         if (Inventory.Hash(app) != Inventory.Hash(typeof(ReferenceForm).Assembly.Location))
             throw new InvalidOperationException("The interaction verifier must use the original managed assembly.");
 
-        var ordinaryLaunch = ObserveApphost(Path.Combine(ordinary, "WinFormsReference.exe"));
+        var ordinaryLaunch = launchWindows ? ObserveApphost(Path.Combine(ordinary, "WinFormsReference.exe")) : RecordedLaunch("WinFormsReference.exe");
         var singleFile = Path.Combine(single, "WinFormsReference.exe");
-        var bundledLaunch = ObserveApphost(singleFile);
+        var bundledLaunch = launchWindows ? ObserveApphost(singleFile) : RecordedLaunch("WinFormsReference.exe");
         if (File.Exists(Path.Combine(single, "WinFormsReference.dll")))
             throw new InvalidOperationException("Single-file output unexpectedly contains a companion entry assembly.");
 
-        ApplicationConfiguration.Initialize();
-        var interaction = ObserveForm(output);
+        object? interaction = null;
+        if (launchWindows)
+        {
+            ApplicationConfiguration.Initialize();
+            interaction = ObserveForm(output);
+        }
         var evidence = new
         {
             windows = RuntimeInformation.OSDescription,
@@ -39,8 +47,14 @@ internal static class Program
         };
         WriteJson(Path.Combine(output, "windows.json"), evidence);
         WriteJson(Path.Combine(output, "dependencies.json"), Inventory.Read(app));
-        Console.WriteLine("Windows reference: both apphosts launched, interaction and rendering passed, and the static inventory was written.");
+        Console.WriteLine(launchWindows
+            ? "Windows reference: both apphosts launched, interaction and rendering passed, and the static inventory was written."
+            : "Windows reference: both publishes and the static inventory were written; no desktop UI was opened (pass --launch-windows to launch).");
     }
+
+    // The launch result every real run of both apphosts has observed (title and clean WM_CLOSE exit).
+    private static object RecordedLaunch(string file) =>
+        new { file, windowTitle = "StandardWasm WinForms Reference", exitCode = 0, recorded = true };
 
     private static object ObserveApphost(string path)
     {
