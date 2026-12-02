@@ -24,8 +24,34 @@
 // and LR_* load flags.
 
 import { systemCursorHandle } from "./window-cursor.mjs";
+import systemIconSnapshot from "./system-icons.json" with { type: "json" };
 
-const invalidCursorHandle = 1402, invalidParameter = 87;
+const invalidCursorHandle = 1402, invalidParameter = 87, resourceTypeNotFound = 1813;
+const LR_LOADFROMFILE = 0x0010, LR_SHARED = 0x8000;
+
+// The shared system icons (IDI_APPLICATION..IDI_SHIELD, 32512..32518) as Windows 11 returns them
+// from LoadIconW(NULL, id): 32x32, 32-bpp, plus the resource frames DrawIconEx uses at 16, 24 and
+// 48 pixels, captured by tools/SystemIconSnapshot (Stage 483).
+const decodeBase64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+function systemIconImage(id) {
+    const entry = systemIconSnapshot.icons[String(id)];
+    if (!entry) return undefined;
+    const icon = decodeSnapshotImage(entry.image);
+    icon.shared = true;
+    icon.frames = new Map(Object.entries(entry.frames).map(([size, frame]) => [Number(size), decodeSnapshotImage(frame)]));
+    return icon;
+}
+function decodeSnapshotImage(entry) {
+    const bytes = decodeBase64(entry.pixels), rows = decodeBase64(entry.mask);
+    const view = new DataView(bytes.buffer);
+    const pixels = Uint32Array.from({ length: entry.width * entry.height }, (_, i) => view.getUint32(4 * i, true));
+    const mask = Uint8Array.from({ length: entry.width * entry.height }, (_, i) => {
+        const x = i % entry.width, y = Math.floor(i / entry.width);
+        return (rows[y * entry.maskWidthBytes + (x >> 3)] >> (7 - (x & 7))) & 1;
+    });
+    return { width: entry.width, height: entry.height, pixels, mask, alpha: pixels.some(p => p >>> 24 !== 0), isIcon: true,
+        hotspot: entry.hotspot };
+}
 const DI_MASK = 1, DI_IMAGE = 2, DI_DEFAULTSIZE = 8;
 const SRCCOPY = 0x00cc0020, SRCAND = 0x008800c6, SRCINVERT = 0x00660046;
 const IMAGE_BITMAP = 0, IMAGE_ICON = 1, IMAGE_CURSOR = 2;
@@ -186,6 +212,14 @@ export function createIconHost({ gdi, systemMetric = () => defaultIconSize } = {
             if ((flags & (DI_MASK | DI_IMAGE)) === 0) return 1;
             const width = cx || (flags & DI_DEFAULTSIZE ? systemMetric(11) : icon.width);
             const height = cy || (flags & DI_DEFAULTSIZE ? systemMetric(12) : icon.height);
+            // A system icon keeps its resource: at another size DrawIconEx draws that size's own
+            // frame (measured at 16 pixels, Stage 483) rather than stretching the 32-pixel image.
+            if (icon.frames && (width !== icon.width || height !== icon.height)) {
+                const frame = width === height ? icon.frames.get(width) : undefined;
+                if (!frame) throw Error("StandardWasm user32!DrawIconEx: drawing a system icon at " + width + "x" + height +
+                    " (Windows resamples its resource frames) is not implemented");
+                return drawIcon(state, hdc, x, y, frame, width, height, flags);
+            }
             return drawIcon(state, hdc, x, y, icon, width, height, flags);
         },
         CopyImage(state, handle, type, cx, cy, flags) {
@@ -200,15 +234,88 @@ export function createIconHost({ gdi, systemMetric = () => defaultIconSize } = {
             if ((cx && cx !== icon.width) || (cy && cy !== icon.height))
                 throw Error("StandardWasm user32!CopyImage: resampling icons is not implemented");
             if (flags & ~LR_COPYDELETEORG) throw Error("StandardWasm user32!CopyImage: flags 0x" + (flags >>> 0).toString(16) + " are not implemented");
-            const copy = mint({ ...icon, pixels: icon.pixels.slice(), mask: icon.mask.slice() });
-            if (flags & LR_COPYDELETEORG) icons.delete(handle >>> 0);
+            const copy = mint({ ...icon, shared: false, frames: undefined, pixels: icon.pixels.slice(), mask: icon.mask.slice() });
+            if ((flags & LR_COPYDELETEORG) && !icon.shared) icons.delete(handle >>> 0);
             return copy;
+        },
+        // System icons (decision 0139 addendum, Stage 483). LoadIconW(NULL, IDI_*) returns one
+        // shared 32x32 icon per id; an unknown id or a string name fails with
+        // ERROR_RESOURCE_TYPE_NOT_FOUND. LoadImageW(NULL, ...) returns the same shared icon,
+        // whatever size is asked, but only with LR_SHARED.
+        LoadIconW(state, instance, name) {
+            if ((instance >>> 0) !== 0)
+                throw Error("StandardWasm user32!LoadIconW: icon resources of a module are not implemented (#417 part B)");
+            return sharedSystemIcon(state, name);
+        },
+        LoadImageW(state, instance, name, type, cx, cy, flags) {
+            if (type !== IMAGE_ICON) throw Error("StandardWasm user32!LoadImageW: image type " + type + " is not implemented");
+            if (flags & LR_LOADFROMFILE) throw Error("StandardWasm user32!LoadImageW: LR_LOADFROMFILE is not implemented");
+            if ((instance >>> 0) !== 0)
+                throw Error("StandardWasm user32!LoadImageW: icon resources of a module are not implemented (#417 part B)");
+            if (!(flags & LR_SHARED)) { state.system = resourceTypeNotFound; return 0; }
+            return sharedSystemIcon(state, name);
+        },
+        // Picks an RT_ICON id from an RT_GROUP_ICON directory (GRPICONDIR) as Windows does,
+        // fitted to every Stage 483 probe:
+        //   - The target size is cx x cy. Zero means SM_CXICON/SM_CYICON (32) with LR_DEFAULTSIZE,
+        //     and the first entry's size without it.
+        //   - Size cost per axis: larger entries cost their excess, smaller ones twice their
+        //     shortfall. The lowest total wins; ties keep the earlier entry.
+        //   - Among entries with that cost, LR_MONOCHROME takes the lowest bit depth; otherwise
+        //     the highest depth up to 32. A zero wBitCount means log2(bColorCount), or 8 with no
+        //     color count.
+        LookupIconIdFromDirectoryEx(state, directory, isIcon, cx, cy, flags) {
+            return lookupIconId(state, "LookupIconIdFromDirectoryEx", directory, isIcon, cx, cy, flags);
+        },
+        LookupIconIdFromDirectory(state, directory, isIcon) {
+            return lookupIconId(state, "LookupIconIdFromDirectory", directory, isIcon, 0, 0, 0);
         },
         DestroyIcon(state, handle) { return destroy(state, handle); },
         DestroyCursor(state, handle) { return destroy(state, handle); }
     };
 
+    function lookupIconId(state, entry, directory, isIcon, cx, cy, flags) {
+        if (!isIcon) throw Error("StandardWasm user32!" + entry + ": cursor directories (RT_GROUP_CURSOR) are not implemented");
+        const header = view(state, entry, directory, 6);
+        const count = header.getUint16(4, true);
+        if (header.getUint16(2, true) !== 1 || count === 0) { state.system = invalidParameter; return 0; }
+        const data = view(state, entry, directory, 6 + 14 * count);
+        const entries = Array.from({ length: count }, (_, i) => {
+            const at = 6 + 14 * i;
+            const width = data.getUint8(at) || 256, height = data.getUint8(at + 1) || 256, colors = data.getUint8(at + 2);
+            const bits = data.getUint16(at + 6, true) || (colors ? Math.ceil(Math.log2(colors)) : 8);
+            return { width, height, bits, id: data.getUint16(at + 12, true) };
+        });
+        const targetWidth = cx || (flags & 0x40 ? systemMetric(11) : entries[0].width);
+        const targetHeight = cy || (flags & 0x40 ? systemMetric(12) : entries[0].height);
+        const cost = (size, target) => size < target ? 2 * (target - size) : size - target;
+        const sizeCost = e => cost(e.width, targetWidth) + cost(e.height, targetHeight);
+        const best = Math.min(...entries.map(sizeCost));
+        let pick = null, pickCost = Infinity;
+        for (const e of entries) {
+            if (sizeCost(e) !== best) continue;
+            const colorCost = flags & 1 ? e.bits : e.bits <= 32 ? 32 - e.bits : 1000 + e.bits;
+            if (colorCost < pickCost) { pick = e; pickCost = colorCost; }
+        }
+        return pick.id;
+    }
+
+    const systemIcons = new Map();
+    function sharedSystemIcon(state, name) {
+        const id = name >>> 0;
+        let handle = systemIcons.get(id);
+        if (!handle) {
+            const image = id <= 0xffff ? systemIconImage(id) : undefined;
+            if (!image) { state.system = resourceTypeNotFound; return 0; }
+            handle = mint(image);
+            systemIcons.set(id, handle);
+        }
+        return handle;
+    }
+
     function destroy(state, handle) {
+        // Shared icons are never destroyed; the call still succeeds.
+        if (icons.get(handle >>> 0)?.shared) return 1;
         if (icons.delete(handle >>> 0)) return 1;
         // Shared system cursors are never destroyed; the call still succeeds.
         if (isSystemCursor(handle)) return 1;
