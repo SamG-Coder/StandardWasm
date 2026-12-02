@@ -11,6 +11,12 @@ namespace PortableCompiler
         // Generic arguments can re-enter reservation through ordinary type
         // binding. The shared depth bounds that path and direct inheritance.
         internal int LayoutDepth;
+        // A class whose generic base names the class itself (CRTP: `NameInfo : ConcurrentSetItem<K,
+        // NameInfo>`, or `Node<T> : Item<Node<T>>`). The base is reserved first, so a top-level self
+        // argument is a unique placeholder until the class has its own ID (BundleLayouts).
+        // SelfPlaceholder: -1 armed before the base read, 0 none, else the placeholder in use.
+        internal int SelfBaseOwner = -1, SelfBaseRow, SelfBaseArity, SelfPlaceholder, SelfPlaceholders;
+        internal int[] SelfBaseIdentity; // Base definition (owner, row) and arguments, placeholder included.
         internal readonly RuntimeTypeFields TypeFields = new RuntimeTypeFields();
         internal int ArrayCopyProfile; // Lazily bound to the linked CoreLib.
         internal int Vector128Layout; // Lazily proved against the chosen CoreLib image.
