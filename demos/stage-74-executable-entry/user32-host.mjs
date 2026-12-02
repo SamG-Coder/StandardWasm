@@ -4,6 +4,7 @@ import { createActivationRegistry, defaultActivationMessage } from "./window-act
 import { createSystemMetricsRegistry } from "./system-metrics.mjs";
 import { createCursorRegistry } from "./window-cursor.mjs";
 import { createWindowGeometry } from "./window-geometry.mjs";
+import { createWindowShow } from "./window-show.mjs";
 import { threadMessageQueue, writeMessage } from "./window-messages.mjs";
 import { createDefaultWindowProcedure } from "./window-state.mjs";
 
@@ -116,6 +117,7 @@ export function createUser32Registry(windows) {
     let creationDefaults;
     const setError = state => error => { state.system = error; };
     const mouse = mouseState(windows);
+    const show = createWindowShow(windows);
     return {
         ...geometry.entries,
         // Stage 440: mouse capture and tracking, coordinates, cursors and the mouse metrics.
@@ -124,6 +126,12 @@ export function createUser32Registry(windows) {
         ...createSystemMetricsRegistry(),
         // Stage 441: the foreground state.
         ...createActivationRegistry(windows),
+        // Stage 442: ShowWindow, and SetWindowPos with SWP_SHOWWINDOW/SWP_HIDEWINDOW.
+        ...show.entries,
+        "user32!SetWindowPos"(state, hwnd, after, x, y, width, height, flags) {
+            if (show.handlesSetWindowPos(flags)) return show.setWindowPosVisibility(state, hwnd, flags);
+            return geometry.entries["user32!SetWindowPos"](state, hwnd, after, x, y, width, height, flags);
+        },
 
         // The window-queue handle entries also have dedicated Stage 74 bindings. WinForms' own
         // CsWin32 declarations (for example SetActiveWindow without SetLastError capture) reach
@@ -151,7 +159,8 @@ export function createUser32Registry(windows) {
                 if (mouseResult !== undefined) return mouseResult;
                 const activation = defaultActivationMessage(windows, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
                 if (activation !== undefined) return activation;
-
+                const shown = show.defaultMessage(message >>> 0);
+                if (shown !== undefined) return shown;
             }
             creationDefaults ??= createDefaultWindowProcedure(state.memory, windows);
             return creationDefaults(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
