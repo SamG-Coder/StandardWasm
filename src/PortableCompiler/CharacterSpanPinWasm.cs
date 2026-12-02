@@ -36,7 +36,7 @@ namespace PortableCompiler
 
             used = Local(code, SpanWasm.Length(code, used, view), 0x22, length);
             used = Const(code, used, 1);
-            code[used++] = 0x6a; // one extra zero unit
+            code[used++] = 0x6a; // one extra unit, zero because StackAllocationWasm.Allocate memory.fills the block
             used = Const(code, used, 1);
             code[used++] = 0x74; // i32.shl: two bytes per unit
             used = Local(code, used, 0x21, index); // the index local holds the byte size until the copy
