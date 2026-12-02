@@ -16,7 +16,9 @@ self.addEventListener("message", async ({ data }) => {
         // Workers do not expose the top-level window's display information.
         const { displayCapabilities, ...selection } = data;
         const onWinEvent = event => self.postMessage({ winEvent: event });
-        self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection, { displayCapabilities, onWinEvent }) });
+        // The presenter (decision 0128) posts window scenes and transferred frames to the page.
+        const present = (message, transfer) => self.postMessage(message, transfer);
+        self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection, { displayCapabilities, onWinEvent, present }) });
     } catch (error) {
         self.postMessage({ error: error.message });
     }
