@@ -197,10 +197,12 @@ namespace PortableCompiler
                     spanType == SignatureTypes.ReadOnlyInt16Span ? 0x48 :
                     spanType == SignatureTypes.ReadOnlyInt32Span ? 0x4a :
                     spanType == SignatureTypes.ReadOnlyInt64Span ? 0x4c : 0;
+                // A ReadOnlySpan<uint> element is read with ldind.u4 (see ManagedReferenceSignatures).
+                bool unsignedWord = indirect == 0x4a && records[load] == LoadIndirect && records[load + 1] == 0x4b;
                 // A generic body reads the element with `ldobj T` (Number.TryParseBinaryIntegerStyle's
                 // ReadOnlySpan<TChar>); T must resolve to the span's own primitive element.
                 bool fused = indirect != 0
-                    ? records[load] == LoadIndirect && records[load + 1] == indirect ||
+                    ? records[load] == LoadIndirect && (records[load + 1] == indirect || unsignedWord) ||
                         records[load] == LoadObject && PrimitiveBoxing.Element(bundle, image, layout, heaps, owner,
                             records[load + 1], context, methodArguments, objects) == IndirectElement(indirect)
                     : records[load] == LoadObjectIndirect;

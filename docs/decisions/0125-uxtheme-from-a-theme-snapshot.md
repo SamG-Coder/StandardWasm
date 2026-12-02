@@ -89,9 +89,7 @@ part. `OpenThemeData` uses the launch's display DPI (`LOGPIXELSX`).
 
 The host never guesses. A theme class, part or state outside the snapshot raises a located
 error, and so does a background type other than an image, or a horizontal image layout.
-`DrawThemeParentBackground` is not in the registry, so it raises a located
-EntryPointNotFoundException. It needs the parent window to paint into the child's DC, which is
-lane C's message pumping.
+`DrawThemeParentBackground` is implemented over lane C3's window state; see the addendum below.
 
 ## Coverage and growth
 
@@ -114,7 +112,17 @@ Stage 384 runs 8 ordinary C# kernels on the x86 CLR and in Edge:
 - clip rectangles, clip regions and viewport origins
 - the theme at 144 DPI, through `OpenThemeDataForDpi`
 - the theme queries
-- IsAppThemed and DrawThemeParentBackground, whose browser answers differ deliberately as
-  described above
+- IsAppThemed, whose browser answer differs deliberately as described above
+- DrawThemeParentBackground with a null window (Stage 387 covers parent painting)
 
 Pixels are compared bit for bit, alpha included.
+
+## Addendum: DrawThemeParentBackground (Stage 387)
+
+The entry is now implemented over lane C3's window state. It reproduces what a hidden-window Windows oracle measured:
+
+1. Within `SaveDC`/`RestoreDC`, the rectangle (child client coordinates) is intersected into the clip.
+2. The viewport origin moves by minus the child client's offset in the parent's client area.
+3. The parent receives `WM_ERASEBKGND(hdc, 0)`, then `WM_PRINTCLIENT(hdc, PRF_CLIENT)` whatever the first returns.
+
+A top-level window gets `S_OK` with no messages, and a null window gets `E_HANDLE`.

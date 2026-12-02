@@ -68,7 +68,8 @@ function trueSize(imageWidth, imageHeight, width, height, uniform) {
 // the Common Controls 6 activation context EnableVisualStyles creates (decision 0121), in which
 // Windows reports IsAppThemed TRUE once comctl32 is loaded; false models a launch with themes off.
 // dpi: the process DPI that OpenThemeData themes are opened for (the display's LOGPIXELSX).
-export function createUxThemeHost({ gdi, appThemed = true, dpi = 96 }) {
+// windows: the launch's window state (lane C3), for DrawThemeParentBackground's parent painting.
+export function createUxThemeHost({ gdi, appThemed = true, dpi = 96, windows }) {
     const themes = new Map();
     let nextTheme = 0x10000;
     const windowThemes = new Map(); // HWND -> { subApp, disabled } from SetWindowTheme
@@ -238,6 +239,36 @@ export function createUxThemeHost({ gdi, appThemed = true, dpi = 96 }) {
             const theme = themeOf(handle);
             if (!theme) return 0;
             return recordOf("IsThemePartDefined", theme, part, stateId).defined;
+        },
+        // The parent paints the child's background into the child's DC (measured on Windows with
+        // hidden windows): within SaveDC/RestoreDC, prc (child client coordinates) is intersected
+        // into the clip, the viewport origin moves by minus the child client's offset in the
+        // parent's client, and the parent gets WM_ERASEBKGND (hdc, 0) and then, whatever that
+        // returns, WM_PRINTCLIENT (hdc, PRF_CLIENT). A top-level window has no parent: S_OK, no
+        // messages. A null window is E_HANDLE.
+        DrawThemeParentBackground(state, hwnd, hdc, rectPointer) {
+            const entry = "uxtheme!DrawThemeParentBackground";
+            if ((hwnd >>> 0) === 0) return E_HANDLE;
+            if (!windows) throw Error("StandardWasm " + entry + " needs the launch's window state");
+            if (!windows.hasWindow(hwnd)) return E_HANDLE;
+            const childStyle = 0x40000000;
+            if ((windows.getWindowLong(hwnd, -16, () => {}) & childStyle) === 0) return S_OK;
+            const parent = windows.getWindowAttributes(hwnd).parent >>> 0;
+            const child = windows.getWindowGeometry(hwnd), outer = windows.getWindowGeometry(parent);
+            if (!child || !outer) throw Error("StandardWasm " + entry + ": a window without geometry is not implemented");
+            const dx = child.client[0] - outer.client[0], dy = child.client[1] - outer.client[1];
+            const call = (name, ...args) => gdi.registry["gdi32!" + name](state, ...args);
+            const saved = call("SaveDC", hdc);
+            if (!saved) return E_INVALIDARG;
+            try {
+                if ((rectPointer >>> 0) !== 0) call("IntersectClipRect", hdc, ...readRect(state, entry, rectPointer));
+                call("OffsetViewportOrgEx", hdc, -dx, -dy, 0);
+                windows.dispatchWindowMessage(parent, 0x0014, hdc, 0);   // WM_ERASEBKGND
+                windows.dispatchWindowMessage(parent, 0x0318, hdc, 4);   // WM_PRINTCLIENT, PRF_CLIENT
+            } finally {
+                call("RestoreDC", hdc, saved);
+            }
+            return S_OK;
         },
         // The window side (repainting, WM_THEMECHANGED) belongs to lane C's window manager;
         // uxtheme remembers the sub-application so OpenThemeData(hwnd, ...) selects

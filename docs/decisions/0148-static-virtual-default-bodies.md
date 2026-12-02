@@ -56,10 +56,10 @@ Resolution follows ECMA-335 II.12.2 for a closed constraint type:
   `TryConvertToTruncating<TResult>`, matches its body when both sides are byrefs to the same
   closed type. That completes `Int32.CreateTruncating<uint>`.
 - **Narrow out-locals.** A `short` local whose address is taken, as in
-  `Number.ParseBinaryInteger<char, short>` passing `out TInteger`, lives in the same packed 16-bit
-  frame cell as a `char` local. Its location is `Int16Location`. `ldloc` sign-extends the
-  unsigned cell read (`i32.extend16_s`), and stores truncate as `stloc` does. A `ushort` local has
-  no location identity yet, so its address stays a located -2.
+  `Number.ParseBinaryInteger<char, short>` passing `out TInteger`, uses the packed 16-bit frame
+  cell that main's #401 sweep added for 16-bit locals. `ldloc` sign-extends it. Stage 491
+  covers it through a generic static abstract caller: writes, the sign-extended read-back, and
+  wrap-around.
 - **Family access.** A `protected static abstract` slot, such as CoreLib's
   `TryConvertToTruncating`, is callable from the same assembly. This and the nested-bound
   validation and generic span reads were folded in from lane A's `claude/329-parse-binary-integer`

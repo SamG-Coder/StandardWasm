@@ -405,8 +405,11 @@ namespace PortableCompiler
                         else if (frameCells[operand] != 0)
                         {
                             used = ManagedLocationWasm.LoadCell(code, used, cellLocals[operand], frameCells[operand], Representation(objects, pushed));
-                            // A short local's packed i16 cell is read unsigned; ldloc sign-extends (decision 0148).
-                            if (frame[operand] == Signed16 && frameCells[operand] == Chars) code[used++] = 0xc1; // i32.extend16_s
+                            // #401: a packed 16-bit cell reads unsigned; a short (or short enum) local
+                            // sign-extends, as ldloc/ldarg of int16 does.
+                            if (frameCells[operand] == Chars && ManagedReferenceSignatures.Packed16Location(
+                                PeLibrary.ObjectLayouts.IsEnumKey(frame[operand]) ? PeLibrary.ObjectLayouts.SignatureStorage(objects, frame[operand]) :
+                                frame[operand]) == Int16Location) code[used++] = 0xc1; // i32.extend16_s
                         }
                         else used = inlineLocations[operand] == 0 ? Local(code, used, 0x20, operand) :
                             InlineObjectStorageWasm.Snapshot(code, used, pushed, inlineLocations[operand], operand, FieldCount(objects, pushed));

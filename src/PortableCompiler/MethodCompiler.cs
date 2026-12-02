@@ -2891,10 +2891,25 @@ namespace PortableCompiler
                         continue;
                     }
                     int referenceLocation = LocationFromIdentity(objects, type);
-                    // A char or short local whose address is taken (`out TInteger` with TInteger =
-                    // short in Number.ParseBinaryInteger<char, short>) lives in a packed i16 cell.
-                    bool characterSlot = (type == Character || type == Signed16) && local >= parameterCount;
+                    bool characterSlot = type == Character && local >= parameterCount;
                     if (characterSlot && !CanOwnCharacterCell(frame, parameterCount, result, objects)) return -2;
+                    // #401: a managed reference to a ushort/short local or parameter, or to a 16-bit
+                    // enum such as CalendarData's CalendarId, shares one packed 16-bit cell with every
+                    // ordinary access (a parameter cell starts as the argument). The callee's `ref`
+                    // parameter has the same location type (ManagedReferenceSignatures.Packed16Location).
+                    int packed16 = type == Character ? 0 : ManagedReferenceSignatures.Packed16Location(
+                        ObjectLayouts.IsEnumKey(type) ? ObjectLayouts.SignatureStorage(objects, type) : type);
+                    // `&local` converted to a native pointer (ldloca; conv.u) is a native frame slot's
+                    // job (NativeFrameWasm), not a managed reference.
+                    bool nativeAddress = next < records.Length && records[next] == BranchIl.ConvertInteger &&
+                        (records[next + 1] == 0xe0 || records[next + 1] == 0xd3);
+                    if (packed16 != 0 && !nativeAddress)
+                    {
+                        frameCells[local] = Chars;
+                        records[slot] = BranchIl.LoadFrameLocation;
+                        records[slot + 3] = packed16;
+                        continue;
+                    }
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))
                     {
                         // Every alias and ordinary local access share this
@@ -2906,7 +2921,7 @@ namespace PortableCompiler
                         records[slot] = BranchIl.LoadFrameLocation;
                         records[slot + 3] = type == Native ? NativeIntLocation :
                             type == I32 ? booleanSlot ? BooleanLocation : Int32Location : type == I64 ? Int64Location :
-                            characterSlot ? type == Signed16 ? Int16Location : CharacterLocation : referenceLocation;
+                            characterSlot ? CharacterLocation : referenceLocation;
                         continue;
                     }
                     if (IsSpan(type))
