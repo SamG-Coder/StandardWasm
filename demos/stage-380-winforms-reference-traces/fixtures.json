@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Lifecycle",
+    "controls": "Form lifecycle, TextBox, Button, Label, AcceptButton, BeginInvoke, Timer, resize, close"
+  },
+  {
+    "name": "Button",
+    "controls": "Button (standard, flat, auto-sized, disabled), AcceptButton"
+  },
+  {
+    "name": "Label",
+    "controls": "Label (AutoSize, alignment, border, wrapping)"
+  },
+  {
+    "name": "TextBox",
+    "controls": "TextBox (MaxLength, multiline, password, read-only)"
+  },
+  {
+    "name": "CheckBox",
+    "controls": "CheckBox (two-state, three-state, button appearance, right aligned)"
+  },
+  {
+    "name": "RadioButton",
+    "controls": "RadioButton in GroupBox and Panel, arrow navigation"
+  },
+  {
+    "name": "ComboBox",
+    "controls": "ComboBox (DropDownList, DropDown, Simple)"
+  },
+  {
+    "name": "ListBox",
+    "controls": "ListBox and CheckedListBox (click, arrows, scrolling, CheckOnClick)"
+  },
+  {
+    "name": "ListView",
+    "controls": "ListView Details view with columns and check boxes"
+  },
+  {
+    "name": "TreeView",
+    "controls": "TreeView (keyboard expand, collapse, select)"
+  },
+  {
+    "name": "DataGridView",
+    "controls": "DataGridView (selection, keystroke edit, check box cell)"
+  },
+  {
+    "name": "MenuStrip",
+    "controls": "MenuStrip (F10, drop-down navigation, checked item)"
+  },
+  {
+    "name": "ToolStrip",
+    "controls": "ToolStrip (buttons, check toggle, text box item, label)"
+  },
+  {
+    "name": "StatusStrip",
+    "controls": "StatusStrip (spring label, progress bar, border label)"
+  },
+  {
+    "name": "TabControl",
+    "controls": "TabControl (header clicks, arrow switching, page focus)"
+  },
+  {
+    "name": "SplitContainer",
+    "controls": "SplitContainer (splitter moves, docked panels)"
+  },
+  {
+    "name": "MessageBox",
+    "controls": "MessageBox.Show (YesNoCancel, keyboard answers)"
+  },
+  {
+    "name": "OpenFileDialog",
+    "controls": "OpenFileDialog (open and cancel)"
+  }
+]

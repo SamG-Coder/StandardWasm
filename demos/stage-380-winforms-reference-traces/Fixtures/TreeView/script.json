@@ -1,0 +1,19 @@
+{
+  "description": "Keyboard expand, collapse and selection. Mouse clicks are not scripted: the native TreeView's drag detection consumes the button-up, and WinForms raises MouseUp from the real cursor.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "key": "Down", "until": "KeyUp:tree" },
+    { "key": "Down", "until": "KeyUp:tree" },
+    { "key": "Right", "until": "KeyUp:tree" },
+    { "key": "Down", "until": "KeyUp:tree" },
+    { "key": "Down", "until": "KeyUp:tree" },
+    { "key": "Right", "until": "KeyUp:tree" },
+    { "key": "Left", "until": "KeyUp:tree" },
+    { "key": "Left", "until": "KeyUp:tree" },
+    { "key": "Home", "until": "KeyUp:tree" },
+    { "key": "Right", "until": "KeyUp:tree" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

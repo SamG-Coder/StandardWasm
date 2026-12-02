@@ -1,0 +1,64 @@
+# Stage 380 · WinForms reference traces and Edge replay
+
+Stage 380 is the acceptance oracle for the WinForms lanes of #329. Each fixture is an ordinary,
+unchanged WinForms executable that writes its lifecycle and input events to standard output as
+JSON lines. The runner captures each fixture on Windows. It replays the same publish in Edge
+through the Stage 74 launcher and writes a gate summary to [results.md](results.md).
+
+Run it on Windows with the .NET 10 SDK, the Windows Desktop runtime, the matching win-x86 runtimes
+(as for Stage 74), Node and Microsoft Edge:
+
+```
+npm run demo -- stage-380-winforms-reference-traces --no-rebuild
+```
+
+The runner accepts these options:
+
+- `--no-rebuild` reuses `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`. Without it, the runner first runs `npm test`.
+- `--windows-only` captures and checks the Windows traces without Edge.
+- `--fixtures=Lifecycle,Button` runs a subset.
+- `--update-reference` rewrites the checked-in references from this run.
+
+Evidence goes to `artifacts/winforms-reference-traces/run-*/`. It holds each publish with its file
+hashes, the Windows trace, `capture.json` and client-area screenshots, the Edge trace and
+`edge.json`. `results.json` records the Windows version, display DPI, SDK, Windows Desktop runtime,
+Edge version, supplied framework and the hashes of the Segoe UI, Tahoma and Microsoft Sans Serif
+font files.
+
+## Fixtures
+
+| Fixture | Covers |
+| --- | --- |
+| Lifecycle | Load, Shown, BeginInvoke, Timer, Paint, typing, Click, AcceptButton, Resize, FormClosing/FormClosed |
+| Button, Label, TextBox, CheckBox, RadioButton, ComboBox | The first control matrix row |
+| ListBox, ListView, TreeView, DataGridView | Lists, trees and grids, driven by keyboard and part clicks |
+| MenuStrip, ToolStrip, StatusStrip | Tool strip items, F10 menu activation, checked items |
+| TabControl, SplitContainer | Containers, tab headers, splitter moves |
+| MessageBox, OpenFileDialog | Owned modal dialogs answered from the keyboard |
+
+[fixtures.json](fixtures.json) lists them in run order. Each fixture directory holds the form and
+its `script.json`. `Fixtures/Shared` holds the trace writer, the base form and `Main`, which every
+fixture compiles into its own assembly. A publish therefore contains only the SDK's usual files.
+
+## How the comparison works
+
+[Decision 0115](../../docs/decisions/0115-winforms-trace-replay-contract.md) defines the trace
+format, the input semantics and the comparison rules. In brief:
+
+- Drivers wait for the fixture's idle point, the first `Timer` line, before sending input. Each script step names the trace event that confirms it arrived.
+- The Windows driver ([WindowsCapture](WindowsCapture/Program.cs)) posts input messages. It does not activate the window or move the cursor.
+- The Edge driver ([edge-replay.mjs](edge-replay.mjs)) sends CDP keyboard and mouse input to the window surface element.
+- [trace-compare.mjs](trace-compare.mjs) ignores Paint order, sequence numbers and platform names. It reports the first divergence, then the gates: compiles, run, window, paints, trace.
+- The Windows run must match the checked-in [traces](traces/) exactly. Three consecutive runs on the capture machine matched.
+
+Today the browser build stops before `Application.Run`. The driver reports the launcher state and
+the compiler diagnostic, and marks the later gates as not reached.
+
+## Limitations
+
+- The references are at 96 DPI (100%). A 150% reference requires a display set to 144 DPI. The runner names references by the DPI it observes.
+- Only the framework-dependent apphost publish is used. Stages 72 and 95 cover single-file intake.
+- The Edge replay needs the page hooks in decision 0115 (stdout events, `data-win32-client`, `data-win32-close`), which no launcher provides yet.
+- The ListView and TreeView scripts use only the keyboard, because those controls raise `MouseUp` from the real cursor position.
+- The OpenFileDialog script opens and cancels the dialog. When a file name is typed, the shell's asynchronous autocomplete changes what Enter does, so the script does not choose a file.
+- Windows input is posted, not injected with `SendInput`. Hardware-only paths are not exercised: real cursor tracking, `WM_MOUSEMOVE` hover, IME and modifier-key state.

@@ -1,0 +1,18 @@
+{
+  "description": "F10 activates the menu, Down opens File, Down selects Save, Enter activates it; F10, Right to View, Down, Enter toggles Word wrap.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "text", "until": "MouseUp:text" },
+    { "key": "F10", "down": "KeyDown:text", "until": "MenuActivate:menu" },
+    { "key": "Down", "down": "DropDownOpened:menu" },
+    { "key": "Down", "down": null },
+    { "key": "Enter", "down": "ItemClick:menu", "until": "MenuDeactivate:menu" },
+    { "key": "F10", "down": "KeyDown:text", "until": "MenuActivate:menu" },
+    { "key": "Right", "down": null },
+    { "key": "Down", "down": "DropDownOpened:menu" },
+    { "key": "Enter", "down": "ItemClick:menu", "until": "MenuDeactivate:menu" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

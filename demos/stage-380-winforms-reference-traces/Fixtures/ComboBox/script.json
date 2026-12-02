@@ -1,0 +1,19 @@
+{
+  "description": "Arrow, End and Home in a DropDownList; type and arrow-select in an editable DropDown; arrow in a Simple list.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "key": "Down", "until": "KeyUp:list" },
+    { "key": "Down", "until": "KeyUp:list" },
+    { "key": "End", "until": "KeyUp:list" },
+    { "key": "Home", "until": "KeyUp:list" },
+    { "key": "Tab", "down": "Enter:edit", "until": "KeyUp:edit" },
+    { "type": "four", "until": "KeyUp:edit", "count": 4 },
+    { "key": "Down", "until": "KeyUp:edit" },
+    { "key": "Tab", "down": "Enter:simple", "until": "KeyUp:simple" },
+    { "key": "Down", "until": "KeyUp:simple" },
+    { "key": "Down", "until": "KeyUp:simple" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}
