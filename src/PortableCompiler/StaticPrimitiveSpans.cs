@@ -25,6 +25,8 @@ namespace PortableCompiler
                     backing = new int[1];
                 }
                 int element = StaticSpanMetadata.CreateSpanElement(image, layout, heaps, counts, records[call + 1], spec);
+                // #401: uint tables (DateTime.DaysToMonth365/366) share the int32 layout.
+                if (element == 9) element = 8;
                 if (element != 8 && element != 0x0a) continue;
 
                 // The original field handle is consumed by the intrinsic.
