@@ -60,18 +60,29 @@ export async function verifyBrowserSuite(demos, oraclePath, cases, jobs, lanes, 
                 return page;
             }));
             const idle = [...pages], waiting = [];
+            // A renderer that stops making progress (seen after #318 overflows under load) would
+            // otherwise leave page.evaluate pending forever and hold the machine. Fail the job
+            // instead; the suite's failure path then closes the browser.
+            const jobLimit = (Number(process.env.STANDARDWASM_JOB_TIMEOUT) || 600) * 1000;
             const execute = async job => {
                 const page = idle.pop() ?? await new Promise(resume => waiting.push(resume));
                 const started = performance.now();
+                let timer;
                 try {
-                    const result = await page.evaluate(job => globalThis.verificationJobs.runJob(job,
-                        async name => (await fetch("/" + name)).arrayBuffer(), globalThis.verificationCases), job);
+                    const result = await Promise.race([
+                        page.evaluate(job => globalThis.verificationJobs.runJob(job,
+                            async name => (await fetch("/" + name)).arrayBuffer(), globalThis.verificationCases), job),
+                        new Promise((_, reject) => timer = setTimeout(() => reject(Error(
+                            `Edge job ${job.kind}${job.generation ? " G" + job.generation : ""} made no result in ` +
+                            `${jobLimit / 1000}s (STANDARDWASM_JOB_TIMEOUT)`)), jobLimit))
+                    ]);
                     onJob?.(job, (performance.now() - started) / 1000);
                     return result;
                 } catch (error) {
                     onJob?.(job, (performance.now() - started) / 1000, error);
                     throw error;
                 } finally {
+                    clearTimeout(timer);
                     const next = waiting.shift();
                     if (next) next(page); else idle.push(page);
                 }
