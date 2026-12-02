@@ -119,6 +119,50 @@ namespace ProtectedConstruction
             catch (ArgumentException) { return -1; }
         }
 
+        // The Lock.TryEnterSlow shape: the scope is constructed in place inside a catch that only
+        // cleans up and rethrows. That handler cannot resume this frame and never names the scope,
+        // so a constructor that throws part way is unobservable (decision 0108, extended).
+        private static int RethrowingScope(int fail)
+        {
+            int state = 0;
+            try
+            {
+                using (Scope scope = new Scope(fail))
+                {
+                    state = scope.Cookie;
+                }
+            }
+            catch
+            {
+                log += 1000;
+                throw;
+            }
+            return state;
+        }
+
+        public static int ConstructionInsideRethrowingCatch()
+        {
+            log = 0;
+            int total = RethrowingScope(0);
+            try { total += RethrowingScope(1); }
+            catch (ArgumentException) { total += 50; }
+            return total + log; // 11 + 50 + 1000 = 1061
+        }
+
+        // A filter runs code in this frame before the handler is chosen: still a located diagnostic.
+        public static int RejectConstructionInsideFilteredCatch()
+        {
+            try
+            {
+                Scope scope = new Scope(Enabled(1));
+                return scope.Cookie;
+            }
+            catch (ArgumentException) when (log >= 0)
+            {
+                throw;
+            }
+        }
+
         // The finally reads the scope. Roslyn then constructs into a temporary (newobj; stloc),
         // so the existing newobj path compiles it: a control for the in-place rule.
         public static int FinallyReadsLocal()
