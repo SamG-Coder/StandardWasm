@@ -28,7 +28,7 @@ export function prepareOracle(stage, fixtureProject, fixtureName, evidenceName) 
 
 // Runs in the page. Each case compiles its method as the export "run" and gets a fresh launch:
 // its own memory, window state (process and thread IDs) and registries.
-async function runCases(compiler, images, cases, modules) {
+async function runCases(compiler, images, cases, modules, platform = {}) {
     const { nativeEntries, nativeImports, windowsScalars } = modules.native;
     const { instance: { exports: build } } = await WebAssembly.instantiate(compiler);
     const capacity = 1 << 22;
@@ -64,11 +64,20 @@ async function runCases(compiler, images, cases, modules) {
         }
         const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
         const module = await WebAssembly.compile(code);
+        // platform.production: instantiate through the Stage 74 launch host (resource-host.mjs), so
+        // the dedicated standardwasm:win32 bindings and the typed registries run together (Stage 394).
+        if (platform.production) {
+            const { exports } = await modules.resource.instantiateManagedModule(module, build, [], {}, "Fixture.exe", undefined,
+                undefined, { win32FileSystem: platform.filesystem, apartment: test.apartment ?? "sta" });
+            results.push({ name: test.name, value: String(exports.run()), expected: test.expected,
+                imports: nativeEntries(module).map(entry => entry.key) });
+            continue;
+        }
         const memory = new WebAssembly.Memory({ initial: 1 });
         const state = { system: 0, pinvoke: 0, memory };
         const { createPlatformServices, createWindowState } = modules.services;
         const registry = { ...windowsScalars,
-            ...createPlatformServices({ windows: createWindowState(), apartment: test.apartment ?? "sta" }) };
+            ...createPlatformServices({ ...platform, windows: createWindowState(), apartment: test.apartment ?? "sta" }) };
         const imports = nativeImports(module, registry, state);
         if (WebAssembly.Module.imports(module).some(entry => entry.module === "standardwasm:resources" && entry.name === "memory"))
             imports["standardwasm:resources"] = { memory };
@@ -80,8 +89,9 @@ async function runCases(compiler, images, cases, modules) {
 }
 
 // Compiles and runs every oracle case in Edge, asserts it matches, and writes results.json.
-// dlls: the DLL prefixes each case may import from.
-export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, summary) {
+// dlls: the DLL prefixes each case may import from. platform: createPlatformServices options for
+// every case, such as a Win32 filesystem (Stage 393).
+export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, summary, platform = {}) {
     const files = [compilerPath, ...oracle.files].map(path => readFileSync(path));
     const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
     const browser = await chromium.launch({ channel: "msedge" });
@@ -92,20 +102,21 @@ export async function verifyInEdge({ compilerPath, evidence, oracle }, dlls, sum
             if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
             if (path.startsWith("/repo/")) {
                 const file = normalize(join(root, path.slice("/repo/".length)));
-                if (!file.startsWith(normalize(root)) || !file.endsWith(".mjs")) return route.fulfill({ status: 404 });
-                return route.fulfill({ contentType: "text/javascript", body: readFileSync(file) });
+                if (!file.startsWith(normalize(root)) || !/\.(mjs|json)$/u.test(file)) return route.fulfill({ status: 404 });
+                return route.fulfill({ contentType: file.endsWith(".json") ? "application/json" : "text/javascript", body: readFileSync(file) });
             }
             return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
         });
         await page.goto("http://127.0.0.1/");
-        const edge = await page.evaluate(async ({ cases, count, source }) => {
+        const edge = await page.evaluate(async ({ cases, count, source, platform }) => {
             const modules = {
                 native: await import("/repo/scripts/native-imports.mjs"),
                 services: await import("/repo/demos/stage-74-executable-entry/platform-services.mjs"),
+                resource: platform.production ? await import("/repo/demos/stage-74-executable-entry/resource-host.mjs") : undefined,
             };
             const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
-            return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, modules);
-        }, { cases: oracle.cases, count: files.length, source: runCases.toString() });
+            return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, modules, platform);
+        }, { cases: oracle.cases, count: files.length, source: runCases.toString(), platform });
         for (const result of edge)
             console.log(`  ${result.value === result.expected ? "ok  " : "FAIL"} ${result.name}: Edge ${result.value}, CLR ${result.expected}`);
         const mismatches = edge.filter(result => result.value !== result.expected);

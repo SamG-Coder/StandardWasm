@@ -48,12 +48,12 @@ const node = await inspectStandaloneEntry(compilerBytes, selection);
 assert.equal(node.entryToken, reference.token);
 assert.ok(node.managedAssemblies > 1);
 assert.equal(node.compilerStatus, -2);
-// Main's nested-builder ldflda now compiles. MethodDef 28 (<<Main>$>d__0::MoveNext)
-// is rejected while its local signature is read (offset -1). Its display class
-// reaches RenderTreeEdit, whose explicit layout places a field past the 8-byte
-// backing cell, so ExplicitValueLayouts reports the layout as unsupported.
-assert.deepEqual(node.diagnostic, [0, 28, -1]);
-assert.equal(node.diagnosticAssembly, node.entry);
+// The Mono line (#206) passes RenderTreeEdit and the packed character spans. The stop is now
+// assembly 5, MethodDef 17, IL 26: a System.Type result read from a Type-typed slot (#315).
+// Mono's System.Type stores _impl, so decision 0110 cannot share the descriptor's eqref
+// representation with it; the conversion is a located -2 at its first failing instruction.
+assert.deepEqual(node.diagnostic, [5, 17, 26]);
+assert.match(node.diagnosticAssembly, /Microsoft\.AspNetCore\.Components\.WebAssembly\./);
 
 const pages = new Map();
 const contentType = {

@@ -7,7 +7,7 @@ namespace PortableCompiler
     internal static class BranchWasm
     {
         private const int LastScalarBank = PeLibrary.ConsoleStorage.Writer;
-        private const int LocationSpill = 1, SpanSpill = 2, VectorSpill = 4, VectorPairSpill = 8, WideSpill = 16, WideArraySpill = 32;
+        private const int LocationSpill = 1, SpanSpill = 2, VectorSpill = 4, VectorPairSpill = 8, WideSpill = 16, WideArraySpill = 32, Vector128WordSpill = 64;
         internal static int Emit(int[] records, int[] depths, int[] states, int[] frameShape, int[] frame,
             int[] signatures, int[] offsets, int[] arities, byte[] code, int[] remainderFixup, int[] catchRegion,
             byte[] outgoingNulls, int[] outgoingReferences, int[] objects, int[] fieldInitializers, RuntimeReflectionPlan reflection,
@@ -50,7 +50,7 @@ namespace PortableCompiler
             // A tuple sort keeps two $wide elements in scratch even when no $wide value is on the stack.
             for (int at = 0; at < records.Length; at += Width)
                 if (records[at] == WideOp && records[at + 1] == WideTuples.SortRange) spillFlags |= WideSpill;
-            for (int i = 0; i < states.Length && spillFlags != 63; i++)
+            for (int i = 0; i < states.Length && spillFlags != 127; i++)
             {
                 if (WideTuples.IsWide(states[i])) spillFlags |= WideSpill;
                 if (states[i] == WideTuples.TupleArray) spillFlags |= WideArraySpill;
@@ -58,6 +58,7 @@ namespace PortableCompiler
                 if (IsSpan(states[i])) spillFlags |= SpanSpill;
                 if (SimdVectors.IsVector(states[i])) spillFlags |= VectorSpill;
                 if (SimdVectors.IsPair(states[i])) spillFlags |= VectorPairSpill;
+                if (states[i] == Vector128Word) spillFlags |= Vector128WordSpill;
             }
             int classBase = LastScalarBank + ExtraSpillBanks(spillFlags);
             int spillKinds = classBase + classes;
@@ -395,8 +396,8 @@ namespace PortableCompiler
                     if (kind == Load)
                     {
                         pushed = StackType(frame[operand]);
-                        if (frameCells[operand] == Native)
-                            used = NativeFrameWasm.LoadWord(code, used, cellLocals[operand]);
+                        if (NativeFrameWasm.IsWord(frameCells[operand]))
+                            used = NativeFrameWasm.LoadWord(code, used, cellLocals[operand], frameCells[operand]);
                         else if (frameCells[operand] < 0)
                             used = NativeAggregates.Load(code, used, nativePlans, -frameCells[operand], cellLocals[operand], 0);
                         else if (IsValueLocation(frameCells[operand]))
@@ -574,12 +575,24 @@ namespace PortableCompiler
                 else if (kind == TakeStaticByteLocation || kind == TakeCharacterSpanLocation || kind == TakeReadOnlyCharacterLocation)
                 {
                     int viewType = kind == TakeCharacterSpanLocation ? WritableCharacterSpan :
-                        kind == TakeReadOnlyCharacterLocation ? CharacterSpan : ReadOnlyByteSpan;
+                        kind == TakeReadOnlyCharacterLocation ? records[slot + 3] == String ? String : CharacterSpan : ReadOnlyByteSpan;
                     int locationType = kind == TakeCharacterSpanLocation ? CharacterLocation :
                         kind == TakeReadOnlyCharacterLocation ? ReadOnlyCharacterLocation : StaticByteLocation;
                     int view = Spill(spills, maximum, spillFlags, viewType, top);
-                    used = SpanWasm.TakeLocation(code, used, view, locationType);
+                    used = viewType == String ? StringWasm.BorrowCharacters(code, used, view) :
+                        SpanWasm.TakeLocation(code, used, view, locationType);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, locationType, top));
+                }
+                else if (kind == Vector128WordCall)
+                {
+                    bool broadcast = operand == Vector128Operations.Broadcast;
+                    int argument = broadcast ? top : top - 1;
+                    int input = broadcast ? I32 : Vector128Word;
+                    int output = broadcast ? Vector128Word : I32;
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, input, argument));
+                    used = Vector128Wasm.Instruction(code, used, broadcast ? 0x10 : 0x19); // splat / extract_lane_u
+                    if (!broadcast) code[used++] = (byte)records[slot + 3];
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, output, argument));
                 }
                 else if (kind == OffsetStaticByteLocation || kind == OffsetCharacterLocation)
                 {
@@ -743,6 +756,14 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, spills + at);
                     }
                 }
+                else if (kind == StringChars || kind == WrapStringChars)
+                {
+                    // Decision 0111: the same fresh character array, unwrapped or rewrapped.
+                    bool unwrap = kind == StringChars;
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, unwrap ? String : Chars, top));
+                    used = unwrap ? StringWasm.Unwrap(code, used) : StringWasm.Wrap(code, used);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, unwrap ? Chars : String, top));
+                }
                 else if (kind == NativePresent)
                 {
                     // Stage 156 (decision 0083): present(entry) -> i32, both indices absolute.
@@ -905,8 +926,8 @@ namespace PortableCompiler
                     int source = states[state + top];
                     int spilled = Spill(spills, maximum, spillFlags, source, top);
                     int type = frame[operand], backing = inlineLocations[operand];
-                    if (frameCells[operand] == Native)
-                        used = NativeFrameWasm.StoreWord(code, used, cellLocals[operand], spilled, source);
+                    if (NativeFrameWasm.IsWord(frameCells[operand]))
+                        used = NativeFrameWasm.StoreWord(code, used, cellLocals[operand], spilled, source, frameCells[operand]);
                     else if (frameCells[operand] < 0)
                         used = NativeFrameWasm.StoreAggregate(code, used, nativePlans, objects, -frameCells[operand],
                             cellLocals[operand], spilled, source, type, spills, maximum, spillFlags, top);
@@ -1118,7 +1139,10 @@ namespace PortableCompiler
                         temp = temporaries + type - FirstClass;
                         used = Gc(code, used, 1, type); // struct.new_default
                         used = Local(code, used, 0x22, temp);
-                        if (tracksRoots) used = RootStackWasm.Store(code, used, rootFrame, tracked - 1, temp);
+                        // The new object's root slot exists only when this call entered a root frame.
+                        // Decision 0106 skips that frame for a constructor that cannot collect, and
+                        // then nothing can observe the object before the constructor returns it.
+                        if (tracked != 0) used = RootStackWasm.Store(code, used, rootFrame, tracked - 1, temp);
                         if (finalizers != null && finalizers.Registers(type))
                         {
                             // Allocation registers this receiver even if its constructor later throws.
@@ -1815,10 +1839,11 @@ namespace PortableCompiler
                     int type = records[slot + 3];
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
                     int index = Spill(spills, maximum, spillFlags, I32, top);
-                    used = frameShape[25] != 0 && type == CharacterSpan
+                    used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span)
                         ? NativeCharacterViewWasm.Read(code, used, view, index)
                         : SpanWasm.Read(code, used, operand, view, index);
-                    int resultType = type == ObjectSpan ? ObjectReference : I32;
+                    if (type == ReadOnlyInt16Span) code[used++] = 0xc1; // i32.extend16_s
+                    int resultType = type == ObjectSpan ? ObjectReference : type == ReadOnlyInt64Span ? I64 : I32;
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, resultType, top - 1));
                 }
                 else if (kind == ObjectElementAddress)
@@ -2037,6 +2062,27 @@ namespace PortableCompiler
                         code[used++] = 0x6a;
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
                     }
+                    else if (load < 0)
+                    {
+                        // #356: a nested struct field (plan -load) is read or written whole at
+                        // p + offset, one memory access per stored field, as LoadObject/StoreObject do.
+                        int storage = FieldAccess.Storage(records[slot + 3]);
+                        used = LinearMemoryWasm.GuardNull(code, used, address);
+                        if (kind == GetField)
+                        {
+                            used = NativeAggregates.Load(code, used, nativePlans, -load, address, offset);
+                            used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(storage), top));
+                        }
+                        else
+                        {
+                            int value = Spill(spills, maximum, spillFlags, storage, top);
+                            if (states[state + top] == NullValue) used = ValueFieldsWasm.Clear(code, used, storage, value);
+                            used = ValueFieldsWasm.Materialize(code, used, storage, value);
+                            used = Local(code, used, 0x21, value);
+                            used = NativeAggregates.Store(code, used, nativePlans, objects, -load, address, offset,
+                                value, spills, maximum, spillFlags, top);
+                        }
+                    }
                     else
                     {
                         used = LinearMemoryWasm.GuardNull(code, used, address);
@@ -2149,7 +2195,9 @@ namespace PortableCompiler
                 }
                 else if (kind == ClearValue)
                 {
-                    if (frameCells[operand] < 0)
+                    if (frame[operand] == Vector128Word)
+                        used = Local(code, Vector128Wasm.Zero(code, used), 0x21, operand);
+                    else if (frameCells[operand] < 0)
                         used = NativeAggregates.Clear(code, used, nativePlans, -frameCells[operand], cellLocals[operand]);
                     else if (IsValueLocation(frameCells[operand]))
                         used = ManagedValueLocationWasm.ClearFrameCell(code, used, cellLocals[operand]);
@@ -2621,15 +2669,15 @@ namespace PortableCompiler
             type == NullValue ? first - 1 : first + SpillBank(type, spillFlags) * maximum + depth;
 
         private static int ExtraSpillBanks(int flags) =>
-            (flags & 1) + (flags >> 1 & 1) + (flags >> 2 & 1) + (flags >> 3 & 1) + (flags >> 4 & 1) + (flags >> 5 & 1);
+            (flags & 1) + (flags >> 1 & 1) + (flags >> 2 & 1) + (flags >> 3 & 1) + (flags >> 4 & 1) + (flags >> 5 & 1) + (flags >> 6 & 1);
 
         // The stack type of the extra bank at `index`: banks follow in the order location, span,
-        // vector, vector pair, each present only when some verified state needs it.
+        // vector, vector pair, wide value, wide tuple array and Vector128<UInt16> (Stage 323), each present only when some verified state needs it.
         private static int ExtraBankType(int index, int flags)
         {
             int[] order = { ObjectLocation, ObjectSpan, SimdVectors.Tag(1, 0x08), SimdVectors.Pair(SimdVectors.Tag(4, 0x0a)),
-                WideTuples.Value, WideTuples.TupleArray };
-            for (int bit = 0; bit < 6; bit++)
+                WideTuples.Value, WideTuples.TupleArray, Vector128Word };
+            for (int bit = 0; bit < 7; bit++)
             {
                 if ((flags >> bit & 1) == 0) continue;
                 if (index-- == 0) return order[bit];
@@ -2669,6 +2717,7 @@ namespace PortableCompiler
             SimdVectors.IsPair(type) ? LastScalarBank + ExtraBank(3, flags) :
             WideTuples.IsWide(type) ? LastScalarBank + ExtraBank(4, flags) :
             type == WideTuples.TupleArray ? LastScalarBank + ExtraBank(5, flags) :
+            type == Vector128Word ? LastScalarBank + ExtraBank(6, flags) :
             type >= FirstClass ? LastScalarBank + ExtraSpillBanks(flags) + type - FirstClass :
                 (type == NativeZero ? Native : type == NativeVector ? NativeZero : type) - 1;
 

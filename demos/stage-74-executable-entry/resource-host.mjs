@@ -1,8 +1,9 @@
 import { createUser32Registry } from "./user32-host.mjs";
 import { createWindowState } from "./window-state.mjs";
-import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImportModule, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
+import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImportModule, nativeKey, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { comActivationName, createComHost, isComDispatchSignature } from "./com-host.mjs";
 import { createDynamicLibraryHost, createNativeIndirectDispatch, nativeIndirectSignature, scopedUtf16Signature } from "./dynamic-library-host.mjs";
+import { bindMonoLocale, monoLocaleEntry, monoLocaleModule } from "./mono-locale-host.mjs";
 import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32ImportNames, win32MemoryImports } from "./win32-host.mjs";
 import { createWindowsVersionHost, windowsVersionModule } from "./windows-version.mjs";
 import { createPlatformServices } from "./platform-services.mjs";
@@ -125,6 +126,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     let wantsNative = false;
     const requestedCom = new Set();
     let wantsNativeSymbol = false;
+    let wantsMonoLocale = false;
     const nativeIndirectRequests = new Set();
     for (const { module: owner, name, kind } of WebAssembly.Module.imports(module)) {
         if (owner === fatalImportModule) {
@@ -180,6 +182,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             wantsNative = true;
             if (owner === "native:QCall" && name === "NativeLibrary_GetSymbol" && kind === "function")
                 wantsNativeSymbol = true;
+            if (owner === monoLocaleModule && name === monoLocaleEntry && kind === "function")
+                wantsMonoLocale = true;
             continue;
         }
         const group = Object.hasOwn(runtimeImports, owner) ? runtimeImports[owner] : undefined;
@@ -199,6 +203,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     const wantsNativeIndirect = nativeIndirectRequests.size !== 0;
     if (wantsNativeSymbol && !requestedResources.has("memory"))
         throw Error("Native symbol lookup requires the StandardWasm memory import.");
+    if (wantsMonoLocale && !requestedResources.has("memory"))
+        throw Error("Mono locale lookup requires the StandardWasm memory import.");
     if (wantsNativeIndirect && !requestedResources.has("memory"))
         throw Error("Native indirect dispatch requires the StandardWasm memory import.");
     if (wantsNativeIndirect && typeof platform?.configureNativeLibraries !== "function")
@@ -239,25 +245,32 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             imports[nativeIndirectImportModule] = dispatch;
         }
     }
+    let gdi;
     if (wantsNative) {
         // Pointer entries such as the kernel32 clock (decision 0104) dereference memory 0.
         if (memory) errors.memory = memory;
         // Lane E platform services; the window state they create is the one the USER32 host gets below.
-        const services = createPlatformServices({ windows: windows ??= createWindowState(), apartment: platform?.apartment });
+        const services = createPlatformServices({ windows: windows ??= createWindowState(), apartment: platform?.apartment,
+            filesystem: platform?.win32FileSystem, culture: platform?.culture });
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock, ...services,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock, ...services };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
-        Object.assign(registry, createGdiHost({ displayCapabilities: platform?.displayCapabilities }).registry); // lane D, decision 0116
+        // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
+        gdi = createGdiHost({ displayCapabilities: platform?.displayCapabilities });
+        Object.assign(registry, gdi.registry);
+        if (wantsMonoLocale && platform?.monoLocaleIcu !== undefined)
+            registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = bindMonoLocale(memory, platform.monoLocaleIcu);
         Object.assign(imports, nativeImports(module, registry, errors));
     }
     if (requestedWin32.size) {
         const usesModules = requestedWin32.has("getModuleHandleW") || requestedWin32.has("createActCtxW");
         const usesFileSystem = requestedWin32.has("getFullPathNameW") || requestedWin32.has("getLongPathNameW") ||
-            requestedWin32.has("deleteFileW");
+            requestedWin32.has("deleteFileW") || requestedWin32.has("createActCtxW");
         const filesystem = usesFileSystem ? platform?.win32FileSystem : undefined;
         imports[win32ImportModule] = createWin32Host(memory, executablePath, usesModules ? assets : [], windows, errors, dynamicLibraries,
-            platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent);
+            platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent,
+            gdi);
     }
     if (requestedCom.size) {
         const { imports: dispatch, registerInterface, registerClass } = createComHost(memory);

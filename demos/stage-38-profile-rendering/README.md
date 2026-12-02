@@ -5,7 +5,7 @@ Run on Windows from the repository root.
     npm ci
     npm run demo -- stage-38-profile-rendering
 
-The runner first verifies the native WinForms and Edge WebGPU Profile interaction. It then alternates the same two UTF-16 strings through the shared C# `TextChanged` handler. It writes the timing summary and renderer screenshots to `artifacts/profile-rendering/`. The timing run requires cross-origin isolation and records the smallest positive browser clock step it observes.
+The runner first verifies the Edge WebGPU Profile interaction against the recorded native WinForms result (Stage 32). Native timing is a live measurement of a real form, so following the owner direction on #329 it runs only with `--capture-windows`. Otherwise the timing summary reports native timing as "not captured". It then alternates the same two UTF-16 strings through the shared C# `TextChanged` handler. It writes the timing summary and renderer screenshots to `artifacts/profile-rendering/`. The timing run requires cross-origin isolation and records the smallest positive browser clock step it observes.
 
 | Report field | Measured work |
 | --- | --- |

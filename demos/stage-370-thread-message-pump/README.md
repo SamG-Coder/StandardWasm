@@ -20,7 +20,7 @@ The Windows x86 CLR runs the same DLL against real user32. It uses two hidden po
 
 Edge replays the 107 recorded operations on guest windows that run the same script, through the Stage 74 host, and compares every result, retrieved `MSG` and the procedure log. The comparison covers:
 - **Retrieval order.** Window, thread and key posts come out in order. HWND (including child), thread-only (`-1`) and range filters apply. An invalid filter HWND returns -1 with `ERROR_INVALID_WINDOW_HANDLE` and a zeroed `MSG`.
-- **TranslateMessage.** It returns 1 for every key message. `WM_KEYDOWN` and `WM_SYSKEYDOWN` post `WM_CHAR` and `WM_SYSCHAR` at the tail of the queue, with the key's `lParam`. A thread (null HWND) key message returns 0 and posts nothing. The covered keys are letters, digits, Return, Space, Backspace, Escape and Tab, plus F1 (no character). Shift and Caps Lock tracking belong to the keyboard milestone. A key whose character depends on the keyboard layout is a host diagnostic.
+- **TranslateMessage.** It returns 1 for every key message. `WM_KEYDOWN` and `WM_SYSKEYDOWN` post `WM_CHAR` and `WM_SYSCHAR` at the tail of the queue, with the key's `lParam`. A thread (null HWND) key message returns 0 and posts nothing. Stage 374 extends translation to the full US layout with the thread key state (Shift, Caps Lock, Ctrl, Alt).
 - **DispatchMessageW and SendMessageW.**
   - Both call the procedure synchronously, and nested sends return through each level.
   - An invalid or null HWND returns 0, with error 1400 except for a dispatched thread message.

@@ -75,8 +75,12 @@ export async function inspectStandaloneEntry(compilerBytes, selection) {
     if (entryToken < 0) throw Error("No managed Webcil MethodDef entry point was found.");
     const [bundle, manifest] = packEntry(selection.entry, selection.companions, entryToken & 0xffffff, compiler.BundleModuleOrigins?.() === 1);
     const location = compiler.CreateDiagnostic();
-    const output = compiler.CreateBytes(1 << 20);
-    const compilerStatus = compiler.CompileBundleDetailed(upload(bundle), upload(manifest), output, location);
+    // The compiler sizes its workspace from the output length and reports -3 when it is
+    // exhausted, so grow the buffer like the native driver until the result is not -3.
+    const input = upload(bundle), entries = upload(manifest);
+    let compilerStatus = -3;
+    for (let capacity = 1 << 20; compilerStatus === -3 && capacity <= 1 << 28; capacity *= 2)
+        compilerStatus = compiler.CompileBundleDetailed(input, entries, compiler.CreateBytes(capacity), location);
     const diagnostic = compilerStatus < 0
         ? [0, 1, 2].map(index => compiler.ReadDiagnostic(location, index))
         : null;

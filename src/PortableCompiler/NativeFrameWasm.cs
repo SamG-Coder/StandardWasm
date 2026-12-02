@@ -10,11 +10,18 @@ namespace PortableCompiler
     {
         internal const int Capacity = StackAllocationWasm.Capacity + 32;
 
-        // Positive Native marks a scalar slot. A negative value is the negated
-        // blittable layout plan index, leaving managed cell encodings untouched.
-        internal static bool IsCell(int storage) => storage == Native || storage < 0;
+        // Positive Native marks a four-byte word slot and I64 an eight-byte one (#342).
+        // A negative value is the negated blittable layout plan index. Managed cells use
+        // vector IDs (Longs for int64), so neither marker collides with them.
+        internal static bool IsCell(int storage) => storage == Native || storage == I64 || storage < 0;
 
-        internal static int BindAddresses(BundleImages bundle, int[] objects, NativeAggregatePlans plans,
+        // A scalar slot read or written as one memory word.
+        internal static bool IsWord(int storage) => storage == Native || storage == I64;
+
+        internal static int WordSize(int storage) => storage == I64 ? 8 : 4;
+
+        internal static int BindAddresses(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] objects, NativeAggregatePlans plans,
             int[] records, int[] clauses, int[] frame, int parameters, byte[] localElements, int[] cells, int[] location,
             int[] scopedCalls)
         {
@@ -29,6 +36,8 @@ namespace PortableCompiler
                 // Native and explicit int32/uint32 use the same four-byte cell.
                 // An I32 evaluation value alone could also come from a Boolean.
                 if (type == Native || type == I32 && (element == 8 || element == 9)) cells[local] = Native;
+                // #342: int64/uint64 (an I64 value is never a Boolean) use an eight-byte word.
+                else if (type == I64) cells[local] = I64;
                 else if (local >= parameters && ObjectLayouts.IsValueType(objects, type))
                 {
                     int next = records[at + 2] * BranchIl.Width;
@@ -52,6 +61,15 @@ namespace PortableCompiler
                     if (cells[records[at + 1]] < 0 && next < records.Length &&
                         (records[next] == BranchIl.InitializeValue || records[next] == BranchIl.GetField) &&
                         !ValueOperands.Entry(records, next / BranchIl.Width, clauses)) continue;
+                    // #343: `s.F = value` before &s escapes. The address feeds one stfld of a
+                    // field of this assembly; it becomes the slot's native address, and the
+                    // stfld writes the slot's bytes through decision 0071's p->F path.
+                    if (cells[records[at + 1]] < 0 && StoresField(image, layout, heaps, methodCount, records, at, clauses))
+                    {
+                        records[at] = BranchIl.LoadFrameLocation;
+                        records[at + 3] = Native;
+                        continue;
+                    }
                     return At(location, at, -2);
                 }
                 int conversion = records[at + 2] * BranchIl.Width;
@@ -69,6 +87,45 @@ namespace PortableCompiler
         {
             int next = records[at + 2];
             return calls != null && next < calls.Length && calls[next] == records[at + 1] + 1;
+        }
+
+        // True when the address at `at` is consumed by an stfld of a field defined in this
+        // assembly (a native offset exists), after a straight-line computation that only
+        // pushes, converts and combines temporaries above it. Nothing else can observe
+        // or retain the address, and control cannot enter between the two.
+        private static bool StoresField(byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] records, int at, int[] clauses)
+        {
+            int next = records[at + 2] * BranchIl.Width, depth = 0;
+            while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
+            {
+                int kind = records[next];
+                if (kind == BranchIl.SetField) return depth == 1 && records[next + 3] == 0;
+                // A static call such as IntPtr.op_Explicit(int) that consumes only temporaries.
+                if (kind == BranchIl.Call && records[next + 3] == 0 || kind == BranchIl.MemberCall && records[next + 3] == 0x28)
+                {
+                    int after = ValueOperands.TemporaryCallDepth(image, layout, heaps, methodCount,
+                        kind, records[next + 1], depth, false);
+                    if (after < 1) return false;
+                    depth = after;
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
+                }
+                if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
+                    kind == BranchIl.SingleConstant || kind == BranchIl.DoubleConstant || kind == BranchIl.NullLiteral ||
+                    kind == BranchIl.LoadString || kind == BranchIl.SizeOf)
+                    depth++;
+                else if (kind == BranchIl.Binary)
+                {
+                    if (depth < 2) return false;
+                    depth--;
+                }
+                else if (kind != BranchIl.Nop && (depth == 0 || kind != BranchIl.Unary && kind != BranchIl.Narrow &&
+                    kind != BranchIl.ConvertInteger && kind != BranchIl.ConvertFloat && kind != BranchIl.GetField))
+                    return false;
+                next = records[next + 2] * BranchIl.Width;
+            }
+            return false;
         }
 
         private static bool ConvertsToPointer(int[] records, int at, int[] clauses)
@@ -102,18 +159,19 @@ namespace PortableCompiler
             {
                 if (!IsCell(cells[slot])) continue;
                 int address = addresses[slot];
-                int size = cells[slot] == Native ? 4 : NativeAggregates.Size(plans, -cells[slot]);
+                int size = IsWord(cells[slot]) ? WordSize(cells[slot]) : NativeAggregates.Size(plans, -cells[slot]);
                 used = Local(code, Const(code, used, size), 0x21, address);
                 // Allocate keeps the size in this local until it writes the result.
                 used = StackAllocationWasm.Allocate(code, used, sp, baseGlobal, limit, address, address, scratch);
-                if (slot < parameters) used = StoreWord(code, used, address, slot, Native);
+                if (slot < parameters) used = StoreWord(code, used, address, slot, cells[slot], cells[slot]);
                 initialized = true;
             }
             return initialized ? Local(code, Const(code, used, 0), 0x21, scratch) : used;
         }
 
-        internal static int LoadWord(byte[] code, int used, int address) =>
-            LinearMemoryWasm.Load(code, Local(code, used, 0x20, address), 0x4d);
+        // ldind.i for a four-byte word, ldind.i8 for an eight-byte one.
+        internal static int LoadWord(byte[] code, int used, int address, int cell) =>
+            LinearMemoryWasm.Load(code, Local(code, used, 0x20, address), cell == I64 ? 0x4c : 0x4d);
 
         internal static int StoreAggregate(byte[] code, int used, int[] plans, int[] objects, int plan, int address,
             int spilled, int source, int type, int spills, int maximum, int spillFlags, int depth)
@@ -124,11 +182,12 @@ namespace PortableCompiler
             return NativeAggregates.Store(code, used, plans, objects, plan, address, 0, spilled, spills, maximum, spillFlags, depth);
         }
 
-        internal static int StoreWord(byte[] code, int used, int address, int source, int sourceType)
+        // stind.i for a four-byte word, stind.i8 for an eight-byte one.
+        internal static int StoreWord(byte[] code, int used, int address, int source, int sourceType, int cell)
         {
             used = Local(code, used, 0x20, address);
-            used = LoadOperand(code, used, source, sourceType, Native);
-            return LinearMemoryWasm.Store(code, used, 0xdf);
+            used = LoadOperand(code, used, source, sourceType, cell == I64 ? I64 : Native);
+            return LinearMemoryWasm.Store(code, used, cell == I64 ? 0x55 : 0xdf);
         }
     }
 }
