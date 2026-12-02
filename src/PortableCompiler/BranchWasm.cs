@@ -1118,7 +1118,10 @@ namespace PortableCompiler
                         temp = temporaries + type - FirstClass;
                         used = Gc(code, used, 1, type); // struct.new_default
                         used = Local(code, used, 0x22, temp);
-                        if (tracksRoots) used = RootStackWasm.Store(code, used, rootFrame, tracked - 1, temp);
+                        // The new object's root slot exists only when this call entered a root frame.
+                        // Decision 0106 skips that frame for a constructor that cannot collect, and
+                        // then nothing can observe the object before the constructor returns it.
+                        if (tracked != 0) used = RootStackWasm.Store(code, used, rootFrame, tracked - 1, temp);
                         if (finalizers != null && finalizers.Registers(type))
                         {
                             // Allocation registers this receiver even if its constructor later throws.
@@ -2036,6 +2039,27 @@ namespace PortableCompiler
                         used = Const(code, used, offset);
                         code[used++] = 0x6a;
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
+                    }
+                    else if (load < 0)
+                    {
+                        // #356: a nested struct field (plan -load) is read or written whole at
+                        // p + offset, one memory access per stored field, as LoadObject/StoreObject do.
+                        int storage = FieldAccess.Storage(records[slot + 3]);
+                        used = LinearMemoryWasm.GuardNull(code, used, address);
+                        if (kind == GetField)
+                        {
+                            used = NativeAggregates.Load(code, used, nativePlans, -load, address, offset);
+                            used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(storage), top));
+                        }
+                        else
+                        {
+                            int value = Spill(spills, maximum, spillFlags, storage, top);
+                            if (states[state + top] == NullValue) used = ValueFieldsWasm.Clear(code, used, storage, value);
+                            used = ValueFieldsWasm.Materialize(code, used, storage, value);
+                            used = Local(code, used, 0x21, value);
+                            used = NativeAggregates.Store(code, used, nativePlans, objects, -load, address, offset,
+                                value, spills, maximum, spillFlags, top);
+                        }
                     }
                     else
                     {

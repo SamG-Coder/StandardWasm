@@ -31,7 +31,10 @@ namespace PortableCompiler
                 {
                     int at = pc * Width;
                     int kind = records[at];
-                    if (kind == 0 || kind == Return || kind == ThrowNull || live[pc] != 0) continue;
+                    // Return and both throw forms end the block: nothing after them
+                    // reads the slot. A lowered platform throw (#326) is a throw too.
+                    if (kind == 0 || kind == Return || kind == ThrowNull || kind == ThrowFrameworkArgument ||
+                        live[pc] != 0) continue;
                     int operand = records[at + 1];
                     if (kind == Store && operand == slot) continue;
                     // The verified resource prelude reads its Assembly and name

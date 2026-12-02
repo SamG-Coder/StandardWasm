@@ -127,7 +127,13 @@ export function createWindowPaint(memory, windows, contexts, setError) {
             return 1;
         }
         const windowStyle = style(hwnd);
-        // Child windows and parents of children need WS_CLIPCHILDREN and
+        // A window that is not visible through its ancestors has no visible region, so it stays
+        // clean and nothing propagates (Stage 420 oracle: a hidden popup and its child).
+        if (!windows.isWindowVisible(hwnd)) {
+            if (rectangle !== 0 && !inBounds(rectangle, rectBytes)) return fail(noAccess);
+            return 1;
+        }
+        // Visible child windows and parents of children need WS_CLIPCHILDREN and
         // sibling propagation, which the host does not model yet.
         if ((windowStyle & childStyle) !== 0 || hasChildren(hwnd)) return fail(notSupported);
         if (rectangle !== 0 && !inBounds(rectangle, rectBytes)) return fail(noAccess);
@@ -187,7 +193,8 @@ export function createWindowPaint(memory, windows, contexts, setError) {
         if (!windows.hasWindow(hwnd)) return fail(invalidWindow);
         if (!inBounds(paint, paintStructBytes)) return fail(noAccess);
         const state = stateOf(hwnd);
-        const context = contexts.getDC(hwnd);
+        // The paint DC is clipped to the update region (decision 0116 handoff).
+        const context = contexts.getDC(hwnd, state.region.map(rect => [...rect]));
         // BeginPaint takes the update region before it erases, so it validates
         // the window even when the erase callback queries the region.
         const area = boundingBox(state.region);

@@ -8,7 +8,9 @@ WinForms.Primitives declares its imm32 and comctl32 entries with `BOOL` and `HWN
 - **Library A (`Words/WinWords`)** defines:
   - `HWND`, wrapping `void*` as WinForms' does
   - `BOOL` (`int`), `WPARAM` (`nuint`), `LPARAM` (`nint`) and `LRESULT` (`nint`)
-  - `PCWSTR`, wrapping `char*`
-- **Library B (`Fixture/CrossAssemblyWords`)** declares `IsWindow`, `GetParent` and `SendMessageW` with those types.
+  - `PCWSTR` and `PWSTR`, wrapping `char*`, and `PCSTR` and `PSTR`, wrapping `byte*`
+- **Library B (`Fixture/CrossAssemblyWords`)** declares `IsWindow`, `GetParent`, `SendMessageW`, `CharNextW`, `CharUpperBuffW` and `CharUpperBuffA` with those types.
 
-[Decision 0107](../../docs/decisions/0107-win32-value-words.md) resolves each TypeRef through the bundle to its defining TypeDef and applies the same one-word rule there. `GetParent` and `SendMessageW` become `native:USER32.dll` imports, and `IsWindow` still matches its dedicated binding. Edge replays the 9 recorded results: existence, parent and a window-procedure send for a popup, its child and an invalid handle, including `ERROR_INVALID_WINDOW_HANDLE`. A `char*` wrapper (`PCWSTR`) is checked to stay a located -2 at its P/Invoke.
+[Decision 0107](../../docs/decisions/0107-win32-value-words.md) resolves each TypeRef through the bundle to its defining TypeDef and applies the same one-word rule there. `GetParent` and `SendMessageW` become `native:USER32.dll` imports, and `IsWindow` still matches its dedicated binding. Edge replays the 13 recorded results:
+- existence, parent and a window-procedure send for a popup, its child and an invalid handle, including `ERROR_INVALID_WINDOW_HANDLE`
+- string words crossing as addresses, with no marshalling: `CharNextW` over a `PCWSTR` (one unit, and staying on the terminator), and in-place `CharUpperBuffW` over a `PWSTR` and `CharUpperBuffA` over a `PSTR`, with the converted counts

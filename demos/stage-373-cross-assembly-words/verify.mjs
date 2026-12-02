@@ -10,8 +10,9 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
 // Stage 373 (#329 lane C, decision 0107): one-word values that are TypeRefs into another
 // assembly. Library B (CrossAssemblyWords) declares user32 entries with HWND (void*), BOOL,
-// WPARAM, LPARAM and LRESULT from library A (WinWords). Edge replays the recorded Windows x86
-// results (one hidden popup and child) and checks that a char* wrapper stays a located -2.
+// WPARAM, LPARAM and LRESULT from library A (WinWords), and string words (PCWSTR/PWSTR char*,
+// PSTR byte*) that cross as addresses. Edge replays the recorded Windows x86 results (one hidden
+// popup and child, plus window-free string helpers).
 const stage = join(root, "demos/stage-373-cross-assembly-words");
 const evidence = join(root, "artifacts/stage-373-cross-assembly-words");
 mkdirSync(evidence, { recursive: true });
@@ -56,13 +57,12 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
     const capacity = 1 << 22;
     const output = tool.CreateBytes(capacity), diagnostic = tool.CreateDiagnostic();
     const location = () => [0, 1, 2].map(index => tool.ReadDiagnostic(diagnostic, index));
-    const count = tool.CompileBundleDetailed(bundle, manifest(["Exists", "Parent", "Send", "SavedError", "SetSavedError"]),
+    const count = tool.CompileBundleDetailed(bundle, manifest(["Exists", "Parent", "Send", "SavedError", "SetSavedError",
+        "NextOffset", "UpperWide", "UpperNarrow"]),
         output, diagnostic);
     if (count < 1 || count > capacity) throw Error("Fixture compilation " + count + " at " + location());
     const module = new WebAssembly.Module(Uint8Array.from({ length: count }, (_, i) => tool.ReadByte(output, i)));
     const imports = WebAssembly.Module.imports(module).map(({ module, name }) => module + "/" + name);
-    const status = tool.CompileBundleDetailed(bundle, manifest(["RejectStringWord"]), output, diagnostic);
-    const rejected = { status, located: location().join() === [0, row("Draw"), -1].join() };
 
     const windows = createWindowState();
     const handles = { invalid: -99 };
@@ -72,6 +72,9 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
     const { exports: guest } = await instantiateManagedModule(module, tool, [], {}, "Fixture.exe", windows);
     const name = hwnd => hwnd === 0 ? "zero" : ["A", "C"].find(key => handles[key] === hwnd) ?? "unknown";
     const results = oracle.operations.map(op => {
+        if (op.kind === "next") return { result: guest.NextOffset(op.target === "terminator" ? 0 : 2) };
+        if (op.kind === "upper-wide") return { result: guest.UpperWide() };
+        if (op.kind === "upper-narrow") return { result: guest.UpperNarrow() };
         const hwnd = handles[op.target];
         if (op.kind === "exists") return { result: guest.Exists(hwnd) };
         guest.SetSavedError(789);
@@ -82,7 +85,7 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
         const result = guest.Send(hwnd, 0x8001, 20, 0);
         return { result, error: guest.SavedError() };
     });
-    return { results, imports, rejected };
+    return { results, imports };
 }
 
 const server = await serveLaunch(0, compilerPath);
@@ -108,9 +111,8 @@ try {
     }, { source: exercise.toString(), oracle, paths: [...assets.keys()] });
     for (const [index, operation] of oracle.operations.entries())
         assert.deepEqual(edge.results[index], operation.expected, `Windows parity for ${operation.kind} ${operation.target}`);
-    for (const name of ["GetParent", "SendMessageW"])
+    for (const name of ["GetParent", "SendMessageW", "CharNextW", "CharUpperBuffW", "CharUpperBuffA"])
         assert.ok(edge.imports.includes("native:USER32.dll/" + name), name + " crosses the typed table");
-    assert.deepEqual(edge.rejected, { status: -2, located: true }, "a char* wrapper is a located diagnostic");
     const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
     writeFileSync(join(evidence, "results.json"), JSON.stringify({ compiler: sha256(compiler), fixture: sha256(fixture),
         words: sha256(words), clr: oracle.clr, edge: browser.version(), operations: oracle.operations.length }, null, 2) + "\n");
