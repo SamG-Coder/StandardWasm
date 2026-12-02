@@ -20,6 +20,8 @@ using System.Text.Json.Nodes;
 internal static class Program
 {
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(15);
+    // Starting the runtime is the slow part when the machine is busy, so it gets its own budget.
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(60);
 
     private static int Main(string[] args)
     {
@@ -50,7 +52,7 @@ internal static class Program
         string? failure = null;
         try
         {
-            trace.WaitFor("Shown", null, 1, 0, StepTimeout);
+            trace.WaitFor("Shown", null, 1, 0, StartupTimeout);
             nint form = FindProcessWindow(app.Id);
             SetWindowPos(form, -1, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
             foreach (JsonNode? step in script) Perform(step!.AsObject(), form, trace, output, captures);
