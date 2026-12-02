@@ -1,6 +1,6 @@
-# Stage 426 · Unmanaged vtable calls
+# Stage 428 · Unmanaged vtable calls
 
-Run `npm run demo -- stage-426-unmanaged-vtable-calls` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set `STANDARDWASM_COMPILER_PATH`.
+Run `npm run demo -- stage-428-unmanaged-vtable-calls` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set `STANDARDWASM_COMPILER_PATH`.
 
 This is phase 2a of #448 ([decision 0148](../../docs/decisions/0148-unmanaged-vtable-calls.md)). Every COM call in WinForms is a `calli` with the stdcall convention through a vtable slot, and decision 0078 counted 3,450 such sites. Before this stage, only two narrow shapes reached the browser host, and calls to guest `[UnmanagedCallersOnly]` slots weren't possible at all.
 
@@ -15,4 +15,4 @@ The fixture is an ordinary net10.0 library. The x86 CLR runs it as the oracle, a
 
 Stages 159, 307 and 357 now reach the COM registry through `native-call`. In 307, a cookie lookup whose output is `uint*` rather than `void**` compiles, because both are one pointer word.
 
-Not covered yet: the host calling a guest slot it reads from a vtable (phase 2b, Stage 427), which GDI+ needs to read a managed `IStream`.
+Not covered yet: the host calling a guest slot it reads from a vtable (phase 2b, Stage 429), which GDI+ needs to read a managed `IStream`.

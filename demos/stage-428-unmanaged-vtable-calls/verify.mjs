@@ -7,12 +7,12 @@ import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 426 (#448 phase 2, #329 lane C2, decision 0148): unmanaged calli over ABI words. A COM object
+// Stage 428 (#448 phase 2, #329 lane C2, decision 0148): unmanaged calli over ABI words. A COM object
 // implemented with [UnmanagedCallersOnly] vtable slots is called through `delegate* unmanaged[Stdcall]`
 // (guest slots), and a managed delegate's native pointer is called the same way (a host token, through the
 // host back into the delegate). The x86 CLR runs the same DLL as the oracle; Edge runs it through the
 // Stage 74 host and must return its values.
-const stage = join(root, "demos", "stage-426-unmanaged-vtable-calls");
+const stage = join(root, "demos", "stage-428-unmanaged-vtable-calls");
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
 const output = join(root, "artifacts", "unmanaged-vtable-calls");
