@@ -4,6 +4,8 @@ import { createLineInput } from "/stage-110-console-arguments/host/console-host.
 // (gdi-glyphs.mjs, uxtheme-host.mjs), and with a static import Edge delivered the job before the
 // listener existed (lane F, #329). The launch module is therefore imported dynamically.
 const launchModule = import("/stage-110-console-arguments/host/console-launch.mjs");
+// A load failure is reported to the job that awaits it; until then it is not an unhandled rejection.
+launchModule.catch(() => {});
 
 // Stage 151 (decision 0079). Runs an entry that may call Console.ReadLine. Console.ReadLine
 // suspends the module (JS Promise Integration), so this worker's event loop stays free to

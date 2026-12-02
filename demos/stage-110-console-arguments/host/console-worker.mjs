@@ -3,6 +3,8 @@
 // (gdi-glyphs.mjs, uxtheme-host.mjs), and with a static import Edge delivered the job before the
 // listener existed (lane F, #329). The launch module is therefore imported dynamically.
 const launchModule = import("./console-launch.mjs");
+// A load failure is reported to the job that awaits it; until then it is not an unhandled rejection.
+launchModule.catch(() => {});
 
 self.addEventListener("message", async ({ data }) => {
     try {

@@ -5,6 +5,8 @@
 // delivered the job before the listener was registered, which dropped it (lane F's bisect, #329).
 // verify-launch-worker.mjs checks this in Edge.
 const launchModule = import("./launch.mjs");
+// A load failure is reported to the job that awaits it; until then it is not an unhandled rejection.
+launchModule.catch(() => {});
 
 self.addEventListener("message", async ({ data }) => {
     try {
