@@ -67,6 +67,9 @@ const guidBytes = text => {
     return bytes;
 };
 const ImageFormatMemoryBMP = guidBytes("b96b3caa-0728-11d3-9d7b-0000f81ef32e");
+// Raw formats of decoded images (decision 0146): ImageFormatBMP and ImageFormatPNG.
+const decodedRawFormats = { bmp: guidBytes("b96b3cab-0728-11d3-9d7b-0000f81ef32e"), png: guidBytes("b96b3caf-0728-11d3-9d7b-0000f81ef32e") };
+const isIndexed = format => (format & 0x00010000) !== 0;
 const FrameDimensionPage = guidBytes("7462dc86-6180-4c7e-8e3f-ee7333a7a483");
 const pageSize = 65536;
 
@@ -89,7 +92,7 @@ export function unpremultiplyArgb(pargb) {
 }
 
 export function createGdiplusImages(context) {
-    const { entry, withGraphics, objectOf, mint, release, view, writeInt, writeUint, readInts, deviceMatrix,
+    const { entry, withGraphics, objectOf, mint, release, view, writeInt, writeUint, writeFloat, readInts, deviceMatrix,
         pixelShift, targetBounds, clipTest, gdi, Raster, status: { Ok, InvalidParameter, OutOfMemory, WrongState } } = context;
     const Win32Error = 7, PropertyNotFound = 19;
     const imageKinds = ["image"];
@@ -243,6 +246,68 @@ export function createGdiplusImages(context) {
             const image = imageOf(handle);
             return image ? body(state, image, ...args) : InvalidParameter;
         });
+    }
+
+    // ---------------------------------------------------------------- decoded images
+
+    // A decoded image (image-codecs.mjs, decision 0146) as a GDI+ bitmap. 24bppRGB, 32bppRGB and
+    // 32bppARGB keep their pixels in that format. An indexed image keeps a 32bppARGB working copy
+    // for every read, write and drawing, as Windows lets SetPixel store any color in one and read
+    // it back. The file's index bytes stay alongside for LockBits in the indexed format, until
+    // the image is modified.
+    function createDecodedBitmap(state, entryName, d) {
+        const indexed = isIndexed(d.format);
+        const bitmap = newBitmap(state, entryName, d.width, d.height, indexed ? PixelFormat32bppARGB : d.format);
+        const bits = (d.format >>> 8) & 0xff;
+        if (indexed) {
+            const store = storeOf(bitmap);
+            for (let y = 0; y < d.height; y++)
+                for (let x = 0; x < d.width; x++) {
+                    const index = (d.pixels[y * d.stride + ((x * bits) >> 3)] >> (8 - bits - ((x * bits) & 7))) & ((1 << bits) - 1);
+                    // An index past the palette reads as opaque black (measured).
+                    store.set(x, y, index < d.palette.length ? d.palette[index] : 0xff000000);
+                }
+        } else {
+            const rowBytes = Math.ceil(d.width * bits / 8);
+            const target = new Uint8Array(bitmap.memory.buffer);
+            for (let y = 0; y < d.height; y++) target.set(d.pixels.subarray(y * d.stride, y * d.stride + rowBytes), bitmap.scan0 + y * bitmap.stride);
+        }
+        bitmap.decoded = { format: d.format, flags: d.flags, rawFormat: decodedRawFormats[d.rawFormat], dpi: d.dpi,
+            palette: indexed ? Uint32Array.from(d.palette) : undefined, native: indexed ? { stride: d.stride, pixels: d.pixels.slice() } : null,
+            modified: false };
+        return mint(bitmap);
+    }
+    context.createDecodedBitmap = createDecodedBitmap;
+
+    // LockBits in a decoded indexed image's own format: a read-only copy of the file's index rows.
+    function lockNative(state, image, x, y, width, height, flags, dataAddress) {
+        const entryName = "GdipBitmapLockBits";
+        const { format, native, modified } = image.decoded;
+        if (modified) throw Error("StandardWasm gdiplus!" + entryName + ": locking a modified decoded image in its indexed format is not implemented");
+        if (flags & (ImageLockModeWrite | ImageLockModeUserInputBuf))
+            throw Error("StandardWasm gdiplus!" + entryName + ": writing or user-buffer locks in an indexed format are not implemented");
+        const bits = (format >>> 8) & 0xff;
+        if ((x * bits) % 8 !== 0) throw Error("StandardWasm gdiplus!" + entryName + ": an indexed lock that starts inside a byte is not implemented");
+        const stride = Math.ceil(width * bits / 32) * 4, bytes = stride * height;
+        if (!image.lockBuffer || image.lockBuffer.bytes < bytes) {
+            if (image.lockBuffer) free(image.memory, image.lockBuffer.address, image.lockBuffer.bytes);
+            image.lockBuffer = { address: allocate(image.memory, bytes), bytes };
+        }
+        const scan0 = image.lockBuffer.address, target = new Uint8Array(image.memory.buffer);
+        const rowBytes = Math.ceil(width * bits / 8);
+        for (let row = 0; row < height; row++) {
+            const from = (y + row) * native.stride + (x * bits >> 3);
+            target.set(native.pixels.subarray(from, from + rowBytes), scan0 + row * stride);
+        }
+        const data = view(state, entryName, dataAddress, 24);
+        data.setUint32(0, width, true);
+        data.setUint32(4, height, true);
+        data.setInt32(8, stride, true);
+        data.setInt32(12, format, true);
+        data.setUint32(16, scan0, true);
+        data.setUint32(20, 0, true);
+        image.locked = { native: true };
+        return Ok;
     }
 
     // ---------------------------------------------------------------- DrawImage
@@ -426,19 +491,44 @@ export function createGdiplusImages(context) {
             const copy = newBitmap(state, "GdipCloneImage", image.width, image.height, image.format);
             const from = storeOf(image), to = storeOf(copy);
             for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) to.set(x, y, from.get(x, y));
+            // A clone keeps a decoded image's format, flags, raw format, resolution and palette
+            // (measured, Stage 484).
+            if (image.decoded) copy.decoded = { ...image.decoded, native: image.decoded.native && { ...image.decoded.native, pixels: image.decoded.native.pixels.slice() } };
             writeUint(state, "GdipCloneImage", out, mint(copy));
             return Ok;
         }),
         GdipImageForceValidation: withImage("GdipImageForceValidation", () => Ok),
         GdipGetImageWidth: withImage("GdipGetImageWidth", (state, image, out) => out >>> 0 ? (writeUint(state, "GdipGetImageWidth", out, image.width), Ok) : InvalidParameter),
         GdipGetImageHeight: withImage("GdipGetImageHeight", (state, image, out) => out >>> 0 ? (writeUint(state, "GdipGetImageHeight", out, image.height), Ok) : InvalidParameter),
-        GdipGetImagePixelFormat: withImage("GdipGetImagePixelFormat", (state, image, out) => out >>> 0 ? (writeInt(state, "GdipGetImagePixelFormat", out, image.format), Ok) : InvalidParameter),
+        // A decoded indexed image reports its file's format (decision 0146); the rest their own.
+        GdipGetImagePixelFormat: withImage("GdipGetImagePixelFormat", (state, image, out) =>
+            out >>> 0 ? (writeInt(state, "GdipGetImagePixelFormat", out, image.decoded?.format ?? image.format), Ok) : InvalidParameter),
         GdipGetImageType: withImage("GdipGetImageType", (state, image, out) => out >>> 0 ? (writeInt(state, "GdipGetImageType", out, 1), Ok) : InvalidParameter),
         GdipGetImageFlags: withImage("GdipGetImageFlags", (state, image, out) =>
-            out >>> 0 ? (writeInt(state, "GdipGetImageFlags", out, formats.get(image.format).alpha ? ImageFlagsHasAlpha : 0), Ok) : InvalidParameter),
+            out >>> 0 ? (writeInt(state, "GdipGetImageFlags", out, image.decoded?.flags ?? (formats.get(image.format).alpha ? ImageFlagsHasAlpha : 0)), Ok) : InvalidParameter),
         GdipGetImageRawFormat: withImage("GdipGetImageRawFormat", (state, image, out) => {
             if ((out >>> 0) === 0) return InvalidParameter;
-            new Uint8Array(view(state, "GdipGetImageRawFormat", out, 16).buffer, out >>> 0, 16).set(ImageFormatMemoryBMP);
+            new Uint8Array(view(state, "GdipGetImageRawFormat", out, 16).buffer, out >>> 0, 16).set(image.decoded?.rawFormat ?? ImageFormatMemoryBMP);
+            return Ok;
+        }),
+        // Memory bitmaps report 96 dpi; decoded images their file's resolution (Stage 484).
+        GdipGetImageHorizontalResolution: withImage("GdipGetImageHorizontalResolution", (state, image, out) =>
+            out >>> 0 ? (writeFloat(state, "GdipGetImageHorizontalResolution", out, image.decoded?.dpi[0] ?? 96), Ok) : InvalidParameter),
+        GdipGetImageVerticalResolution: withImage("GdipGetImageVerticalResolution", (state, image, out) =>
+            out >>> 0 ? (writeFloat(state, "GdipGetImageVerticalResolution", out, image.decoded?.dpi[1] ?? 96), Ok) : InvalidParameter),
+        // ColorPalette { Flags, Count, Entries[] }: indexed images their palette, every other
+        // image an empty one that still reports 12 bytes (measured, Stage 484).
+        GdipGetImagePaletteSize: withImage("GdipGetImagePaletteSize", (state, image, out) =>
+            out >>> 0 ? (writeInt(state, "GdipGetImagePaletteSize", out, 8 + 4 * Math.max(1, image.decoded?.palette?.length ?? 0)), Ok) : InvalidParameter),
+        GdipGetImagePalette: withImage("GdipGetImagePalette", (state, image, out, size) => {
+            const palette = image.decoded?.palette ?? new Uint32Array(0);
+            const needed = 8 + 4 * Math.max(1, palette.length);
+            if ((out >>> 0) === 0 || size < needed) return InvalidParameter;
+            const data = view(state, "GdipGetImagePalette", out, needed);
+            data.setUint32(0, 0, true);
+            data.setUint32(4, palette.length, true);
+            data.setUint32(8, 0, true);
+            palette.forEach((color, i) => data.setUint32(8 + 4 * i, color, true));
             return Ok;
         }),
         GdipImageGetFrameDimensionsCount: withImage("GdipImageGetFrameDimensionsCount", (state, image, out) =>
@@ -466,6 +556,7 @@ export function createGdiplusImages(context) {
             if (x < 0 || y < 0 || x >= image.width || y >= image.height) return InvalidParameter;
             if (image.locked) return WrongState;
             storeOf(image).set(x, y, argbToStored(image.format, argb >>> 0));
+            if (image.decoded) image.decoded.modified = true;
             return Ok;
         }),
         GdipBitmapLockBits: withImage("GdipBitmapLockBits", (state, image, rectAddress, flags, format, dataAddress) => {
@@ -473,8 +564,10 @@ export function createGdiplusImages(context) {
             if (image.locked) return WrongState;
             const [x, y, width, height] = (rectAddress >>> 0) === 0 ? [0, 0, image.width, image.height] : readInts(state, "GdipBitmapLockBits", rectAddress, 4);
             if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > image.width || y + height > image.height) return InvalidParameter;
-            if (!formats.has(format >>> 0)) throw Error("StandardWasm gdiplus!GdipBitmapLockBits: pixel format 0x" + (format >>> 0).toString(16) + " is not implemented");
             if ((flags & 3) === 0) return InvalidParameter;
+            if (image.decoded?.native && (format >>> 0) === image.decoded.format)
+                return lockNative(state, image, x, y, width, height, flags, dataAddress);
+            if (!formats.has(format >>> 0)) throw Error("StandardWasm gdiplus!GdipBitmapLockBits: pixel format 0x" + (format >>> 0).toString(16) + " is not implemented");
             const info = formats.get(format >>> 0);
             const data = view(state, "GdipBitmapLockBits", dataAddress, 24);
             let stride, scan0, temporary = null;
@@ -510,6 +603,7 @@ export function createGdiplusImages(context) {
             data.setUint32(16, scan0, true);
             data.setUint32(20, 0, true);
             image.locked = lock;
+            if ((flags & ImageLockModeWrite) && image.decoded) image.decoded.modified = true;
             return Ok;
         }),
         GdipBitmapUnlockBits: withImage("GdipBitmapUnlockBits", (state, image, dataAddress) => {
@@ -517,6 +611,7 @@ export function createGdiplusImages(context) {
             const lock = image.locked;
             // Unlocking a bitmap that is not locked reports Win32Error (7) on Windows.
             if (!lock) return Win32Error;
+            if (lock.native) { image.locked = null; return Ok; }
             if (lock.copied && (lock.flags & ImageLockModeWrite)) {
                 const from = storeOf({ memory: image.memory, scan0: lock.scan0, stride: lock.stride, format: lock.format }), to = storeOf(image);
                 for (let row = 0; row < lock.height; row++)
@@ -529,6 +624,8 @@ export function createGdiplusImages(context) {
         GdipImageRotateFlip: withImage("GdipImageRotateFlip", (state, image, type) => {
             if (type < 0 || type > 7) return InvalidParameter;
             if (image.locked) return WrongState;
+            if (image.decoded?.native)
+                throw Error("StandardWasm gdiplus!GdipImageRotateFlip: rotating decoded indexed images is not implemented");
             // RotateFlipType: rotation (0, 90, 180, 270 clockwise) in the low two bits, then a flip in X.
             const turns = type & 3, flipX = type >= 4;
             const { width, height } = image;
@@ -567,6 +664,9 @@ export function createGdiplusImages(context) {
             if ((out >>> 0) === 0) return InvalidParameter;
             if (image.locked) return WrongState;
             const target = { surface: surfaceOf(image), origin: [0, 0], clip: [[0, 0, image.width, image.height]], offset: [0, 0], gdi: false };
+            // Windows accepts a Graphics even on a decoded indexed image (Stage 484); its working
+            // copy is 32bppARGB here, and drawing marks it modified.
+            if (image.decoded) image.decoded.modified = true;
             // GdipGetDC lends a GDI DC over a 32-bpp DIB that GDI+ fills with a sentinel color
             // (RGB 0x0D0B0C; GetPixel reads 0x000C0B0D) instead of the bitmap's pixels, for every
             // format (measured, Stage 452). GdipReleaseDC writes back, as opaque colors, only the
