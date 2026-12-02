@@ -21,7 +21,7 @@ using System.Threading;
 // System.Windows.Forms loaded and where the trace stops. Subscribing to Application.Idle needs the
 // WinForms Application type and the UI thread's ThreadContext a little earlier than the app itself
 // would create them; the "idle-subscribed" marker shows exactly where that happens.
-internal static unsafe class StartupHook
+internal static unsafe partial class StartupHook
 {
     private const int Capacity = 8 << 20;
     private const ushort OrdinalTag = 0xffff, MarkerTag = 0xfffe;
@@ -102,11 +102,19 @@ internal static unsafe class StartupHook
     {
         if (Interlocked.Exchange(ref idleSeen, 1) != 0) return;
         Marker("first-idle");
-        // Put the original GetProcAddress back before shutdown: the runtime may bind more entries
-        // while it exits, on threads where calling managed code would fail fast.
+        // STANDARDWASM_TRACE_SCRIPT=interaction continues past the first idle (Interaction.cs) and writes
+        // the trace when the process exits after the form closes.
+        if (Environment.GetEnvironmentVariable("STANDARDWASM_TRACE_SCRIPT") == "interaction") { StartInteraction(); return; }
+        Finish();
+        Environment.Exit(0);
+    }
+
+    // Put the original GetProcAddress back before writing: the runtime may bind more entries while it
+    // exits, on threads where calling managed code would fail fast.
+    private static void Finish()
+    {
         Restore();
         Write();
-        Environment.Exit(0);
     }
 
     private static void Write()
@@ -209,6 +217,7 @@ internal static unsafe class StartupHook
 
     private static void Fail(string message)
     {
+        Restore();
         File.WriteAllText(output, "{\"error\":" + Json(message) + "}\n");
         Environment.Exit(3);
     }

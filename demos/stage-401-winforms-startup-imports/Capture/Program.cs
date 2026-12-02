@@ -8,7 +8,10 @@ using System.Text;
 // Stage 401 (#329, lane F). Runs one unchanged apphost with the import-trace startup hook, on a
 // private desktop that nobody ever sees, and reports the outcome as one JSON line.
 //
-//   Capture <apphost.exe> <hook.dll> <trace.json> <timeout seconds>
+//   Capture <apphost.exe> <hook.dll> <trace.json> <timeout seconds> [script]
+//
+// script: optional STANDARDWASM_TRACE_SCRIPT value for the hook ("interaction" drives the form past
+// the first idle with posted messages; see StartupHook/Interaction.cs).
 //
 // Owner direction (#329, 2026-12-02) and the coordinator's conditions for this stage:
 //   * The app runs on its own CreateDesktop desktop in the current window station. This program never
@@ -21,7 +24,7 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
-        if (args.Length != 4) { Console.Error.WriteLine("Capture <apphost.exe> <hook.dll> <trace.json> <timeout seconds>"); return 2; }
+        if (args.Length is not (4 or 5)) { Console.Error.WriteLine("Capture <apphost.exe> <hook.dll> <trace.json> <timeout seconds> [script]"); return 2; }
         string app = args[0], hook = args[1], trace = args[2];
         int timeout = int.Parse(args[3]) * 1000;
         string desktopName = "StandardWasmTrace-" + Guid.NewGuid().ToString("N");
@@ -39,7 +42,7 @@ internal static class Program
             if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf<JobExtendedLimits>())) throw new Win32Exception();
 
             var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = WindowStation() + "\\" + desktopName };
-            string environment = Environment(hook, trace);
+            string environment = Environment(hook, trace, args.Length == 5 ? args[4] : null);
             if (!CreateProcessW(app, null, 0, 0, false, CreateSuspended | CreateUnicodeEnvironment, environment,
                     System.IO.Path.GetDirectoryName(app), ref startup, out ProcessInformation process))
                 throw new Win32Exception();
@@ -73,12 +76,14 @@ internal static class Program
     }
 
     // The current environment plus the hook's two variables, as a CREATE_UNICODE_ENVIRONMENT block.
-    private static string Environment(string hook, string trace)
+    private static string Environment(string hook, string trace, string? script)
     {
         var variables = new System.Collections.Generic.SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (DictionaryEntry entry in System.Environment.GetEnvironmentVariables()) variables[(string)entry.Key] = (string)entry.Value!;
         variables["DOTNET_STARTUP_HOOKS"] = hook;
         variables["STANDARDWASM_TRACE_OUT"] = trace;
+        if (script != null) variables["STANDARDWASM_TRACE_SCRIPT"] = script;
+        else variables.Remove("STANDARDWASM_TRACE_SCRIPT");
         var block = new StringBuilder();
         foreach (var (key, value) in variables) block.Append(key).Append('=').Append(value).Append('\0');
         return block.Append('\0').ToString();
