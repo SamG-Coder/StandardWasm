@@ -58,12 +58,15 @@ for (const fixture of fixtures) {
 
 if (!flag("windows-only")) await replayAll();
 writeFileSync(join(evidence, "results.json"), JSON.stringify({ environment, results }, null, 2) + "\n");
-writeSummary();
+// A --windows-only or --fixtures run writes its summary into the evidence directory only, so the
+// checked-in results.md always describes a complete run with the Edge replay.
+const summary = flag("windows-only") || argument("fixtures") ? join(evidence, "results.md") : join(stageRoot, "results.md");
+writeSummary(summary);
 const windowsFailures = results.filter(result => !result.windows.matchesReference || !result.windowsX86.matchesReference);
 if (windowsFailures.length)
     throw Error("Windows traces differ from the checked-in reference: " + windowsFailures.map(r => r.fixture).join(", "));
 console.log(`Stage 400: ${results.length} fixtures matched their Windows reference traces as x64 and x86 apphosts at ${environment.dpi} DPI; ` +
-    "summary written to " + stage + "/results.md");
+    "summary written to " + summary);
 
 function captureWindows(fixture, exe, output, writesReference) {
     const script = join(stageRoot, "Fixtures", fixture.name, "script.json");
@@ -97,7 +100,8 @@ async function replayAll() {
     const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
     const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || (existsSync(edge) ? edge : undefined) });
     environment.edge = browser.version();
-    environment.compiler = { sha256: sha256(compiler), source: spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim() };
+    environment.compiler = { sha256: sha256(compiler), // The compiler source tree, which stays the same across commits that do not touch src/.
+        sourceTree: spawnSync("git", ["rev-parse", "HEAD:src"], { cwd: root, encoding: "utf8" }).stdout.trim() };
     environment.suppliedFramework = { version: runtime.version, assets: framework.map(path => path.slice(path.lastIndexOf("\\") + 1)) };
     try {
         for (const result of results) {
@@ -181,7 +185,7 @@ function sha256(path) {
     return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-function writeSummary() {
+function writeSummary(path) {
     const mark = { passed: "✅", failed: "❌", "not reached": "·" };
     const lines = [
         "# Stage 400 · WinForms fixture gates",
@@ -191,7 +195,7 @@ function writeSummary() {
         `Windows: ${environment.windows} ${environment.windowsVersion}, ${environment.dpi} DPI, ` +
         `.NET SDK ${environment.sdk}, Windows Desktop ${environment.desktopRuntime}` +
         (environment.edge ? `. Edge ${environment.edge}, supplied framework ${environment.suppliedFramework.version}, ` +
-            `compiler from \`${environment.compiler.source.slice(0, 10)}\` (sha256 \`${environment.compiler.sha256.slice(0, 16)}…\`).` : "."),
+            `compiler built from \`src/\` tree \`${environment.compiler.sourceTree.slice(0, 10)}\` (sha256 \`${environment.compiler.sha256.slice(0, 16)}…\`).` : "."),
         "",
         "Gates: **compiles** (the self-hosted compiler accepted the publish in Edge) · **run** (the trace reached " +
         "`Application.Run`) · **window** (the form handle was created) · **paints** (the form painted) · **trace** " +
@@ -211,5 +215,5 @@ function writeSummary() {
     lines.push("", "Windows reference counts every trace line the unchanged x64 apphost wrote, including Paint; " +
         "the linked file holds the compared events (decision 0115). x64 · x86 shows whether the x64 and win-x86 " +
         "apphosts of the same app reproduced that reference in this run.", "");
-    writeFileSync(join(stageRoot, "results.md"), lines.join("\n"));
+    writeFileSync(path, lines.join("\n"));
 }

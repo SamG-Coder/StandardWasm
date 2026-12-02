@@ -45,7 +45,7 @@
   },
   {
     "name": "MenuStrip",
-    "controls": "MenuStrip (F10, drop-down navigation, checked item)"
+    "controls": "MenuStrip (click-opened drop-downs, keyboard navigation, checked item)"
   },
   {
     "name": "ToolStrip",

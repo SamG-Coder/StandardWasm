@@ -17,7 +17,7 @@ The runner accepts these options:
 
 - `--no-rebuild` reuses `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`. Without it, the runner first runs `npm test`.
 - `--windows-only` captures and checks the Windows traces without Edge.
-- `--fixtures=Lifecycle,Button` runs a subset.
+- `--fixtures=Lifecycle,Button` runs a subset. Subset runs and `--windows-only` runs write their summary to the evidence directory, so the checked-in results.md always describes a full run.
 - `--update-reference` rewrites the checked-in references from this run.
 
 Evidence goes to `artifacts/winforms-reference-traces/run-*/`. It holds each publish with its file
@@ -53,8 +53,8 @@ format, the input semantics and the comparison rules. In brief:
 - The Windows run must match the checked-in [traces](traces/) exactly. Three consecutive x64 runs and two x86 runs on the capture machine matched.
 
 Today the browser build stops before `Application.Run`. The driver reports the launcher state and
-the compiler diagnostic, and marks the later gates as not reached. On main `fa4ef5ca`, all 18 fixtures
-stop at `System.Windows.Forms.Application::Run` IL_0000 with status -4. That status means a missing
+the compiler diagnostic, and marks the later gates as not reached. With the compiler that
+[results.md](results.md) names, all 18 fixtures stop at `System.Windows.Forms.Application::Run` IL_0000 with status -4. That status means a missing
 dependency (decision 0080) in the Stage 74 framework set. The trace writer itself compiles.
 
 The Edge replay supplies the same Windows Desktop and CoreLib framework files that Stage 74

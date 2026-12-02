@@ -18,6 +18,7 @@ import { describeDivergence, gates, parseTrace } from "./trace-compare.mjs";
 
 const terminalStates = ["finished", "unsupported", "framework-missing", "error"];
 const stepTimeout = 30000;
+const launchTimeout = 660000;
 
 const keyNames = {
     Enter: "Enter", Tab: "Tab", Space: " ", Back: "Backspace", Escape: "Escape", Left: "ArrowLeft",
@@ -38,21 +39,26 @@ export async function replayInEdge({ browser, launchUrl, publish, files, framewo
         });
         await page.locator("#files").setInputFiles(files.map(path => join(publish, path)));
         await page.waitForFunction(() => ["ready", "error"].includes(document.querySelector("#status").dataset.state));
-        if (await state(page) === "error") return finish({ state: "error", message: await page.locator("#status").textContent() });
+        if (await state(page) === "error") return await finish({ state: "error", message: await page.locator("#status").textContent() });
         await page.locator("#framework").setInputFiles(framework);
         const started = Date.now();
         await page.getByRole("button", { name: "Run managed entry" }).click();
 
         // Either the launcher stops, or the fixture reaches its idle point (Timer) and input can start.
-        await page.waitForFunction(states => states.includes(document.querySelector("#status").dataset.state) ||
-            /"event":"Timer"/.test(window.standardWasmTrace), terminalStates, { timeout: 0 });
+        // Bounded: a launcher that neither stops nor reaches Timer is reported, not waited on forever.
+        // The launch page itself gives up after 600 s when framework files are supplied.
+        const settled = await page.waitForFunction(states => states.includes(document.querySelector("#status").dataset.state) ||
+            /"event":"Timer"/.test(window.standardWasmTrace), terminalStates, { timeout: launchTimeout }).then(() => true, () => false);
         const launchSeconds = (Date.now() - started) / 1000;
-        if (!/"event":"Timer"/.test(await traceText(page))) return finish(await launcherResult(page), { launchSeconds });
+        if (!settled) return await finish({ state: "timeout", message: "The launcher neither stopped nor reached the fixture's Timer line within " +
+            launchTimeout / 1000 + " s (status: " + await state(page) + ")." }, { launchSeconds });
+        if (!/"event":"Timer"/.test(await traceText(page))) return await finish(await launcherResult(page), { launchSeconds });
 
         const replay = await replaySteps(page, script, output);
-        return finish(await launcherResult(page), { launchSeconds, replay });
+        return await finish(await launcherResult(page), { launchSeconds, replay });
     } catch (error) {
-        return finish({ state: "driver-error", message: error.message });
+        // Awaited, so the finally block cannot close the page while finish still reads the trace.
+        return await finish({ state: "driver-error", message: error.message });
     } finally {
         await context.close();
     }
