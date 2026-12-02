@@ -32,6 +32,7 @@ internal static unsafe class StartupHook
     private static delegate* unmanaged[Stdcall]<nint, nint, nint> original;
     private static int idleSeen;
     private static string output = "";
+    private static readonly System.Collections.Generic.List<nint> patchedSlots = new();
 
     public static void Initialize()
     {
@@ -101,6 +102,9 @@ internal static unsafe class StartupHook
     {
         if (Interlocked.Exchange(ref idleSeen, 1) != 0) return;
         Marker("first-idle");
+        // Put the original GetProcAddress back before shutdown: the runtime may bind more entries
+        // while it exits, on threads where calling managed code would fail fast.
+        Restore();
         Write();
         Environment.Exit(0);
     }
@@ -169,11 +173,22 @@ internal static unsafe class StartupHook
                 if (!VirtualProtect((nint)target, (nuint)slot, 0x04, out uint previous)) Fail("VirtualProtect failed.");
                 if (original == null) original = (delegate* unmanaged[Stdcall]<nint, nint, nint>)*target;
                 *target = (nint)logger;
+                patchedSlots.Add((nint)target);
                 VirtualProtect((nint)target, (nuint)slot, previous, out _);
                 count++;
             }
         }
         return count;
+    }
+
+    private static void Restore()
+    {
+        foreach (nint slot in patchedSlots)
+        {
+            VirtualProtect(slot, (nuint)IntPtr.Size, 0x04, out uint previous);
+            *(nint*)slot = (nint)original;
+            VirtualProtect(slot, (nuint)IntPtr.Size, previous, out _);
+        }
     }
 
     private static string ModuleName(nint module)

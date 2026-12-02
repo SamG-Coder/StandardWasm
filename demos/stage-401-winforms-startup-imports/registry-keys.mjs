@@ -1,4 +1,4 @@
-// Stage 401 (#329, lane F). The native entries a browser launch can answer, as registry keys
+// Stage 401 (#329, lane F). The native entries a browser launch can answer: registry keys
 // ("user32!GetMessageW"). This builds the registry the same way
 // stage-74-executable-entry/resource-host.mjs does for a launch that wants native imports (the
 // `wantsNative` branch), from the same exported factories, and returns its keys. It runs in Node and
@@ -13,6 +13,23 @@ import { createPlatformServices } from "../stage-74-executable-entry/platform-se
 import { createUser32Registry } from "../stage-74-executable-entry/user32-host.mjs";
 import { createUxThemeHost } from "../stage-74-executable-entry/uxtheme-host.mjs";
 import { createWindowState } from "../stage-74-executable-entry/window-state.mjs";
+import { win32ImportNames } from "../stage-74-executable-entry/win32-host.mjs";
+import { createWindowsVersionHost } from "../stage-74-executable-entry/windows-version.mjs";
+
+// Which browser host answers module!entry: "registry" (typed native imports, decision 0083),
+// "win32" (the compiler's named standardwasm:win32 imports, matched by lower-camel entry name as
+// win32-host.mjs lists them), "windows-version" (the CoreLib version leaf), or null for none.
+export function createServedBy() {
+    const keys = registryKeys();
+    const version = new Set(Object.keys(createWindowsVersionHost()));
+    return (module, entry) => {
+        const camel = entry.charAt(0).toLowerCase() + entry.slice(1);
+        if (keys.has(module + "!" + entry)) return "registry";
+        if (win32ImportNames.has(camel)) return "win32";
+        if (version.has(camel)) return "windows-version";
+        return null;
+    };
+}
 
 export function registryKeys() {
     const windows = createWindowState();
