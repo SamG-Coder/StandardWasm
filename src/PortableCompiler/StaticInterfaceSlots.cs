@@ -8,8 +8,11 @@ namespace PortableCompiler
         // A closed constrained call has no receiver on the evaluation stack.
         // Resolve the declaration first and then the concrete type's MethodImpl.
         internal static int Resolve(BundleImages bundle, byte[] caller, int[] layout, int[] heaps,
-            int owner, int typeToken, int memberToken, int context, int[] methodArguments, int[] objects, int[] result)
+            int owner, int typeToken, int memberToken, int context, int[] methodArguments, int[] objects, int[] result,
+            int methodArity = 0)
         {
+            // methodArity is the generic arity of a static virtual method reached through a
+            // MethodSpec (decision 0148), such as INumberBase<TSelf>.CreateTruncating<TOther>.
             if (bundle.Length == 0 || (uint)typeToken >> 24 != 0x1b) return -2;
             int blob = AssemblyReferences.TypeSpecBlob(caller, heaps, layout, typeToken & 0xffffff);
             if (blob < 0) return blob;
@@ -58,7 +61,7 @@ namespace PortableCompiler
             if (reference != null)
             {
                 slot = FindDeclaration(bundle, caller, layout, heaps, owner, reference, contract[1],
-                    declared, declaredLayout, declaredHeaps, declaredOwner);
+                    declared, declaredLayout, declaredHeaps, declaredOwner, methodArity);
                 if (slot <= 0) return slot < 0 ? slot : -2;
             }
 
@@ -81,7 +84,7 @@ namespace PortableCompiler
             var targetHeaps = new int[8];
             if (CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps) < 0) return -1;
             int body = FindImplementation(bundle, objects, contract, declared, declaredLayout, declaredHeaps,
-                slot, target, targetLayout, targetHeaps, definition[0], definition[1], targetContext);
+                slot, target, targetLayout, targetHeaps, definition[0], definition[1], targetContext, methodArity);
             if (body < 0) return body;
             if (body == 0)
                 return DefaultBody(bundle, objects, contract, declared, declaredLayout, declaredHeaps, slot,
@@ -188,7 +191,7 @@ namespace PortableCompiler
         }
 
         private static int FindDeclaration(BundleImages bundle, byte[] caller, int[] callerLayout, int[] callerHeaps,
-            int callerOwner, int[] reference, int type, byte[] declared, int[] layout, int[] heaps, int owner)
+            int callerOwner, int[] reference, int type, byte[] declared, int[] layout, int[] heaps, int owner, int methodArity)
         {
             var shape = new int[5];
             int status = ObjectLayouts.ReadShape(declared, heaps, layout, type, shape);
@@ -205,7 +208,7 @@ namespace PortableCompiler
                 if (!AssemblyReferences.SameString(caller, callerHeaps, reference[4], declared, heaps, name)) continue;
                 int signature = MethodDefinitions.ReadColumn(declared, layout, row, 4);
                 status = GenericMethodSignatures.Match(bundle, caller, callerLayout, callerHeaps, callerOwner, reference[5],
-                    declared, layout, heaps, owner, signature, 0);
+                    declared, layout, heaps, owner, signature, methodArity);
                 if (status < 0) return status;
                 if (status == 0) continue;
                 if (slot != 0) return -5;
@@ -224,7 +227,7 @@ namespace PortableCompiler
 
         private static int FindImplementation(BundleImages bundle, int[] objects, int[] contract,
             byte[] declared, int[] declaredLayout, int[] declaredHeaps, int slot,
-            byte[] image, int[] layout, int[] heaps, int owner, int type, int context)
+            byte[] image, int[] layout, int[] heaps, int owner, int type, int context, int methodArity)
         {
             var counts = new int[45];
             if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return -1;
@@ -257,7 +260,7 @@ namespace PortableCompiler
                         reference[AssemblyReferences.ParentType], null, context);
                     if (!BundleConstraints.Same(candidate, contract)) continue;
                     status = GenericMethodSignatures.Match(bundle, image, layout, heaps, owner, reference[5],
-                        declared, declaredLayout, declaredHeaps, contract[0], signature, 0);
+                        declared, declaredLayout, declaredHeaps, contract[0], signature, methodArity);
                     if (status < 0) return status;
                     if (status == 0) continue;
                 }
@@ -268,7 +271,7 @@ namespace PortableCompiler
                 if ((MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x450) != 0x10) return -2;
                 int bodySignature = MethodDefinitions.ReadColumn(image, layout, row, 4);
                 int match = MatchBody(bundle, objects, contract, declared, declaredLayout, declaredHeaps, signature,
-                    image, layout, heaps, owner, bodySignature, context);
+                    image, layout, heaps, owner, bodySignature, context, methodArity);
                 if (match <= 0) return match < 0 ? match : -2;
                 if (selected != 0) return -5;
                 selected = row;
@@ -278,12 +281,12 @@ namespace PortableCompiler
 
         private static int MatchBody(BundleImages bundle, int[] objects, int[] contract,
             byte[] declared, int[] declaredLayout, int[] declaredHeaps, int signature,
-            byte[] image, int[] layout, int[] heaps, int owner, int bodySignature, int context)
+            byte[] image, int[] layout, int[] heaps, int owner, int bodySignature, int context, int methodArity)
         {
             var left = new int[1];
             var right = new int[1];
-            int leftEnd = GenericMethodSignatures.Start(declared, declaredHeaps, signature, left, 0);
-            int rightEnd = GenericMethodSignatures.Start(image, heaps, bodySignature, right, 0);
+            int leftEnd = GenericMethodSignatures.Start(declared, declaredHeaps, signature, left, methodArity);
+            int rightEnd = GenericMethodSignatures.Start(image, heaps, bodySignature, right, methodArity);
             if (leftEnd <= 0 || rightEnd <= 0) return 0;
             int count = CompressedUnsigned(declared, left[0], leftEnd, left);
             if (count < 0 || count != CompressedUnsigned(image, right[0], rightEnd, right)) return 0;
@@ -304,6 +307,14 @@ namespace PortableCompiler
                 {
                     left[0] = left[0] + 1;
                     right[0] = right[0] + 1;
+                    continue;
+                }
+                if (declared[left[0]] == 0x1e && image[right[0]] == 0x1e)
+                {
+                    // The same method type variable (!!n) in the slot and the body.
+                    int leftIndex = CompressedUnsigned(declared, left[0] + 1, leftEnd, left);
+                    int rightIndex = CompressedUnsigned(image, right[0] + 1, rightEnd, right);
+                    if (leftIndex < 0 || leftIndex != rightIndex) return 0;
                     continue;
                 }
                 int expected = ManagedReferenceSignatures.Read(bundle, declared, declaredLayout, declaredHeaps, contract[0],

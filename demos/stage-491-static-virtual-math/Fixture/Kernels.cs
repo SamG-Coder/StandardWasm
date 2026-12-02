@@ -55,6 +55,8 @@ namespace StaticVirtualMath
         static abstract bool IsValidChar(char c);
         static abstract TInteger FromChar(char c);
         static abstract int MaxDigits { get; }
+        // A generic static abstract method, reached through a MethodSpec.
+        static abstract int Count<TItem>(TItem[] items, TItem skip) where TItem : IEquatable<TItem>;
     }
 
     public readonly struct DecimalParser<TInteger> : IDigitParser<TInteger> where TInteger : INumber<TInteger>
@@ -67,6 +69,12 @@ namespace StaticVirtualMath
             return value;
         }
         public static int MaxDigits => 9;
+        public static int Count<TItem>(TItem[] items, TItem skip) where TItem : IEquatable<TItem>
+        {
+            int count = 0;
+            foreach (TItem item in items) if (!item.Equals(skip)) count++;
+            return count;
+        }
     }
 
     public readonly struct OctalParser<TInteger> : IDigitParser<TInteger> where TInteger : INumber<TInteger>
@@ -74,6 +82,7 @@ namespace StaticVirtualMath
         static bool IDigitParser<TInteger>.IsValidChar(char c) => c >= '0' && c <= '7';
         static TInteger IDigitParser<TInteger>.FromChar(char c) => DecimalParser<TInteger>.FromChar(c);
         static int IDigitParser<TInteger>.MaxDigits => 10;
+        static int IDigitParser<TInteger>.Count<TItem>(TItem[] items, TItem skip) => items.Length * 100;
     }
 
     // Each kernel calls generic math on a closed type argument; the compiler must select the
@@ -122,6 +131,14 @@ namespace StaticVirtualMath
         private static int Digits<TParser>() where TParser : struct, IDigitParser<int> => TParser.MaxDigits;
         public static int GenericStructTypeArgument() => Plain<DecimalParser<int>>(4);
         public static int GenericStructStaticAbstract() => Digits<DecimalParser<int>>();
+        private static int CountOthers<TParser>(int[] items, int skip) where TParser : struct, IDigitParser<int> =>
+            TParser.Count(items, skip);
+        private static TInteger Truncate<TInteger>(uint value) where TInteger : INumberBase<TInteger> =>
+            TInteger.CreateTruncating(value);
+
+        public static int GenericStaticMethodImplicit() => CountOthers<DecimalParser<int>>(new[] { 1, 2, 1, 3 }, 1);
+        public static int GenericStaticMethodExplicit() => CountOthers<OctalParser<int>>(new[] { 1, 2, 1, 3 }, 1);
+        public static int CreateTruncatingInt() => Truncate<int>(0xfffffff0u);
         public static int ParseDecimalInt() => Parse<int, DecimalParser<int>>("4096", 10, -1);
         public static int ParseOctalInt() => Parse<int, OctalParser<int>>("777", 8, -1);
         public static int ParseOctalRejectsNine() => Parse<int, OctalParser<int>>("79", 8, -1);
