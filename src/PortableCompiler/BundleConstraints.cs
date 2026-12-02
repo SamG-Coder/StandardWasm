@@ -348,9 +348,12 @@ namespace PortableCompiler
                 if (dependent != 0) continue;
                 int[] required = ReadInterface(bundle, image, layout, heaps, identity[0], objects, coded, args, 0);
                 if (required[0] < 0) return required[0];
-                if (!Same(required, identity)) return 0;
-                int proof = Implements(bundle, objects, args[parameter[0]], identity, depth + 1);
-                if (proof <= 0) return proof;
+                // Decision 0148: a bound on another closed interface, such as
+                // IDigitParser<TInteger> where TInteger : INumber<TInteger> (CoreLib's
+                // IBinaryIntegerParseAndFormatInfo<TSelf> shape), must hold for the
+                // argument. An unproven bound is a diagnostic, not "not an interface".
+                int proof = Implements(bundle, objects, args[parameter[0]], required, depth + 1);
+                if (proof <= 0) return proof < 0 ? proof : -2;
             }
             return 1;
         }

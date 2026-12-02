@@ -48,6 +48,34 @@ namespace StaticVirtualMath
         public int Value => value;
     }
 
+    // The Number.TryParseBinaryIntegerHexOrBinaryNumberStyle<TChar, TInteger, TParser> shape: a
+    // generic parser struct, closed over the integer type, supplies static abstract members.
+    public interface IDigitParser<TInteger> where TInteger : INumber<TInteger>
+    {
+        static abstract bool IsValidChar(char c);
+        static abstract TInteger FromChar(char c);
+        static abstract int MaxDigits { get; }
+    }
+
+    public readonly struct DecimalParser<TInteger> : IDigitParser<TInteger> where TInteger : INumber<TInteger>
+    {
+        public static bool IsValidChar(char c) => c >= '0' && c <= '9';
+        public static TInteger FromChar(char c)
+        {
+            TInteger value = TInteger.Zero;
+            for (int i = '0'; i < c; i++) value += TInteger.One;
+            return value;
+        }
+        public static int MaxDigits => 9;
+    }
+
+    public readonly struct OctalParser<TInteger> : IDigitParser<TInteger> where TInteger : INumber<TInteger>
+    {
+        static bool IDigitParser<TInteger>.IsValidChar(char c) => c >= '0' && c <= '7';
+        static TInteger IDigitParser<TInteger>.FromChar(char c) => DecimalParser<TInteger>.FromChar(c);
+        static int IDigitParser<TInteger>.MaxDigits => 10;
+    }
+
     // Each kernel calls generic math on a closed type argument; the compiler must select the
     // closed type's own implementation (explicit, implicit or the interface default).
     public static class Kernels
@@ -75,6 +103,30 @@ namespace StaticVirtualMath
             foreach (T value in values) max = T.Max(max, value);
             return max;
         }
+
+        // Returns -1 for an invalid digit or too many digits.
+        private static TInteger Parse<TInteger, TParser>(string text, TInteger radix, TInteger invalid)
+            where TInteger : INumber<TInteger> where TParser : struct, IDigitParser<TInteger>
+        {
+            if (text.Length > TParser.MaxDigits) return invalid;
+            TInteger result = TInteger.Zero;
+            foreach (char c in text)
+            {
+                if (!TParser.IsValidChar(c)) return invalid;
+                result = result * radix + TParser.FromChar(c);
+            }
+            return result;
+        }
+
+        private static int Plain<T>(int value) => value + 1;
+        private static int Digits<TParser>() where TParser : struct, IDigitParser<int> => TParser.MaxDigits;
+        public static int GenericStructTypeArgument() => Plain<DecimalParser<int>>(4);
+        public static int GenericStructStaticAbstract() => Digits<DecimalParser<int>>();
+        public static int ParseDecimalInt() => Parse<int, DecimalParser<int>>("4096", 10, -1);
+        public static int ParseOctalInt() => Parse<int, OctalParser<int>>("777", 8, -1);
+        public static int ParseOctalRejectsNine() => Parse<int, OctalParser<int>>("79", 8, -1);
+        public static int ParseDecimalLong() => (int)(Parse<long, DecimalParser<long>>("123456789", 10L, -1L) % 100000);
+        public static int ParseTooLong() => Parse<int, DecimalParser<int>>("1234567890", 10, -1);
 
         private static int Scaled<T>(int value) where T : IScaled<T> => T.Make(value).Value + T.Scale;
         private static int Doubled<T>(int value) where T : IScaled<T> => T.Twice(value);
