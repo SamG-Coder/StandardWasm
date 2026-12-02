@@ -3,9 +3,9 @@
     npm ci
     npm run demo -- stage-79-modal-message-loop
 
-This is an experiment backing [decision 0026](../../docs/decisions/0026-modal-message-loops.md). It needs Windows, the .NET 10 SDK with the Windows Desktop runtime, and Edge.
+This is an experiment backing [decision 0026](../../docs/decisions/0026-modal-message-loops.md). It needs Node and Edge. Re-recording the Windows order with `--capture-windows` needs Windows and the .NET 10 SDK with the Windows Desktop runtime.
 
-`Oracle/` is an ordinary .NET 10 WinForms program. It records the order in which posted work, a click handler, a modal `ShowDialog`, the dialog's `Shown` event and a timer run. The runner executes it three times and requires the same order each time.
+`Oracle/` is an ordinary .NET 10 WinForms program. It records the order in which posted work, a click handler, a modal `ShowDialog`, the dialog's `Shown` event and a timer run. Its order is checked in as [windows-oracle.json](windows-oracle.json). PR #179 recorded it at `4e65f21b` from three identical runs on Windows 11 with .NET SDK 10.0.302. Following the owner direction on #329, the runner opens no desktop UI by default and compares against that recording. The recording carries a hash of `Oracle/`, so a changed Oracle fails as stale. `npm run demo -- stage-79-modal-message-loop --capture-windows` runs the real Oracle three times, requires the same order each time, and rewrites the recording. That opens real (transparent) WinForms forms.
 
 `app.wat` is the same dispatch logic as Wasm. It imports a message queue (`host-core.mjs`). Two candidates supply a blocking `getMessage`:
 - **J:** JS Promise Integration on the page thread, in Node (with `--experimental-wasm-jspi`) and in Edge.

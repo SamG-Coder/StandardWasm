@@ -1,0 +1,9 @@
+{
+ "sources": "34cb4a6a460feb9e74cade401b21b8dfe25352f7c27421faf74a0ec201e7de3a",
+ "recording": {
+  "kind": "asserted constants",
+  "source": "Values Desktop/Program.cs asserts; it fails on Windows otherwise. No Windows run output was recorded.",
+  "note": "no Windows reference recorded; owner direction 2026-12-02"
+ },
+ "focusAfterClear": "name"
+}

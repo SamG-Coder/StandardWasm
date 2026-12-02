@@ -1,0 +1,53 @@
+{
+ "sources": "4f88910b001c2a11b65947a0e77cc5d8848b831603ad0119da2a427a449a2b99",
+ "recording": {
+  "kind": "asserted constants",
+  "source": "Values Desktop/Program.cs --verify asserts; it fails on Windows otherwise. No Windows run output was recorded.",
+  "note": "no Windows reference recorded; owner direction 2026-12-02"
+ },
+ "sequence": [
+  "Count: 0",
+  "Count: 1",
+  "Count: 2",
+  "Count: 3",
+  "Count: 4"
+ ],
+ "labelLeft": [
+  32,
+  56,
+  32,
+  56,
+  32
+ ],
+ "controlCounts": [
+  2,
+  3,
+  2,
+  3,
+  2
+ ],
+ "dynamicBounds": [
+  204,
+  151,
+  184,
+  48
+ ],
+ "roundTrip": {
+  "client": [
+   420,
+   240
+  ],
+  "label": [
+   32,
+   35,
+   350,
+   94
+  ],
+  "increment": [
+   32,
+   151,
+   156,
+   48
+  ]
+ }
+}

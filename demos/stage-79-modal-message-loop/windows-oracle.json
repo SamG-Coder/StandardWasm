@@ -1,0 +1,23 @@
+{
+ "sources": "86a4788c2271100f13cfcf6e8c10f789ad526ca2db2bc160d8a6de40af4f90c0",
+ "recording": {
+  "recorded": "2026-11-26",
+  "source": "PR #179 results at 4e65f21b99524b5e861d0f41ce532b92764721a7 (three identical runs)",
+  "windows": "Windows 11",
+  "sdk": "10.0.302",
+  "runs": 3
+ },
+ "order": [
+  "main-shown",
+  "posted-1",
+  "click-begin",
+  "posted-after-click",
+  "posted-during-click",
+  "dialog-shown",
+  "posted-in-dialog",
+  "dialog-timer",
+  "click-after-dialog",
+  "closing",
+  "run-returned"
+ ]
+}
