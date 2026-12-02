@@ -12,7 +12,8 @@ namespace PortableCompiler
             code[used++] = 0; // no local declarations
             var enumIdentity = new int[2];
             var valueIdentity = new int[2];
-            if (operation != BranchIl.RuntimeTypeIsGeneric)
+            bool generic = operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeIsGenericDefinition;
+            if (!generic)
             {
                 int status = RuntimeTypeTokens.FindCoreType(bundle, "Enum", enumIdentity);
                 if (status < 0) return status;
@@ -30,7 +31,11 @@ namespace PortableCompiler
                 int owner = StaticFields.Owner(globals, index), row = StaticFields.Row(globals, index);
                 if (!RuntimeTypeTokens.IsDescriptorOwner(owner) || row < 0) continue;
                 int module = RuntimeTypeTokens.ModuleSlot(owner) - 1;
-                int result = operation == BranchIl.RuntimeTypeIsGeneric ?
+                // #315: IsGenericTypeDefinition holds only for a TypeDef descriptor that owns generic parameters
+                // (typeof(Nullable<>)); a closed instantiation's descriptor (ClosedTypeKey) is not a definition.
+                int result = operation == BranchIl.RuntimeTypeIsGenericDefinition ?
+                    (row >= RuntimeTypeTokens.ClosedTypeKey ? 0 : RuntimeTypeGenericKind.Definition(bundle, objects, module, row, layout, heaps)) :
+                    operation == BranchIl.RuntimeTypeIsGeneric ?
                     RuntimeTypeGenericKind.Definition(bundle, objects, module, row, layout, heaps) :
                     ValueKind(bundle, objects, module, row, layout, heaps, enumIdentity, valueIdentity, parent, operation);
                 if (result == -1) return -1;
