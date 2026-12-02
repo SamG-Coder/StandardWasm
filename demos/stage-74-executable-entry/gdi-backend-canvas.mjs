@@ -71,47 +71,67 @@ export function createCpuSurface(width, height) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 0 || height < 0)
         throw new RangeError("A GDI surface needs integer, non-negative dimensions.");
     const pixels = new Uint32Array(width * height);
-    const surface = {
-        width, height, pixels,
+    return Object.assign(mappedSurface(width, height, () => pixels, y => y), { pixels });
+}
+
+// A surface whose pixels live in guest linear memory, as a DIB section's do (decision 0116,
+// CreateDIBSection): width * height 0x00RRGGBB words at address, rows top-down or, for a
+// bottom-up DIB, bottom-up. The view is made afresh for every operation because memory.grow
+// detaches the old buffer, and the guest may write the pixels directly between GDI calls.
+export function createGuestSurface(memory, address, width, height, bottomUp) {
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || address % 4 !== 0)
+        throw new RangeError("A guest GDI surface needs positive integer dimensions and a 4-byte-aligned address.");
+    return mappedSurface(width, height, () => new Uint32Array(memory.buffer, address, width * height),
+        bottomUp ? y => height - 1 - y : y => y);
+}
+
+// The surface operations over pixels() with surface row y stored at row rowOf(y).
+function mappedSurface(width, height, pixelsOf, rowOf) {
+    return {
+        width, height,
         fillRects(rects, pixel, rop2) {
-            const apply = rop2Function(rop2);
+            const apply = rop2Function(rop2), pixels = pixelsOf();
             for (const [left, top, right, bottom] of rects)
                 for (let y = top; y < bottom; y++)
-                    for (let x = left, at = y * width + left; x < right; x++, at++) pixels[at] = apply(pixel, pixels[at]);
+                    for (let x = left, at = rowOf(y) * width + left; x < right; x++, at++) pixels[at] = apply(pixel, pixels[at]);
         },
         patternBlt(rects, pixel, rop3) {
-            const apply = rop3Function(rop3);
+            const apply = rop3Function(rop3), pixels = pixelsOf();
             for (const [left, top, right, bottom] of rects)
                 for (let y = top; y < bottom; y++)
-                    for (let x = left, at = y * width + left; x < right; x++, at++) pixels[at] = apply(pixel, 0, pixels[at]);
+                    for (let x = left, at = rowOf(y) * width + left; x < right; x++, at++) pixels[at] = apply(pixel, 0, pixels[at]);
         },
         copyRects(rects, source, dx, dy, pixel, rop3) {
             const apply = rop3Function(rop3);
             for (const [left, top, right, bottom] of rects) {
                 // Reading the whole source rectangle first gives memmove semantics within one surface.
                 const block = source.read(left - dx, top - dy, right - left, bottom - top);
+                const pixels = pixelsOf();
                 for (let y = top, k = 0; y < bottom; y++)
-                    for (let x = left, at = y * width + left; x < right; x++, at++, k++)
+                    for (let x = left, at = rowOf(y) * width + left; x < right; x++, at++, k++)
                         pixels[at] = apply(pixel, block[k], pixels[at]);
             }
         },
         plot(points, pixel, rop2) {
-            const apply = rop2Function(rop2);
+            const apply = rop2Function(rop2), pixels = pixelsOf();
             for (let i = 0; i < points.length; i += 2) {
-                const at = points[i + 1] * width + points[i];
+                const at = rowOf(points[i + 1]) * width + points[i];
                 pixels[at] = apply(pixel, pixels[at]);
             }
         },
         read(x, y, w, h) {
-            const out = new Uint32Array(w * h);
-            for (let row = 0; row < h; row++) out.set(pixels.subarray((y + row) * width + x, (y + row) * width + x + w), row * w);
+            const out = new Uint32Array(w * h), pixels = pixelsOf();
+            for (let row = 0; row < h; row++) {
+                const at = rowOf(y + row) * width + x;
+                out.set(pixels.subarray(at, at + w), row * w);
+            }
             return out;
         },
         write(x, y, w, h, data) {
-            for (let row = 0; row < h; row++) pixels.set(data.subarray(row * w, row * w + w), (y + row) * width + x);
+            const pixels = pixelsOf();
+            for (let row = 0; row < h; row++) pixels.set(data.subarray(row * w, row * w + w), rowOf(y + row) * width + x);
         }
     };
-    return surface;
 }
 
 // Canvas 2D text measurement, used only where the Windows metrics snapshot has no entry.
