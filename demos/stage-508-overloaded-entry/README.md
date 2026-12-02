@@ -1,6 +1,6 @@
-# Stage 481 · Overloaded entry points
+# Stage 508 · Overloaded entry points
 
-Run `npm run demo -- stage-481-overloaded-entry`.
+Run `npm run demo -- stage-508-overloaded-entry`.
 
 Demo runners look an entry point up by name (`MethodNames.FindRow`). The lookup returned -1, which
 callers report as "not found", whenever another method shared the name. That happened with an
