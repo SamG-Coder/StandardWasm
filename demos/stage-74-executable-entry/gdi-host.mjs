@@ -75,6 +75,7 @@ const paletteValues = values => Uint32Array.from(values, value => value >>> 0);
 export function createGdiHost({ backend = createCanvasBackend(), displayCapabilities, systemColors = windowsSystemColors,
     onApproximateFont, extensions = [] } = {}) {
     const text = createTextHost(backend, onApproximateFont);
+    let windowDCReleased;
     const objects = new Map();
     const freeIndices = [];
     const reuse = new Map(); // index -> last uniqueness byte
@@ -1262,8 +1263,14 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         releaseWindowDC(hdc) {
             const dc = dcOf(hdc);
             if (!dc || dc.memory) return 0;
-            return gdi.DeleteDC({}, hdc);
+            const surface = dc.surface;
+            const result = gdi.DeleteDC({}, hdc);
+            // Paint completion for the presenter (decision 0128): EndPaint and ReleaseDC end here.
+            windowDCReleased?.(surface);
+            return result;
         },
+        // Registers the presenter's listener for released window DCs (one listener).
+        onWindowDCReleased(listener) { windowDCReleased = listener; },
         // HBITMAP pixel access for lane D2's GDI+ images (decision 0135): a bitmap handle's
         // surface (32-bpp 0x00RRGGBB, live, also while selected into a DC), or undefined for a
         // handle that is not a bitmap. Other depths, including the 1x1 monochrome default bitmap,
