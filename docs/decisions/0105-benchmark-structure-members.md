@@ -70,7 +70,7 @@ impossible.
   `Span<byte>` copies the span's own range. An empty span pins to null, as `GetPinnableReference`
   returns a null reference for it. Spans over module data keep the immutable path of
   `PinnedByteSpans`.
-  - **The GetReference form (#372, Stage 440):** CoreLib also pins with
+  - **The GetReference form (#372, Stage 470):** CoreLib also pins with
     `fixed (byte* p = &MemoryMarshal.GetReference(span))`, which loads the span by value. It is
     lowered the same way, except for an empty span: `GetReference` returns null only for a default
     span, so an empty span over an array pins to a one-byte block and its address is non-null.
