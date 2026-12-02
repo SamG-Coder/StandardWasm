@@ -24,6 +24,22 @@ namespace PortableCompiler
                 records[call + 3] = spanType;
                 return 1;
             }
+            if (!field && (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan))
+            {
+                // #288: source.CopyTo(new Span<char>(pointer, length)), as in CoreLib's
+                // TextInfo.ToLowerAsciiInvariant. The descriptor is only read; the destination is
+                // a native character view whose extent is checked by the copy.
+                int copy = NativeDestinationCopy(bundle, image, layout, heaps, owner, context, methodArguments,
+                    records, call, frame, objects, clauses, spanType);
+                if (copy >= 0)
+                {
+                    records[address] = Load;
+                    records[copy] = CopyCharacterSpan;
+                    records[copy + 3] = spanType;
+                    hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                    return 1;
+                }
+            }
             if (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan)
             {
                 int copy = records[call] == Load ? Next(records, call, clauses) : -1;
@@ -131,7 +147,7 @@ namespace PortableCompiler
                     records[sliceCall + 3] = spanType;
                     return 1;
                 }
-                call = AfterArgumentRead(image, layout, heaps, records, call, clauses, fieldCaller);
+                call = AfterArgumentRead(image, layout, heaps, records, call, clauses, fieldCaller, field ? -1 : records[address + 1]);
                 if (call < 0) return 0;
             }
             bool directCall = IsDirectMemberCall(records, call);
@@ -166,12 +182,15 @@ namespace PortableCompiler
                 if (load < 0) return 0;
                 int indirect = spanType == SignatureTypes.CharacterSpan ? 0x49 :
                     spanType == SignatureTypes.ReadOnlyByteSpan ? 0x47 :
-                    spanType == SignatureTypes.ReadOnlyInt32Span ? 0x4a : 0;
+                    spanType == SignatureTypes.ReadOnlyInt16Span ? 0x48 :
+                    spanType == SignatureTypes.ReadOnlyInt32Span ? 0x4a :
+                    spanType == SignatureTypes.ReadOnlyInt64Span ? 0x4c : 0;
                 if (indirect != 0 ? records[load] != LoadIndirect || records[load + 1] != indirect :
                     records[load] != LoadObjectIndirect) return 0;
-                int vector = spanType == SignatureTypes.CharacterSpan ? SignatureTypes.Chars :
+                int vector = spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.ReadOnlyInt16Span ? SignatureTypes.Chars :
                     spanType == SignatureTypes.ReadOnlyByteSpan ? SignatureTypes.Bytes :
                     spanType == SignatureTypes.ReadOnlyInt32Span ? SignatureTypes.Ints :
+                    spanType == SignatureTypes.ReadOnlyInt64Span ? SignatureTypes.Longs :
                     ObjectLayouts.RegisterArray(objects, ObjectLayouts.ObjectReference);
                 if (vector < 0) return vector;
                 records[call + 1] = vector;
@@ -280,13 +299,43 @@ namespace PortableCompiler
                 RuntimeTypeMetadata.IsCoreObjectToString(core, streams, methods, declaration[1]);
         }
 
+        // pointer [+/- constant]; length; newobj Span<char>(void*, int); call CopyTo. The length is a constant,
+        // a local, or a CoreLib string's Length. Returns the CopyTo slot after lowering the
+        // constructor to NativeCharacterSpan, or -1 without changing any record.
+        private static int NativeDestinationCopy(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] records, int pointer, int[] frame, int[] objects, int[] clauses, int spanType)
+        {
+            if (records[pointer] != Load || !SignatureTypes.IsNativeInteger(frame[records[pointer + 1]])) return -1;
+            int size = Next(records, pointer, clauses);
+            // An optional constant byte offset: pointer + k or pointer - k.
+            int offset = size >= 0 && records[size] == Constant ? Next(records, size, clauses) : -1;
+            if (offset >= 0 && records[offset] == Binary && (records[offset + 1] == 0x6a || records[offset + 1] == 0x6b))
+                size = Next(records, offset, clauses);
+            if (size < 0 || records[size] != Constant && records[size] != Load) return -1;
+            int constructor = Next(records, size, clauses);
+            if (constructor >= 0 && records[size] == Load && records[constructor] == Call && records[constructor + 3] != 0 &&
+                StringMetadata.AccessorDefinition(image, heaps, layout, records[constructor + 1]) == StringMetadata.Length)
+                constructor = Next(records, constructor, clauses);
+            if (constructor < 0 || records[constructor] != MemberCall || records[constructor + 3] != 0x73 ||
+                SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
+                    context, methodArguments, objects, constructor: true) != NativeCharacterSpan) return -1;
+            int copy = Next(records, constructor, clauses);
+            if (copy < 0 || !IsDirectMemberCall(records, copy) ||
+                !SpanMetadata.IsCharacterCopyTo(bundle, image, layout, heaps, owner, records[copy + 1],
+                    context, methodArguments, spanType, objects)) return -1;
+            records[constructor] = NativeCharacterSpan;
+            records[constructor + 3] = 0;
+            return copy;
+        }
+
         private static int Next(int[] records, int slot, int[] clauses)
         {
             int next = records[slot + 2];
             return next < records.Length / Width && !ValueOperands.Entry(records, next, clauses) ? next * Width : -1;
         }
 
-        private static int AfterArgumentRead(byte[] image, int[] layout, int[] heaps, int[] records, int read, int[] clauses, int caller)
+        private static int AfterArgumentRead(byte[] image, int[] layout, int[] heaps, int[] records, int read, int[] clauses, int caller,
+            int span = -1)
         {
             int next = Next(records, read, clauses);
             // A receiver load followed by a field read supplies one argument,
@@ -295,8 +344,49 @@ namespace PortableCompiler
                 caller != 0 && records[next] == Call && records[next + 3] == 0 &&
                 ScopedFieldReaders.IsInt32(image, layout, heaps, caller, records[next + 1])))
                 next = Next(records, next, clauses);
+            // #273: a static one-argument call on that value (for example BitOperations.Log2(value)
+            // in CoreLib's FormattingHelpers.CountDigits). It receives only the value, never the
+            // span's address beneath it, so it cannot replace the span.
+            else if (next >= 0 && records[read] == Load && records[next] == Dup)
+            {
+                // #273: an index local's post-increment or decrement (format[i++] in CoreLib's
+                // Number.ParseFormatSpecifier). The store writes the index local, not the span.
+                int step = Next(records, next, clauses), arithmetic = Next(records, step, clauses);
+                int store = Next(records, arithmetic, clauses);
+                if (store >= 0 && records[step] == Constant && records[arithmetic] == Binary &&
+                    (records[arithmetic + 1] == 0x6a || records[arithmetic + 1] == 0x6b) &&
+                    records[store] == Store && records[store + 1] == records[read + 1] && records[read + 1] != span)
+                    next = Next(records, store, clauses);
+            }
+            else if (next >= 0 && (records[read] == Load || records[read] == Constant) &&
+                (records[next] == Call && records[next + 3] == 0 && IsStaticValueCall(image, layout, heaps, records[next + 1]) ||
+                    IsDirectMemberCall(records, next) && IsStaticValueMember(image, layout, heaps, records[next + 1])))
+                next = Next(records, next, clauses);
             return next;
         }
+
+        private static bool IsStaticValueCall(byte[] image, int[] layout, int[] heaps, int row)
+        {
+            if (row < 1 || (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) == 0) return false;
+            int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            if (blob < 1 || blob + 4 >= heaps[1]) return false;
+            int at = heaps[0] + blob;
+            // [length] DEFAULT, one parameter, a primitive return and a primitive parameter.
+            return image[at + 1] == 0 && image[at + 2] == 1 && IsPrimitive(image[at + 3]) && IsPrimitive(image[at + 4]);
+        }
+
+        // The same shape through a MemberRef (a platform method such as BitOperations.Log2).
+        private static bool IsStaticValueMember(byte[] image, int[] layout, int[] heaps, int member)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference) < 0) return false;
+            int blob = reference[5];
+            if (blob < 1 || blob + 4 >= heaps[1]) return false;
+            int at = heaps[0] + blob;
+            return image[at + 1] == 0 && image[at + 2] == 1 && IsPrimitive(image[at + 3]) && IsPrimitive(image[at + 4]);
+        }
+
+        private static bool IsPrimitive(byte element) => element >= 0x02 && element <= 0x0d || element == 0x18 || element == 0x19;
 
         private static bool IsDirectMemberCall(int[] records, int slot) =>
             records[slot] == MemberCall && records[slot + 3] == 0x28;

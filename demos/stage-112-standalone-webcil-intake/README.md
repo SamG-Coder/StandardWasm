@@ -21,11 +21,13 @@ runtime Wasm substitution are rejected. Results are saved as `results.json`
 under the run directory. The comparison records the current compiler boundary
 before application execution. Stage 130 admits the fieldless
 `System.Threading.Tasks.VoidTaskResult` in the async `Program::<Main>$`.
-The nested-builder `ldflda` in `Main` now compiles. The current boundary is
-`-2 [0, 28, -1]`: the local signature of MethodDef 28,
-`<<Main>$>d__0::MoveNext`, reaches the explicit-layout struct
-`RenderTreeEdit`, which places a field past its 8-byte backing cell. The
-compiler reports that layout as unsupported. Localized satellite assemblies,
+The nested-builder `ldflda` in `Main` now compiles, and the Mono line (#206) passes
+`RenderTreeEdit` and the packed character spans. The current boundary is
+`-2 [5, 17, 26]` in `Microsoft.AspNetCore.Components.WebAssembly`: a
+`System.Type` value read from a Type-typed slot (#315). Mono's `System.Type`
+stores `_impl`, so decision 0110 cannot share the runtime descriptor's
+representation with it, and the conversion is reported where it occurs.
+Localized satellite assemblies,
 alternate boot formats and application rendering through StandardWasm
 remain future work.
 

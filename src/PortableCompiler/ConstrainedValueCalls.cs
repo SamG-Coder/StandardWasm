@@ -6,6 +6,8 @@ namespace PortableCompiler
 {
     internal static class ConstrainedValueCalls
     {
+        private const int UInt32Element = 0x09; // ELEMENT_TYPE_U4
+
         // The constrained token identifies the exact value at the managed
         // receiver location. A concrete implementation keeps that location live and
         // never boxes a copy. Inherited Object bodies still require boxing.
@@ -25,20 +27,22 @@ namespace PortableCompiler
             }
             else return -2;
             if (type < 0) return type;
-            bool int32Receiver = type == GenericScalar.Key(SignatureReader.Int32) || element == SignatureReader.Int32;
+            // Int32 and UInt32 receivers share the four-byte scalar cell (Int32Location).
+            int scalar = type == GenericScalar.Key(SignatureReader.Int32) || element == SignatureReader.Int32 ? SignatureReader.Int32 :
+                type == GenericScalar.Key(UInt32Element) || element == UInt32Element ? UInt32Element : 0;
             bool valueReceiver = IsValueType(objects, type) && !IsExplicitValue(objects, type);
-            if (!int32Receiver && !valueReceiver) return -2;
+            if (scalar == 0 && !valueReceiver) return -2;
 
             var declaration = new int[3];
             int status = ResolveDeclaration(bundle, image, layout, heaps, owner, methodToken,
                 context, methodArguments, objects, declaration, allowInterface: true);
             if (status < 0) return status;
             int declarationOwner = declaration[0], declarationRow = declaration[1], declared = declaration[2];
-            if (int32Receiver)
+            if (scalar != 0)
             {
                 int primitive = declared == ObjectReference
-                    ? PrimitiveReceivers.ResolveConstrainedInt32Equals(bundle, objects, declarationOwner, declarationRow, target)
-                    : PrimitiveReceivers.ResolveConstrainedInt32Compare(bundle, objects, declared, declarationOwner, declarationRow, target);
+                    ? PrimitiveReceivers.ResolveConstrainedScalar32ObjectSlot(bundle, objects, declarationOwner, declarationRow, target, scalar)
+                    : PrimitiveReceivers.ResolveConstrainedScalar32Compare(bundle, objects, declared, declarationOwner, declarationRow, target, scalar);
                 if (primitive != -2) return primitive;
             }
             if (!valueReceiver) return -2;

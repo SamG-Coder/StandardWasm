@@ -92,7 +92,14 @@ namespace PortableCompiler
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "MemberInfo")
                 ? RuntimeTypeMetadata.Type :
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "Module")
-                ? RuntimeTypeMetadata.Module : 0;
+                ? RuntimeTypeMetadata.Module :
+                // A RuntimeTypeHandle struct stores fields, so a handle descriptor never widens to it; the
+                // verification-only probe still reports that conversion as unsupported, not malformed.
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System", "RuntimeTypeHandle")
+                ? RuntimeTypeMetadata.Handle :
+                // #288: tags the Assembly base so user subclasses are recognized; it never widens.
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "Assembly")
+                ? RuntimeTypeMetadata.Assembly : 0;
             return kind != 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ? kind : 0;
         }
 
@@ -267,6 +274,7 @@ namespace PortableCompiler
                 return !staticField && ObjectLayouts.IsByRefLikeValue(objects, receiver) ? storage : -2;
             if (SimdVectors.IsSimd(storage)) return -2; // decision 0105: vector fields are not lowered
             if (WideTuples.IsWide(storage) || storage == WideTuples.TupleArray) return -2;
+            if (storage == SignatureTypes.Vector128Word) return -2;
             return ObjectLayouts.IsByRefLikeValue(objects, storage) ? -2 : storage;
         }
 

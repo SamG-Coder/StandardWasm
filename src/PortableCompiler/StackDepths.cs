@@ -147,6 +147,10 @@ namespace PortableCompiler
                         next = Push(stack, allocated, depth - 1,
                             operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ? I32 : operation == RuntimeTypeGenericDefinition ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
+                    else if (operation == PeLibrary.MonoAssemblyNameMetadata.GetNameSlot && depth >= arity &&
+                        stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
+                        next = arity == 1 || arity == 2 && Assignable(stack[depth - 1], I32, objects)
+                            ? Push(stack, allocated, depth - arity, virtualTypes[operand]) : -1;
                     else next = CallShape(stack, allocated, depth, virtualTypes, operand, arity, 0, objects);
                     // An unlowered reflection member is valid IL, but a
                     // compiler descriptor cannot be sent to an upstream body.
@@ -309,12 +313,26 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - 1, extra == 0 ? ObjectReference : extra) : -2;
             if (kind == LoadStaticByteSpan) return Push(stack, allocated, depth, ReadOnlyByteSpan);
             if (kind == LoadStaticPrimitiveSpan) return Push(stack, allocated, depth, extra);
+            if (kind == Vector128WordCall)
+            {
+                if (!Match(stack, depth, I32)) return -2;
+                if (operand == Vector128Operations.Broadcast) return Push(stack, allocated, depth - 1, Vector128Word);
+                return Match(stack, depth - 1, Vector128Word) ? Push(stack, allocated, depth - 2, I32) : -2;
+            }
             if (kind == TakeStaticByteLocation)
                 return Match(stack, depth, ReadOnlyByteSpan) ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
             if (kind == TakeCharacterSpanLocation)
                 return Match(stack, depth, WritableCharacterSpan) ? Push(stack, allocated, depth - 1, CharacterLocation) : -2;
             if (kind == TakeReadOnlyCharacterLocation)
-                return Match(stack, depth, CharacterSpan) ? Push(stack, allocated, depth - 1, ReadOnlyCharacterLocation) : -2;
+                return Match(stack, depth, extra == String ? String : CharacterSpan)
+                    ? Push(stack, allocated, depth - 1, ReadOnlyCharacterLocation) : -2;
+            // FreshStringMoves: the fresh string's writable characters, and a move between locations.
+            if (kind == TakeFreshCharacterLocation)
+                return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, CharacterLocation) : -2;
+            if (kind == MoveCharacters)
+                return depth >= 3 && stack[depth - 3] == CharacterLocation &&
+                    (stack[depth - 2] == CharacterLocation || stack[depth - 2] == ReadOnlyCharacterLocation) &&
+                    (IsNativeInteger(stack[depth - 1]) || stack[depth - 1] == I32) ? depth - 3 : -2;
             if (kind == OffsetStaticByteLocation || kind == OffsetCharacterLocation)
             {
                 if (depth < 2) return -2;
@@ -395,7 +413,11 @@ namespace PortableCompiler
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32
                     ? extra == 0 ? Push(stack, allocated, depth - 2, WritableCharacterSpan) : depth - 2 : -2;
             if (kind == SpanAsReadOnly)
-                return Match(stack, depth, WritableCharacterSpan) ? Push(stack, allocated, depth - 1, CharacterSpan) : -2;
+            {
+                bool signed = extra == ReadOnlyInt16Span;
+                return Match(stack, depth, signed ? CharacterSpan : WritableCharacterSpan)
+                    ? Push(stack, allocated, depth - 1, signed ? ReadOnlyInt16Span : CharacterSpan) : -2;
+            }
             if (kind == ByteSpanAsReadOnly)
                 return Match(stack, depth, WritableByteSpan) ? Push(stack, allocated, depth - 1, ReadOnlyByteSpan) : -2;
             if (kind == SpanAddress)
@@ -424,7 +446,7 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - operand - 1, extra) : -2;
             if (kind == SpanRead)
                 return Match(stack, depth - 1, extra) && Match(stack, depth, I32)
-                    ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : I32) : -2;
+                    ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : extra == ReadOnlyInt64Span ? I64 : I32) : -2;
             if (kind == ObjectElementAddress)
             {
                 if (depth < 2 || !ArrayIndex(stack, depth)) return -1;
@@ -587,9 +609,9 @@ namespace PortableCompiler
                 if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, source) && operand != ObjectReference &&
                     operand != PeLibrary.RuntimeTypeMetadata.Type && operand != PeLibrary.RuntimeTypeMetadata.Module &&
                     !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand)) return -2;
-                // The closed interface has no dynamic cast helper. Every
-                // input must already have the exact CLI interface type or be null.
-                if (extra == ReferenceCastWasm.ProvenInterface && source != NullValue && source != operand) return -2;
+                // Closed interface casts without a runtime test require
+                // existing nominal assignability in the CLI stack state.
+                if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;
                 return Push(stack, allocated, depth - 1, operand);
             }
             if (kind == StringEquals)
@@ -867,6 +889,10 @@ namespace PortableCompiler
             if (kind == PinArray || kind == PinByteSpan)
                 return Match(stack, depth, frame[operand]) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == UnpinByteSpan) return depth;
+            if (kind == StringChars)
+                return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, Chars) : -2;
+            if (kind == WrapStringChars)
+                return Match(stack, depth, Chars) ? Push(stack, allocated, depth - 1, String) : -2;
             if (kind == SortPrimitiveArray)
                 return Match(stack, depth, ArraySortPrimitive.Vector(operand)) ? depth - 1 : -2;
             if (kind == BinarySearchPrimitiveArray)

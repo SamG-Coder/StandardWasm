@@ -150,6 +150,11 @@ namespace PortableCompiler
         internal const int PlatformUnsupported = 451;
         // Decision 0105: new T[rows, cols] without an initializer: [rows, cols] -> [array]; T[,]::Set: [array, i, j, v] -> [].
         internal const int NewRankTwo = 452, SetRankTwo = 453;
+        // Decision 0111: a fresh string's Chars array ([String] -> [Chars]) and a wrapper over it ([Chars] -> [String]).
+        internal const int StringChars = 454, WrapStringChars = 455;
+        // FreshStringMoves: `ldflda String::_firstChar` of a fresh string ([String] -> [CharacterLocation]) and
+        // Buffer.Memmove<char> between character locations ([destination, source, count] -> []).
+        internal const int TakeFreshCharacterLocation = 456, MoveCharacters = 457;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
@@ -171,6 +176,7 @@ namespace PortableCompiler
         internal const int NativeConstant = 434;
         // BitOperations.LeadingZeroCount/TrailingZeroCount/PopCount: [value] -> [int32]; see BitOperationMembers.
         internal const int BitCount = 435;
+        internal const int Vector128WordCall = 260;
         internal const int OffsetCharacterLocation = 168; // 167 is reserved for the constrained span integration.
         internal const int ProvenNativeZero = 2;
         internal const int MethodSpecCallvirt = 2;

@@ -28,7 +28,9 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         row = run.Method.MetadataToken & 0xffffff,
         expected = run(),
         rejection = run == Probe.OverrideBoundary
-            ? new { status = -1, location = new[] { 0, run.Method.MetadataToken & 0xffffff, 5 } }
+            // A user Assembly subclass where the runtime assembly descriptor is expected is valid IL
+            // with an unsupported conversion: -2, not -1 (#288, decision 0110 probe).
+            ? new { status = -2, location = new[] { 0, run.Method.MetadataToken & 0xffffff, 5 } }
             : null
     })
 }));

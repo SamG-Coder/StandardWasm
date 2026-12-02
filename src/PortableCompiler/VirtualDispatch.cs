@@ -51,12 +51,21 @@ namespace PortableCompiler
             allocations[allocationsCount++] = type;
         }
 
-        // Decision 0110: whether any allocated class derives from CoreLib Type or MemberInfo.
+        // Decision 0110: whether any allocated class derives from CoreLib Type, MemberInfo or Module.
         internal bool AllocatesTypeSubclass(int[] objects)
         {
             for (int index = 0; index < allocationsCount; index++)
-                for (int type = allocations[index]; type != 0; type = Parent(objects, type))
-                    if (IsTypeReferenceClass(objects, type)) return true;
+                if (DerivesFromKind(objects, allocations[index], RuntimeTypeMetadata.Type) ||
+                    DerivesFromKind(objects, allocations[index], RuntimeTypeMetadata.Module)) return true;
+            return false;
+        }
+
+        // #288: whether any allocated class derives from CoreLib's Assembly (a user subclass, which is
+        // never the RuntimeAssembly descriptor).
+        internal bool AllocatesAssemblySubclass(int[] objects)
+        {
+            for (int index = 0; index < allocationsCount; index++)
+                if (DerivesFromKind(objects, allocations[index], RuntimeTypeMetadata.Assembly)) return true;
             return false;
         }
 

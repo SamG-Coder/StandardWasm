@@ -17,6 +17,8 @@ namespace PortableCompiler
         internal readonly int[] TypeFullNameFixups = new int[1];
         // Decision 0110: the first Type-class receiver of a descriptor read (owner, row, IL offset).
         internal readonly int[] TypeClassRead = { -1, 0, 0 };
+        // #288: the first `isinst RuntimeAssembly`, located if the program allocates an Assembly subclass.
+        internal readonly int[] RuntimeAssemblyTest = { -1, 0, 0 };
         // Decision 0110: the first FullName read, located if a generic descriptor needs its text.
         internal readonly int[] FullNameRead = { -1, 0, 0 };
         internal readonly int[] TypeGenericKindFixups = new int[1];
@@ -44,6 +46,29 @@ namespace PortableCompiler
             Activations[ActivationCount++] = activation;
         }
         internal readonly RuntimeTypeRelations TypeRelations = new RuntimeTypeRelations();
+        internal int[] MonoAssemblyNameBodies { get; private set; }
+        internal int MonoAssemblyHandle { get; private set; } = -1;
+        internal readonly MonoAssemblyIdentityData MonoAssemblyIdentity = new MonoAssemblyIdentityData();
+
+        internal int BindMonoAssemblyHandle(int[] arities, int[] offsets, int[] signatures, int functions)
+        {
+            if (MonoAssemblyHandle >= 0) return functions;
+            int offset = MethodCompiler.NextSignature(offsets, arities, functions);
+            if (functions >= arities.Length || signatures.Length - offset < 2) return -3;
+            MonoAssemblyHandle = functions;
+            arities[functions] = 1;
+            offsets[functions] = offset;
+            signatures[offset] = SignatureTypes.Native;
+            signatures[offset + 1] = RuntimeTypeMetadata.Assembly;
+            return functions + 1;
+        }
+
+        internal int[] MonoAssemblyNameIndices(int count)
+        {
+            if (MonoAssemblyNameBodies == null) MonoAssemblyNameBodies = new int[count];
+            return MonoAssemblyNameBodies;
+        }
+
         internal readonly AssemblyTypeLookup AssemblyTypes = new AssemblyTypeLookup();
         internal readonly RuntimeAssemblyMetadata AssemblyMetadata = new RuntimeAssemblyMetadata(false,
             "System.Reflection", "AssemblyMetadataAttribute", 2);

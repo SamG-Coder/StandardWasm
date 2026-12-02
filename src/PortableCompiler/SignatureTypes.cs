@@ -18,7 +18,10 @@ namespace PortableCompiler
         internal const int EventHandlerLocation = 0x8c, Int16Location = 0x8d, NativeIntLocation = 0x8e, ReadOnlyCharacterLocation = 0x8f;
         internal const int ReadOnlyInt32Span = 0x90, Int64Location = 0x91;
         internal const int WritableByteSpan = 0x92, WritableByteLocation = 0x93;
-        internal const int RuntimeTypeLocation = 0x94;
+        // The Mono line (8f248bc1) numbered ReadOnlyInt16Span 0x94, which main had given to
+        // RuntimeTypeLocation; it takes the next free code when both histories meet.
+        internal const int RuntimeTypeLocation = 0x94, ReadOnlyInt16Span = 0x95, ReadOnlyInt64Span = 0x97;
+        internal const int Vector128Word = SimdValueStorage.Vector128Word; // Nominal Vector128<UInt16>, Wasm v128 (Stage 323).
         // Reference locations retain their nominal element type in the verifier,
         // even when their Wasm representation is the shared object cell.
         private const int ReferenceLocationBase = 32768;
@@ -60,7 +63,8 @@ namespace PortableCompiler
             location == EventHandlerLocation ? ObjectLayouts.EventHandlerReference : location - ReferenceLocationBase;
 
         internal static bool IsSpan(int type) => type == ObjectSpan || type == CharacterSpan || type == WritableCharacterSpan ||
-            type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span;
+            type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == ReadOnlyInt16Span ||
+            type == ReadOnlyInt64Span; // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
 
         internal static bool IsWritableSpan(int type) => type == WritableCharacterSpan || type == WritableByteSpan;
         internal const byte NullPointer = PointerStorage.NullPointer, NativeZero = PointerStorage.NativeZero;
@@ -117,6 +121,10 @@ namespace PortableCompiler
             if (source == CharacterLocation && expected == ReadOnlyCharacterLocation) return true;
             if (IsManagedLocation(source) || IsManagedLocation(expected)) return false;
             if (source >= ConstructorAddress || expected >= ConstructorAddress) return false;
+            // Decision 0110 probe: a RuntimeTypeHandle descriptor where the CoreLib struct is expected.
+            if (source == RuntimeTypeMetadata.Handle && ObjectLayouts.WidensDescriptorTo(objects, source, expected)) return true;
+            // Decision 0110 probe (#288): a user Assembly subclass where an Assembly descriptor is expected.
+            if (ObjectLayouts.ProbesAssemblySubclass(objects, source, expected)) return true;
             if (ObjectLayouts.IsValueType(objects, source) || ObjectLayouts.IsValueType(objects, expected)) return false;
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||

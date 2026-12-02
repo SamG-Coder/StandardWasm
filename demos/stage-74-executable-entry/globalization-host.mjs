@@ -79,8 +79,13 @@ export function createGlobalizationRegistry({ icu } = {}) {
         registry[dll + "GlobalizationNative_" + name] = () => {
             throw new Error("StandardWasm: System.Globalization.Native " + name + " " + reason + "; it is not modelled.");
         };
-    for (const [name, shape] of Object.entries(signatures))
+    // Only the entries the sidecar exports: the browser-wasm PAL lacks some Windows-only ones
+    // (IanaIdToWindowsId, WindowsIdToIanaId), and an absent entry is the CLR's located
+    // EntryPointNotFoundException, as for a DLL that lacks it.
+    for (const [name, shape] of Object.entries(signatures)) {
+        if (icu.exports && typeof icu.exports["GlobalizationNative_" + name] !== "function") continue;
         registry[dll + "GlobalizationNative_" + name] = (state, ...args) => invoke(state, name, shape, args);
+    }
     return registry;
 
     function invoke(state, name, shape, args) {

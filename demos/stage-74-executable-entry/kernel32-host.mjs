@@ -13,6 +13,7 @@
 //   entering one that was never initialized) throws rather than guessing.
 import { nativeBytes } from "../../scripts/native-imports.mjs";
 import { currentProcess, currentThread, kernelHandleTable } from "./thread-handle-host.mjs";
+import { systemMessageRanges, systemMessages } from "./system-messages.mjs";
 
 const errorInvalidHandle = 6, errorNotEnoughMemory = 8, errorInvalidParameter = 87, errorTimeout = 1460;
 const waitObject0 = 0, waitTimeout = 0x102, waitFailed = -1, infinite = -1;
@@ -28,14 +29,36 @@ function elapse(milliseconds) {
     while (now() < end) { /* synchronous import: nothing else may run */ }
 }
 
+const localeSName = 0x5c, muiLanguageName = 0x8, errorInsufficientBuffer = 122;
+// FORMAT_MESSAGE_FROM_SYSTEM; ALLOCATE_BUFFER | FROM_STRING | FROM_HMODULE | MAX_WIDTH_MASK are not modelled.
+const formatFromSystem = 0x1000, formatUnmodelled = 0x100 | 0x400 | 0x800 | 0xff, errorMessageNotFound = 317;
+
+// The page's culture: navigator.language and navigator.languages, else en-US (decision 0124).
+function launchCulture() {
+    const locale = globalThis.navigator?.language || "en-US";
+    const languages = globalThis.navigator?.languages?.length ? [...globalThis.navigator.languages] : [locale];
+    return { locale, uiLanguages: languages };
+}
+
+// Writes text (UTF-16) as GetLocaleInfoEx does: a zero length asks for the size in units; a buffer
+// shorter than the text fails with ERROR_INSUFFICIENT_BUFFER.
+function writeUnits(state, text, data, length) {
+    if (length === 0) return text.length;
+    if (length < text.length) { state.system = errorInsufficientBuffer; return 0; }
+    const view = new DataView(nativeBytes(state, data, 2 * text.length).buffer);
+    for (let i = 0; i < text.length; i++) view.setUint16((data >>> 0) + 2 * i, text.charCodeAt(i), true);
+    return text.length;
+}
+
 function deadlock(entry, detail) {
     return new Error("StandardWasm: kernel32 " + entry + " would wait forever on the launch's only thread (" + detail + ").");
 }
 
 // windows: the launch window state (window-state.mjs), whose process and thread IDs make
 // GetCurrentThreadId agree with GetWindowThreadProcessId. initialErrorMode: the thread error mode a CLR main thread starts
-// with on Windows, recorded by the Stage 390 oracle.
-export function createKernel32Registry({ windows, initialErrorMode = 0 }) {
+// with on Windows, recorded by the Stage 390 oracle. culture: the launch culture (decision 0124),
+// { locale, uiLanguages }; by default the page's navigator.language and navigator.languages.
+export function createKernel32Registry({ windows, initialErrorMode = 0, culture = launchCulture() }) {
     let threadErrorMode = initialErrorMode;
     // Critical sections by address: { recursion }. The CRITICAL_SECTION bytes stay opaque.
     const sections = new Map();
@@ -190,6 +213,57 @@ export function createKernel32Registry({ windows, initialErrorMode = 0 }) {
         // The CLR's workstation GC has generations 0 to 2.
         "internalcall!System.Environment::get_CurrentManagedThreadId": () => 2,
         "internalcall!System.GC::GetMaxGeneration": () => 2,
+
+        // Decision 0124 (Stage 412): the two NLS queries CoreLib makes for the launch culture even in
+        // ICU mode. Only the user default name is an NLS question; every other locale query is ICU's
+        // (globalization-host.mjs), so it is diagnosed here rather than answered from other data.
+        // GetLocaleInfoEx(lpLocaleName, LCType, lpLCData, cchData)
+        "kernel32!GetLocaleInfoEx": (state, locale, type, data, length) => {
+            if ((locale >>> 0) !== 0 || type !== localeSName)
+                throw new Error("StandardWasm: kernel32 GetLocaleInfoEx is modelled only for LOCALE_NAME_USER_DEFAULT and " +
+                    "LOCALE_SNAME; other locale data comes from ICU.");
+            return writeUnits(state, culture.locale + "\0", data, length);
+        },
+        // GetUserPreferredUILanguages(dwFlags, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer):
+        // a double-NUL-terminated list. Without a buffer it reports the size; a short buffer fails with
+        // ERROR_INSUFFICIENT_BUFFER and still reports the size.
+        // Decision 0127 (Stage 414): FormatMessageW as CoreLib's GetMessage calls it, answered from the
+        // system message table recorded on Windows (system-messages.mjs). An id Windows has no message
+        // for is ERROR_MR_MID_NOT_FOUND; an id Windows has a message for that was not recorded, module or
+        // string sources, allocated buffers, line-width formatting and other languages are diagnosed.
+        "kernel32!FormatMessageW": (state, flags, source, id, language, buffer, size) => {
+            if ((flags & formatFromSystem) === 0 || (flags & formatUnmodelled) !== 0 || language !== 0)
+                throw new Error("StandardWasm: kernel32 FormatMessageW is modelled only for FROM_SYSTEM | IGNORE_INSERTS text " +
+                    "in the default language (flags 0x" + (flags >>> 0).toString(16) + ", language " + language + ").");
+            const key = String(id >>> 0);
+            if (!Object.hasOwn(systemMessages, key)) {
+                const code = id >>> 0;
+                if (code <= 20000 && !systemMessageRanges.some(([first, last]) => code >= first && code <= last)) {
+                    state.system = errorMessageNotFound;
+                    return 0;
+                }
+                throw new Error("StandardWasm: kernel32 FormatMessageW has no recorded system message for id " + code +
+                    "; record it with STANDARDWASM_RECORD_MESSAGES=1 (Stage 414).");
+            }
+            const text = systemMessages[key];
+            // The text and its NUL must fit.
+            if ((size >>> 0) < text.length + 1) { state.system = errorInsufficientBuffer; return 0; }
+            writeUnits(state, text + "\0", buffer, text.length + 1);
+            return text.length;
+        },
+        "kernel32!GetUserPreferredUILanguages": (state, flags, count, buffer, size) => {
+            if (flags !== muiLanguageName)
+                throw new Error("StandardWasm: kernel32 GetUserPreferredUILanguages is modelled only for MUI_LANGUAGE_NAME.");
+            const list = culture.uiLanguages.join("\0") + "\0\0";
+            const view = new DataView(nativeBytes(state, size, 4).buffer);
+            if ((count >>> 0) !== 0) new DataView(nativeBytes(state, count, 4).buffer).setUint32(count >>> 0, culture.uiLanguages.length, true);
+            const capacity = view.getUint32(size >>> 0, true);
+            view.setUint32(size >>> 0, list.length, true);
+            if ((buffer >>> 0) === 0) return 1;
+            if (capacity < list.length) { state.system = errorInsufficientBuffer; return 0; }
+            writeUnits(state, list, buffer, list.length);
+            return 1;
+        },
     };
 
     function setSignal(state, handle, signaled) {

@@ -91,7 +91,13 @@ namespace PeLibrary
         // Aggregate shapes fill the descriptor. An enum instead returns its
         // scalar storage tag and never reserves a GC aggregate.
         internal static int ReadShape(byte[] image, int[] streams, int[] methods, int row, int[] shape,
-            bool valueType = false, bool allowFixedBuffer = true)
+            bool valueType = false, bool allowFixedBuffer = true) =>
+            ReadSizedShape(image, streams, methods, row, shape, valueType, 0, allowFixedBuffer);
+
+        // The caller must prove an exact sized representation before using this shape: a nonzero
+        // `size` admits exactly that declared ClassSize (Vector128<UInt16>, Stage 323).
+        internal static int ReadSizedShape(byte[] image, int[] streams, int[] methods, int row, int[] shape, bool valueType, uint size,
+            bool allowFixedBuffer = true)
         {
             var counts = new int[45];
             int start = MetadataTableRows.ReadCounts(image, streams[4], streams[5], counts);
@@ -160,8 +166,11 @@ namespace PeLibrary
                 }
                 if (layout != 0x10)
                 {
+                    // Decision 0109: CoreLib Vector64/128/256<T> declare exactly their natural size.
+                    if (size == 0 && layout == 0x08)
+                        size = CoreVectorLayouts.ProvenSize(image, streams, methods, counts, row, fields, first, end);
                     int supported = DefaultPacking(image, streams, methods, counts, row, IndexWidth(counts[2]),
-                        layout == 0x08 ? fields : 0, first, end);
+                        layout == 0x08 ? fields : 0, first, end, size);
                     if (supported < 0)
                     {
                         if (!allowFixedBuffer || supported != -2 || layout != 0x08 || end - first != 1 ||
@@ -591,6 +600,22 @@ namespace PeLibrary
 
         internal static bool IsTypeReferenceClass(int[] registry, int type) => DescriptorKind(registry, type) != 0;
 
+        // Whether `type` or a base of it is the CoreLib class tagged with descriptor kind `kind`.
+        internal static bool DerivesFromKind(int[] registry, int type, int kind)
+        {
+            for (int depth = 0; type >= FirstClass && type - FirstClass < registry[0] && depth < MaxTypeDepth; depth++)
+            {
+                if (DescriptorKind(registry, type) == kind) return true;
+                type = Parent(registry, type);
+            }
+            return false;
+        }
+
+        // #288 probe: a user Assembly subclass object where CoreLib's Assembly descriptor storage is expected.
+        internal static bool ProbesAssemblySubclass(int[] registry, int source, int expected) =>
+            (registry[DescriptorWideningSlot] & RepresentationProbe) != 0 && expected == RuntimeTypeMetadata.Assembly &&
+            DerivesFromKind(registry, source, RuntimeTypeMetadata.Assembly);
+
         internal static bool HasTypeReferenceClass(int[] registry)
         {
             for (int index = 0; index < registry[0]; index++)
@@ -620,7 +645,9 @@ namespace PeLibrary
         // so its layout stays a struct and descriptors do not widen to it.
         internal static bool IsDescriptorReference(int[] registry, int type)
         {
-            if (!IsTypeReferenceClass(registry, type)) return false;
+            // CoreLib's Assembly class is tagged (#288) only to recognize its subclasses; it keeps its struct.
+            int kind = DescriptorKind(registry, type);
+            if (kind != RuntimeTypeMetadata.Type && kind != RuntimeTypeMetadata.Module) return false;
             int fields = LayoutFieldCount(registry, type);
             for (int field = 0; field < fields; field++)
                 if (LayoutFieldType(registry, type, field) != 0) return false;
@@ -966,7 +993,7 @@ namespace PeLibrary
         }
 
         private static int DefaultPacking(byte[] image, int[] heaps, int[] methods, int[] counts,
-            int row, int typeIndex, int fields = 0, uint first = 0, uint end = 0)
+            int row, int typeIndex, int fields = 0, uint first = 0, uint end = 0, uint allowedSize = 0)
         {
             if (counts[15] == 0) return 0;
             int table = MetadataTableRows.TableStart(heaps, methods, counts, 15);
@@ -979,6 +1006,7 @@ namespace PeLibrary
                 if (U16(image, at) != 0) return -2;
                 uint size = U32(image, at + 2);
                 if (size == 0) continue;
+                if (fields != 0 && size == allowedSize) continue;
                 // A managed empty sequential value may declare one byte of
                 // nominal size. The value still has no managed fields.
                 if (size != 1 || fields == 0) return -2;

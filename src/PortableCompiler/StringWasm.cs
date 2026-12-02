@@ -295,6 +295,7 @@ namespace PortableCompiler
             // Read exact UTF-16 units before publishing an immutable string.
             // The span length bounds the loop and each byte offset is scaled by 2.
             used = NativeCharacterViewWasm.GuardBase(code, used, span);
+            used = NativeCharacterViewWasm.GuardExtent(code, used, span, length);
             used = Local(code, Zero(code, used), 0x21, index);
             code[used++] = 0x02; code[used++] = 0x40;
             code[used++] = 0x03; code[used++] = 0x40;
@@ -313,6 +314,38 @@ namespace PortableCompiler
             code[used++] = 0x0c; code[used++] = 0;
             code[used++] = 0x0b; code[used++] = 0x0b;
             return used;
+        }
+
+        internal static int BorrowCharacters(byte[] code, int used, int reference)
+        {
+            used = BranchWasm.GuardNull(code, used, reference);
+            used = Unwrap(code, Local(code, used, 0x20, reference));
+            used = Zero(code, used);
+            return BranchWasm.Gc(code, used, 0, SignatureTypes.ReadOnlyCharacterLocation);
+        }
+
+        // A writable character location at index 0 of a fresh string's Chars (FreshStringMoves).
+        internal static int FreshCharacters(byte[] code, int used, int reference)
+        {
+            used = Unwrap(code, Local(code, used, 0x20, reference));
+            used = Zero(code, used);
+            return BranchWasm.Gc(code, used, 0, SignatureTypes.CharacterLocation);
+        }
+
+        // Buffer.Memmove<char>(destination, source, count) between two managed character locations:
+        // array.copy has memmove semantics, so overlapping ranges are exact. Both owners are Chars
+        // arrays by construction (FreshStringMoves); a range outside either array traps.
+        internal static int MoveCharacters(byte[] code, int used, int destination, int source, int count)
+        {
+            used = ManagedLocationWasm.LoadField(code, used, destination, 0);
+            used = BranchWasm.Gc(code, used, 22, SignatureTypes.Chars); // ref.cast (ref $chars)
+            used = ManagedLocationWasm.LoadField(code, used, destination, 1);
+            used = ManagedLocationWasm.LoadField(code, used, source, 0);
+            used = BranchWasm.Gc(code, used, 22, SignatureTypes.Chars);
+            used = ManagedLocationWasm.LoadField(code, used, source, 1);
+            used = Local(code, used, 0x20, count);
+            used = BranchWasm.Gc(code, used, 0x11, SignatureTypes.Chars); // array.copy
+            return WasmBinary.Unsigned(code, used, WasmBinary.HeapType(SignatureTypes.Chars));
         }
 
         internal static int FirstCodeUnit(byte[] code, int used, int reference)
