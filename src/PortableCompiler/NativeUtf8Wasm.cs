@@ -93,7 +93,7 @@ namespace PortableCompiler
             used = Open(code, used, 0x04);
             used = Get(code, used, length);
             code[used++] = 0x0f; code[used++] = 0x0b;
-            used = Increment(code, used, length, 1);
+            used = AdvanceUtf8Counter(code, used, length, 1);
             used = Branch(code, used, false, 0);
             code[used++] = 0x0b;
             code[used++] = 0x00; code[used++] = 0x0b;
@@ -104,7 +104,7 @@ namespace PortableCompiler
         {
             used = Set(code, Const(code, used, 0xfffd), Scalar);
             used = ReadByte(code, used, Lead);
-            used = Increment(code, used, Read, 1);
+            used = AdvanceUtf8Counter(code, used, Read, 1);
             used = Open(code, used, 0x02);
             used = Op(code, Get(code, used, Lead), 0x80, 0x49);
             used = Open(code, used, 0x04);
@@ -144,7 +144,7 @@ namespace PortableCompiler
             code[used++] = 0x4b;
             code[used++] = 0x72;
             used = Branch(code, used, true, 1);
-            used = Increment(code, used, Read, 1);
+            used = AdvanceUtf8Counter(code, used, Read, 1);
             used = Op(code, Get(code, used, Value), 6, 0x74);
             used = Op(code, Get(code, used, Part), 63, 0x71);
             code[used++] = 0x72;
@@ -172,7 +172,7 @@ namespace PortableCompiler
             used = Op(code, used, 0xd800, 0x72);
             used = Gc(code, used, 14, SignatureTypes.Chars); // array.set
             code[used++] = 0x0b;
-            used = Increment(code, used, Written, 1);
+            used = AdvanceUtf8Counter(code, used, Written, 1);
             used = Op(code, Get(code, used, Scalar), 1023, 0x71);
             used = Set(code, Op(code, used, 0xdc00, 0x72), Scalar);
             code[used++] = 0x0b;
@@ -181,7 +181,7 @@ namespace PortableCompiler
             used = Get(code, Get(code, Get(code, used, Output), Written), Scalar);
             used = Gc(code, used, 14, SignatureTypes.Chars);
             code[used++] = 0x0b;
-            return Increment(code, used, Written, 1);
+            return AdvanceUtf8Counter(code, used, Written, 1);
         }
 
         private static int RangeBound(byte[] code, int used, int target, int fallback, int first, int firstBound,
@@ -209,7 +209,7 @@ namespace PortableCompiler
             return Branch(code, used, true, label);
         }
 
-        private static int Increment(byte[] code, int used, int local, int amount) =>
+        private static int AdvanceUtf8Counter(byte[] code, int used, int local, int amount) =>
             Set(code, Op(code, Get(code, used, local), amount, 0x6a), local);
 
         private static int Get(byte[] code, int used, int index) => Local(code, used, 0x20, index);

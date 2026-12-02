@@ -5,7 +5,8 @@ namespace PortableCompiler
     // Int32 and references use cells.
     internal sealed class AddressedFields
     {
-        internal const int Int32Cell = -2, ReferenceCell = -3, ValueCell = -4;
+        // Int64Cell sits above every reference-cell code (ReferenceCell - a layout ID).
+        internal const int Int32Cell = -2, ReferenceCell = -3, ValueCell = -4, Int64Cell = -5;
         private const int PageBytes = 65536, FieldWidth = 3;
         private int[] fields = new int[12];
         internal int Count;
@@ -31,6 +32,8 @@ namespace PortableCompiler
         }
 
         internal void AddInt32Cell(int owner, int row) => Record(owner, row, Int32Cell);
+
+        internal void AddInt64Cell(int owner, int row) => Record(owner, row, Int64Cell);
 
         internal void AddReferenceCell(int owner, int row) => Record(owner, row, ReferenceCell);
 

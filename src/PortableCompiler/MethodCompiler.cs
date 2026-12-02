@@ -533,6 +533,9 @@ namespace PortableCompiler
                     status = Int32ExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                         signatures, offsets[current], arities[current], projections);
                     if (status == length)
+                        status = Int64ExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
+                            signatures, offsets[current], arities[current], projections);
+                    if (status == length)
                         status = NativeExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                             signatures, offsets[current], arities[current], projections);
                     if (status == length)
@@ -702,7 +705,8 @@ namespace PortableCompiler
                     nativeDescription = NativeThunks.Describe(image, heaps, layout, source, nativeKind,
                         nativeModule, nativeName, nativeTypes, nativeShape, bundle, owner);
                     if (nativeDescription < 0) return nativeDescription;
-                    if (nativeKind == NativeThunks.SymbolLookup || nativeKind == NativeThunks.LocalePointerInvoke)
+                    if (nativeKind == NativeThunks.SymbolLookup || nativeKind == NativeThunks.LocalePointerInvoke ||
+                        nativeKind == NativeThunks.HeapInvoke)
                         hostUse[0] = hostUse[0] | WasmImports.Memory;
                     body[0] = 0;
                     body[1] = NativeThunks.RecordCount(nativeShape[0], nativeShape[2] != 0, nativeKind);
@@ -839,6 +843,14 @@ namespace PortableCompiler
                             return functions;
                         }
                     }
+                    else if (nativeKind == NativeThunks.HeapInvoke)
+                    {
+                        // Decision 0138: the module's own heap serves the allocator entry.
+                        int heapGlobal = StaticFields.Register(globals, NativeMemoryMembers.HeapOwner, 0, I32);
+                        if (heapGlobal < 0) return heapGlobal;
+                        NativeThunks.HeapRecords(records, parameters,
+                            NativeHeapImports.Identify(image, heaps, layout, source), heapGlobal);
+                    }
                     else if (nativeKind != NativeThunks.None)
                     {
                         functions = LinkNativeThunk(bundle, natives, nativeBase, current, owner, source, nativeKind,
@@ -904,6 +916,13 @@ namespace PortableCompiler
                         freshStringPin = FreshStringPins.Lower(image, heaps, layout, records, pinned, frame,
                             parameters, locals, catchRegion, globals);
                         if (freshStringPin < 0) return freshStringPin;
+                    }
+                    // Decision 0138: a constant moveable-handle LocalAlloc request is diagnosed at the call.
+                    status = NativeHeapImports.CheckConstantLocalAllocFlags(image, heaps, layout, records, catchRegion, location);
+                    if (status < 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; }
+                        return status;
                     }
                     // Decision 0104: a placeholder local must be unreachable after the folds above.
                     int unresolvedUse = UnresolvedLocalUse(records, unresolvedLocals, parameters);
@@ -1470,6 +1489,8 @@ namespace PortableCompiler
                             records.Length > slot + 2 * BranchIl.Width + 3 && records[slot + 2 * BranchIl.Width + 2] != 0 &&
                             IsNativeInteger(states[pc * maximum + depths[pc] - 1 - (fieldStore ? 2 : 1)]);
                         if (nativeField) linearMemory = true;
+                        // Decision 0105: a pin copies into the native heap even when its address is only compared.
+                        if (kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) linearMemory = true;
                         if (depths[pc] != 0 && (kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString))
                         {
                             linearMemory = true;
@@ -3558,6 +3579,17 @@ namespace PortableCompiler
                         records[slot + 3] = addressOf ? StaticInt32Wasm.Address : write ? StaticInt32Wasm.Write : StaticInt32Wasm.Read;
                         continue;
                     }
+                    if (address == AddressedFields.Int64Cell || addressOf && symbol[5] == 0x0a)
+                    {
+                        // A static long whose address is taken (Interlocked.Increment(ref s_count)).
+                        if (address == -1) addressedFields.AddInt64Cell(staticOwner, staticRow);
+                        StaticFields.UseInt64Cell(globals, symbol[0]);
+                        records[slot] = BranchIl.StaticInt32;
+                        records[slot + 1] = symbol[0];
+                        records[slot + 3] = StaticInt32Wasm.Wide +
+                            (addressOf ? StaticInt32Wasm.Address : write ? StaticInt32Wasm.Write : StaticInt32Wasm.Read);
+                        continue;
+                    }
                     if (address == AddressedFields.ReferenceCell || addressOf && referenceCell)
                     {
                         if (address == -1) addressedFields.AddReferenceCell(staticOwner, staticRow);
@@ -3797,9 +3829,11 @@ namespace PortableCompiler
                         // A primitive native integer has scalar storage. The
                         // wide constructors still perform their original overflow check.
                         bool identity = conversion == NativePointerMetadata.IdentityConstructor;
-                        records[slot] = identity ? BranchIl.NativePointerConstructor : BranchIl.CheckedConversion;
+                        bool plain = NativePointerMetadata.IsPlainConversion(conversion);
+                        records[slot] = identity ? BranchIl.NativePointerConstructor :
+                            plain ? BranchIl.ConvertInteger : BranchIl.CheckedConversion;
                         records[slot + 1] = conversion;
-                        records[slot + 3] = identity ? 0 : I64;
+                        records[slot + 3] = identity || plain ? 0 : I64;
                         continue;
                     }
                 }
