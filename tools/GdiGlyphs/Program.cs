@@ -27,9 +27,9 @@ if (args.Length != 1) throw new ArgumentException("usage: GdiGlyphs <output.json
 
 int[][] ranges = { new[] { 0x20, 0x7e }, new[] { 0xa0, 0xff }, new[] { 0x2013, 0x2014 }, new[] { 0x2018, 0x2019 },
     new[] { 0x201c, 0x201d }, new[] { 0x2022, 0x2022 }, new[] { 0x2026, 0x2026 }, new[] { 0x20ac, 0x20ac }, new[] { 0x2122, 0x2122 } };
-// 8, 9, 10 and 12 pt at 96 DPI; 9 pt (-12) is WinForms' default font. Each height costs about
-// 70 KB of JSON, so higher DPIs are added when the presenter needs them.
-int[] heights = { -11, -12, -13, -16 };
+// 8, 9, 10 and 12 pt at 96 DPI (9 pt, -12, is WinForms' default font), and 9 pt at 144 DPI
+// (-18), the 150% scale the presenter targets. Each height costs about 70-120 KB of JSON.
+int[] heights = { -11, -12, -13, -16, -18 };
 var styles = new (string Face, int Weight, int Italic)[]
 {
     ("Segoe UI", 400, 0), ("Segoe UI", 700, 0), ("Segoe UI", 400, 1),
