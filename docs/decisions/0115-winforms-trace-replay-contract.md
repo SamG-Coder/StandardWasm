@@ -75,4 +75,11 @@ diagnostic triple, and the first gate that was not reached. It never fails becau
 ## DPI
 
 Captures run at the display's DPI and are named `<fixture>.windows-<dpi>dpi.jsonl`. The Edge replay
-uses a device scale factor of DPI/96. A 144 DPI (150%) reference needs a display at that scale.
+uses a device scale factor of DPI/96. The recorded references are at 96 DPI.
+
+## Recorded references are fixed inputs
+
+Following the owner's direction on #329 (2026-12-02), routine checks do not open real WinForms
+windows. The checked-in Windows traces are fixed inputs. The runner replays against them in Edge.
+The Windows capture runs only with `--capture-windows`, when the references are deliberately
+re-recorded.

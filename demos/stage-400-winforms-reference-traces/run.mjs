@@ -1,12 +1,14 @@
-// Stage 400 runner: Windows reference traces for the WinForms fixtures, the
-// Edge replay of the same publishes through the Stage 74 launcher, and the
-// generated results.md gate summary.
+// Stage 400 runner: the Edge replay of the WinForms fixtures through the Stage 74 launcher,
+// compared with the recorded Windows reference traces, and the generated results.md summary.
 //
-//   npm run demo -- stage-400-winforms-reference-traces [--no-rebuild] [--update-reference]
-//       [--fixtures=Lifecycle,Button] [--windows-only]
+//   npm run demo -- stage-400-winforms-reference-traces [--no-rebuild] [--fixtures=Lifecycle,Button]
+//       [--capture-windows [--windows-only] [--update-reference]]
 //
 // --no-rebuild reuses artifacts/StandardWasm.Compiler.wasm from the last npm test.
-// --update-reference rewrites traces/<fixture>.windows-<dpi>dpi.jsonl from this run.
+// By default nothing opens on the desktop: the checked-in traces/*.jsonl are fixed inputs
+// (owner direction on #329, 2026-12-02). --capture-windows launches the real apphosts on
+// Windows again and checks them against those traces; only use it when asked to re-record.
+// --update-reference (with --capture-windows) rewrites traces/<fixture>.windows-<dpi>dpi.jsonl.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -29,6 +31,11 @@ const selected = argument("fixtures")?.split(",") ?? allFixtures.map(fixture => 
 const fixtures = allFixtures.filter(fixture => selected.includes(fixture.name));
 assert.equal(fixtures.length, selected.length, "Unknown fixture in --fixtures");
 
+const captureOnWindows = flag("capture-windows");
+if ((flag("windows-only") || flag("update-reference")) && !captureOnWindows)
+    throw Error("--windows-only and --update-reference need --capture-windows, which opens real WinForms windows.");
+// The recorded references were captured at 96 DPI.
+const recordedDpi = 96;
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!flag("windows-only") && !flag("no-rebuild")) run(process.execPath, ["scripts/test.mjs"]);
 
@@ -38,6 +45,7 @@ const evidence = mkdtempSync(join(base, "run-"));
 console.log("Stage 400 evidence at " + evidence);
 
 const environment = windowsEnvironment();
+const dpi = captureOnWindows ? environment.dpi : recordedDpi;
 run("dotnet", ["build", stage + "/WindowsCapture", "-c", "Release"]);
 const capture = join(stageRoot, "WindowsCapture/bin/Release/net10.0-windows/WindowsCapture.dll");
 
@@ -47,11 +55,14 @@ for (const fixture of fixtures) {
     const publish = join(directory, "publish");
     run("dotnet", ["publish", stage + "/Fixtures/" + fixture.name, "-c", "Release", "--no-self-contained", "-o", publish]);
     const exe = fixture.name + "Trace.exe";
-    const windows = captureWindows(fixture, join(publish, exe), join(directory, "windows"), true);
-    // The same app on the 32-bit CLR, whose pointer width matches wasm32. It must produce the same trace.
-    const publishX86 = join(directory, "publish-x86");
-    run("dotnet", ["publish", stage + "/Fixtures/" + fixture.name, "-c", "Release", "-r", "win-x86", "--no-self-contained", "-o", publishX86]);
-    const windowsX86 = captureWindows(fixture, join(publishX86, exe), join(directory, "windows-x86"), false);
+    let windows = recordedReference(fixture), windowsX86 = null;
+    if (captureOnWindows) {
+        windows = captureWindows(fixture, join(publish, exe), join(directory, "windows"), true);
+        // The same app on the 32-bit CLR, whose pointer width matches wasm32. It must produce the same trace.
+        const publishX86 = join(directory, "publish-x86");
+        run("dotnet", ["publish", stage + "/Fixtures/" + fixture.name, "-c", "Release", "-r", "win-x86", "--no-self-contained", "-o", publishX86]);
+        windowsX86 = captureWindows(fixture, join(publishX86, exe), join(directory, "windows-x86"), false);
+    }
     results.push({ fixture: fixture.name, controls: fixture.controls, publish, exe, windows, windowsX86,
         hashes: Object.fromEntries(readdirSync(publish).sort().map(file => [file, sha256(join(publish, file))])) });
 }
@@ -62,11 +73,21 @@ writeFileSync(join(evidence, "results.json"), JSON.stringify({ environment, resu
 // checked-in results.md always describes a complete run with the Edge replay.
 const summary = flag("windows-only") || argument("fixtures") ? join(evidence, "results.md") : join(stageRoot, "results.md");
 writeSummary(summary);
-const windowsFailures = results.filter(result => !result.windows.matchesReference || !result.windowsX86.matchesReference);
-if (windowsFailures.length)
-    throw Error("Windows traces differ from the checked-in reference: " + windowsFailures.map(r => r.fixture).join(", "));
-console.log(`Stage 400: ${results.length} fixtures matched their Windows reference traces as x64 and x86 apphosts at ${environment.dpi} DPI; ` +
-    "summary written to " + summary);
+if (captureOnWindows) {
+    const windowsFailures = results.filter(result => !result.windows.matchesReference || !result.windowsX86.matchesReference);
+    if (windowsFailures.length)
+        throw Error("Windows traces differ from the checked-in reference: " + windowsFailures.map(r => r.fixture).join(", "));
+    console.log(`Stage 400: ${results.length} fixtures matched their Windows reference traces as x64 and x86 apphosts at ${dpi} DPI.`);
+}
+console.log(`Stage 400: ${results.length} fixtures replayed against the recorded ${dpi} DPI references; summary written to ` + summary);
+
+/** The checked-in reference, used as a fixed input when the real apphosts are not launched. */
+function recordedReference(fixture) {
+    const referencePath = join(stageRoot, "traces", `${fixture.name}.windows-${recordedDpi}dpi.jsonl`);
+    if (!existsSync(referencePath)) throw Error("Missing recorded reference " + referencePath);
+    return { recorded: true, dpi: recordedDpi, compared: parseTrace(readFileSync(referencePath, "utf8")).length,
+        reference: referencePath.slice(root.length).replaceAll("\\", "/") };
+}
 
 function captureWindows(fixture, exe, output, writesReference) {
     const script = join(stageRoot, "Fixtures", fixture.name, "script.json");
@@ -87,7 +108,7 @@ function captureWindows(fixture, exe, output, writesReference) {
     }
     const divergence = firstDivergence(parseTrace(readFileSync(referencePath, "utf8")), trace);
     if (divergence) console.log(fixture.name + " Windows trace (" + basename(output) + "): " + describeDivergence(divergence));
-    return { ...report, dpi, events: trace.length, paints: trace.filter(e => e.event === "Paint").length,
+    return { ...report, dpi, compared: comparable(trace).length, events: trace.length, paints: trace.filter(e => e.event === "Paint").length,
         font: trace.find(event => event.event === "Load").font, reference: referencePath.slice(root.length).replaceAll("\\", "/"),
         matchesReference: divergence === null, divergence };
 }
@@ -109,7 +130,7 @@ async function replayAll() {
             const reference = parseTrace(readFileSync(join(root, result.windows.reference), "utf8"));
             result.edge = await replayInEdge({
                 browser, launchUrl: url + "/?run", publish: result.publish, files: readdirSync(result.publish),
-                framework, script, reference, dpi: environment.dpi, output: join(evidence, result.fixture, "edge")
+                framework, script, reference, dpi, output: join(evidence, result.fixture, "edge")
             });
             result.edge.stopMethod = describeStop(result, framework);
             if (result.edge.stopMethod) result.edge.stop += " (" + result.edge.stopMethod + ")";
@@ -192,8 +213,10 @@ function writeSummary(path) {
         "",
         "Generated by `npm run demo -- stage-400-winforms-reference-traces`. Do not edit by hand.",
         "",
-        `Windows: ${environment.windows} ${environment.windowsVersion}, ${environment.dpi} DPI, ` +
-        `.NET SDK ${environment.sdk}, Windows Desktop ${environment.desktopRuntime}` +
+        (captureOnWindows ? `Windows capture: ${environment.windows} ${environment.windowsVersion}, ${dpi} DPI, ` +
+            `.NET SDK ${environment.sdk}, Windows Desktop ${environment.desktopRuntime}`
+            : `Windows references: the recorded ${dpi} DPI traces (captured on Windows 11 10.0.26300, .NET SDK 10.0.302, ` +
+            `Windows Desktop 10.0.10; not re-captured). Publish SDK ${environment.sdk}`) +
         (environment.edge ? `. Edge ${environment.edge}, supplied framework ${environment.suppliedFramework.version}, ` +
             `compiler built from \`src/\` tree \`${environment.compiler.sourceTree.slice(0, 10)}\` (sha256 \`${environment.compiler.sha256.slice(0, 16)}…\`).` : "."),
         "",
@@ -205,15 +228,16 @@ function writeSummary(path) {
         "| --- | --- | --- | --- | " + gateNames.map(() => "---").join(" | ") + " | --- |"
     ];
     for (const result of results) {
-        const reference = `[${result.windows.events} events](${result.windows.reference.replace(stage + "/", "")})`;
-        const windows = [result.windows, result.windowsX86].map(capture => capture.matchesReference ? "✅" : "❌").join(" · ");
+        const reference = `[${result.windows.compared} events](${result.windows.reference.replace(stage + "/", "")})`;
+        const windows = result.windows.recorded ? "recorded" :
+            [result.windows, result.windowsX86].map(capture => capture.matchesReference ? "✅" : "❌").join(" · ");
         const edge = result.edge;
         const cells = gateNames.map(name => edge ? mark[edge.gates[name]] : "—");
         const stop = edge ? (edge.stop ?? "matches").replaceAll("|", "\\|") : "Edge replay not run";
         lines.push(`| ${result.fixture} | ${result.controls} | ${reference} | ${windows} | ${cells.join(" | ")} | ${stop} |`);
     }
-    lines.push("", "Windows reference counts every trace line the unchanged x64 apphost wrote, including Paint; " +
-        "the linked file holds the compared events (decision 0115). x64 · x86 shows whether the x64 and win-x86 " +
-        "apphosts of the same app reproduced that reference in this run.", "");
+    lines.push("", "Windows reference counts the compared events in the linked recorded trace (decision 0115). " +
+        "x64 · x86 is \"recorded\" when the real apphosts were not launched (the default), or shows whether the x64 " +
+        "and win-x86 apphosts reproduced the reference in a --capture-windows run.", "");
     writeFileSync(path, lines.join("\n"));
 }

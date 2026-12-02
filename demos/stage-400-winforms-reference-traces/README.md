@@ -2,9 +2,11 @@
 
 Stage 400 is the acceptance oracle for the WinForms lanes of #329. Each fixture is an ordinary,
 unchanged WinForms executable that writes its lifecycle and input events to standard output as
-JSON lines. The runner captures each fixture on Windows, as an x64 apphost and as a win-x86
-apphost (the pointer width of wasm32). Both must reproduce the same checked-in reference. It replays the same publish in Edge
-through the Stage 74 launcher and writes a gate summary to [results.md](results.md).
+JSON lines. The Windows reference traces in [traces/](traces/) were recorded once on Windows, from
+both the x64 and the win-x86 apphost (win-x86 has wasm32's pointer width), and are fixed inputs.
+By default the runner opens nothing on the desktop. It publishes each fixture, replays the publish
+in Edge through the Stage 74 launcher, compares the result with the recorded trace, and writes a
+gate summary to [results.md](results.md).
 
 Run it on Windows with the .NET 10 SDK, the Windows Desktop runtime, the matching win-x86 runtimes
 (as for Stage 74), Node and Microsoft Edge:
@@ -16,15 +18,17 @@ npm run demo -- stage-400-winforms-reference-traces --no-rebuild
 The runner accepts these options:
 
 - `--no-rebuild` reuses `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`. Without it, the runner first runs `npm test`.
-- `--windows-only` captures and checks the Windows traces without Edge.
 - `--fixtures=Lifecycle,Button` runs a subset. Subset runs and `--windows-only` runs write their summary to the evidence directory, so the checked-in results.md always describes a full run.
-- `--update-reference` rewrites the checked-in references from this run.
+- `--capture-windows` launches the real x64 and win-x86 apphosts, replays the scripts, and checks them against the recorded traces. Small topmost windows open on the desktop. Following the owner's direction on #329, it is opt-in and is only for re-recording.
+- `--windows-only` (with `--capture-windows`) skips Edge.
+- `--update-reference` (with `--capture-windows`) rewrites the recorded references.
 
 Evidence goes to `artifacts/winforms-reference-traces/run-*/`. It holds each publish with its file
-hashes, the Windows trace, `capture.json` and client-area screenshots, the Edge trace and
-`edge.json`. `results.json` records the Windows version, display DPI, SDK, Windows Desktop runtime,
-Edge version, supplied framework and the hashes of the Segoe UI, Tahoma and Microsoft Sans Serif
-font files.
+hashes, the Edge trace and `edge.json`. A `--capture-windows` run also stores the Windows trace,
+`capture.json` and client-area screenshots. `results.json` records the Windows version, display
+DPI, SDK, Windows Desktop runtime, Edge version, supplied framework and the hashes of the Segoe UI,
+Tahoma and Microsoft Sans Serif font files. The recording used Windows 11 10.0.26300 at 96 DPI,
+.NET SDK 10.0.302 and Windows Desktop 10.0.10.
 
 ## Fixtures
 
@@ -50,7 +54,7 @@ format, the input semantics and the comparison rules. In brief:
 - The Windows driver ([WindowsCapture](WindowsCapture/Program.cs)) posts input messages. It does not activate the window or move the cursor.
 - The Edge driver ([edge-replay.mjs](edge-replay.mjs)) sends CDP keyboard and mouse input to the window surface element.
 - [trace-compare.mjs](trace-compare.mjs) ignores Paint order, sequence numbers and platform names. It reports the first divergence, then the gates: compiles, run, window, paints, trace.
-- The Windows run must match the checked-in [traces](traces/) exactly. Three consecutive x64 runs and two x86 runs on the capture machine matched.
+- When recorded, the Windows runs matched the checked-in [traces](traces/) exactly: three consecutive x64 runs and two x86 runs on the capture machine.
 
 Today the browser build stops before `Application.Run`. The driver reports the launcher state and
 the compiler diagnostic, and marks the later gates as not reached. With the compiler that
@@ -69,7 +73,7 @@ at 96 and 144 DPI. A deliberately altered reference must report its first diverg
 
 ## Limitations
 
-- The references are at 96 DPI (100%). A 150% reference requires a display set to 144 DPI. The runner names references by the DPI it observes.
+- The references are at 96 DPI (100%) only. No 150% recording is planned. The Edge replay uses the reference's DPI.
 - Only the framework-dependent apphost publish is used. Stages 72 and 95 cover single-file intake.
 - The Edge replay needs the page hooks in decision 0115 (stdout events, `data-win32-client`, `data-win32-close`), which no launcher provides yet.
 - The ListView and TreeView scripts use only the keyboard, because those controls raise `MouseUp` from the real cursor position.
