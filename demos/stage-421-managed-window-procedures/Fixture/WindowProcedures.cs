@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-// Stage 421 (#360, decision 0125): managed window procedures, as WinForms' NativeWindow and
+// Stage 421 (#360, decision 0127): managed window procedures, as WinForms' NativeWindow and
 // NativeWindow.WindowClass install them. A WNDPROC delegate is kept in a static field, converted with
 // Marshal.GetFunctionPointerForDelegate, registered with RegisterClassW and installed with
 // SetWindowLongW(GWL_WNDPROC). The procedures chain with CallWindowProcW and DefWindowProcW. The

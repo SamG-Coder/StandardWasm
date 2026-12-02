@@ -5,7 +5,7 @@ using static PortableCompiler.SignatureTypes;
 
 namespace PortableCompiler
 {
-    // Decision 0125: Marshal.GetFunctionPointerForDelegate<TDelegate> as a retained host token.
+    // Decision 0127: Marshal.GetFunctionPointerForDelegate<TDelegate> as a retained host token.
     //
     // CoreLib's generic overload boxes the delegate and calls the non-generic one, whose CoreCLR
     // implementation creates a native-callable stub. A browser launch has no native code, so the

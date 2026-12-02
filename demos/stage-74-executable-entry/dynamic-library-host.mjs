@@ -150,7 +150,7 @@ export function createDynamicLibraryHost(errors) {
         return 1;
     }
 
-    // Decision 0125: a managed delegate retained for the launch. It answers to any stdcall (or
+    // Decision 0127: a managed delegate retained for the launch. It answers to any stdcall (or
     // platform, which is stdcall on Windows x86) signature of the same word count and result kind:
     // every word is 32 bits wide, and the guest entry reinterprets the bits as its own types.
     function retainCallback(words, returns, call) {

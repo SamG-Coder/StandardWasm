@@ -1,4 +1,4 @@
-# 0125 · Managed delegates as retained callback tokens
+# 0127 · Managed delegates as retained callback tokens
 
 Status: proposed by lane C2 of #329 (issue #360), Stage 421. It closes the "retained token" item that
 decision 0098 left open. It builds on decision 0078 (table-2 function pointers), decisions 0088, 0091

@@ -413,7 +413,7 @@ namespace PortableCompiler
             var nativePlans = new NativeAggregatePlans();
             var pointers = new FunctionPointerPlan();
             var callbacks = new UnmanagedCallbackPlan(); // decision 0098 entries
-            var delegatePointers = new DelegatePointerPlan(); // decision 0125 retained delegates
+            var delegatePointers = new DelegatePointerPlan(); // decision 0127 retained delegates
             var receiverDemand = new ReceiverBodyDemand(functionCapacity);
             // Reuse local pin metadata across methods. Signature decoding resets each slot.
             var pinned = new int[frame.Length];
@@ -682,7 +682,7 @@ namespace PortableCompiler
                     sizes[current] = length - bodyOffsets[current];
                     continue;
                 }
-                // Decision 0125: GetFunctionPointerForDelegate<TDelegate> retains the delegate in the host.
+                // Decision 0127: GetFunctionPointerForDelegate<TDelegate> retains the delegate in the host.
                 int delegateRetain = -1;
                 if (stub < 0 && DelegatePointers.IsGenericPointer(image, layout, heaps, source))
                 {
@@ -5334,7 +5334,7 @@ namespace PortableCompiler
             return index;
         }
 
-        // Decision 0125: for delegate key `key`, the invoke helper, the host-callable entry (with a
+        // Decision 0127: for delegate key `key`, the invoke helper, the host-callable entry (with a
         // table-2 slot) and retain_K, created once per key. emission holds [functions, code length]
         // and is advanced. Returns retain_K's function index.
         private static int RegisterDelegatePointer(DelegatePointerPlan plan, FunctionPointerPlan pointers,
@@ -5389,7 +5389,7 @@ namespace PortableCompiler
             return retain;
         }
 
-        // Decision 0125: binds CoreLib's ArgumentNullException(string), writes the "d" literal and the
+        // Decision 0127: binds CoreLib's ArgumentNullException(string), writes the "d" literal and the
         // pre-linked body of GetFunctionPointerForDelegate<K>. Returns the updated function count.
         private static int LinkDelegatePointer(BundleImages bundle, int current, int retain, int[] records,
             int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets,

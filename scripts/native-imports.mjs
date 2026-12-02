@@ -38,7 +38,7 @@ const win32TableLeaves = new Set(["postThreadMessageW", "postMessageW", "peekMes
 function isTableImport({ module, name }) {
     return isNativeImportModule(module) || isRoutedImportModule(module) || module === "standardwasm:windows-version" ||
         module === "standardwasm:fatal" || module === "standardwasm:win32" && win32TableLeaves.has(name) ||
-        // Decision 0125: the managed-delegate retain imports (callback-host.mjs) are table entries too.
+        // Decision 0127: the managed-delegate retain imports (callback-host.mjs) are table entries too.
         module === "standardwasm:callbacks";
 }
 

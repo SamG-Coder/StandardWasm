@@ -8,7 +8,7 @@ import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 421 (#360, decision 0125): managed window procedures. The Windows x86 CLR runs the fixture's
+// Stage 421 (#360, decision 0127): managed window procedures. The Windows x86 CLR runs the fixture's
 // own exports against real user32 on message-only windows and records every result and the
 // procedures' message log (oracle.json). Edge compiles the same DLL, where
 // Marshal.GetFunctionPointerForDelegate<WNDPROC> returns a host-retained token, and replays the

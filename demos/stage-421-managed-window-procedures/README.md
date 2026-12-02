@@ -4,7 +4,7 @@ Run `npm run demo -- stage-421-managed-window-procedures` on Windows with the .N
 
 The Windows results are checked in as `oracle.json`, so a routine run opens no windows. To re-record them on Windows x86, run with `STANDARDWASM_RECORD_ORACLE=1`. The fixture creates only message-only windows (parent `HWND_MESSAGE`, style 0), which Windows never shows. The runner refuses a recording whose fixture sources or `operations.json` have since changed.
 
-The fixture installs window procedures the way WinForms' `NativeWindow` and `NativeWindow.WindowClass` do ([decision 0125](../../docs/decisions/0125-retained-delegate-callbacks.md)):
+The fixture installs window procedures the way WinForms' `NativeWindow` and `NativeWindow.WindowClass` do ([decision 0127](../../docs/decisions/0127-retained-delegate-callbacks.md)):
 - A CsWin32-shaped `WNDPROC` delegate is kept in a static field and converted with `Marshal.GetFunctionPointerForDelegate`. In Edge, the conversion returns a token that the host retains for the launch.
 - The class procedure is a static method. `RegisterClassW` registers it, and `GetClassInfoW` returns the same pointer.
 - The subclass procedure is an instance method, as `NativeWindow.Callback` is. `SetWindowLongW(GWL_WNDPROC)` installs it, and it chains with `CallWindowProcW` to the prior procedure, which falls back to `DefWindowProcW`.
