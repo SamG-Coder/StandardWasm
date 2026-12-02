@@ -21,7 +21,10 @@ namespace PortableCompiler
     //   GlobalizationNative_StartsWith      lpTarget (1), lpSource (3)    pal_collation.h:46-52
     //   GlobalizationNative_EndsWith        lpTarget (1), lpSource (3)    pal_collation.h:54-60
     //   GlobalizationNative_GetSortKey      lpStr (1)                     pal_collation.h:62-67
-    // Outputs (pMatchedLength, sortKey) and every other entry or argument stay -2.
+    //   kernel32.dll!CompareStringEx        lpLocaleName (0), lpString1 (2), lpString2 (4)   winnls.h
+    // Outputs (pMatchedLength, sortKey) and every other entry or argument stay -2. A pin pointer may also
+    // stay on the stack (`ldloc P; conv.u` consumed directly as the argument, as NlsCompareString's
+    // locale name is), under the same single-use rule.
     internal static class NativeInputPins
     {
         // A CoreLib LibraryImport wrapper (for example Interop.Globalization.StartsWith) loads its
@@ -175,8 +178,9 @@ namespace PortableCompiler
         private static bool IsAllowed(byte[] image, int[] heaps, int[] map, int index)
         {
             uint module = (uint)map[2], entry = (uint)map[1];
-            // PROVISIONAL (awaiting coordinator approval): kernel32!CompareStringEx's LPCWSTR lpLocaleName (0),
-            // LPCWCH lpString1 (2) and LPCWCH lpString2 (4), winnls.h.
+            // kernel32!CompareStringEx (CompareInfo.NlsCompareString): LPCWSTR lpLocaleName (0), LPCWCH lpString1 (2)
+            // and LPCWCH lpString2 (4) in winnls.h are const inputs the API only reads and does not retain.
+            // The lengths, flags and lpVersionInformation/lpReserved/lParam arguments are not on the list.
             if ((MatchesAscii(image, heaps, module, "kernel32.dll") || MatchesAscii(image, heaps, module, "kernel32")) &&
                 MatchesAscii(image, heaps, entry, "CompareStringEx")) return index == 0 || index == 2 || index == 4;
             if (!MatchesAscii(image, heaps, module, "libSystem.Globalization.Native") &&
