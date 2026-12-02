@@ -170,6 +170,7 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
     // element stands for the screen; real pointer events reach it through Playwright.
     async function live() {
         const { attachMouseInput } = await import("/launch/mouse-input.mjs");
+        const { useIconImages } = await import("/launch/window-cursor.mjs");
         const windows = createWindowState();
         const handles = {};
         const log = [];
@@ -179,7 +180,9 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
             ...Array.from({ length: 15 }, (_, i) => 0x200 + i)]);
         const word = (msg, value) => msg === 0x20 || msg === 0x21 || msg === 0x7b ? name(value) : value >>> 0;
         const procedure = self => (msg, wParam, lParam) => {
-            log.push(`${self} ${msg.toString(16)} ${word(msg, wParam)} ${lParam | 0}`);
+            // A WINDOWPOS address and the other application's thread ID are not stable values.
+            const l = msg === 0x46 || msg === 0x47 ? "pos" : msg === 0x1c ? "thread" : lParam | 0;
+            log.push(`${self} ${msg.toString(16)} ${word(msg, wParam)} ${l}`);
             if (self === "T" && msg === 0x84) return -1;
             return mouseMessages.has(msg) ? guest.DefaultProcedure(handles[self], msg, wParam, lParam) : 0;
         };
@@ -216,7 +219,25 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
                 const message = guest.MessagePosition() | 0;
                 return { cursor, message: [(message << 16) >> 16, message >> 16] };
             },
-            active: () => name(windows.getActiveWindow())
+            active: () => name(windows.getActiveWindow()),
+            // Created cursors (lane D2's iconImage shape): a 2x2 masked cursor with hotspot (1, 0),
+            // and one with an inverting pixel, set through the guest's SetCursor.
+            createdCursor() {
+                const masked = { width: 2, height: 2, pixels: Uint32Array.of(0, 0xff0000, 0x00ff00, 0), mask: Uint8Array.of(1, 0, 0, 1),
+                    alpha: false, isIcon: false, hotspot: [1, 0] };
+                const inverting = { ...masked, mask: Uint8Array.of(1, 1, 0, 1) };
+                useIconImages(windows, handle => handle === 0x2001 ? masked : handle === 0x2002 ? inverting : undefined);
+                guest.SetMouseError(789);
+                const accepted = guest.ChangeCursor(0x2001), acceptedError = guest.MouseError();
+                const css = screen.style.cursor;
+                guest.ChangeCursor(0x2002);
+                const reported = errors.splice(0);
+                guest.SetMouseError(789);
+                const rejected = guest.ChangeCursor(0x2003), rejectedError = guest.MouseError();
+                guest.ChangeCursor(guest.SystemCursor(32513));
+                return { current: guest.CurrentCursor() >>> 0, acceptedError, image: css.startsWith('url("data:image/png;base64,') && css.endsWith('") 1 0, auto'),
+                    reported, rejected, rejectedError, accepted: accepted !== 0 };
+            }
         };
         return true;
     }
@@ -237,7 +258,10 @@ const at = (window, x, y, msg, wParam, client) => input(window, msg, wParam, pac
 const steps = [
     ["move into B", async page => page.mouse.move(60, 50), at("B", 60, 50, 0x200, 0, [10, 10]), "text"],
     ["press in B (P inactive)", async page => page.mouse.down(), [`B 84 0 ${pack(60, 50)}`,
-        `B 21 P ${pack(1, 0x201)}`, `P 21 P ${pack(1, 0x201)}`, `P 7 0 0`, ...cursorTo("B", 1, 0x201),
+        // Activation (Stage 441): P is already on top, nothing was active, and it is a click
+        // (WA_CLICKACTIVE). P's procedure here passes only mouse messages to DefWindowProcW.
+        `B 21 P ${pack(1, 0x201)}`, `P 21 P ${pack(1, 0x201)}`, "P 46 0 pos", "P 1c 1 thread", "P 86 1 0",
+        "P 6 2 0", "P 281 1 -1073741809", `P 7 0 0`, ...cursorTo("B", 1, 0x201),
         `get B 201 1 ${pack(10, 10)}`, `B 201 1 ${pack(10, 10)}`], "text"],
     ["release in B", async page => page.mouse.up(), at("B", 60, 50, 0x202, 0, [10, 10]), "text"],
     ["double click in B (CS_DBLCLKS)", async page => page.mouse.dblclick(70, 60), [
@@ -317,6 +341,16 @@ try {
         if (title === "moves coalesce")
             assert.deepEqual(await live("positions"), { cursor: [62, 52], message: [62, 52] }, "GetCursorPos and GetMessagePos");
     }
+    // Created cursors: SetCursor accepts a handle the icon host knows and the page shows its image at
+    // the hotspot; an inverting pixel is reported, not drawn as something else; an unknown handle
+    // still fails with ERROR_INVALID_CURSOR_HANDLE (1402), as recorded.
+    const created = await live("createdCursor");
+    assert.equal(created.acceptedError, 0, "SetCursor with a created cursor");
+    assert.ok(created.accepted, "the previous cursor is returned");
+    assert.ok(created.image, "a created cursor is a CSS image cursor at its hotspot");
+    assert.equal(created.reported.length, 1, "an inverting pixel is reported");
+    assert.match(created.reported[0], /inverts screen pixels/);
+    assert.deepEqual([created.rejected, created.rejectedError], [0, 1402]);
     const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
     writeFileSync(join(evidence, "results.json"), JSON.stringify({ compiler: sha256(compiler), fixture: sha256(fixture),
         clr: oracle.clr, edge: browser.version(), operations: oracle.operations.length, steps: steps.length, inputs }, null, 2) + "\n");
