@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-// Stage 492 (lane E of #329, decision 0156): the UI Automation entries lane F's interaction capture (#474) shows WinForms
+// Stage 492 (lane E of #329, decision 0157): the UI Automation entries lane F's interaction capture (#474) shows WinForms
 // binding when a window closes: UiaReturnRawElementProvider, UiaDisconnectProvider and UiaHostProviderFromHwnd.
 // UiaRaiseAutomationPropertyChangedEvent takes two VARIANTs by value, which the compiler doesn't lower across a native import
 // yet (decision 0107), so its recorded answer is checked on the host directly. Each export forwards one probe; the oracle and the Edge replay drive

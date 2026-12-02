@@ -32,7 +32,7 @@ export function createAccessibilityRegistry() {
             throw new Error("StandardWasm: oleacc LresultFromObject is not modelled: a launch has no MSAA clients to marshal to.");
         },
         "uiautomationcore!UiaClientsAreListening": () => 0,
-        // Decision 0156 (Stage 492): the entries lane F's interaction capture (#474) shows WinForms binding when text
+        // Decision 0157 (Stage 492): the entries lane F's interaction capture (#474) shows WinForms binding when text
         // changes and when a window closes. A null provider or window gets Windows' recorded codes. A launch hands out no
         // UIA providers, so a real provider or a host provider for a live window is diagnosed.
         // UiaRaiseAutomationPropertyChangedEvent(pProvider, id, oldValue, newValue): the VARIANTs are not read.

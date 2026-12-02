@@ -1,4 +1,4 @@
-# 0156 · UI Automation entries without clients
+# 0157 · UI Automation entries without clients
 
 Status: proposed by lane E of #329, Stage 492. It extends decision 0150, under which a launch has no UI Automation clients
 and `UiaClientsAreListening` is FALSE. The entries come from lane F's interaction capture (#474):

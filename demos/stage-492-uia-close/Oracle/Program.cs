@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
-// Stage 492 (lane E of #329, decision 0156). Run on the 32-bit CLR (record with STANDARDWASM_RECORD_ORACLE=1): a fixed
+// Stage 492 (lane E of #329, decision 0157). Run on the 32-bit CLR (record with STANDARDWASM_RECORD_ORACLE=1): a fixed
 // script through the fixture on an STA thread with one hidden STATIC window that is never shown, recording each result.
 if (Environment.Is64BitProcess) throw new InvalidOperationException("Run the oracle on a 32-bit CLR.");
 string output = args[0];

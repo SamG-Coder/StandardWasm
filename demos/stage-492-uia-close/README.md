@@ -4,7 +4,7 @@ Run `npm run demo -- stage-492-uia-close --no-rebuild` on Windows with the .NET 
 after building the compiler. Use `STANDARDWASM_COMPILER_PATH` to test a specific compiler. The Windows oracle is recorded in
 `oracle.json`. Re-record it on Windows x86 with `STANDARDWASM_RECORD_ORACLE=1` after changing the fixture or the script.
 
-Lane E of #329 (decision 0156). Lane F's interaction capture (#474) shows WinForms binding four UI Automation entries when
+Lane E of #329 (decision 0157). Lane F's interaction capture (#474) shows WinForms binding four UI Automation entries when
 text changes and when a window closes. `accessibility-host.mjs` answers them for a launch with no UIA clients, consistent
 with `UiaClientsAreListening` = FALSE (decision 0150).
 

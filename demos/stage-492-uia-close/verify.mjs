@@ -9,7 +9,7 @@ import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { createAccessibilityRegistry } from "../stage-74-executable-entry/accessibility-host.mjs";
 
-// Stage 492 (lane E of #329, decision 0156): UI Automation entries WinForms binds when text changes and when a window closes
+// Stage 492 (lane E of #329, decision 0157): UI Automation entries WinForms binds when text changes and when a window closes
 // (lane F's interaction capture, #474), for a launch with no UIA clients. The Windows x86 CLR ran a fixed script on an STA
 // thread with a hidden STATIC window (recorded in oracle.json; re-record with STANDARDWASM_RECORD_ORACLE=1). Edge compiles the
 // same fixture and replays the script through the Stage 74 launch host on a guest window.
@@ -30,7 +30,7 @@ const differences = {};
     const memory = new WebAssembly.Memory({ initial: 1 });
     const state = { system: 0, pinvoke: 0, memory };
     const uia = createAccessibilityRegistry();
-    // UiaRaiseAutomationPropertyChangedEvent(NULL, ...) is E_INVALIDARG on Windows x86 (recorded probe, decision 0156); its
+    // UiaRaiseAutomationPropertyChangedEvent(NULL, ...) is E_INVALIDARG on Windows x86 (recorded probe, decision 0157); its
     // VARIANT-by-value parameters keep it out of the compiled script until the compiler lowers them.
     assert.equal(uia["uiautomationcore!UiaRaiseAutomationPropertyChangedEvent"](state, 0, 30045), 0x80070057 | 0);
     assert.throws(() => uia["uiautomationcore!UiaRaiseAutomationPropertyChangedEvent"](state, 200, 30045), /not modelled/);
