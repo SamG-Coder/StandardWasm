@@ -1,0 +1,975 @@
+// gdi32 (and the drawing entries of user32) for the browser host: device contexts, GDI objects,
+// clipping, coordinate origins and the core raster primitives (lane D, issue #330,
+// decision 0112).
+//
+// createGdiHost returns a decision 0083 registry ("gdi32!Entry" -> function(state, ...args)),
+// plus the window-DC interface lane C's BeginPaint/GetDC use (decision 0112, C<->D handoff).
+// An entry that is reached but not implemented is absent from the registry, so the module
+// raises EntryPointNotFoundException naming it. An implemented entry that meets a parameter
+// combination this milestone does not model throws a host Error naming the entry and the
+// combination. Neither is ever a silent approximation.
+//
+// Win32 semantics reproduced here were measured on Windows 11 x86 (10.0.26300) by the Stage
+// 380/381 oracles and the probes recorded in decision 0112:
+// - Handles follow the Windows layout: index in the low 16 bits, object type in bits 16..22,
+//   0x00800000 for stock objects, and a reuse counter in the top byte. Stock objects keep the
+//   handle values Windows 11 reports.
+// - DeleteObject on a selected pen, brush, font or bitmap returns TRUE but leaves the object
+//   alive and selected. A second DeleteObject then returns FALSE. Stock objects and system
+//   color brushes ignore deletion and return TRUE.
+// - A deleted DC handle still reports OBJ_DC from GetObjectType (Windows caches DC handles),
+//   but every other call on it fails.
+// - All drawing happens in MM_TEXT: device = logical - window origin + viewport origin.
+//   Clip regions are kept in device coordinates, as in GDI.
+
+import { createCanvasBackend } from "./gdi-backend-canvas.mjs";
+import * as Region from "./gdi-region.mjs";
+import { createTextHost, describeLogFont, logFontBytes, stockLogFonts, textMetricBytes } from "./text-host.mjs";
+
+// GetObjectType results.
+const objPen = 1, objBrush = 2, objDc = 3, objPal = 5, objFont = 6, objBitmap = 7, objRegion = 8, objMemDc = 10;
+// Handle type tags (bits 16..22) as Windows assigns them.
+const tagDc = 0x01, tagRegion = 0x04, tagBitmap = 0x05, tagPalette = 0x08, tagFont = 0x0a, tagBrush = 0x10, tagPen = 0x30;
+const clrInvalid = 0xffffffff;
+const errorInvalidHandle = 6, errorInvalidParameter = 87;
+
+// Windows 11 default system colors (GetSysColor 0..30), as the Stage 380 oracle reads them.
+export const windowsSystemColors = Object.freeze([
+    0xc8c8c8, 0x000000, 0xd1b499, 0xdbcdbf, 0xf0f0f0, 0xffffff, 0x646464, 0x000000, 0x000000, 0x000000,
+    0xb4b4b4, 0xfcf7f4, 0xababab, 0xd47800, 0xffffff, 0xf0f0f0, 0xa0a0a0, 0x6d6d6d, 0x000000, 0x000000,
+    0xffffff, 0x696969, 0xe3e3e3, 0x000000, 0xe1ffff, 0x000000, 0xcc6600, 0xead1b9, 0xf2e4d7, 0xd47800,
+    0xf0f0f0
+]);
+
+// The System font's TEXTMETRICW on Windows 11 (the default font of every new DC).
+const systemTextMetric = (() => {
+    const bytes = new Uint8Array(textMetricBytes);
+    const view = new DataView(bytes.buffer);
+    [16, 13, 3, 3, 0, 7, 14, 700, 0, 96, 96].forEach((value, i) => view.setInt32(4 * i, value, true));
+    [0x20, 0x2122, 0x20ac, 0x20].forEach((value, i) => view.setUint16(44 + 2 * i, value, true));
+    bytes[55] = 0x21; // TMPF_FIXED_PITCH bit clear means variable pitch; FF_SWISS
+    return bytes;
+})();
+
+// COLORREF 0x00BBGGRR <-> DIB pixel 0x00RRGGBB. PALETTERGB (0x02 high byte) means the nearest
+// color, which on a 32-bpp surface is the RGB value itself.
+function pixelOf(entry, color) {
+    const flags = color >>> 24;
+    if (flags !== 0 && flags !== 2)
+        throw Error("StandardWasm " + entry + ": COLORREF 0x" + (color >>> 0).toString(16) +
+            " (palette indices or invalid colors) is not implemented");
+    return ((color & 0xff) << 16 | (color & 0xff00) | (color >>> 16 & 0xff)) >>> 0;
+}
+const colorOf = pixel => ((pixel & 0xff) << 16 | (pixel & 0xff00) | (pixel >>> 16 & 0xff)) >>> 0;
+
+export function createGdiHost({ backend = createCanvasBackend(), displayCapabilities, systemColors = windowsSystemColors,
+    onApproximateFont } = {}) {
+    const text = createTextHost(backend, onApproximateFont);
+    const objects = new Map();
+    const freeIndices = [];
+    const reuse = new Map(); // index -> last uniqueness byte
+    let nextIndex = 0x100;   // below 0x100: stock objects and system color brushes
+    // Windows' per-process GDI quota; creation fails with a null handle beyond it.
+    const quota = 10000;
+    let live = 0;
+    let lastDIBits = null;
+
+    function mint(tag, object) {
+        if (live >= quota) return 0;
+        const index = freeIndices.length ? freeIndices.pop() : nextIndex++;
+        if (index > 0xffff) throw new RangeError("StandardWasm GDI handle indices are exhausted.");
+        const unique = ((reuse.get(index) ?? 0) + 1) & 0xff || 1;
+        reuse.set(index, unique);
+        const handle = ((unique << 24) | (tag << 16) | index) >>> 0;
+        objects.set(handle, object);
+        live++;
+        return handle;
+    }
+
+    function release(handle) {
+        objects.delete(handle);
+        freeIndices.push(handle & 0xffff);
+        live--;
+    }
+
+    // Stock objects, with the handles Windows 11 reports.
+    const stock = new Map();
+    function addStock(index, handle, object) {
+        object.stock = true;
+        objects.set(handle >>> 0, object);
+        stock.set(index, handle >>> 0);
+    }
+    addStock(0, 0x00900010, { kind: "brush", style: 0, color: 0xffffff });
+    addStock(1, 0x00900014, { kind: "brush", style: 0, color: 0xc0c0c0 });
+    addStock(2, 0x00900012, { kind: "brush", style: 0, color: 0x808080 });
+    addStock(3, 0x00900013, { kind: "brush", style: 0, color: 0x404040 });
+    addStock(4, 0x00900011, { kind: "brush", style: 0, color: 0x000000 });
+    addStock(5, 0x00900015, { kind: "brush", style: 1, color: 0x000000 });
+    addStock(6, 0x00b00018, { kind: "pen", style: 0, width: 0, color: 0xffffff });
+    addStock(7, 0x00b00017, { kind: "pen", style: 0, width: 0, color: 0x000000 });
+    addStock(8, 0x00b00016, { kind: "pen", style: 5, width: 1, color: 0x000000 });
+    addStock(10, 0x018a06ee, { kind: "font", logFont: stockLogFonts[10]() });
+    addStock(11, 0x008a0024, { kind: "font", logFont: stockLogFonts[11]() });
+    addStock(12, 0x008a0023, { kind: "font", logFont: stockLogFonts[12]() });
+    addStock(13, 0x028a06ef, { kind: "font", logFont: stockLogFonts[13](), textMetric: systemTextMetric });
+    addStock(16, 0x028a06b2, { kind: "font", logFont: stockLogFonts[16]() });
+    addStock(17, 0x018a06b4, { kind: "font", logFont: stockLogFonts[17]() });
+    addStock(15, 0x0088000b, { kind: "palette", entries: 20 });
+    addStock(18, 0x0190001c, { kind: "brush", style: 0, color: 0xffffff, dcColor: true });
+    addStock(19, 0x00b00019, { kind: "pen", style: 0, width: 0, color: 0x000000, dcColor: true });
+    // The 1x1 monochrome bitmap every memory DC starts with.
+    const defaultBitmap = 0x0085000f;
+    addStock(21, defaultBitmap, { kind: "bitmap", width: 1, height: 1, bitsPerPixel: 1, surface: null });
+
+    // System color brushes: stable handles that ignore deletion, like stock objects.
+    const systemBrushes = new Map();
+    function systemBrush(index) {
+        if (!Number.isInteger(index) || index < 0 || index >= systemColors.length) return 0;
+        let handle = systemBrushes.get(index);
+        if (!handle) {
+            handle = (0x00100040 + index) >>> 0;
+            objects.set(handle, { kind: "brush", style: 0, color: systemColors[index], stock: true });
+            systemBrushes.set(index, handle);
+        }
+        return handle;
+    }
+
+    function fail(state, error) {
+        state.system = error;
+        return 0;
+    }
+
+    // Guest memory. Every call makes a fresh view, because memory.grow detaches buffers.
+    function guest(state, entry, address, length) {
+        if (!(state.memory instanceof WebAssembly.Memory))
+            throw Error("StandardWasm " + entry + " dereferences a pointer, but the host set no state.memory");
+        const start = address >>> 0;
+        if (start === 0 || start + length > state.memory.buffer.byteLength)
+            throw Error("StandardWasm: access violation at native address " + start + " in " + entry);
+        return new DataView(state.memory.buffer, start, length);
+    }
+    const readInts = (view, count) => Array.from({ length: count }, (_, i) => view.getInt32(4 * i, true));
+    const writeInts = (view, values) => values.forEach((value, i) => view.setInt32(4 * i, value, true));
+    function writePoint(state, entry, address, x, y) {
+        if ((address >>> 0) !== 0) writeInts(guest(state, entry, address, 8), [x, y]);
+    }
+
+    const objectOf = handle => objects.get(handle >>> 0);
+    const dcOf = handle => {
+        const dc = objectOf(handle);
+        return dc && dc.kind === "dc" ? dc : undefined;
+    };
+
+    // ---------------------------------------------------------------- device contexts
+
+    function defaultDcState() {
+        return {
+            pen: stock.get(7), brush: stock.get(0), font: stock.get(13), bitmap: defaultBitmap, palette: stock.get(15),
+            textColor: 0, bkColor: 0xffffff, bkMode: 2, rop2: 13, textAlign: 0, stretchMode: 1,
+            mapMode: 1, graphicsMode: 1, viewportOrg: [0, 0], windowOrg: [0, 0], brushOrg: [0, 0], position: [0, 0],
+            dcBrushColor: 0xffffff, dcPenColor: 0, clip: null
+        };
+    }
+
+    const selectedKinds = ["pen", "brush", "font", "bitmap"];
+    function retain(handle, delta) {
+        const object = objectOf(handle);
+        if (object && !object.stock) object.selections = (object.selections ?? 0) + delta;
+    }
+
+    function createDc(memory, extra) {
+        const dc = { kind: "dc", memory, state: defaultDcState(), saved: [], ...extra };
+        return mint(tagDc, dc);
+    }
+
+    // The device rectangle a DC can draw into: its bitmap for a memory DC, its window area for a
+    // window DC. Device coordinates are relative to the DC's own origin.
+    function deviceBounds(dc) {
+        if (!dc.memory) return Region.boundingBox(dc.visible);
+        const bitmap = objectOf(dc.state.bitmap);
+        return [0, 0, bitmap.width, bitmap.height];
+    }
+
+    function visibleRegion(dc) {
+        return dc.memory ? Region.rectRegion(...deviceBounds(dc)) : dc.visible;
+    }
+
+    // The region drawing reaches, in DC device coordinates.
+    function effectiveClip(dc) {
+        const visible = visibleRegion(dc);
+        return dc.state.clip ? Region.intersectRegions(dc.state.clip, visible) : visible;
+    }
+
+    function surfaceOf(dc, entry) {
+        if (!dc.memory) return dc.surface;
+        const bitmap = objectOf(dc.state.bitmap);
+        if (bitmap.bitsPerPixel !== 32)
+            throw Error("StandardWasm " + entry + ": drawing on a " + bitmap.bitsPerPixel + "-bpp bitmap is not implemented");
+        return bitmap.surface;
+    }
+
+    const toDevice = (dc, x, y) => [x - dc.state.windowOrg[0] + dc.state.viewportOrg[0], y - dc.state.windowOrg[1] + dc.state.viewportOrg[1]];
+    const toLogical = (dc, x, y) => [x + dc.state.windowOrg[0] - dc.state.viewportOrg[0], y + dc.state.windowOrg[1] - dc.state.viewportOrg[1]];
+
+    function deviceRect(dc, left, top, right, bottom) {
+        const [l, t] = toDevice(dc, left, top), [r, b] = toDevice(dc, right, bottom);
+        return [l, t, r, b];
+    }
+
+    // Translates clipped DC device rectangles into surface coordinates.
+    function onSurface(dc, rects) {
+        const [x, y] = dc.origin ?? [0, 0];
+        return x === 0 && y === 0 ? rects : rects.map(([l, t, r, b]) => [l + x, t + y, r + x, b + y]);
+    }
+
+    function brushPixel(dc, entry, brushHandle) {
+        const brush = objectOf(brushHandle);
+        if (!brush || brush.kind !== "brush") return undefined;
+        if (brush.style === 1) return null; // BS_NULL
+        if (brush.style !== 0) throw Error("StandardWasm " + entry + ": brush style " + brush.style + " is not implemented");
+        return pixelOf(entry, brush.dcColor ? dc.state.dcBrushColor : brush.color);
+    }
+
+    // The pen as a cosmetic one-pixel pen, or null for PS_NULL.
+    function penPixel(dc, entry) {
+        const pen = objectOf(dc.state.pen);
+        if (pen.style === 5) return null;
+        if (pen.style !== 0 && pen.style !== 6)
+            throw Error("StandardWasm " + entry + ": pen style " + pen.style + " is not implemented");
+        if (pen.width > 1) throw Error("StandardWasm " + entry + ": geometric pens wider than one pixel are not implemented");
+        return pixelOf(entry, pen.dcColor ? dc.state.dcPenColor : pen.color);
+    }
+
+    // Fills logical rectangle edges (already ordered) with a raster operation.
+    function fillDevice(dc, entry, rect, pixel, rop, kind) {
+        if (Region.isEmptyRect(rect)) return;
+        const rects = Region.clipRect(rect, effectiveClip(dc));
+        if (rects.length === 0) return;
+        const surface = surfaceOf(dc, entry);
+        if (kind === "rop2") surface.fillRects(onSurface(dc, rects), pixel, rop);
+        else surface.patternBlt(onSurface(dc, rects), pixel, rop);
+    }
+
+    function plotDevice(dc, entry, points, pixel) {
+        const clip = effectiveClip(dc);
+        const kept = [];
+        const [x, y] = dc.origin ?? [0, 0];
+        for (let i = 0; i < points.length; i += 2)
+            if (Region.regionContains(clip, points[i], points[i + 1])) kept.push(points[i] + x, points[i + 1] + y);
+        if (kept.length) surfaceOf(dc, entry).plot(kept, pixel, dc.state.rop2);
+    }
+
+    // Cosmetic line pixels from (x0, y0) toward (x1, y1), excluding the end point. Axis lines are
+    // spans. Diagonal lines use Bresenham with GDI's tie bias: octants 3, 5, 6 and 8 (counting
+    // counterclockwise from +x, y down) round their minor axis down on an exact half, the others
+    // up, which is how GDI keeps a line and its reverse on the same pixels.
+    function linePoints(x0, y0, x1, y1) {
+        const points = [];
+        const dx = x1 - x0, dy = y1 - y0;
+        const adx = Math.abs(dx), ady = Math.abs(dy);
+        const sx = Math.sign(dx), sy = Math.sign(dy);
+        const octant = dy > 0 ? (dx > 0 ? (dx > dy ? 1 : 2) : (-dx > dy ? 4 : 3))
+            : (dx < 0 ? (-dx > -dy ? 5 : 6) : (dx > -dy ? 8 : 7));
+        const bias = (1 << (octant - 1)) & 0xb4 ? 1 : 0;
+        let x = x0, y = y0;
+        if (adx >= ady) {
+            let error = 2 * ady - adx;
+            for (let i = 0; i < adx; i++) {
+                points.push(x, y);
+                if (error + bias > 0) { y += sy; error += 2 * ady - 2 * adx; } else error += 2 * ady;
+                x += sx;
+            }
+        } else {
+            let error = 2 * adx - ady;
+            for (let i = 0; i < ady; i++) {
+                points.push(x, y);
+                if (error + bias > 0) { x += sx; error += 2 * adx - 2 * ady; } else error += 2 * adx;
+                y += sy;
+            }
+        }
+        return points;
+    }
+
+    function drawLine(dc, entry, x0, y0, x1, y1, pixel) {
+        const [a, b] = toDevice(dc, x0, y0), [c, d] = toDevice(dc, x1, y1);
+        plotDevice(dc, entry, linePoints(a, b, c, d), pixel);
+    }
+
+    function select(dcHandle, handle) {
+        const dc = dcOf(dcHandle), object = objectOf(handle);
+        if (!dc || !object) return 0;
+        const state = dc.state;
+        if (object.kind === "region") return setClip(dc, Region.offsetRegion(object.region, 0, 0), 5);
+        if (object.kind === "bitmap") {
+            if (!dc.memory) return 0;
+            if (handle >>> 0 !== defaultBitmap && (object.selections ?? 0) > 0 && state.bitmap !== handle >>> 0) return 0;
+        }
+        if (!selectedKinds.includes(object.kind)) return 0;
+        const previous = state[object.kind];
+        if (previous === handle >>> 0) return previous;
+        retain(previous, -1);
+        retain(handle, 1);
+        state[object.kind] = handle >>> 0;
+        return previous;
+    }
+
+    // Replaces the clip region (device coordinates) through ExtSelectClipRgn's modes.
+    function setClip(dc, region, mode) {
+        const current = dc.state.clip ?? visibleRegion(dc);
+        let next;
+        switch (mode) {
+            case 5: next = region; break;                                      // RGN_COPY
+            case 1: next = Region.intersectRegions(current, region); break;    // RGN_AND
+            case 2: next = Region.unionRegions(current, region); break;        // RGN_OR
+            case 3: next = Region.xorRegions(current, region); break;          // RGN_XOR
+            case 4: next = Region.subtractRegions(current, region); break;     // RGN_DIFF
+            default: return 0;
+        }
+        dc.state.clip = next;
+        return Region.complexity(effectiveClip(dc));
+    }
+
+    function cloneState(state) {
+        return { ...state, viewportOrg: [...state.viewportOrg], windowOrg: [...state.windowOrg], brushOrg: [...state.brushOrg],
+            position: [...state.position], clip: state.clip && state.clip.map(rect => [...rect]) };
+    }
+
+    // ---------------------------------------------------------------- objects
+
+    function createBitmapObject(entry, width, height, bitsPerPixel) {
+        if (width === 0 || height === 0) return defaultBitmap;
+        if (width < 0 || height < 0) return 0;
+        if (bitsPerPixel !== 32) throw Error("StandardWasm " + entry + ": " + bitsPerPixel + "-bpp bitmaps are not implemented");
+        return mint(tagBitmap, { kind: "bitmap", width, height, bitsPerPixel, surface: backend.createSurface(width, height) });
+    }
+
+    function deleteObject(handle) {
+        const object = objectOf(handle);
+        if (!object || object.kind === "dc" || object.kind === "dead-dc") return 0;
+        if (object.stock) return 1;
+        if (object.deleteRequested) return 0;
+        if ((object.selections ?? 0) > 0) {
+            object.deleteRequested = true;
+            return 1;
+        }
+        release(handle >>> 0);
+        return 1;
+    }
+
+    function fontDescription(fontHandle) {
+        const font = objectOf(fontHandle);
+        return { font, description: describeLogFont(font.logFont) };
+    }
+
+    // ---------------------------------------------------------------- registry
+
+    const gdi = {
+        CreateCompatibleDC(state, hdc) {
+            if (hdc !== 0 && !dcOf(hdc)) return fail(state, errorInvalidHandle);
+            return createDc(true);
+        },
+        DeleteDC(state, hdc) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            for (const kind of selectedKinds) retain(dc.state[kind], -1);
+            for (const saved of dc.saved) for (const kind of selectedKinds) retain(saved[kind], -1);
+            // The handle stays reserved and keeps reporting OBJ_DC, as on Windows.
+            objects.set(hdc >>> 0, { kind: "dead-dc" });
+            return 1;
+        },
+        SaveDC(state, hdc) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            for (const kind of selectedKinds) retain(dc.state[kind], 1);
+            dc.saved.push(cloneState(dc.state));
+            return dc.saved.length;
+        },
+        RestoreDC(state, hdc, level) {
+            const dc = dcOf(hdc);
+            if (!dc || level === 0) return 0;
+            const target = level < 0 ? dc.saved.length + level : level - 1;
+            if (target < 0 || target >= dc.saved.length) return 0;
+            const restored = dc.saved[target];
+            for (const discarded of dc.saved.slice(target + 1)) for (const kind of selectedKinds) retain(discarded[kind], -1);
+            for (const kind of selectedKinds) retain(dc.state[kind], -1);
+            dc.saved.length = target;
+            dc.state = restored;
+            return 1;
+        },
+        SelectObject(state, hdc, handle) { return select(hdc, handle); },
+        GetCurrentObject(state, hdc, type) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            return { [objPen]: dc.state.pen, [objBrush]: dc.state.brush, [objFont]: dc.state.font,
+                [objBitmap]: dc.state.bitmap, [objPal]: dc.state.palette }[type] ?? 0;
+        },
+        GetObjectType(state, handle) {
+            const object = objectOf(handle);
+            if (!object) return fail(state, errorInvalidHandle);
+            switch (object.kind) {
+                case "dc": return object.memory ? objMemDc : objDc;
+                case "dead-dc": return objDc;
+                case "pen": return objPen;
+                case "brush": return objBrush;
+                case "font": return objFont;
+                case "bitmap": return objBitmap;
+                case "region": return objRegion;
+                case "palette": return objPal;
+            }
+            return 0;
+        },
+        DeleteObject(state, handle) { return deleteObject(handle); },
+        GetStockObject(state, index) {
+            if (index === 9) return 0;
+            const handle = stock.get(index);
+            if (handle === undefined) throw Error("StandardWasm gdi32!GetStockObject: stock object " + index + " is not implemented");
+            return handle;
+        },
+        GetObjectW(state, handle, size, buffer) {
+            const object = objectOf(handle);
+            if (!object) return 0;
+            let bytes;
+            switch (object.kind) {
+                case "pen": bytes = [object.style, object.width, 0, object.color]; break;
+                case "brush": bytes = [object.style, object.dcColor ? 0xffffff : object.color, 0]; break;
+                case "bitmap": {
+                    const widthBytes = object.bitsPerPixel === 1 ? ((object.width + 15) >> 4) * 2 : object.width * 4;
+                    bytes = [0, object.width, object.height, widthBytes, 1 | (object.bitsPerPixel << 16), 0];
+                    break;
+                }
+                case "font": {
+                    // Windows fills up to an ENUMLOGFONTEXDVW (420 bytes); the LOGFONTW comes first.
+                    const length = Math.min(size, 420);
+                    if (buffer === 0) return logFontBytes;
+                    if (length < logFontBytes) return 0;
+                    const view = guest(state, "gdi32!GetObjectW", buffer, length);
+                    new Uint8Array(view.buffer, view.byteOffset, length).fill(0).set(object.logFont);
+                    return length;
+                }
+                case "palette": {
+                    if (buffer === 0) return 2;
+                    guest(state, "gdi32!GetObjectW", buffer, 2).setUint16(0, object.entries, true);
+                    return 2;
+                }
+                default: return 0;
+            }
+            const length = bytes.length * 4;
+            if (buffer === 0) return length;
+            if (size < length) return 0;
+            writeInts(guest(state, "gdi32!GetObjectW", buffer, length), bytes);
+            return length;
+        },
+        CreatePen(state, style, width, color) {
+            if ((style & 0xff) > 8 || (style & ~0xff) !== 0) return fail(state, errorInvalidParameter);
+            return mint(tagPen, { kind: "pen", style, width: Math.max(0, width), color: color >>> 0 });
+        },
+        CreatePenIndirect(state, pointer) {
+            const [style, width, , color] = readInts(guest(state, "gdi32!CreatePenIndirect", pointer, 16), 4);
+            return gdi.CreatePen(state, style, width, color);
+        },
+        CreateSolidBrush(state, color) { return mint(tagBrush, { kind: "brush", style: 0, color: color >>> 0 }); },
+        CreateBrushIndirect(state, pointer) {
+            const [style, color, hatch] = readInts(guest(state, "gdi32!CreateBrushIndirect", pointer, 12), 3);
+            if (style === 1) return stock.get(5); // BS_NULL is the stock null brush
+            if (style !== 0) throw Error("StandardWasm gdi32!CreateBrushIndirect: brush style " + style + " is not implemented");
+            return mint(tagBrush, { kind: "brush", style: 0, color: color >>> 0, hatch });
+        },
+        CreateBitmap(state, width, height, planes, bitsPerPixel, bits) {
+            if (planes !== 1) throw Error("StandardWasm gdi32!CreateBitmap: " + planes + " planes are not implemented");
+            const handle = createBitmapObject("gdi32!CreateBitmap", width, height, bitsPerPixel);
+            if (handle && handle !== defaultBitmap && bits !== 0) {
+                const view = guest(state, "gdi32!CreateBitmap", bits, width * height * 4);
+                const pixels = new Uint32Array(width * height);
+                for (let i = 0; i < pixels.length; i++) pixels[i] = view.getUint32(4 * i, true);
+                objectOf(handle).surface.write(0, 0, width, height, pixels);
+            }
+            return handle;
+        },
+        CreateCompatibleBitmap(state, hdc, width, height) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            // A memory DC is compatible with its selected bitmap; a new one has the monochrome default.
+            const bitsPerPixel = dc.memory ? objectOf(dc.state.bitmap).bitsPerPixel : 32;
+            return createBitmapObject("gdi32!CreateCompatibleBitmap", width, height, bitsPerPixel);
+        },
+        GetDIBits(state, hdc, bitmapHandle, start, lines, bits, info, usage) {
+            const bitmap = objectOf(bitmapHandle);
+            if (!dcOf(hdc) || !bitmap || bitmap.kind !== "bitmap") return 0;
+            const header = guest(state, "gdi32!GetDIBits", info, 40);
+            const [size, width, height] = readInts(header, 3);
+            const bitCount = header.getUint16(14, true), compression = header.getInt32(16, true);
+            if (size < 40 || bits === 0 || usage !== 0 || bitCount !== 32 || compression !== 0 || bitmap.bitsPerPixel !== 32)
+                throw Error("StandardWasm gdi32!GetDIBits: only 32-bpp BI_RGB scanlines of 32-bpp bitmaps are implemented");
+            if (width !== bitmap.width) throw Error("StandardWasm gdi32!GetDIBits: a different scanline width is not implemented");
+            const rows = Math.abs(height), topDown = height < 0;
+            const first = Math.max(0, start), count = Math.max(0, Math.min(lines, Math.min(rows, bitmap.height) - first));
+            if (count === 0) return 0;
+            const out = guest(state, "gdi32!GetDIBits", bits, count * width * 4);
+            const pixels = bitmap.surface.read(0, 0, bitmap.width, bitmap.height);
+            for (let line = 0; line < count; line++) {
+                // Scanline n of a bottom-up DIB is the bitmap's row (height - 1 - n).
+                const scan = first + line;
+                const row = topDown ? scan : bitmap.height - 1 - scan;
+                for (let x = 0; x < width; x++) out.setUint32(4 * (line * width + x), pixels[row * width + x], true);
+            }
+            lastDIBits = { width, height: count, pixels: new Uint32Array(out.buffer.slice(out.byteOffset, out.byteOffset + count * width * 4)) };
+            return count;
+        },
+        SetDCBrushColor(state, hdc, color) {
+            const dc = dcOf(hdc);
+            if (!dc) return clrInvalid;
+            const previous = dc.state.dcBrushColor;
+            dc.state.dcBrushColor = color >>> 0;
+            return previous;
+        },
+        SetDCPenColor(state, hdc, color) {
+            const dc = dcOf(hdc);
+            if (!dc) return clrInvalid;
+            const previous = dc.state.dcPenColor;
+            dc.state.dcPenColor = color >>> 0;
+            return previous;
+        },
+        GetDCBrushColor(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.dcBrushColor : clrInvalid; },
+        GetDCPenColor(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.dcPenColor : clrInvalid; },
+        GetDeviceCaps(state, hdc, index) {
+            if (!dcOf(hdc)) return 0;
+            const profile = displayCapabilities ?? {};
+            const known = { 2: 1, 12: profile[12] ?? 32, 14: profile[14] ?? 1, 88: profile[88] ?? 96, 90: profile[90] ?? 96,
+                24: -1, 38: 32409, 104: 0, 108: 24 };
+            if (index === 8 || index === 10) {
+                if (!Number.isInteger(profile[index]))
+                    throw Error("StandardWasm gdi32!GetDeviceCaps: index " + index + " needs the display size from the window host");
+                return profile[index];
+            }
+            if (!Object.hasOwn(known, index)) throw Error("StandardWasm gdi32!GetDeviceCaps: index " + index + " is not implemented");
+            return known[index];
+        },
+
+        // ------------------------------------------------------------ regions
+        CreateRectRgn(state, left, top, right, bottom) {
+            return mint(tagRegion, { kind: "region", region: Region.rectRegion(left, top, right, bottom) });
+        },
+        CreateRectRgnIndirect(state, pointer) {
+            return gdi.CreateRectRgn(state, ...readInts(guest(state, "gdi32!CreateRectRgnIndirect", pointer, 16), 4));
+        },
+        SetRectRgn(state, handle, left, top, right, bottom) {
+            const region = objectOf(handle);
+            if (!region || region.kind !== "region") return 0;
+            region.region = Region.rectRegion(left, top, right, bottom);
+            return 1;
+        },
+        CombineRgn(state, destination, first, second, mode) {
+            const target = objectOf(destination), a = objectOf(first), b = objectOf(second);
+            if (!target || target.kind !== "region" || !a || a.kind !== "region") return 0;
+            if (mode === 5) target.region = a.region.map(rect => [...rect]);
+            else {
+                if (!b || b.kind !== "region") return 0;
+                const combine = { 1: Region.intersectRegions, 2: Region.unionRegions, 3: Region.xorRegions, 4: Region.subtractRegions }[mode];
+                if (!combine) return 0;
+                target.region = combine(a.region, b.region);
+            }
+            return Region.complexity(target.region);
+        },
+        OffsetRgn(state, handle, dx, dy) {
+            const region = objectOf(handle);
+            if (!region || region.kind !== "region") return 0;
+            region.region = Region.offsetRegion(region.region, dx, dy);
+            return Region.complexity(region.region);
+        },
+        GetRgnBox(state, handle, pointer) {
+            const region = objectOf(handle);
+            if (!region || region.kind !== "region") return 0;
+            writeInts(guest(state, "gdi32!GetRgnBox", pointer, 16), Region.boundingBox(region.region));
+            return Region.complexity(region.region);
+        },
+        PtInRegion(state, handle, x, y) {
+            const region = objectOf(handle);
+            return region && region.kind === "region" && Region.regionContains(region.region, x, y) ? 1 : 0;
+        },
+        RectInRegion(state, handle, pointer) {
+            const region = objectOf(handle);
+            if (!region || region.kind !== "region") return 0;
+            const [l, t, r, b] = readInts(guest(state, "gdi32!RectInRegion", pointer, 16), 4);
+            const rect = [Math.min(l, r), Math.min(t, b), Math.max(l, r), Math.max(t, b)];
+            return Region.clipRect(rect, region.region).length ? 1 : 0;
+        },
+        EqualRgn(state, first, second) {
+            const a = objectOf(first), b = objectOf(second);
+            if (!a || !b || a.kind !== "region" || b.kind !== "region") return -1;
+            return Region.regionsEqual(a.region, b.region) ? 1 : 0;
+        },
+
+        // ------------------------------------------------------------ clipping
+        SelectClipRgn(state, hdc, handle) { return gdi.ExtSelectClipRgn(state, hdc, handle, 5); },
+        ExtSelectClipRgn(state, hdc, handle, mode) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            if (handle === 0) {
+                if (mode !== 5) return 0;
+                dc.state.clip = null;
+                return Region.complexity(effectiveClip(dc));
+            }
+            const region = objectOf(handle);
+            if (!region || region.kind !== "region") return 0;
+            return setClip(dc, region.region.map(rect => [...rect]), mode);
+        },
+        GetClipBox(state, hdc, pointer) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const clip = effectiveClip(dc);
+            const [l, t, r, b] = Region.boundingBox(clip);
+            const [left, top] = toLogical(dc, l, t), [right, bottom] = toLogical(dc, r, b);
+            writeInts(guest(state, "gdi32!GetClipBox", pointer, 16), clip.length ? [left, top, right, bottom] : [0, 0, 0, 0]);
+            return Region.complexity(clip);
+        },
+        GetClipRgn(state, hdc, handle) {
+            const dc = dcOf(hdc), region = objectOf(handle);
+            if (!dc || !region || region.kind !== "region") return -1;
+            if (!dc.state.clip) return 0;
+            region.region = dc.state.clip.map(rect => [...rect]);
+            return 1;
+        },
+        IntersectClipRect(state, hdc, left, top, right, bottom) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const [l, t, r, b] = deviceRect(dc, left, top, right, bottom);
+            return setClip(dc, Region.rectRegion(l, t, r, b), 1);
+        },
+        ExcludeClipRect(state, hdc, left, top, right, bottom) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const [l, t, r, b] = deviceRect(dc, left, top, right, bottom);
+            return setClip(dc, Region.rectRegion(l, t, r, b), 4);
+        },
+        OffsetClipRgn(state, hdc, dx, dy) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            if (dc.state.clip) dc.state.clip = Region.offsetRegion(dc.state.clip, dx, dy);
+            return Region.complexity(effectiveClip(dc));
+        },
+        PtVisible(state, hdc, x, y) {
+            const dc = dcOf(hdc);
+            if (!dc) return -1;
+            const [dx, dy] = toDevice(dc, x, y);
+            return Region.regionContains(effectiveClip(dc), dx, dy) ? 1 : 0;
+        },
+
+        // ------------------------------------------------------------ coordinates and modes
+        SetViewportOrgEx(state, hdc, x, y, previous) { return setOrigin(state, hdc, "viewportOrg", x, y, previous, false, "gdi32!SetViewportOrgEx"); },
+        OffsetViewportOrgEx(state, hdc, x, y, previous) { return setOrigin(state, hdc, "viewportOrg", x, y, previous, true, "gdi32!OffsetViewportOrgEx"); },
+        SetWindowOrgEx(state, hdc, x, y, previous) { return setOrigin(state, hdc, "windowOrg", x, y, previous, false, "gdi32!SetWindowOrgEx"); },
+        OffsetWindowOrgEx(state, hdc, x, y, previous) { return setOrigin(state, hdc, "windowOrg", x, y, previous, true, "gdi32!OffsetWindowOrgEx"); },
+        SetBrushOrgEx(state, hdc, x, y, previous) { return setOrigin(state, hdc, "brushOrg", x, y, previous, false, "gdi32!SetBrushOrgEx"); },
+        GetViewportOrgEx(state, hdc, pointer) { return getPoint(state, hdc, "viewportOrg", pointer, "gdi32!GetViewportOrgEx"); },
+        GetWindowOrgEx(state, hdc, pointer) { return getPoint(state, hdc, "windowOrg", pointer, "gdi32!GetWindowOrgEx"); },
+        GetBrushOrgEx(state, hdc, pointer) { return getPoint(state, hdc, "brushOrg", pointer, "gdi32!GetBrushOrgEx"); },
+        GetCurrentPositionEx(state, hdc, pointer) { return getPoint(state, hdc, "position", pointer, "gdi32!GetCurrentPositionEx"); },
+        MoveToEx(state, hdc, x, y, previous) { return setOrigin(state, hdc, "position", x, y, previous, false, "gdi32!MoveToEx"); },
+        SetMapMode(state, hdc, mode) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            if (mode !== 1) throw Error("StandardWasm gdi32!SetMapMode: mapping mode " + mode + " is not implemented (MM_TEXT only)");
+            return dc.state.mapMode;
+        },
+        GetMapMode(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.mapMode : 0; },
+        SetGraphicsMode(state, hdc, mode) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            if (mode !== 1) throw Error("StandardWasm gdi32!SetGraphicsMode: GM_ADVANCED (world transforms) is not implemented");
+            return dc.state.graphicsMode;
+        },
+        GetGraphicsMode(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.graphicsMode : 0; },
+        SetROP2(state, hdc, mode) { return setMode(hdc, "rop2", mode, mode >= 1 && mode <= 16); },
+        GetROP2(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.rop2 : 0; },
+        SetBkMode(state, hdc, mode) { return setMode(hdc, "bkMode", mode, mode === 1 || mode === 2); },
+        GetBkMode(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.bkMode : 0; },
+        SetStretchBltMode(state, hdc, mode) { return setMode(hdc, "stretchMode", mode, mode >= 1 && mode <= 4); },
+        GetStretchBltMode(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.stretchMode : 0; },
+        SetTextAlign(state, hdc, align) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0xffffffff;
+            const previous = dc.state.textAlign;
+            dc.state.textAlign = align;
+            return previous;
+        },
+        GetTextAlign(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.textAlign : 0xffffffff; },
+        SetTextColor(state, hdc, color) { return setColor(hdc, "textColor", color); },
+        GetTextColor(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.textColor : clrInvalid; },
+        SetBkColor(state, hdc, color) { return setColor(hdc, "bkColor", color); },
+        GetBkColor(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.bkColor : clrInvalid; },
+
+        // ------------------------------------------------------------ drawing
+        LineTo(state, hdc, x, y) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const pixel = penPixel(dc, "gdi32!LineTo");
+            const [x0, y0] = dc.state.position;
+            if (pixel !== null) drawLine(dc, "gdi32!LineTo", x0, y0, x, y, pixel);
+            dc.state.position = [x, y];
+            return 1;
+        },
+        Polyline(state, hdc, pointer, count) {
+            const dc = dcOf(hdc);
+            if (!dc || count < 2) return 0;
+            const points = readInts(guest(state, "gdi32!Polyline", pointer, count * 8), count * 2);
+            const pixel = penPixel(dc, "gdi32!Polyline");
+            if (pixel === null) return 1;
+            // One path: each segment omits its end point, which the next segment starts on.
+            const device = [];
+            for (let i = 0; i + 1 < count; i++) {
+                const [a, b] = toDevice(dc, points[2 * i], points[2 * i + 1]);
+                const [c, d] = toDevice(dc, points[2 * i + 2], points[2 * i + 3]);
+                device.push(...linePoints(a, b, c, d));
+            }
+            plotDevice(dc, "gdi32!Polyline", device, pixel);
+            return 1;
+        },
+        Rectangle(state, hdc, left, top, right, bottom) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const entry = "gdi32!Rectangle";
+            const [l, t, r, b] = deviceRect(dc, Math.min(left, right), Math.min(top, bottom), Math.max(left, right), Math.max(top, bottom));
+            const pen = penPixel(dc, entry);
+            const brush = brushPixel(dc, entry, dc.state.brush);
+            if (pen === null) {
+                // Without a pen the interior covers one pixel less on the right and bottom.
+                if (brush !== null) fillDevice(dc, entry, [l, t, r - 1, b - 1], brush, dc.state.rop2, "rop2");
+                return 1;
+            }
+            if (brush !== null) fillDevice(dc, entry, [l + 1, t + 1, r - 1, b - 1], brush, dc.state.rop2, "rop2");
+            // Windows draws no outline for a rectangle less than two pixels wide or high.
+            if (r - l < 2 || b - t < 2) return 1;
+            const frame = [];
+            for (let x = l; x < r; x++) frame.push(x, t);
+            for (let y = t + 1; y < b; y++) frame.push(r - 1, y);
+            if (b - 1 > t) for (let x = r - 2; x >= l; x--) frame.push(x, b - 1);
+            if (r - 1 > l) for (let y = b - 2; y > t; y--) frame.push(l, y);
+            const [ox, oy] = dc.origin ?? [0, 0];
+            const clip = effectiveClip(dc);
+            const kept = [];
+            for (let i = 0; i < frame.length; i += 2)
+                if (Region.regionContains(clip, frame[i], frame[i + 1])) kept.push(frame[i] + ox, frame[i + 1] + oy);
+            if (kept.length) surfaceOf(dc, entry).plot(kept, pen, dc.state.rop2);
+            return 1;
+        },
+        PatBlt(state, hdc, x, y, width, height, rop) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const index = (rop >>> 16) & 0xff;
+            // A raster operation that reads a source is invalid without one.
+            if (((index >> 2) & 0x33) !== (index & 0x33)) return 0;
+            const usesPattern = ((index >> 4) & 0x0f) !== (index & 0x0f);
+            const pixel = usesPattern ? brushPixel(dc, "gdi32!PatBlt", dc.state.brush) : 0;
+            if (pixel === null) return 1;
+            const [l, t] = toDevice(dc, Math.min(x, x + width), Math.min(y, y + height));
+            fillDevice(dc, "gdi32!PatBlt", [l, t, l + Math.abs(width), t + Math.abs(height)], pixel, index, "rop3");
+            return 1;
+        },
+        BitBlt(state, hdc, x, y, width, height, source, sx, sy, rop) {
+            return blit("gdi32!BitBlt", hdc, x, y, width, height, source, sx, sy, width, height, rop);
+        },
+        StretchBlt(state, hdc, x, y, width, height, source, sx, sy, sourceWidth, sourceHeight, rop) {
+            return blit("gdi32!StretchBlt", hdc, x, y, width, height, source, sx, sy, sourceWidth, sourceHeight, rop);
+        },
+        GetPixel(state, hdc, x, y) {
+            const dc = dcOf(hdc);
+            if (!dc) return clrInvalid;
+            const [dx, dy] = toDevice(dc, x, y);
+            if (!Region.regionContains(effectiveClip(dc), dx, dy)) return clrInvalid;
+            const [ox, oy] = dc.origin ?? [0, 0];
+            return colorOf(surfaceOf(dc, "gdi32!GetPixel").read(dx + ox, dy + oy, 1, 1)[0]);
+        },
+        SetPixel(state, hdc, x, y, color) {
+            const dc = dcOf(hdc);
+            if (!dc) return -1;
+            const [dx, dy] = toDevice(dc, x, y);
+            if (!Region.regionContains(effectiveClip(dc), dx, dy)) return -1;
+            const pixel = pixelOf("gdi32!SetPixel", color);
+            const [ox, oy] = dc.origin ?? [0, 0];
+            surfaceOf(dc, "gdi32!SetPixel").fillRects([[dx + ox, dy + oy, dx + ox + 1, dy + oy + 1]], pixel, 13);
+            return colorOf(pixel);
+        },
+
+        // ------------------------------------------------------------ fonts and text measurement
+        CreateFontIndirectW(state, pointer) {
+            const view = guest(state, "gdi32!CreateFontIndirectW", pointer, logFontBytes);
+            return mint(tagFont, { kind: "font", logFont: new Uint8Array(view.buffer.slice(view.byteOffset, view.byteOffset + logFontBytes)) });
+        },
+        GetTextMetricsW(state, hdc, pointer) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const { font, description } = fontDescription(dc.state.font);
+            const metric = font.textMetric ?? text.textMetric(description);
+            const view = guest(state, "gdi32!GetTextMetricsW", pointer, textMetricBytes);
+            new Uint8Array(view.buffer, view.byteOffset, textMetricBytes).set(metric);
+            return 1;
+        },
+        GetTextExtentPoint32W(state, hdc, pointer, count, size) {
+            const dc = dcOf(hdc);
+            if (!dc || count < 0) return 0;
+            const { font, description } = fontDescription(dc.state.font);
+            if (font.textMetric) throw Error("StandardWasm gdi32!GetTextExtentPoint32W: measuring the stock " +
+                description.face + " font is not implemented");
+            const view = count ? guest(state, "gdi32!GetTextExtentPoint32W", pointer, count * 2) : null;
+            const units = Array.from({ length: count }, (_, i) => view.getUint16(2 * i, true));
+            writeInts(guest(state, "gdi32!GetTextExtentPoint32W", size, 8), text.extent(description, units));
+            return 1;
+        },
+        GetTextFaceW(state, hdc, count, pointer) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const face = text.faceName(fontDescription(dc.state.font).description);
+            if (pointer === 0) return face.length + 1;
+            if (count <= 0) return 0;
+            const length = Math.min(face.length, count - 1);
+            const view = guest(state, "gdi32!GetTextFaceW", pointer, (length + 1) * 2);
+            for (let i = 0; i < length; i++) view.setUint16(2 * i, face.charCodeAt(i), true);
+            view.setUint16(2 * length, 0, true);
+            return length + 1;
+        }
+    };
+
+    function setOrigin(state, hdc, field, x, y, previous, relative, entry) {
+        const dc = dcOf(hdc);
+        if (!dc) return 0;
+        const [px, py] = dc.state[field];
+        writePoint(state, entry, previous, px, py);
+        dc.state[field] = relative ? [px + x, py + y] : [x, y];
+        return 1;
+    }
+
+    function getPoint(state, hdc, field, pointer, entry) {
+        const dc = dcOf(hdc);
+        if (!dc) return 0;
+        writeInts(guest(state, entry, pointer, 8), dc.state[field]);
+        return 1;
+    }
+
+    function setMode(hdc, field, value, valid) {
+        const dc = dcOf(hdc);
+        if (!dc || !valid) return 0;
+        const previous = dc.state[field];
+        dc.state[field] = value;
+        return previous;
+    }
+
+    function setColor(hdc, field, color) {
+        const dc = dcOf(hdc);
+        if (!dc) return clrInvalid;
+        const previous = dc.state[field];
+        dc.state[field] = color >>> 0;
+        return previous;
+    }
+
+    function blit(entry, hdc, x, y, width, height, sourceHandle, sx, sy, sourceWidth, sourceHeight, rop) {
+        const dc = dcOf(hdc);
+        if (!dc) return 0;
+        const index = (rop >>> 16) & 0xff;
+        const usesSource = ((index >> 2) & 0x33) !== (index & 0x33);
+        if (!usesSource) return gdi.PatBlt({}, hdc, x, y, width, height, rop);
+        const source = dcOf(sourceHandle);
+        if (!source) return 0;
+        if (width < 0 || height < 0 || sourceWidth < 0 || sourceHeight < 0)
+            throw Error("StandardWasm " + entry + ": mirrored (negative-extent) blits are not implemented");
+        if (sourceWidth !== width || sourceHeight !== height) {
+            if (sourceWidth === 0 || sourceHeight === 0 || width % sourceWidth !== 0 || height % sourceHeight !== 0)
+                throw Error("StandardWasm " + entry + ": stretching by a non-integer factor or shrinking is not implemented");
+        }
+        const usesPattern = ((index >> 4) & 0x0f) !== (index & 0x0f);
+        const pattern = usesPattern ? brushPixel(dc, entry, dc.state.brush) : 0;
+        if (pattern === null) return 1;
+        const [dl, dt] = toDevice(dc, x, y);
+        const [sl, st] = toDevice(source, sx, sy);
+        const sourceBounds = Region.intersectRegions(Region.rectRegion(sl, st, sl + sourceWidth, st + sourceHeight),
+            Region.rectRegion(...deviceBounds(source)));
+        const sourceSurface = surfaceOf(source, entry);
+        const [sox, soy] = source.origin ?? [0, 0];
+        const scaleX = width / (sourceWidth || 1), scaleY = height / (sourceHeight || 1);
+        // Destination pixels whose source pixel lies outside the source bitmap stay unchanged.
+        const reachable = Region.offsetRegion(sourceBounds.map(([l, t, r, b]) =>
+            [dl + (l - sl) * scaleX, dt + (t - st) * scaleY, dl + (r - sl) * scaleX, dt + (b - st) * scaleY]), 0, 0);
+        const rects = Region.intersectRegions(Region.intersectRegions(Region.rectRegion(dl, dt, dl + width, dt + height), reachable),
+            effectiveClip(dc));
+        if (rects.length === 0) return 1;
+        const target = surfaceOf(dc, entry);
+        const [ox, oy] = dc.origin ?? [0, 0];
+        if (scaleX === 1 && scaleY === 1) {
+            target.copyRects(onSurface(dc, rects), sourceSurface, dl + ox - (sl + sox), dt + oy - (st + soy), pattern, index);
+            return 1;
+        }
+        // Integer enlargement: every destination pixel replicates exactly one source pixel.
+        const block = sourceSurface.read(sl + sox, st + soy, sourceWidth, sourceHeight);
+        const scaled = backend.createSurface(width, height);
+        const expanded = new Uint32Array(width * height);
+        for (let row = 0; row < height; row++)
+            for (let column = 0; column < width; column++)
+                expanded[row * width + column] = block[Math.floor(row / scaleY) * sourceWidth + Math.floor(column / scaleX)];
+        scaled.write(0, 0, width, height, expanded);
+        target.copyRects(onSurface(dc, rects), scaled, dl + ox, dt + oy, pattern, index);
+        return 1;
+    }
+
+    const user = {
+        FillRect(state, hdc, pointer, brush) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const [left, top, right, bottom] = readInts(guest(state, "user32!FillRect", pointer, 16), 4);
+            return fillRectWithBrush(hdc, [left, top, right, bottom], brush);
+        },
+        FrameRect(state, hdc, pointer, brushHandle) {
+            const dc = dcOf(hdc);
+            if (!dc) return 0;
+            const [left, top, right, bottom] = readInts(guest(state, "user32!FrameRect", pointer, 16), 4);
+            // Unlike FillRect, FrameRect takes only brush handles, not COLOR_* + 1 values.
+            const pixel = brushPixel(dc, "user32!FrameRect", brushHandle >>> 0);
+            if (pixel === undefined) return 0;
+            if (pixel === null || right <= left || bottom <= top) return 1;
+            const [l, t, r, b] = deviceRect(dc, left, top, right, bottom);
+            for (const edge of [[l, t, r, t + 1], [l, b - 1, r, b], [l, t + 1, l + 1, b - 1], [r - 1, t + 1, r, b - 1]])
+                fillDevice(dc, "user32!FrameRect", edge, pixel, 0xf0, "rop3");
+            return 1;
+        },
+        GetSysColor(state, index) { return index >= 0 && index < systemColors.length ? systemColors[index] : 0; },
+        GetSysColorBrush(state, index) { return systemBrush(index); }
+    };
+
+    // A brush handle, or COLOR_* + 1 as window classes and FillRect accept.
+    function resolveBrush(handle) {
+        const value = handle >>> 0;
+        if (value > 0 && value <= systemColors.length) return systemBrush(value - 1);
+        return value;
+    }
+
+    // FillRect semantics: PATCOPY with the brush over [left, right) x [top, bottom), with the
+    // edges ordered first and unaffected by SetROP2. Lane C's DefWindowProc uses this for
+    // WM_ERASEBKGND with the class brush.
+    function fillRectWithBrush(hdc, [x0, y0, x1, y1], brushHandle) {
+        const [left, top, right, bottom] = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+        const dc = dcOf(hdc);
+        if (!dc) return 0;
+        const pixel = brushPixel(dc, "user32!FillRect", resolveBrush(brushHandle));
+        if (pixel === undefined) return 0;
+        if (pixel !== null) fillDevice(dc, "user32!FillRect", deviceRect(dc, left, top, right, bottom), pixel, 0xf0, "rop3");
+        return 1;
+    }
+
+    const registry = Object.create(null);
+    for (const [name, entry] of Object.entries(gdi)) registry["gdi32!" + name] = entry;
+    for (const [name, entry] of Object.entries(user)) registry["user32!" + name] = entry;
+
+    return {
+        registry,
+        fillRectWithBrush,
+        // Decision 0112 handoff. Lane C supplies the window's surface, the DC origin within it and
+        // the visible region in DC device coordinates (client area minus clipped children).
+        acquireWindowDC({ surface, origin = [0, 0], visible }) {
+            return createDc(false, { surface, origin: [...origin], visible: visible.map(rect => [...rect]) });
+        },
+        releaseWindowDC(hdc) {
+            const dc = dcOf(hdc);
+            if (!dc || dc.memory) return 0;
+            return gdi.DeleteDC({}, hdc);
+        },
+        debug: { get lastDIBits() { return lastDIBits; }, objectCount: () => live }
+    };
+}
