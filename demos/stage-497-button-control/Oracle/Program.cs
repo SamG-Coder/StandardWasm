@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 
 // Stage 497 oracle: the fixture's own exports on the Windows x86 CLR against real user32 and comctl32
-// v6 (this executable's manifest selects Common Controls 6, as visual styles do). The fixture creates
-// hidden controls under a hidden parent, which Windows never shows. Each operation of
+// v6 (the fixture's Init activates the Common Controls 6 context, as visual styles do). The fixture
+// creates hidden controls under a hidden parent, which Windows never shows. Each operation of
 // operations.json runs in order; its result, the parent's message log at each "log" step and the
 // printed pixels at each "pixels" step are recorded for Edge to replay.
 if (!OperatingSystem.IsWindows() || IntPtr.Size != 4)

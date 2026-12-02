@@ -1,5 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 // Stage 497 (lane D2 of #329, decision 0156): Windows' BUTTON and STATIC system classes, as WinForms
 // creates and drives them. Generic exports run an operation list (operations.json): create hidden
@@ -8,9 +10,7 @@ using System.Runtime.InteropServices;
 // notifications, WM_CTLCOLOR*). No window is ever shown: the parent is created without WS_VISIBLE.
 public static unsafe class Controls
 {
-    private delegate int WindowProcedure(nint hwnd, uint message, nint wparam, nint lparam);
-
-    private static WindowProcedure parentProcedure;
+    private static WNDPROC parentProcedure;
     private static nint module, parent;
     private static readonly nint[] slots = new nint[64];
     private static int slotCount;
@@ -48,8 +48,9 @@ public static unsafe class Controls
         logCount++;
     }
 
-    private static int ParentProcedure(nint hwnd, uint message, nint wparam, nint lparam)
+    private static LRESULT ParentProcedure(HWND window, uint message, WPARAM wParam, LPARAM lParam)
     {
+        nint hwnd = window.Value, wparam = (nint)wParam.Value, lparam = lParam.Value;
         // wParam is an HDC for WM_ERASEBKGND, WM_PRINTCLIENT and WM_CTLCOLOR*; lParam a pointer for
         // WM_DRAWITEM and WM_NOTIFY, whose fields follow as extra entries (0x10000 * n + message).
         bool hdcParameter = message == 0x14 || message == 0x318 || (message >= 0x132 && message <= 0x138);
@@ -81,7 +82,7 @@ public static unsafe class Controls
                 Append(0x6004e, fields[10], fields[11]);
             }
         }
-        return DefWindowProcW(hwnd, message, wparam, lparam);
+        return DefWindowProcW(window, message, wParam, lParam);
     }
 
     private const string Manifest =
@@ -101,38 +102,53 @@ public static unsafe class Controls
         byte* bytes = stackalloc byte[Manifest.Length];
         for (int i = 0; i < Manifest.Length; i++) bytes[i] = (byte)Manifest[i];
         int* written = stackalloc int[1];
-        int* request = stackalloc int[8];
-        for (int i = 0; i < 8; i++) request[i] = 0;
+        ACTCTXW* request = stackalloc ACTCTXW[1];
+        byte* raw = (byte*)request;
+        for (int i = 0; i < sizeof(ACTCTXW); i++) raw[i] = 0;
         nuint* cookie = stackalloc nuint[1];
-        nint context;
+        HANDLE context;
         fixed (char* path = "cc6.manifest")
         {
-            nint file = CreateFileW(path, unchecked((int)0xC0000000), 7, null, 1, 0x80, 0);
+            step = 11;
+            nint file = CreateFileW((ushort*)path, unchecked((int)0xC0000000), 7, null, 1, 0x80, 0);
+            step = 12;
             WriteFile(file, bytes, Manifest.Length, written, null);
             CloseHandle(file);
-            request[0] = 32;               // ACTCTXW.cbSize
-            request[2] = (int)(nint)path;  // lpSource
-            context = CreateActCtxW(request);
-            DeleteFileW(path);
+            step = 13;
+            request->Size = (uint)sizeof(ACTCTXW);
+            request->Source = (nint)path;
+            context = CreateActCtx(request);
+            step = 14;
+            DeleteFileW((ushort*)path);
+            step = 15;
         }
-        return context != -1 && ActivateActCtx(context, cookie) != 0 ? 1 : 0;
+        return (nint)context.Value != -1 && ActivateActCtx(context, cookie).Value != 0 ? 1 : 0;
     }
+
+    private static int step;
+    public static int InitStep() => step;
 
     public static int Init(int themed)
     {
+        step = 1;
         if (themed != 0 && ActivateCommonControls6() == 0) return -2;
+        step = 2;
         parentProcedure = ParentProcedure;
+        step = 3;
         module = GetModuleHandleW(null);
+        step = 4;
         nint* type = stackalloc nint[10];
         for (int i = 0; i < 10; i++) type[i] = 0;
         fixed (char* name = "StandardWasmStage497Parent")
         {
             type[1] = Marshal.GetFunctionPointerForDelegate(parentProcedure);
+            step = 5;
             type[4] = module;
             type[9] = (nint)name;
             if (RegisterClassW((nint)type) == 0) return -1;
+            step = 6;
             // A hidden framed top-level window: WS_OVERLAPPEDWINDOW without WS_VISIBLE.
-            parent = CreateWindowExW(0, name, null, 0x00cf0000, 0, 0, 320, 240, 0, 0, module, 0);
+            parent = CreateWindowExW(0, (nint)name, 0, 0x00cf0000, 0, 0, 320, 240, 0, 0, module, 0);
         }
         logCount = 0;
         return parent != 0 ? 1 : 0;
@@ -145,7 +161,7 @@ public static unsafe class Controls
         int start = logCount;
         fixed (char* className = kind == 0 ? "BUTTON" : "STATIC")
         fixed (char* caption = texts[text])
-            hwnd = CreateWindowExW(exStyle, className, caption, style, x, y, width, height, parent, id, module, 0);
+            hwnd = CreateWindowExW(exStyle, (nint)className, (nint)caption, (uint)style, x, y, width, height, parent, id, module, 0);
         if (hwnd == 0) return 0;
         slots[++slotCount] = hwnd;
         // Messages the parent got during creation carry the new HWND before it had a slot.
@@ -157,13 +173,15 @@ public static unsafe class Controls
 
     private static nint Handle(int slot) => slot == 0 ? parent : slots[slot];
 
-    public static int Send(int slot, int message, int wparam, int lparam) =>
-        SendMessageW(Handle(slot), (uint)message, wparam, lparam);
+    private static int SendRaw(nint hwnd, uint message, nint wparam, nint lparam) =>
+        (int)SendMessageW(new HWND(hwnd), message, new WPARAM((nuint)wparam), new LPARAM(lparam)).Value;
+
+    public static int Send(int slot, int message, int wparam, int lparam) => SendRaw(Handle(slot), (uint)message, wparam, lparam);
 
     // A message whose lParam is one of the texts (WM_SETTEXT).
     public static int SendText(int slot, int message, int wparam, int text)
     {
-        fixed (char* value = texts[text]) return SendMessageW(Handle(slot), (uint)message, wparam, (nint)value);
+        fixed (char* value = texts[text]) return SendRaw(Handle(slot), (uint)message, wparam, (nint)value);
     }
 
     // WM_GETTEXT into a 64-unit buffer: the result, then the text hashed with its length.
@@ -171,15 +189,13 @@ public static unsafe class Controls
     {
         char* buffer = stackalloc char[64];
         for (int i = 0; i < 64; i++) buffer[i] = (char)0xffff;
-        int result = SendMessageW(Handle(slot), 0x000d, capacity, (nint)buffer);
+        int result = SendRaw(Handle(slot), 0x000d, capacity, (nint)buffer);
         int hash = result;
         for (int i = 0; i < 64; i++) hash = hash * 31 + buffer[i];
         return hash;
     }
 
-    public static int Long(int slot, int index) => GetWindowLongW(Handle(slot), index);
-
-    public static int SetLong(int slot, int index, int value) => SetWindowLongW(Handle(slot), index, value);
+    public static int Long(int slot, int index) => (int)GetWindowLongW(Handle(slot), index);
 
     // GetClassNameW, hashed, and the class atom from GetClassLongW(GCW_ATOM) compared with the one
     // GetClassInfoExW reports for "BUTTON"/"STATIC" (1 when equal).
@@ -193,13 +209,22 @@ public static unsafe class Controls
         return hash;
     }
 
+    // GetClassLongW: GCL_STYLE (-26), GCL_CBWNDEXTRA (-18), GCL_CBCLSEXTRA (-20), GCL_HCURSOR (-12)
+    // (compared with LoadCursorW(NULL, IDC_ARROW): 1 when equal), GCL_HBRBACKGROUND (-10).
+    public static int ClassLong(int slot, int index)
+    {
+        int value = GetClassLongW(Handle(slot), index);
+        if (index == -12) return value == (int)LoadCursorW(0, 32512) ? 1 : value == 0 ? 0 : 2;
+        return value;
+    }
+
     public static int Focus(int slot) => Slot(SetFocus(Handle(slot)));
 
-    public static int Enable(int slot, int enable) => EnableWindow(Handle(slot), enable);
+    public static int Enable(int slot, int enable) => EnableWindow(new HWND(Handle(slot)), new BOOL(enable)).Value;
 
-    public static int Destroy(int slot) => DestroyWindow(Handle(slot));
+    public static int Destroy(int slot) => DestroyWindow(new HWND(Handle(slot))).Value;
 
-    public static int LastError() => Marshal.GetLastWin32Error();
+    public static int LastError() => GetLastError();
 
     public static int SetLastErrorZero() { SetLastError(0); return 0; }
 
@@ -215,8 +240,8 @@ public static unsafe class Controls
         string name = "Segoe UI";
         for (int i = 0; i < name.Length; i++) face[i] = name[i];
         nint font = CreateFontIndirectW((nint)logfont);
-        SendMessageW(Handle(slot), 0x0030, font, redraw);
-        return SendMessageW(Handle(slot), 0x0031, 0, 0) == font ? 1 : 0;
+        SendRaw(Handle(slot), 0x0030, font, redraw);
+        return SendRaw(Handle(slot), 0x0031, 0, 0) == (int)font ? 1 : 0;
     }
 
     // WM_PRINTCLIENT into a width x height 32-bpp memory DC prefilled with 0x00FF00FF, then the pixels'
@@ -231,17 +256,20 @@ public static unsafe class Controls
         rect[0] = 0; rect[1] = 0; rect[2] = width; rect[3] = height;
         FillRect(dc, (nint)rect, brush);
         DeleteObject(brush);
-        int result = SendMessageW(Handle(slot), 0x0318, dc, flags);
+        int result = SendRaw(Handle(slot), 0x0318, dc, flags);
         SelectObject(dc, previous);
         int* header = stackalloc int[10];
         for (int i = 0; i < 10; i++) header[i] = 0;
         header[0] = 40; header[1] = width; header[2] = -height; header[3] = 1 | (32 << 16);
         pixelCount = width * height;
         int hash = result;
-        fixed (int* target = pixels)
+        // Read into the stack, then copy: the compiler does not pin array elements yet (#275).
+        int* target = stackalloc int[pixelCount];
+        GetDIBits(dc, bitmap, 0, height, target, header, 0);
+        for (int i = 0; i < pixelCount; i++)
         {
-            GetDIBits(dc, bitmap, 0, height, target, header, 0);
-            for (int i = 0; i < pixelCount; i++) hash = hash * 31 + target[i];
+            pixels[i] = target[i];
+            hash = hash * 31 + target[i];
         }
         DeleteObject(bitmap);
         DeleteDC(dc);
@@ -254,32 +282,94 @@ public static unsafe class Controls
     public static int LogField(int index, int field) => log[3 * index + field];
     public static int ClearLog() { logCount = 0; return 0; }
 
-    [DllImport("kernel32.dll")] private static extern nint GetModuleHandleW(char* name);
-    [DllImport("kernel32.dll")] private static extern nint CreateFileW(char* name, int access, int share, void* attributes, int disposition, int flags, nint template);
-    [DllImport("kernel32.dll")] private static extern int WriteFile(nint file, byte* buffer, int count, int* written, void* overlapped);
-    [DllImport("kernel32.dll")] private static extern int CloseHandle(nint handle);
-    [DllImport("kernel32.dll")] private static extern int DeleteFileW(char* name);
-    [DllImport("kernel32.dll")] private static extern nint CreateActCtxW(int* request);
-    [DllImport("kernel32.dll")] private static extern int ActivateActCtx(nint context, nuint* cookie);
-    [DllImport("kernel32.dll")] private static extern void SetLastError(int error);
-    [DllImport("user32.dll", SetLastError = true)] private static extern ushort RegisterClassW(nint type);
-    [DllImport("user32.dll", SetLastError = true)] private static extern nint CreateWindowExW(int exStyle, char* className, char* caption, int style,
-        int x, int y, int width, int height, nint parent, nint menu, nint instance, nint param);
-    [DllImport("user32.dll")] private static extern int DefWindowProcW(nint hwnd, uint message, nint wparam, nint lparam);
-    [DllImport("user32.dll", SetLastError = true)] private static extern int SendMessageW(nint hwnd, uint message, nint wparam, nint lparam);
-    [DllImport("user32.dll", SetLastError = true)] private static extern int GetWindowLongW(nint hwnd, int index);
-    [DllImport("user32.dll", SetLastError = true)] private static extern int SetWindowLongW(nint hwnd, int index, int value);
-    [DllImport("user32.dll", SetLastError = true)] private static extern int GetClassNameW(nint hwnd, char* name, int capacity);
-    [DllImport("user32.dll", SetLastError = true)] private static extern nint SetFocus(nint hwnd);
-    [DllImport("user32.dll")] private static extern int EnableWindow(nint hwnd, int enable);
-    [DllImport("user32.dll", SetLastError = true)] private static extern int DestroyWindow(nint hwnd);
-    [DllImport("user32.dll")] private static extern int FillRect(nint dc, nint rect, nint brush);
-    [DllImport("gdi32.dll")] private static extern nint CreateFontIndirectW(nint logfont);
-    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);
-    [DllImport("gdi32.dll")] private static extern nint CreateBitmap(int width, int height, int planes, int bits, void* data);
-    [DllImport("gdi32.dll")] private static extern nint SelectObject(nint dc, nint value);
-    [DllImport("gdi32.dll")] private static extern nint CreateSolidBrush(int color);
-    [DllImport("gdi32.dll")] private static extern int DeleteObject(nint value);
-    [DllImport("gdi32.dll")] private static extern int DeleteDC(nint dc);
-    [DllImport("gdi32.dll")] private static extern int GetDIBits(nint dc, nint bitmap, int start, int lines, int* bits, int* info, int usage);
+    [DllImport("KERNEL32.dll", ExactSpelling = true)] private static extern nint GetModuleHandleW(char* name);
+    [DllImport("KERNEL32.dll", EntryPoint = "CreateActCtxW", ExactSpelling = true)] private static extern HANDLE CreateActCtx(ACTCTXW* request);
+    [DllImport("KERNEL32.dll", ExactSpelling = true)] private static extern BOOL ActivateActCtx(HANDLE handle, nuint* cookie);
+    [DllImport("kernel32")] private static extern nint CreateFileW(ushort* name, int access, int share, void* attributes, int disposition, int flags, nint template);
+    [DllImport("kernel32")] private static extern int WriteFile(nint file, byte* buffer, int count, int* written, void* overlapped);
+    [DllImport("kernel32")] private static extern int CloseHandle(nint handle);
+    [DllImport("kernel32")] private static extern int DeleteFileW(ushort* name);
+    [DllImport("kernel32")] private static extern int GetLastError();
+    [DllImport("kernel32")] private static extern void SetLastError(int error);
+    [DllImport("USER32.dll", ExactSpelling = true)] private static extern ushort RegisterClassW(nint definition);
+    [DllImport("USER32.dll", ExactSpelling = true)] private static extern nint CreateWindowExW(int extended, nint kind, nint name, uint style,
+        int x, int y, int width, int height, nint parent, nint menu, nint module, nint value);
+    [DllImport("USER32.dll", ExactSpelling = true)] private static extern LRESULT DefWindowProcW(HWND window, uint message, WPARAM wParam, LPARAM lParam);
+    [DllImport("USER32.dll", ExactSpelling = true, SetLastError = true)] private static extern LRESULT SendMessageW(HWND window, uint message, WPARAM wParam, LPARAM lParam);
+    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)] private static extern nint GetWindowLongW(nint window, int index);
+    [DllImport("USER32.dll", ExactSpelling = true, SetLastError = true)] private static extern nint SetFocus(nint handle);
+    [DllImport("USER32.dll", ExactSpelling = true)] private static extern BOOL EnableWindow(HWND hwnd, BOOL enable);
+    [DllImport("USER32.dll", ExactSpelling = true, SetLastError = true)] private static extern BOOL DestroyWindow(HWND hwnd);
+    [DllImport("user32")] private static extern int GetClassNameW(nint hwnd, char* name, int capacity);
+    [DllImport("user32")] private static extern int GetClassLongW(nint hwnd, int index);
+    [DllImport("user32")] private static extern nint LoadCursorW(nint instance, nint name);
+    [DllImport("user32")] private static extern int FillRect(nint dc, nint rect, nint brush);
+    [DllImport("gdi32")] private static extern nint CreateFontIndirectW(nint logfont);
+    [DllImport("gdi32")] private static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32")] private static extern nint CreateBitmap(int width, int height, int planes, int bits, void* data);
+    [DllImport("gdi32")] private static extern nint SelectObject(nint dc, nint value);
+    [DllImport("gdi32")] private static extern nint CreateSolidBrush(int color);
+    [DllImport("gdi32")] private static extern int DeleteObject(nint value);
+    [DllImport("gdi32")] private static extern int DeleteDC(nint dc);
+    [DllImport("gdi32")] private static extern int GetDIBits(nint dc, nint bitmap, int start, int lines, int* bits, int* info, int usage);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct ACTCTXW
+{
+    internal uint Size, Flags;
+    internal nint Source;
+    internal ushort ProcessorArchitecture, Language;
+    internal nint AssemblyDirectory, Resource, ApplicationName, Module;
+}
+
+namespace Windows.Win32.Foundation
+{
+    internal readonly unsafe struct HWND
+    {
+        private readonly void* value;
+        internal HWND(nint value) => this.value = (void*)value;
+        internal nint Value => (nint)value;
+    }
+
+    internal readonly struct BOOL
+    {
+        private readonly int value;
+        internal BOOL(int value) => this.value = value;
+        internal int Value => value;
+    }
+
+    internal readonly unsafe struct HANDLE
+    {
+        private readonly void* value;
+        internal void* Value => value;
+    }
+
+    internal readonly struct WPARAM
+    {
+        private readonly nuint value;
+        internal WPARAM(nuint value) => this.value = value;
+        internal nuint Value => value;
+    }
+
+    internal readonly struct LPARAM
+    {
+        private readonly nint value;
+        internal LPARAM(nint value) => this.value = value;
+        internal nint Value => value;
+    }
+
+    internal readonly struct LRESULT
+    {
+        private readonly nint value;
+        internal LRESULT(nint value) => this.value = value;
+        internal nint Value => value;
+    }
+}
+
+namespace Windows.Win32.UI.WindowsAndMessaging
+{
+    // CsWin32 declares WNDPROC this way; Winapi is stdcall on Windows x86.
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    internal delegate LRESULT WNDPROC(HWND hWnd, uint msg, WPARAM wParam, LPARAM lParam);
 }

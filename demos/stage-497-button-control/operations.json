@@ -377,6 +377,76 @@
    ]
   },
   {
+   "call": "ClassLong",
+   "args": [
+    1,
+    -26
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    1,
+    -18
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    1,
+    -20
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    1,
+    -12
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    1,
+    -10
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    4,
+    -26
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    4,
+    -18
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    4,
+    -20
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    4,
+    -12
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    4,
+    -10
+   ]
+  },
+  {
    "call": "SetFont",
    "args": [
     1,
@@ -933,23 +1003,6 @@
    ]
   },
   {
-   "call": "Paint",
-   "args": [
-    1,
-    12,
-    75,
-    23
-   ]
-  },
-  {
-   "call": "pixels",
-   "args": []
-  },
-  {
-   "call": "log",
-   "args": []
-  },
-  {
    "call": "Send",
    "args": [
     1,
@@ -957,49 +1010,6 @@
     1,
     0
    ]
-  },
-  {
-   "call": "Paint",
-   "args": [
-    1,
-    12,
-    75,
-    23
-   ]
-  },
-  {
-   "call": "pixels",
-   "args": []
-  },
-  {
-   "call": "Send",
-   "args": [
-    1,
-    243,
-    0,
-    0
-   ]
-  },
-  {
-   "call": "log",
-   "args": []
-  },
-  {
-   "call": "Paint",
-   "args": [
-    4,
-    12,
-    100,
-    20
-   ]
-  },
-  {
-   "call": "pixels",
-   "args": []
-  },
-  {
-   "call": "log",
-   "args": []
   },
   {
    "call": "Destroy",
