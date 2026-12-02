@@ -116,6 +116,9 @@ export function createWindowPaint(memory, windows, contexts, setError) {
         return windows.hasChildWindows(hwnd);
     }
 
+    // Stage 442: a window that becomes visible on the screen is invalidated, with an erase request.
+    windows.setShownWindowInvalidator?.(hwnd => invalidateRect(hwnd, 0, 1));
+
     function invalidateRect(hwnd, rectangle, eraseRequest) {
         hwnd >>>= 0;
         // A null HWND invalidates every desktop window on Windows.
