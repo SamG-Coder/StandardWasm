@@ -62,6 +62,11 @@ supplies for the Stage 72 app, plus `System.Console` and `System.Runtime.Interop
 the trace writer references. Set `STANDARDWASM_COMPILER_PATH` with `--no-rebuild` to test a
 specific compiler build.
 
+Run `node demos/stage-380-winforms-reference-traces/driver-check/verify-driver.mjs` to check the
+replay half of the driver: its input, coordinate mapping, waits, capture and close paths. It runs
+against [a mock launcher](driver-check/mock-launcher.html) that implements the decision 0115 hooks,
+at 96 and 144 DPI. A deliberately altered reference must report its first divergence.
+
 ## Limitations
 
 - The references are at 96 DPI (100%). A 150% reference requires a display set to 144 DPI. The runner names references by the DPI it observes.

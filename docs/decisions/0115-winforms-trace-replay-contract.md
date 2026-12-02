@@ -63,6 +63,12 @@ shows it arrived (`until`; for keys also `down`).
    second such element.
 3. **Close.** The frame's close button carries `data-win32-close`.
 
+A host maps a pointer position to a device pixel with `floor(cssOffset × devicePixelRatio)`,
+using the fractional coordinates of `PointerEvent`. Chromium's `MouseEvent.clientX` is an integer,
+and at 150% it cannot address every device pixel. The driver aims at the middle of the target
+device pixel. `driver-check/verify-driver.mjs` checks these hooks and the mapping against a mock
+launcher at 96 and 144 DPI.
+
 Until a launcher provides these, the driver reports the launcher's terminal state, the compiler's
 diagnostic triple, and the first gate that was not reached. It never fails because a hook is missing.
 

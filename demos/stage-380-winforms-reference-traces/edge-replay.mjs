@@ -174,5 +174,7 @@ async function clientPoint(page, name, at) {
     const scale = box.width / client[0];
     // The same integer center WindowsCapture uses.
     const [dx, dy] = at ?? [Math.floor(width / 2), Math.floor(height / 2)];
-    return { x: box.x + (left + dx) * scale, y: box.y + (top + dy) * scale };
+    // Aim at the middle of the device pixel, so rounding of fractional CSS coordinates at
+    // non-integer scale factors still lands inside it.
+    return { x: box.x + (left + dx + 0.5) * scale, y: box.y + (top + dy + 0.5) * scale };
 }

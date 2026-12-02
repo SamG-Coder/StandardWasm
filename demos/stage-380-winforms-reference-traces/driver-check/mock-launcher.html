@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Stage 380 replay driver check</title>
+<style>
+  body { margin: 0; font: 13px sans-serif; }
+  #frame { position: absolute; left: 37px; top: 53px; border: 1px solid #888; }
+  #caption { height: 24px; display: flex; justify-content: flex-end; background: #eee; }
+  [data-win32-client] { position: relative; background: #f0f0f0; }
+  #apply { position: absolute; background: #ddd; }
+</style>
+</head>
+<body>
+<!-- A stand-in for a launcher that implements the decision 0115 hooks. It is not a WinForms
+     host: it runs a tiny scripted "form" so the Edge driver's input, coordinate mapping, wait,
+     capture and close paths can be checked before any real launcher reaches Application.Run. -->
+<main>
+<p id="drop">Mock launcher</p>
+<input id="files" type="file" multiple>
+<input id="framework" type="file" multiple>
+<button id="run" type="button" disabled>Run managed entry</button>
+<pre id="status" data-state=""></pre>
+</main>
+<script type="module">
+const status = document.querySelector("#status");
+const drop = document.querySelector("#drop");
+const run = document.querySelector("#run");
+// Client size in device pixels, as the fixture would trace it at this DPI.
+const scale = devicePixelRatio;
+const client = [Math.round(200 * scale), Math.round(80 * scale)];
+const button = [Math.round(20 * scale), Math.round(20 * scale), Math.round(75 * scale), Math.round(25 * scale)];
+let seq = 0, focus = null, text = "";
+function emit(event, target, extra = {}) {
+  const line = { seq: ++seq, event, ...(target ? { target } : {}), client, focus, ...extra };
+  drop.dispatchEvent(new CustomEvent("standardwasm-stdout", { bubbles: true, detail: JSON.stringify(line) + "\n" }));
+}
+document.querySelector("#files").addEventListener("change", () => {
+  status.dataset.state = "ready";
+  run.disabled = false;
+});
+run.addEventListener("click", () => {
+  status.dataset.state = "running";
+  emit("Main", null, { runtime: "mock", os: "mock" });
+  emit("Run");
+  const frame = document.createElement("div");
+  frame.id = "frame";
+  frame.innerHTML = '<div id="caption"><button data-win32-close>×</button></div><div data-win32-client="1"><div id="apply"></div></div>';
+  document.body.append(frame);
+  const surface = frame.querySelector("[data-win32-client]");
+  surface.style.width = client[0] / scale + "px";
+  surface.style.height = client[1] / scale + "px";
+  const apply = frame.querySelector("#apply");
+  Object.assign(apply.style, { left: button[0] / scale + "px", top: button[1] / scale + "px",
+    width: button[2] / scale + "px", height: button[3] / scale + "px" });
+  emit("HandleCreated", "form");
+  emit("Load", "form", { dpi: 96 * scale });
+  emit("Paint", "form", { clip: [0, 0, ...client] });
+  emit("Shown", "form");
+  emit("Layout", "form", { controls: [{ name: "apply", bounds: button, text: "Apply" }] });
+  emit("BeginInvoke", "form");
+  setTimeout(() => emit("Timer", "form"), 30);
+  // Mouse positions are reported in device pixels relative to the control, as WinForms does.
+  // A point belongs to the device pixel that contains it.
+  const local = event => {
+    const box = apply.getBoundingClientRect();
+    return { x: Math.floor((event.clientX - box.left) * scale), y: Math.floor((event.clientY - box.top) * scale) };
+  };
+  apply.addEventListener("pointerdown", event => { focus = "apply"; emit("MouseDown", "apply", local(event)); });
+  apply.addEventListener("pointerup", event => { emit("Click", "apply"); emit("MouseUp", "apply", local(event)); });
+  document.addEventListener("keydown", event => {
+    emit("KeyDown", focus, { key: event.key.length === 1 ? event.key.toUpperCase().charCodeAt(0) : 13 });
+    if (event.key.length === 1) { text += event.key; emit("KeyPress", focus, { char: event.key }); }
+  });
+  document.addEventListener("keyup", event =>
+    emit("KeyUp", focus, { key: event.key.length === 1 ? event.key.toUpperCase().charCodeAt(0) : 13 }));
+  frame.querySelector("[data-win32-close]").addEventListener("click", () => {
+    emit("FormClosing", "form", { reason: 3 });
+    emit("FormClosed", "form", { reason: 3 });
+    focus = null;
+    emit("Exit");
+    status.dataset.state = "finished";
+    status.textContent = JSON.stringify({ state: "finished", exitCode: 0 });
+  });
+});
+</script>
+</body>
+</html>
