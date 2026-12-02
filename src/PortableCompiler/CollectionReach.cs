@@ -68,6 +68,7 @@ namespace PortableCompiler
                 else if (kind == GarbageCollectorCall && operand != GarbageCollectorMembers.KeepAlive ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
                     kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == VirtualCall || kind == CallNative ||
+                    kind == CallUnmanagedIndirect ||
                     TypeInitializerWasm.HasFieldTrigger(kind, operand, fieldInitializers))
                     flags |= 2;
             }

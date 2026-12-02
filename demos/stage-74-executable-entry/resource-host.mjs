@@ -3,6 +3,7 @@ import { createWindowState } from "./window-state.mjs";
 import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImportModule, nativeKey, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { comActivationName, createComHost, isComDispatchSignature } from "./com-host.mjs";
 import { callbackImportModule, createCallbackImports, parseRetainName } from "./callback-host.mjs";
+import { createNativeCallImports, nativeCallModule, parseNativeCallName } from "./native-call-host.mjs";
 import { createDynamicLibraryHost, createNativeIndirectDispatch, nativeIndirectSignature, scopedUtf16Signature } from "./dynamic-library-host.mjs";
 import { bindMonoLocale, monoLocaleEntry, monoLocaleModule } from "./mono-locale-host.mjs";
 import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32ImportNames, win32MemoryImports } from "./win32-host.mjs";
@@ -147,6 +148,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     let wantsMonoLocale = false;
     const nativeIndirectRequests = new Set();
     const requestedCallbacks = new Set();
+    const requestedNativeCalls = new Set();
     for (const { module: owner, name, kind } of WebAssembly.Module.imports(module)) {
         if (owner === fatalImportModule) {
             if (kind !== "function" || !fatalImportNames.has(name) || requestedFatal.has(name))
@@ -188,6 +190,12 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             if (kind !== "function" || (name !== comActivationName && !isComDispatchSignature(name)) || requestedCom.has(name))
                 throw Error("The generated module requests an invalid COM dispatch import.");
             requestedCom.add(name);
+            continue;
+        }
+        if (owner === nativeCallModule) {
+            if (kind !== "function" || !parseNativeCallName(name) || requestedNativeCalls.has(name))
+                throw Error("The generated module requests an invalid native-call import.");
+            requestedNativeCalls.add(name);
             continue;
         }
         if (owner === callbackImportModule) {
@@ -257,7 +265,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         requestedWin32.has("setWindowLongW") || requestedWin32.has("setWindowLongPtrW") || requestedWin32.has("setClassLongW") ||
         requestedWin32.has("getModuleHandleW") &&
         (platform?.win32Desktop === true || typeof platform?.configureNativeLibraries === "function");
-    if (wantsNativeIndirect || wantsNativeSymbol || requestedLibrary || requestedCallbacks.size) {
+    if (wantsNativeIndirect || wantsNativeSymbol || requestedLibrary || requestedCallbacks.size || requestedNativeCalls.size) {
         dynamicLibraries = createDynamicLibraryHost(errors);
         // Only the guest's own retain imports mint managed callback tokens (decision 0130).
         const { invoke, invokeScoped, hasTarget, retainCallback, ...registry } = dynamicLibraries;
@@ -331,13 +339,18 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent,
             gdi);
     }
-    if (requestedCom.size) {
-        const { imports: dispatch, registerInterface, registerClass } = createComHost(memory);
+    let comHost;
+    // Decision 0148: a native-call import may reach a COM registry token, so the registry exists too.
+    if (requestedCom.size || requestedNativeCalls.size && memory) {
+        comHost = createComHost(memory);
+        const { imports: dispatch, registerInterface, registerClass } = comHost;
         // Only the platform can register browser implementations for this launch.
         const configure = configureCom ?? platform?.configureCom;
         configure?.({ memory, registerInterface, registerClass });
-        imports[comImportModule] = dispatch;
+        if (requestedCom.size) imports[comImportModule] = dispatch;
     }
+    if (requestedNativeCalls.size)
+        imports[nativeCallModule] = createNativeCallImports(requestedNativeCalls, () => ({ com: comHost, dynamicLibraries }));
     if (wantsWindowsVersion) imports[windowsVersionModule] = createWindowsVersionHost(memory, platform?.windowsVersion);
     if (wantsMonitor) imports[threadingModule] = createMonitorHost();
     if (wantsDebugger) {

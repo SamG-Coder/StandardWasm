@@ -60,15 +60,26 @@ internal static class EnumFieldCases
             metadata.GetString(metadata.GetTypeReference((TypeReferenceHandle)signature.ReadTypeHandle()).Name) != "States" ||
             signature.RemainingBytes != 0)
             throw new InvalidOperationException("The linked fixture did not encode an enum field.");
+        // Point the field signature at a different enum by renaming its TypeRef row, States, to
+        // OtherStates, which the dependency also defines. TypeRef rows have a fixed width, so this patch
+        // fits in place however many TypeRefs the linked compiler sources add. Rewriting the
+        // signature's compressed TypeDefOrRef index instead broke once OtherStates' row passed 31 and
+        // its encoding grew to two bytes (#411).
+        var states = metadata.TypeReferences.Single(h => metadata.GetString(metadata.GetTypeReference(h).Name) == "States");
         var other = metadata.TypeReferences.Single(h => metadata.GetString(metadata.GetTypeReference(h).Name) == "OtherStates");
-        var replacement = new BlobBuilder();
-        replacement.WriteCompressedInteger(MetadataTokens.GetRowNumber(other) << 2 | 1);
-        int offset = pe.PEHeaders.MetadataStartOffset + metadata.GetHeapMetadataOffset(HeapIndex.Blob) +
-            MetadataTokens.GetHeapOffset(member.Signature);
-        if (image[offset] != 2 + replacement.Count)
-            throw new InvalidOperationException("The fixture needs equal-width TypeRef encodings.");
+        int stringIndex = metadata.GetHeapSize(HeapIndex.String) < 0x10000 ? 2 : 4;
+        int rowSize = metadata.GetTableRowSize(TableIndex.TypeRef);
+        // TypeRef row: ResolutionScope coded index, then the Name and Namespace string indexes.
+        int nameOffset = pe.PEHeaders.MetadataStartOffset + metadata.GetTableMetadataOffset(TableIndex.TypeRef) +
+            (MetadataTokens.GetRowNumber(states) - 1) * rowSize + rowSize - 2 * stringIndex;
+        int statesName = MetadataTokens.GetHeapOffset(metadata.GetTypeReference(states).Name);
+        int otherName = MetadataTokens.GetHeapOffset(metadata.GetTypeReference(other).Name);
+        if ((stringIndex == 2 ? BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(nameOffset))
+                : BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(nameOffset))) != statesName)
+            throw new InvalidOperationException("The fixture could not locate the States TypeRef name column.");
         byte[] mismatch = (byte[])image.Clone();
-        replacement.ToArray().CopyTo(mismatch.AsSpan(offset + 3));
+        if (stringIndex == 2) BinaryPrimitives.WriteUInt16LittleEndian(mismatch.AsSpan(nameOffset), (ushort)otherName);
+        else BinaryPrimitives.WriteInt32LittleEndian(mismatch.AsSpan(nameOffset), otherName);
         using (var scope = new FixtureScope(dependency))
         {
             var readChanged = scope.Entry(mismatch);
@@ -79,7 +90,7 @@ internal static class EnumFieldCases
             }
             catch (MissingFieldException) { }
         }
-        Reject("different same-width field signature", BundleCases.Pack(mismatch, dependency), read, load, -6);
+        Reject("different enum in a field signature", BundleCases.Pack(mismatch, dependency), read, load, -6);
         Compare(nameof(Kernels.RoundTripBox), new[] { int.MinValue, -1, 0, 8, int.MaxValue }, value => value,
             value => Kernels.RoundTripBox(value));
 

@@ -80,6 +80,7 @@ internal static unsafe class Program
         char* data = stackalloc char[2] { '\u03a9', '\uffee' };
         uint first = Calls.Invoke((nint)write, -7, data);
         uint second = Calls.Invoke((nint)other, 17, data);
+        int signed = Calls.SignedResult((nint)other, 17, data);
         uint nullPointer = Calls.Invoke((nint)write, 5, null);
         uint pinnedResult = Calls.Pinned((nint)write, 1);
         Type type = typeof(Calls);
@@ -91,6 +92,8 @@ internal static unsafe class Program
             architecture = RuntimeInformation.ProcessArchitecture.ToString(),
             runtime = Environment.Version.ToString(),
             row,
+            signedRow = type.GetMethod(nameof(Calls.SignedResult))!.MetadataToken & 0x00ffffff,
+            signed,
             unsupportedRow = unsupported.MetadataToken & 0x00ffffff,
             pinnedEntryRow = type.GetMethod(nameof(Calls.Pinned))!.MetadataToken & 0x00ffffff,
             pinnedRow = type.GetMethod("Pin", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
