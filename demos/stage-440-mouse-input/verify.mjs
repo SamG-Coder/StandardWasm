@@ -179,7 +179,9 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
             ...Array.from({ length: 15 }, (_, i) => 0x200 + i)]);
         const word = (msg, value) => msg === 0x20 || msg === 0x21 || msg === 0x7b ? name(value) : value >>> 0;
         const procedure = self => (msg, wParam, lParam) => {
-            log.push(`${self} ${msg.toString(16)} ${word(msg, wParam)} ${lParam | 0}`);
+            // A WINDOWPOS address and the other application's thread ID are not stable values.
+            const l = msg === 0x46 || msg === 0x47 ? "pos" : msg === 0x1c ? "thread" : lParam | 0;
+            log.push(`${self} ${msg.toString(16)} ${word(msg, wParam)} ${l}`);
             if (self === "T" && msg === 0x84) return -1;
             return mouseMessages.has(msg) ? guest.DefaultProcedure(handles[self], msg, wParam, lParam) : 0;
         };
@@ -237,7 +239,10 @@ const at = (window, x, y, msg, wParam, client) => input(window, msg, wParam, pac
 const steps = [
     ["move into B", async page => page.mouse.move(60, 50), at("B", 60, 50, 0x200, 0, [10, 10]), "text"],
     ["press in B (P inactive)", async page => page.mouse.down(), [`B 84 0 ${pack(60, 50)}`,
-        `B 21 P ${pack(1, 0x201)}`, `P 21 P ${pack(1, 0x201)}`, `P 7 0 0`, ...cursorTo("B", 1, 0x201),
+        // Activation (Stage 441): P is already on top, nothing was active, and it is a click
+        // (WA_CLICKACTIVE). P's procedure here passes only mouse messages to DefWindowProcW.
+        `B 21 P ${pack(1, 0x201)}`, `P 21 P ${pack(1, 0x201)}`, "P 46 0 pos", "P 1c 1 thread", "P 86 1 0",
+        "P 6 2 0", "P 281 1 -1073741809", `P 7 0 0`, ...cursorTo("B", 1, 0x201),
         `get B 201 1 ${pack(10, 10)}`, `B 201 1 ${pack(10, 10)}`], "text"],
     ["release in B", async page => page.mouse.up(), at("B", 60, 50, 0x202, 0, [10, 10]), "text"],
     ["double click in B (CS_DBLCLKS)", async page => page.mouse.dblclick(70, 60), [
