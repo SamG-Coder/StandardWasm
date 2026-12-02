@@ -601,12 +601,32 @@ export function createGdiplusImages(context) {
             if ((hpalette >>> 0) !== 0) throw Error("StandardWasm gdiplus!GdipCreateBitmapFromHBITMAP: palettes are not implemented");
             const source = gdi.bitmapPixels(hbitmap);
             if (!source) return InvalidParameter;
+            if (!source.surface)
+                throw Error("StandardWasm gdiplus!GdipCreateBitmapFromHBITMAP: " + source.bitsPerPixel + "-bpp source bitmaps are not implemented");
             const bitmap = newBitmap(state, "GdipCreateBitmapFromHBITMAP", source.width, source.height, PixelFormat32bppRGB);
             const pixels = source.surface.read(0, 0, source.width, source.height);
             const store = storeOf(bitmap);
             for (let y = 0; y < source.height; y++)
                 for (let x = 0; x < source.width; x++) store.set(x, y, pixels[y * source.width + x]);
             writeUint(state, "GdipCreateBitmapFromHBITMAP", out, mint(bitmap));
+            return Ok;
+        }),
+        GdipCreateBitmapFromHICON: entry("GdipCreateBitmapFromHICON", (state, hicon, out) => {
+            if ((out >>> 0) === 0) return InvalidParameter;
+            if (typeof context.iconImage !== "function")
+                throw Error("StandardWasm gdiplus!GdipCreateBitmapFromHICON: no icon host is connected (icon-host.mjs, decision 0139)");
+            const icon = context.iconImage(hicon);
+            if (!icon) return InvalidParameter;
+            // GDI+ keeps only the mask: AND-masked pixels become transparent, the rest opaque, and
+            // the icon's own alpha is dropped (measured, Stage 480).
+            const bitmap = newBitmap(state, "GdipCreateBitmapFromHICON", icon.width, icon.height, PixelFormat32bppARGB);
+            const store = storeOf(bitmap);
+            for (let y = 0; y < icon.height; y++)
+                for (let x = 0; x < icon.width; x++) {
+                    const i = y * icon.width + x;
+                    store.set(x, y, icon.mask[i] ? 0 : (0xff000000 | icon.pixels[i]) >>> 0);
+                }
+            writeUint(state, "GdipCreateBitmapFromHICON", out, mint(bitmap));
             return Ok;
         }),
         GdipCreateHBITMAPFromBitmap: withImage("GdipCreateHBITMAPFromBitmap", (state, image, out, background) => {
