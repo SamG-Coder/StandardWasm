@@ -94,6 +94,18 @@ namespace PortableCompiler
                         records[at + 3] = Native;
                         continue;
                     }
+                    // Decision 0157: `ref s` passed to one call while &s also escapes elsewhere.
+                    if (cells[records[at + 1]] < 0 && at + BranchIl.Width < records.Length)
+                    {
+                        int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
+                        if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1]))
+                        {
+                            records[at] = BranchIl.BorrowNativeValue;
+                            records[at + 3] = frame[records[at + 1]];
+                            records[at + BranchIl.Width + 1] = call / BranchIl.Width + 1;
+                            continue;
+                        }
+                    }
                     return At(location, at, -2);
                 }
                 int conversion = records[at + 2] * BranchIl.Width;
@@ -154,6 +166,141 @@ namespace PortableCompiler
                 next = records[next + 2] * BranchIl.Width;
             }
             return false;
+        }
+
+        // Decision 0157: the call that consumes the address at `at` as an argument, reached after a
+        // straight run of argument pushes (loads, constants, other frame addresses, field reads,
+        // conversions); -1 otherwise.
+        private static int BorrowingCall(byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] records, int at, int[] clauses)
+        {
+            int next = records[at + 2] * BranchIl.Width, depth = 1;
+            while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
+            {
+                int kind = records[next];
+                if (kind == BranchIl.Call || kind == BranchIl.MemberCall && records[next + 3] != 0x73)
+                {
+                    int arguments = ArgumentCount(image, layout, heaps, methodCount, kind, records[next + 1]);
+                    return arguments >= depth ? next : -1;
+                }
+                if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
+                    kind == BranchIl.FrameAddress) depth++;
+                else if (kind != BranchIl.ConvertInteger && kind != BranchIl.Nop && kind != BranchIl.GetField) return -1;
+                next = records[next + 2] * BranchIl.Width;
+            }
+            return -1;
+        }
+
+        // True when the address at `at` is the receiver of an instance call reached after a straight
+        // run of argument pushes (the call's explicit arguments).
+        internal static bool ReceiverCall(byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] records, int at, int[] clauses)
+        {
+            int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
+            if (call < 0) return false;
+            int arguments = ArgumentCount(image, layout, heaps, methodCount, records[call], records[call + 1]);
+            int pushes = 0;
+            for (int next = records[at + 2] * BranchIl.Width; next < call; next = records[next + 2] * BranchIl.Width)
+            {
+                int kind = records[next];
+                if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
+                    kind == BranchIl.FrameAddress) pushes++;
+            }
+            return arguments == pushes + 1 && HasReceiver(image, layout, heaps, methodCount, records[call], records[call + 1]);
+        }
+
+        private static bool HasReceiver(byte[] image, int[] layout, int[] heaps, int methodCount, int kind, int row)
+        {
+            int blob;
+            if (kind == BranchIl.Call)
+            {
+                if (row < 1 || row > methodCount) return false;
+                blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            }
+            else
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference, allowClosedParent: true) < 0) return false;
+                blob = reference[5];
+            }
+            if (blob < 1 || blob >= heaps[1]) return false;
+            var cursor = new int[1];
+            int size = ImageBytes.CompressedUnsigned(image, heaps[0] + blob, heaps[0] + heaps[1], cursor);
+            return size > 0 && (image[cursor[0]] & 0x20) != 0;
+        }
+
+        // Explicit parameters plus the receiver of a MethodDef (Call) or MemberRef call; -1 when unreadable.
+        private static int ArgumentCount(byte[] image, int[] layout, int[] heaps, int methodCount, int kind, int row)
+        {
+            int blob;
+            if (kind == BranchIl.Call)
+            {
+                if (row < 1 || row > methodCount) return -1;
+                blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            }
+            else
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference, allowClosedParent: true) < 0) return -1;
+                blob = reference[5];
+            }
+            if (blob < 1 || blob >= heaps[1]) return -1;
+            int limit = heaps[0] + heaps[1];
+            var cursor = new int[1];
+            int size = ImageBytes.CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
+            int start = cursor[0];
+            if (size < 2 || size > limit - start) return -1;
+            int flags = image[start], end = start + size, at = start + 1;
+            if ((flags & 0x10) != 0)
+            {
+                if (ImageBytes.CompressedUnsigned(image, at, end, cursor) < 0) return -1;
+                at = cursor[0];
+            }
+            int parameters = ImageBytes.CompressedUnsigned(image, at, end, cursor);
+            return parameters < 0 ? -1 : parameters + ((flags & 0x20) != 0 ? 1 : 0);
+        }
+
+        // Decision 0157: lending a copy is exact when nothing but the callee can touch the slot during
+        // the call, and a throw out of the callee cannot expose the callee's partial writes:
+        // - no pointer to the slot is derived before the call, and no branch returns from after the
+        //   call to it or before it (so no earlier pointer can be live);
+        // - the call is in no handler, and every clause protecting it either never resumes this frame
+        //   with the local in use: all records naming the local lie in that try range, the handler
+        //   never names it, and nothing re-enters the try from after it.
+        private static bool BorrowIsExact(byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] records, int[] clauses, int at, int call, int local)
+        {
+            int callPc = call / BranchIl.Width;
+            for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
+            {
+                int kind = records[slot];
+                if (kind == BranchIl.Switch && slot > call) return false;
+                if ((kind == BranchIl.Branch || kind == BranchIl.Conditional || kind == BranchIl.Leave) &&
+                    slot > call && records[slot + 1] <= callPc) return false;
+                if (kind == BranchIl.FrameAddress && records[slot + 1] == local && slot < call &&
+                    ConvertsToPointer(records, slot, clauses)) return false;
+                // An earlier site this pass already bound to the slot's address: a pointer, unless it
+                // only feeds one field store (#343).
+                if (kind == BranchIl.LoadFrameLocation && records[slot + 3] == Native && records[slot + 1] == local &&
+                    slot < call && !StoresField(image, layout, heaps, methodCount, records, slot, clauses)) return false;
+            }
+            for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
+            {
+                if (ExceptionClauses.InHandler(clauses, clause, callPc)) return false;
+                if (!ExceptionClauses.InProtectedRange(clauses, clause, callPc)) continue;
+                int tryStart = clauses[clause + ExceptionClauses.TryStart];
+                int tryEnd = tryStart + clauses[clause + ExceptionClauses.TryLength];
+                for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
+                {
+                    int kind = records[slot], pc = slot / BranchIl.Width;
+                    bool names = (kind == BranchIl.Load || kind == BranchIl.Store || kind == BranchIl.FrameAddress ||
+                        kind == BranchIl.LoadFrameLocation || kind == BranchIl.BorrowNativeValue) && records[slot + 1] == local;
+                    if (names && (pc < tryStart || pc >= tryEnd)) return false;
+                    if ((kind == BranchIl.Branch || kind == BranchIl.Conditional || kind == BranchIl.Leave) &&
+                        (pc < tryStart || pc >= tryEnd) && records[slot + 1] >= tryStart && records[slot + 1] < tryEnd) return false;
+                }
+            }
+            return true;
         }
 
         private static bool ConvertsToPointer(int[] records, int at, int[] clauses)

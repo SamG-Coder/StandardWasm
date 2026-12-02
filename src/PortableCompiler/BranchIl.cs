@@ -168,6 +168,10 @@ namespace PortableCompiler
         internal const int CompareCharacterSpans = 476;
         // #273: Span<byte>/Span<bool> from a byte[] or bool[] (both Bytes), a writable managed view.
         internal const int WritableByteArrayAsSpan = 477;
+        // Decision 0157: [] -> [ValueLocation(S)]. A native-frame struct local lent to one call as `ref S`:
+        // a managed cell loaded from the slot, written back right after the consuming call (whose
+        // pc + 1 is kept in the ldloca operand byte's record, which has no IL entry).
+        internal const int BorrowNativeValue = 480;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
