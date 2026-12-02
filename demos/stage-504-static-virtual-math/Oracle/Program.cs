@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
-// Stage 491 (#329, decision 0148). Run on the 32-bit CLR: its runtime directory supplies the
+// Stage 504 (#329, decision 0156). Run on the 32-bit CLR: its runtime directory supplies the
 // CoreLib and facades the Wasm runner bundles, and its results are the expected values.
 if (Environment.Is64BitProcess || IntPtr.Size != 4)
     throw new InvalidOperationException("Run the oracle on a 32-bit CLR.");

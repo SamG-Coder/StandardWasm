@@ -5,12 +5,12 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 491 (#329, decision 0148): static abstract and static virtual interface members called on a
+// Stage 504 (#329, decision 0156): static abstract and static virtual interface members called on a
 // closed type argument (`constrained. T; call INumber<T>.Min`), as generic math does. The call
 // resolves to the closed type's own implementation, or to the interface's default body. The x86
 // CLR runs the same DLL as the oracle; Edge must return its values and must diagnose (status -2)
 // the Reject* kernels.
-const stage = join(root, "demos", "stage-491-static-virtual-math");
+const stage = join(root, "demos", "stage-504-static-virtual-math");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
 const output = join(root, "artifacts", "static-virtual-math");

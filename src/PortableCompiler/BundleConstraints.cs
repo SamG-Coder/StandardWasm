@@ -348,7 +348,7 @@ namespace PortableCompiler
                 if (dependent != 0) continue;
                 int[] required = ReadInterface(bundle, image, layout, heaps, identity[0], objects, coded, args, 0);
                 if (required[0] < 0) return required[0];
-                // Decision 0148: a bound on another closed interface, such as
+                // Decision 0156: a bound on another closed interface, such as
                 // IDigitParser<TInteger> where TInteger : INumber<TInteger> (CoreLib's
                 // IBinaryIntegerParseAndFormatInfo<TSelf> shape), must hold for the
                 // argument. An unproven bound is a diagnostic, not "not an interface". The other

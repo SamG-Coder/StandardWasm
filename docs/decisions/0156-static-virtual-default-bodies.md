@@ -1,6 +1,6 @@
-# 0148 · Static virtual interface members on a closed type argument
+# 0156 · Static virtual interface members on a closed type argument
 
-Status: proposed with Stage 491 (#329). Claude (lane H) wrote it on 2026-12-03. It extends the
+Status: proposed with Stage 504 (#329). Claude (lane H) wrote it on 2026-12-03. It extends the
 constrained static calls of Stages 303 and 305 (`StaticInterfaceSlots`).
 
 ## Problem
@@ -57,7 +57,7 @@ Resolution follows ECMA-335 II.12.2 for a closed constraint type:
   closed type. That completes `Int32.CreateTruncating<uint>`.
 - **Narrow out-locals.** A `short` local whose address is taken, as in
   `Number.ParseBinaryInteger<char, short>` passing `out TInteger`, uses the packed 16-bit frame
-  cell that main's #401 sweep added for 16-bit locals. `ldloc` sign-extends it. Stage 491
+  cell that main's #401 sweep added for 16-bit locals. `ldloc` sign-extends it. Stage 504
   covers it through a generic static abstract caller: writes, the sign-extended read-back, and
   wrap-around.
 - **Family access.** A `protected static abstract` slot, such as CoreLib's
@@ -92,5 +92,5 @@ Resolution follows ECMA-335 II.12.2 for a closed constraint type:
 
 ## Verification
 
-`npm run demo -- stage-491-static-virtual-math --no-rebuild` with `STANDARDWASM_COMPILER_PATH` set to a native
+`npm run demo -- stage-504-static-virtual-math --no-rebuild` with `STANDARDWASM_COMPILER_PATH` set to a native
 build of the compiler. The x86 CLR 10.0.10 is the oracle.

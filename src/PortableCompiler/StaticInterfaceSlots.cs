@@ -12,7 +12,7 @@ namespace PortableCompiler
             int[] slotArguments = null)
         {
             // slotArguments are the closed type arguments of a generic static virtual method reached
-            // through a MethodSpec (decision 0148), such as INumberBase<TSelf>.CreateTruncating<TOther>.
+            // through a MethodSpec (decision 0156), such as INumberBase<TSelf>.CreateTruncating<TOther>.
             int methodArity = slotArguments == null ? 0 : slotArguments.Length;
             if (bundle.Length == 0 || (uint)typeToken >> 24 != 0x1b) return -2;
             int blob = AssemblyReferences.TypeSpecBlob(caller, heaps, layout, typeToken & 0xffffff);
@@ -96,7 +96,7 @@ namespace PortableCompiler
             return 0;
         }
 
-        // Decision 0148. The closed type has no MethodImpl for the slot. A static abstract slot
+        // Decision 0156. The closed type has no MethodImpl for the slot. A static abstract slot
         // then has no body (-2). A static virtual slot runs its own default body, with the closed
         // interface (for example INumber<char>, so TSelf = char) as its generic context.
         // ECMA-335 II.12.2 picks the most specific implementation: an interface the type also

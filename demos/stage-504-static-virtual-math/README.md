@@ -1,6 +1,6 @@
-# Stage 491 · Generic math on closed type arguments
+# Stage 504 · Generic math on closed type arguments
 
-Run `npm run demo -- stage-491-static-virtual-math` on Windows with the .NET 10 SDK, the x86
+Run `npm run demo -- stage-504-static-virtual-math` on Windows with the .NET 10 SDK, the x86
 runtime and Microsoft Edge. Build the compiler first, either with `npm test` or natively, and point
 `STANDARDWASM_COMPILER_PATH` at it.
 
@@ -46,4 +46,4 @@ and Edge must return the same value:
 `RejectMoreSpecificDefault` must be diagnosed (-2). There, `Quarters` implements a derived
 interface that re-implements the default. The CLR would pick that more specific body, and this
 compiler doesn't select between defaults yet. See
-[decision 0148](../../docs/decisions/0148-static-virtual-default-bodies.md).
+[decision 0156](../../docs/decisions/0156-static-virtual-default-bodies.md).

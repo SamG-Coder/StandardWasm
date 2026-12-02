@@ -2991,7 +2991,7 @@ namespace PortableCompiler
                     int[] genericTypes = null;
                     if ((uint)member >> 24 == 0x2b)
                     {
-                        // Decision 0148: a generic static virtual method, such as
+                        // Decision 0156: a generic static virtual method, such as
                         // `constrained. TInteger call INumberBase<TInteger>::CreateTruncating<uint>`.
                         // The slot is the MethodSpec's target; its type arguments close over the caller.
                         var specCounts = new int[45];
@@ -3059,7 +3059,7 @@ namespace PortableCompiler
                         var targetLayout = new int[4];
                         var targetHeaps = new int[8];
                         if (CompressedTables.FindWithHeaps(implementationImage, targetLayout, targetHeaps) < 0) return -1;
-                        // A static virtual default body (decision 0148) is itself flagged virtual; it
+                        // A static virtual default body (decision 0156) is itself flagged virtual; it
                         // is called directly here, with the closed interface as its context.
                         functions = Register(bundle, implementationImage, targetLayout, targetHeaps, targetOwner, row, targetContext,
                             owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions, allowVirtual: true);
