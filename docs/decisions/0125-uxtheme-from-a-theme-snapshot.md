@@ -49,6 +49,24 @@ compares the whole bitmap, and throws on any difference.
   - A tiled part smaller than its margins is not modelled and raises an error. WinForms draws a
     group box frame at its control size.
 
+## DPI
+
+A theme opened for another DPI, through `OpenThemeDataForDpi` or `OpenThemeData` in a process
+whose display is not 96 DPI, reports the same properties, margins and `GetThemeBitmap` images.
+Stretched and tiled parts therefore draw exactly as at 96 DPI.
+
+Only parts that select their image by DPI (IMAGESELECTTYPE 2: check boxes and radio buttons) draw
+a different glyph. At 144 DPI it is a 20×20 glyph, used whenever it fits the rectangle. A smaller
+rectangle falls back to the 96-DPI 13×13 glyph, centred, and shrinks that one only if even it
+does not fit; a 14×16 rectangle shows the 13×13 glyph.
+
+`GetThemeBitmap` does not return the larger glyphs. The tool draws each one at true size over an
+all-zero bitmap, where compositing leaves the premultiplied source exactly. It then runs the
+model check for the theme at that DPI, fallback included.
+
+The snapshot holds 144 DPI (150%). Another DPI raises a located error when it draws a DPI-selected
+part. `OpenThemeData` uses the launch's display DPI (`LOGPIXELSX`).
+
 ## Queries
 
 - `GetThemeBackgroundContentRect` deflates by `CONTENTMARGINS`, or by the sizing margins for a
@@ -83,17 +101,18 @@ in every state. That is 40 KB.
 New classes are one line in `tools/GdiThemes`, followed by a re-capture, which re-checks the
 model for them. Expected additions are PROGRESS, TAB, SCROLLBAR, COMBOBOX, EDIT, HEADER and
 TOOLBAR, as WinForms renderers need them, plus Explorer::TreeView and Explorer::ListView for
-`SetWindowTheme(hwnd, "Explorer", NULL)`. The presenter milestone adds higher-DPI images
-(`IMAGESELECTTYPE` DPI selection).
+`SetWindowTheme(hwnd, "Explorer", NULL)`. Other DPIs (120, 192) are one
+entry in the tool's DPI list.
 
 ## Verification
 
-Stage 384 runs 7 ordinary C# kernels on the x86 CLR and in Edge:
+Stage 384 runs 8 ordinary C# kernels on the x86 CLR and in Edge:
 
 - push buttons in 6 states at 6 sizes, including smaller than the margins
 - all 20 check-box and 8 radio-button states at, above and below their true size
 - group box frames
 - clip rectangles, clip regions and viewport origins
+- the theme at 144 DPI, through `OpenThemeDataForDpi`
 - the theme queries
 - IsAppThemed and DrawThemeParentBackground, whose browser answers differ deliberately as
   described above
