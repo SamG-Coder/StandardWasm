@@ -16,7 +16,7 @@ namespace GdiFixture
         [DllImport("uxtheme")] public static extern int GetThemeColor(IntPtr theme, int part, int state, int property, int* color);
         [DllImport("uxtheme")] public static extern int IsThemeBackgroundPartiallyTransparent(IntPtr theme, int part, int state);
         [DllImport("uxtheme")] public static extern int IsThemePartDefined(IntPtr theme, int part, int state);
-        // Not implemented by the browser host: it needs the parent window's painting (lane C).
+        // With no window, E_HANDLE on both (Stage 387 covers parent painting).
         [DllImport("uxtheme")] public static extern int DrawThemeParentBackground(IntPtr window, IntPtr dc, Rect* rect);
     }
 
@@ -184,7 +184,7 @@ namespace GdiFixture
         // EnableVisualStyles' context (TRUE), so verify.mjs states the browser value.
         public static long AppThemed() => Theme.IsAppThemed();
 
-        // Not implemented by the browser host: a located EntryPointNotFoundException.
+        // A null window: E_HANDLE, as on Windows (Stage 387 covers parent painting).
         public static long ParentBackground()
         {
             IntPtr dc = Canvas.Open(8, 8);
