@@ -6,7 +6,7 @@
    "kind": "set",
    "target": "A",
    "id": 5,
-   "elapse": 10,
+   "elapse": 100,
    "expected": {
     "result": 5,
     "error": 0
@@ -16,7 +16,7 @@
    "kind": "set",
    "target": "A",
    "id": 6,
-   "elapse": 10,
+   "elapse": 100,
    "expected": {
     "result": 6,
     "error": 0
@@ -26,7 +26,7 @@
    "kind": "set",
    "target": "zero",
    "id": 0,
-   "elapse": 10,
+   "elapse": 100,
    "expected": {
     "result": "thread-timer",
     "error": 0
@@ -36,7 +36,7 @@
    "kind": "set",
    "target": "invalid",
    "id": 1,
-   "elapse": 10,
+   "elapse": 100,
    "expected": {
     "result": 0,
     "error": 1400
@@ -46,7 +46,7 @@
    "kind": "set",
    "target": "B",
    "id": 0,
-   "elapse": 10,
+   "elapse": 100,
    "expected": {
     "result": 1,
     "error": 0
@@ -79,7 +79,7 @@
   },
   {
    "kind": "sleep",
-   "milliseconds": 60
+   "milliseconds": 250
   },
   {
    "kind": "post",
@@ -172,7 +172,7 @@
   },
   {
    "kind": "sleep",
-   "milliseconds": 60
+   "milliseconds": 250
   },
   {
    "kind": "peek",
@@ -362,7 +362,7 @@
   },
   {
    "kind": "sleep",
-   "milliseconds": 60
+   "milliseconds": 250
   },
   {
    "kind": "peek",
@@ -408,7 +408,7 @@
   },
   {
    "kind": "sleep",
-   "milliseconds": 60
+   "milliseconds": 250
   },
   {
    "kind": "peek",
@@ -430,7 +430,7 @@
    "kind": "set",
    "target": "A",
    "id": 7,
-   "elapse": 30,
+   "elapse": 100,
    "expected": {
     "result": 7,
     "error": 0

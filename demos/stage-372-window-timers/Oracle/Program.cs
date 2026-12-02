@@ -2,8 +2,9 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 
 // Stage 372 oracle: window and thread timers through the fixture against real user32 on the x86
-// CLR. Sleeps are several timer periods long, so each retrieval below is determined by order and
-// coalescing, not by scheduling jitter.
+// CLR. Periods are 100 ms and sleeps 250 ms. Every retrieval is decided by order and coalescing,
+// and the operations between two sleeps have a full period of headroom before a re-armed timer is
+// ready again, so a slow browser replay doesn't change the result.
 if (!OperatingSystem.IsWindows() || IntPtr.Size != 4)
     throw new InvalidOperationException("Windows x86 is required.");
 
@@ -26,17 +27,17 @@ unsafe
 while (MessagePump.PeekCurrent(0, 0, 0, 1) != 0) { }
 try
 {
-    Set("A", 5, 10);
-    Set("A", 6, 10);
-    Set("zero", 0, 10);
-    Set("invalid", 1, 10);
-    Set("B", 0, 10);
+    Set("A", 5, 100);
+    Set("A", 6, 100);
+    Set("zero", 0, 100);
+    Set("invalid", 1, 100);
+    Set("B", 0, 100);
     Kill("B", 0);
     Peek("zero", 0, 0, 1);
-    Sleep(60);
+    Sleep(250);
     Post("A", App + 1, 1);
     for (int i = 0; i < 5; i++) Peek("zero", 0, 0, 1);
-    Sleep(60);
+    Sleep(250);
     Peek("B", 0, 0, 1);
     Peek("zero", App, App + 10, 1);
     Peek("thread", 0, 0, 1);
@@ -51,13 +52,13 @@ try
     Kill("A", 5);
     Kill("thread", 0);
     Kill("invalid", 5);
-    Sleep(60);
+    Sleep(250);
     Peek("zero", 0, 0, 1);
     Peek("zero", 0, 0, 1);
     Set("A", 6, 100000);
-    Sleep(60);
+    Sleep(250);
     Peek("zero", 0, 0, 1);
-    Set("A", 7, 30);
+    Set("A", 7, 100);
     Get();
     Dispatch();
     Get();
