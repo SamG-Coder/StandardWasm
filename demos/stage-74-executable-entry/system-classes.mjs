@@ -27,6 +27,8 @@
 // - STATIC answers WM_NCHITTEST with HTTRANSPARENT unless SS_NOTIFY.
 // Anything outside these (other button types, native themed painting) is a named error.
 
+import { systemCursorHandle } from "./window-cursor.mjs";
+
 const WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008, WM_ENABLE = 0x000a, WM_SETTEXT = 0x000c, WM_GETTEXT = 0x000d,
     WM_GETTEXTLENGTH = 0x000e, WM_PAINT = 0x000f, WM_SETFONT = 0x0030, WM_GETFONT = 0x0031, WM_DRAWITEM = 0x002b,
     WM_NOTIFY = 0x004e, WM_NCDESTROY = 0x0082, WM_NCHITTEST = 0x0084, WM_GETDLGCODE = 0x0087, WM_KEYDOWN = 0x0100,
@@ -37,7 +39,14 @@ const BM_GETCHECK = 0x00f0, BM_SETCHECK = 0x00f1, BM_GETSTATE = 0x00f2, BM_SETST
     BM_CLICK = 0x00f5;
 const BST_PUSHED = 0x4, BST_FOCUS = 0x8, BST_HOT = 0x200, PRESSED = 0x20, CAPTURED = 0x40;
 const BN_CLICKED = 0, BN_DOUBLECLICKED = 5, BN_SETFOCUS = 6, BN_KILLFOCUS = 7, BCN_HOTITEMCHANGE = -1249;
-const HICF_MOUSE = 0x1, HICF_ENTERING = 0x10;
+const HICF_MOUSE = 0x1, HICF_ENTERING = 0x10, HICF_LEAVING = 0x20;
+const NM_CUSTOMDRAW = -12, CDDS_PREPAINT = 1, CDDS_PREERASE = 3, CDRF_DODEFAULT = 0;
+const CDIS_SELECTED = 0x1, CDIS_DISABLED = 0x4, CDIS_FOCUS = 0x10, CDIS_HOT = 0x40;
+const BP_PUSHBUTTON = 1, PBS_NORMAL = 1, PBS_HOT = 2, PBS_PRESSED = 3, PBS_DISABLED = 4, PBS_DEFAULTED = 5;
+const TMT_TEXTCOLOR = 3803, TRANSPARENT = 1, WM_CTLCOLORSTATIC = 0x0138;
+const DT_CENTER = 0x1, DT_RIGHT = 0x2, DT_VCENTER = 0x4, DT_WORDBREAK = 0x10, DT_SINGLELINE = 0x20, DT_EXPANDTABS = 0x40,
+    DT_NOPREFIX = 0x800, DT_HIDEPREFIX = 0x100000;
+const SS_TYPEMASK = 0x1f, SS_LEFT = 0, SS_CENTER = 1, SS_RIGHT = 2, SS_NOPREFIX = 0x80;
 const BS_PUSHBUTTON = 0, BS_DEFPUSHBUTTON = 1, BS_OWNERDRAW = 0xb, BS_NOTIFY = 0x4000, BS_TYPEMASK = 0xf;
 const DLGC_DEFPUSHBUTTON = 0x10, DLGC_UNDEFPUSHBUTTON = 0x20, DLGC_STATIC = 0x100, DLGC_BUTTON = 0x2000;
 const SS_NOTIFY = 0x100, HTTRANSPARENT = -1, VK_SPACE = 0x20;
@@ -54,6 +63,14 @@ const typeNames = ["BS_PUSHBUTTON", "BS_DEFPUSHBUTTON", "BS_CHECKBOX", "BS_AUTOC
 // mouseState: setCapture, releaseCapture, getCapture) }.
 // Returns [{ name, style, extraBytes, cursor, procedure(hwnd, message, wparam, lparam) }].
 export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
+    // The launch's native registry (gdi32, user32 DrawTextW, uxtheme), connected by resource-host
+    // once it exists; painting uses it.
+    let native = null;
+    const call = (name, ...args) => {
+        const entry = native?.[name];
+        if (!entry) throw fail("system classes", "painting needs " + name + " from the launch's native registry");
+        return entry({ memory: memoryNow(), system: 0 }, ...args);
+    };
     const memoryNow = () => windows.guestMemory?.() ?? memory;
     const fail = (name, problem) => Error("StandardWasm " + name + ": " + problem);
 
@@ -135,6 +152,9 @@ export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
         const state = stateOf(hwnd);
         if (state & BST_HOT) return;
         setState(hwnd, state | BST_HOT);
+        hotNotify(hwnd, HICF_ENTERING | HICF_MOUSE);
+    }
+    function hotNotify(hwnd, flags) {
         const parent = parentOf(hwnd);
         if (!parent) return;
         // NMBCHOTITEM: NMHDR (hwndFrom, idFrom, code), dwFlags.
@@ -143,8 +163,79 @@ export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
             data.setUint32(frame, hwnd >>> 0, true);
             data.setUint32(frame + 4, idOf(hwnd) >>> 0, true);
             data.setInt32(frame + 8, BCN_HOTITEMCHANGE, true);
-            data.setUint32(frame + 12, HICF_ENTERING | HICF_MOUSE, true);
+            data.setUint32(frame + 12, flags, true);
             send(parent, WM_NOTIFY, idOf(hwnd), frame);
+        });
+    }
+
+    // Writes text as a NUL-terminated UTF-16 string at `at` and returns the address.
+    function writeString(at, text) {
+        const data = view();
+        for (let i = 0; i < text.length; i++) data.setUint16(at + 2 * i, text.charCodeAt(i), true);
+        data.setUint16(at + 2 * text.length, 0, true);
+        return at;
+    }
+    const writeRect = (at, rect) => { rect.forEach((value, i) => view().setInt32(at + 4 * i, value, true)); return at; };
+
+    // Native themed push-button painting, as comctl32 v6 does it (Stage 498):
+    //   DrawThemeParentBackground (WM_ERASEBKGND, then WM_PRINTCLIENT(PRF_CLIENT) to the parent),
+    //   WM_CTLCOLORBTN, NM_CUSTOMDRAW at CDDS_PREERASE and CDDS_PREPAINT, the BP_PUSHBUTTON
+    //   background in its state, then the text centred in the part's content rectangle in the
+    //   state's TMT_TEXTCOLOR, transparently, prefixes hidden (the UI state hides keyboard cues).
+    // States: disabled PBS_DISABLED, pushed PBS_PRESSED, hot PBS_HOT, BS_DEFPUSHBUTTON
+    // PBS_DEFAULTED, else PBS_NORMAL. Focus changes nothing visible: no focus rectangle while
+    // cues are hidden.
+    function paintPushButton(hwnd, hdc) {
+        const parent = parentOf(hwnd), state = stateOf(hwnd), [width, height] = clientSize(hwnd);
+        const enabled = windows.isWindowEnabled(hwnd);
+        withFrame(frame => {
+            const rect = writeRect(frame, [0, 0, width, height]), content = frame + 16, color = frame + 32, name = frame + 64;
+            call("uxtheme!DrawThemeParentBackground", hwnd, hdc, 0);
+            if (parent) send(parent, WM_CTLCOLORBTN, hdc, hwnd);
+            const itemState = (state & BST_PUSHED ? CDIS_SELECTED : 0) | (enabled ? 0 : CDIS_DISABLED) |
+                (state & BST_FOCUS ? CDIS_FOCUS : 0) | (state & BST_HOT ? CDIS_HOT : 0);
+            for (const stage of [CDDS_PREERASE, CDDS_PREPAINT]) {
+                const result = customDraw(hwnd, parent, stage, hdc, [0, 0, width, height], itemState);
+                if (result !== CDRF_DODEFAULT)
+                    throw fail("BUTTON", "NM_CUSTOMDRAW result 0x" + (result >>> 0).toString(16) + " is not implemented");
+            }
+            const partState = !enabled ? PBS_DISABLED : state & BST_PUSHED ? PBS_PRESSED : state & BST_HOT ? PBS_HOT :
+                (style(hwnd) & BS_TYPEMASK) === BS_DEFPUSHBUTTON ? PBS_DEFAULTED : PBS_NORMAL;
+            const theme = call("uxtheme!OpenThemeData", hwnd, writeString(name, "Button"));
+            if (!theme) throw fail("BUTTON", "themed painting needs the Button theme class");
+            try {
+                call("uxtheme!DrawThemeBackground", theme, hdc, BP_PUSHBUTTON, partState, rect, 0);
+                call("uxtheme!GetThemeBackgroundContentRect", theme, hdc, BP_PUSHBUTTON, partState, rect, content);
+                call("uxtheme!GetThemeColor", theme, BP_PUSHBUTTON, partState, TMT_TEXTCOLOR, color);
+                const text = windows.getWindowTitle(hwnd) ?? "";
+                if (text) {
+                    const saved = call("gdi32!SaveDC", hdc);
+                    try {
+                        const font = fonts.get(hwnd >>> 0);
+                        if (font) call("gdi32!SelectObject", hdc, font);
+                        call("gdi32!SetTextColor", hdc, view().getUint32(color, true));
+                        call("gdi32!SetBkMode", hdc, TRANSPARENT);
+                        call("user32!DrawTextW", hdc, writeString(name, text), -1, content,
+                            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_HIDEPREFIX);
+                    } finally {
+                        call("gdi32!RestoreDC", hdc, saved);
+                    }
+                }
+            } finally {
+                call("uxtheme!CloseThemeData", theme);
+            }
+        });
+    }
+
+    // NMCUSTOMDRAW to the parent: NMHDR, dwDrawStage, hdc, rc, dwItemSpec (the control ID),
+    // uItemState, lItemlParam. Returns the parent's answer.
+    function customDraw(hwnd, parent, stage, hdc, rect, itemState) {
+        if (!parent) return CDRF_DODEFAULT;
+        return withFrame(frame => {
+            const fields = [hwnd, idOf(hwnd), NM_CUSTOMDRAW, stage, hdc, ...rect, idOf(hwnd), itemState, 0];
+            const data = view();
+            fields.forEach((value, i) => data.setInt32(frame + 4 * i, value | 0, true));
+            return send(parent, WM_NOTIFY, idOf(hwnd), frame);
         });
     }
     function drawOwner(hwnd, hdc) {
@@ -231,7 +322,13 @@ export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
                 if ((state & CAPTURED) && (lparam >>> 0) !== (hwnd >>> 0)) setState(hwnd, state & ~(PRESSED | CAPTURED | BST_PUSHED));
                 return 0;
             }
-            case WM_MOUSELEAVE: setState(hwnd, stateOf(hwnd) & ~BST_HOT); return 0;
+            case WM_MOUSELEAVE: {
+                const state = stateOf(hwnd);
+                if (!(state & BST_HOT)) return 0;
+                setState(hwnd, state & ~BST_HOT);
+                hotNotify(hwnd, HICF_LEAVING | HICF_MOUSE);
+                return 0;
+            }
             case WM_KEYDOWN: {
                 if (wparam !== VK_SPACE) return 0;
                 const state = stateOf(hwnd);
@@ -249,7 +346,8 @@ export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
             case WM_ENABLE: return 0;
             case WM_PRINTCLIENT:
                 if (buttonType(hwnd) === BS_OWNERDRAW) { drawOwner(hwnd, wparam); return 0; }
-                throw fail("BUTTON", "native themed push-button painting is not implemented yet (decision 0156)");
+                paintPushButton(hwnd, wparam);
+                return 0;
             case WM_PAINT:
                 if (buttonType(hwnd) === BS_OWNERDRAW) throw fail("BUTTON", "WM_PAINT of owner-draw buttons needs the window paint path (BeginPaint) and is not implemented yet");
                 throw fail("BUTTON", "native themed push-button painting is not implemented yet (decision 0156)");
@@ -259,6 +357,34 @@ export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
     }
 
     // ------------------------------------------------------------------------------- STATIC
+    // Text statics (SS_LEFT, SS_CENTER, SS_RIGHT; Stage 498): the parent's WM_CTLCOLORSTATIC brush
+    // fills the client area, then the text wraps in the client rectangle (DT_WORDBREAK |
+    // DT_EXPANDTABS) with the DC colours the parent set, prefixes hidden unless SS_NOPREFIX.
+    function paintStatic(hwnd, hdc) {
+        const type = style(hwnd) & SS_TYPEMASK;
+        if (type !== SS_LEFT && type !== SS_CENTER && type !== SS_RIGHT)
+            throw fail("STATIC", "style type 0x" + type.toString(16) + " is not implemented");
+        if (!windows.isWindowEnabled(hwnd)) throw fail("STATIC", "painting disabled statics is not implemented");
+        const parent = parentOf(hwnd), [width, height] = clientSize(hwnd);
+        withFrame(frame => {
+            const rect = writeRect(frame, [0, 0, width, height]), name = frame + 32;
+            const brush = parent ? send(parent, WM_CTLCOLORSTATIC, hdc, hwnd) : 0;
+            if (brush) call("user32!FillRect", hdc, rect, brush);
+            const text = windows.getWindowTitle(hwnd) ?? "";
+            if (!text) return;
+            const saved = call("gdi32!SaveDC", hdc);
+            try {
+                const font = fonts.get(hwnd >>> 0);
+                if (font) call("gdi32!SelectObject", hdc, font);
+                const align = type === SS_CENTER ? DT_CENTER : type === SS_RIGHT ? DT_RIGHT : 0;
+                call("user32!DrawTextW", hdc, writeString(name, text), -1, rect, align | DT_WORDBREAK | DT_EXPANDTABS |
+                    (style(hwnd) & SS_NOPREFIX ? DT_NOPREFIX : DT_HIDEPREFIX));
+            } finally {
+                call("gdi32!RestoreDC", hdc, saved);
+            }
+        });
+    }
+
     function staticProcedure(hwnd, message, wparam, lparam) {
         const text = textMessage(hwnd, message, wparam, lparam);
         if (text !== undefined) return text;
@@ -266,17 +392,22 @@ export function createSystemClasses({ memory, windows, defWindowProc, mouse }) {
             case WM_GETDLGCODE: return DLGC_STATIC;
             case WM_NCHITTEST: if (!(style(hwnd) & SS_NOTIFY)) return HTTRANSPARENT; break;
             case BM_GETSTATE: case BM_GETCHECK: return 0;
-            case WM_PRINTCLIENT: case WM_PAINT:
-                throw fail("STATIC", "native static painting is not implemented yet (decision 0156)");
+            case WM_PRINTCLIENT: paintStatic(hwnd, wparam); return 0;
+            case WM_PAINT: throw fail("STATIC", "WM_PAINT needs the window paint path (BeginPaint) and is not implemented yet");
             case WM_NCDESTROY: fonts.delete(hwnd >>> 0); break;
         }
         return defWindowProc(hwnd, message, wparam, lparam);
     }
 
-    return [
-        // CS_PARENTDC | CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW, as comctl32 v6 registers them; cursor 0
-        // means the arrow the window's WM_SETCURSOR default chooses.
-        { name: "Button", style: 0x4000 | 0x0080 | 0x0008 | 0x0002 | 0x0001, extraBytes: 0, cursor: 0, procedure: buttonProcedure },
-        { name: "Static", style: 0x4000 | 0x0080 | 0x0008 | 0x0001, extraBytes: 0, cursor: 0, procedure: staticProcedure }
+    // The class fields Windows reports (GetClassLongW, Stage 497): CS_GLOBALCLASS | CS_PARENTDC |
+    // CS_DBLCLKS, plus CS_HREDRAW | CS_VREDRAW for BUTTON; four window-extra bytes; the system arrow
+    // cursor; no background brush.
+    const arrow = systemCursorHandle(32512);
+    const classes = [
+        { name: "Button", style: 0x4000 | 0x0080 | 0x0008 | 0x0002 | 0x0001, extraBytes: 4, cursor: arrow, procedure: buttonProcedure },
+        { name: "Static", style: 0x4000 | 0x0080 | 0x0008, extraBytes: 4, cursor: arrow, procedure: staticProcedure }
     ];
+    // Connects the launch's native registry for painting.
+    classes.useNativeRegistry = registry => { native = registry; };
+    return classes;
 }

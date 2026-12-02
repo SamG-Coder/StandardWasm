@@ -123,10 +123,11 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     // Lane D2, decision 0156: the BUTTON and STATIC system classes. Their window procedures are host
     // functions registered as ordinary WNDPROC tokens, so creation, subclassing and CallWindowProcW
     // treat them like any other procedure.
+    let systemClasses;
     if (dynamicLibraries) {
         // Each win32 host binds its own procedures (its windows and memory) under its own name.
         const libraryName = "standardwasm-system-classes-" + nextSystemClassLibrary++ + ".dll";
-        const systemClasses = createSystemClasses({ memory, windows, mouse: mouseState(windows),
+        systemClasses = createSystemClasses({ memory, windows, mouse: mouseState(windows),
             defWindowProc: createDefaultWindowProcedure(memory, windows) });
         dynamicLibraries.registerLibrary(libraryName, new Map(systemClasses.map(({ name, procedure }) =>
             [name + "WindowProcedure", { signature: windowProcedureSignature, invoke: procedure }])), true);
@@ -227,6 +228,11 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     }
 
     return {
+        // Lane D2 (decision 0156): connects the launch's native registry (gdi32, user32 DrawTextW,
+        // uxtheme) for the system classes' painting. Not a Wasm import.
+        useNativeRegistry(registry) {
+            systemClasses?.useNativeRegistry(registry);
+        },
         // Lane D2 (#417, decision 0139): the PE file image behind a module handle this host
         // returned, for resource lookups such as LoadIconW(hInstance, ...). Covers the executable
         // (when its file is an asset) and the manifested DLLs GetModuleHandleW resolves. Any other

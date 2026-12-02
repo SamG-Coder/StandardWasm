@@ -272,7 +272,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             imports[nativeIndirectImportModule] = dispatch;
         }
     }
-    let gdi;
+    let gdi, nativeRegistry;
     if (wantsNative) {
         // Pointer entries such as the kernel32 clock (decision 0104) dereference memory 0.
         if (memory) errors.memory = memory;
@@ -320,6 +320,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         if (wantsMonoLocale && platform?.monoLocaleIcu !== undefined)
             registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = bindMonoLocale(memory, platform.monoLocaleIcu);
         Object.assign(imports, nativeImports(module, registry, errors));
+        nativeRegistry = registry;
     }
     if (requestedWin32.size) {
         const usesModules = requestedWin32.has("getModuleHandleW") || requestedWin32.has("createActCtxW");
@@ -330,6 +331,9 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         imports[win32ImportModule] = createWin32Host(memory, executablePath, usesModules ? assets : [], windows, errors, dynamicLibraries,
             platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent,
             gdi);
+        // Lane D2, decision 0156: the system classes paint through the launch's gdi32, user32 and
+        // uxtheme entries.
+        if (nativeRegistry) imports[win32ImportModule].useNativeRegistry?.(nativeRegistry);
     }
     if (requestedCom.size) {
         const { imports: dispatch, registerInterface, registerClass } = createComHost(memory);
