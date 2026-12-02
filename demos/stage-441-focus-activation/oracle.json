@@ -1,0 +1,2568 @@
+{
+ "fixtureSources": "ec9abdd1fe11c976f3a4e319818dc91635a4b5cb7f65c30444e38465ea7ffe23",
+ "clr": "10.0.10",
+ "initial": {
+  "A": {
+   "style": -2080374784,
+   "extendedStyle": 0,
+   "parent": null
+  },
+  "B": {
+   "style": -2080374784,
+   "extendedStyle": 0,
+   "parent": null
+  },
+  "C": {
+   "style": 1073741824,
+   "extendedStyle": 0,
+   "parent": "A"
+  },
+  "D": {
+   "style": 1207959552,
+   "extendedStyle": 0,
+   "parent": "A"
+  },
+  "E": {
+   "style": 1073741824,
+   "extendedStyle": 0,
+   "parent": "C"
+  },
+  "F": {
+   "style": 80674816,
+   "extendedStyle": 256,
+   "parent": null
+  },
+  "G": {
+   "style": -2080374784,
+   "extendedStyle": 0,
+   "parent": null
+  },
+  "H": {
+   "style": -2080374784,
+   "extendedStyle": 0,
+   "parent": null
+  }
+ },
+ "operations": [
+  {
+   "kind": "query",
+   "expected": {
+    "active": "zero",
+    "focus": "zero",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "G",
+   "argument": 0,
+   "expected": {
+    "result": "zero",
+    "error": 0,
+    "log": [
+     {
+      "window": "G",
+      "msg": 70,
+      "detail": [
+       "G",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 71,
+      "detail": [
+       "G",
+       "other",
+       -32000,
+       -32000,
+       50,
+       50,
+       6155
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 28,
+      "detail": [
+       1,
+       "thread"
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 28,
+      "detail": [
+       1,
+       "thread"
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 28,
+      "detail": [
+       1,
+       "thread"
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 28,
+      "detail": [
+       1,
+       "thread"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 28,
+      "detail": [
+       1,
+       "thread"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 134,
+      "detail": [
+       1,
+       "zero"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 6,
+      "detail": [
+       1,
+       "zero"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 7,
+      "detail": [
+       "zero",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "A",
+   "argument": 0,
+   "expected": {
+    "result": "G",
+    "error": 0,
+    "log": [
+     {
+      "window": "G",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 6,
+      "detail": [
+       0,
+       "A"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "other",
+       -32000,
+       -32000,
+       200,
+       150,
+       6155
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       1,
+       "G"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 8,
+      "detail": [
+       "A",
+       0
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 7,
+      "detail": [
+       "G",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "A",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "B",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       0,
+       "B"
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 70,
+      "detail": [
+       "B",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 71,
+      "detail": [
+       "B",
+       "other",
+       -32000,
+       -32000,
+       100,
+       100,
+       6155
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 6,
+      "detail": [
+       1,
+       "A"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 8,
+      "detail": [
+       "B",
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 7,
+      "detail": [
+       "A",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "A",
+   "argument": 0,
+   "expected": {
+    "result": "B",
+    "error": 0,
+    "log": [
+     {
+      "window": "B",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 6,
+      "detail": [
+       0,
+       "A"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "other",
+       -32000,
+       -32000,
+       200,
+       150,
+       6155
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       1,
+       "B"
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 8,
+      "detail": [
+       "A",
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 7,
+      "detail": [
+       "B",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "A",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "zero",
+   "argument": 0,
+   "expected": {
+    "result": "zero",
+    "error": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "invalid",
+   "argument": 0,
+   "expected": {
+    "result": "zero",
+    "error": 1400,
+    "log": []
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "A",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 8,
+      "detail": [
+       "C",
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 7,
+      "detail": [
+       "A",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "E",
+   "argument": 0,
+   "expected": {
+    "result": "C",
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 8,
+      "detail": [
+       "E",
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "E",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "E",
+      "msg": 7,
+      "detail": [
+       "C",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "E",
+   "argument": 0,
+   "expected": {
+    "result": "E",
+    "error": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "D",
+   "argument": 0,
+   "expected": {
+    "result": "zero",
+    "error": 87,
+    "log": []
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "B",
+   "argument": 0,
+   "expected": {
+    "result": "B",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       0,
+       "B"
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 70,
+      "detail": [
+       "B",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 71,
+      "detail": [
+       "B",
+       "other",
+       -32000,
+       -32000,
+       100,
+       100,
+       6155
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 6,
+      "detail": [
+       1,
+       "A"
+      ]
+     },
+     {
+      "window": "E",
+      "msg": 8,
+      "detail": [
+       "B",
+       0
+      ]
+     },
+     {
+      "window": "E",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "E",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 7,
+      "detail": [
+       "E",
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 8,
+      "detail": [
+       "B",
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 7,
+      "detail": [
+       "B",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "B",
+    "focus": "B",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "B",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 6,
+      "detail": [
+       0,
+       "A"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "other",
+       -32000,
+       -32000,
+       200,
+       150,
+       6155
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       1,
+       "B"
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 8,
+      "detail": [
+       "A",
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 7,
+      "detail": [
+       "B",
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 8,
+      "detail": [
+       "C",
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 7,
+      "detail": [
+       "A",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "zero",
+   "argument": 0,
+   "expected": {
+    "result": "C",
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 8,
+      "detail": [
+       "zero",
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "zero",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "invalid",
+   "argument": 0,
+   "expected": {
+    "result": "zero",
+    "error": 1400,
+    "log": []
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "A",
+   "argument": 0,
+   "expected": {
+    "result": "zero",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 7,
+      "detail": [
+       "zero",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 8,
+      "detail": [
+       "C",
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 7,
+      "detail": [
+       "A",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "enable",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "0",
+    "error": 789,
+    "log": [
+     {
+      "window": "C",
+      "msg": 31,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 8,
+      "detail": [
+       "zero",
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 10,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "zero",
+    "enabled": [
+     1,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "enable",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "1",
+    "error": 789,
+    "log": [
+     {
+      "window": "C",
+      "msg": 31,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "enable",
+   "target": "C",
+   "argument": 1,
+   "expected": {
+    "result": "1",
+    "error": 789,
+    "log": [
+     {
+      "window": "C",
+      "msg": 10,
+      "detail": [
+       1,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "zero",
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 7,
+      "detail": [
+       "zero",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "enable",
+   "target": "A",
+   "argument": 0,
+   "expected": {
+    "result": "0",
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 31,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 10,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "C",
+    "enabled": [
+     0,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "zero",
+    "error": 87,
+    "log": []
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "A",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "C",
+    "enabled": [
+     0,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "enable",
+   "target": "A",
+   "argument": 1,
+   "expected": {
+    "result": "1",
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 10,
+      "detail": [
+       1,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "A",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "C",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "F",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       0,
+       "F"
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 70,
+      "detail": [
+       "F",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 71,
+      "detail": [
+       "F",
+       "other",
+       -32000,
+       -32000,
+       300,
+       200,
+       6155
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 127,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 127,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 127,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 6,
+      "detail": [
+       1,
+       "A"
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 8,
+      "detail": [
+       "F",
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 7,
+      "detail": [
+       "C",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "A",
+   "argument": 0,
+   "expected": {
+    "result": "F",
+    "error": 0,
+    "log": [
+     {
+      "window": "F",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 6,
+      "detail": [
+       0,
+       "A"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "other",
+       -32000,
+       -32000,
+       200,
+       150,
+       6155
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       1,
+       "F"
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 8,
+      "detail": [
+       "A",
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 7,
+      "detail": [
+       "F",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "H",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       0,
+       "H"
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 70,
+      "detail": [
+       "H",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 71,
+      "detail": [
+       "H",
+       "other",
+       -32000,
+       -32000,
+       60,
+       60,
+       6155
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 6,
+      "detail": [
+       1,
+       "A"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 8,
+      "detail": [
+       "H",
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 7,
+      "detail": [
+       "A",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "H",
+    "focus": "H",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "H",
+   "argument": 0,
+   "expected": {
+    "result": "H",
+    "error": 0,
+    "log": []
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "A",
+   "argument": 0,
+   "expected": {
+    "result": "H",
+    "error": 0,
+    "log": [
+     {
+      "window": "H",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 6,
+      "detail": [
+       0,
+       "A"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 70,
+      "detail": [
+       "A",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 71,
+      "detail": [
+       "A",
+       "other",
+       -32000,
+       -32000,
+       200,
+       150,
+       6155
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       1,
+       "H"
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 8,
+      "detail": [
+       "A",
+       0
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 7,
+      "detail": [
+       "H",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "A",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "destroy",
+   "target": "B",
+   "argument": 0,
+   "expected": {
+    "result": "1",
+    "error": 0,
+    "log": [
+     {
+      "window": "B",
+      "msg": 144,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 2,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "B",
+      "msg": 130,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "A",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 8,
+      "detail": [
+       "C",
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 7,
+      "detail": [
+       "A",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 6,
+   "wParam": 1,
+   "lParam": "zero",
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "C",
+      "msg": 8,
+      "detail": [
+       "A",
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 7,
+      "detail": [
+       "C",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "A",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "focus",
+   "target": "C",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 8,
+      "detail": [
+       "C",
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 7,
+      "detail": [
+       "A",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 6,
+   "wParam": 0,
+   "lParam": "F",
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "C",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 6,
+   "wParam": 2,
+   "lParam": "zero",
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "C",
+      "msg": 8,
+      "detail": [
+       "A",
+       0
+      ]
+     },
+     {
+      "window": "C",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 7,
+      "detail": [
+       "C",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "A",
+    "focus": "A",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 134,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 134,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "F",
+   "msg": 134,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "F",
+   "msg": 134,
+   "wParam": 0,
+   "lParam": -1,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 28,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 28,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 7,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 8,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 10,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 31,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 641,
+   "wParam": 1,
+   "lParam": -1073741809,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 642,
+   "wParam": 2,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": []
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "G",
+   "argument": 0,
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 134,
+      "detail": [
+       0,
+       "handle"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 6,
+      "detail": [
+       0,
+       "G"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 70,
+      "detail": [
+       "G",
+       "other",
+       0,
+       0,
+       0,
+       0,
+       3
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 71,
+      "detail": [
+       "G",
+       "other",
+       -32000,
+       -32000,
+       50,
+       50,
+       6155
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 134,
+      "detail": [
+       1,
+       "handle"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 6,
+      "detail": [
+       1,
+       "A"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 8,
+      "detail": [
+       "G",
+       0
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 641,
+      "detail": [
+       1,
+       -1073741809
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 642,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 7,
+      "detail": [
+       "A",
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "destroy",
+   "target": "G",
+   "argument": 0,
+   "expected": {
+    "result": "1",
+    "error": 0,
+    "log": [
+     {
+      "window": "G",
+      "msg": 144,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 134,
+      "detail": [
+       0,
+       "zero"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 6,
+      "detail": [
+       0,
+       "zero"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 28,
+      "detail": [
+       0,
+       "thread"
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 28,
+      "detail": [
+       0,
+       "thread"
+      ]
+     },
+     {
+      "window": "H",
+      "msg": 28,
+      "detail": [
+       0,
+       "thread"
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 28,
+      "detail": [
+       0,
+       "thread"
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 8,
+      "detail": [
+       "zero",
+       0
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 641,
+      "detail": [
+       0,
+       -1073741809
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 642,
+      "detail": [
+       1,
+       0
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 2,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "G",
+      "msg": 130,
+      "detail": [
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "query",
+   "expected": {
+    "active": "zero",
+    "focus": "zero",
+    "enabled": [
+     1,
+     1,
+     0
+    ]
+   }
+  }
+ ]
+}
