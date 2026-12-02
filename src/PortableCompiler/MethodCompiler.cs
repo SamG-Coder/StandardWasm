@@ -949,6 +949,13 @@ namespace PortableCompiler
                         if (freshStringPin < 0) return freshStringPin;
                     }
                     // Decision 0138: a constant moveable-handle LocalAlloc request is diagnosed at the call.
+                    // A JIT-intrinsic placeholder that still calls itself would recurse forever.
+                    status = SelfCallPlaceholders.Check(image, layout, heaps, source, parameters, records, location);
+                    if (status < 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; }
+                        return status;
+                    }
                     status = NativeHeapImports.CheckConstantLocalAllocFlags(image, heaps, layout, records, catchRegion, location);
                     if (status < 0)
                     {
