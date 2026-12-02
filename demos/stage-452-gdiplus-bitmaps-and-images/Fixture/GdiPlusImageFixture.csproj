@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- gdi32/user32 and the Canvas helper from Stage 380, the gdiplus declarations from Stage 450. -->
+    <Compile Include="../../stage-380-gdi-device-contexts/Fixture/Gdi.cs" Link="Gdi.cs" />
+    <Compile Include="../../stage-450-gdiplus-graphics-state/Fixture/GdiPlus.cs" Link="GdiPlus.cs" />
+  </ItemGroup>
+</Project>
