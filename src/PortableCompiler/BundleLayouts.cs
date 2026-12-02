@@ -82,7 +82,7 @@ namespace PortableCompiler
             return reserved;
         }
 
-        // Decision 0107 (#315): the CoreLib classes a runtime type descriptor can widen to.
+        // Decision 0110 (#315): the CoreLib classes a runtime type descriptor can widen to.
         private static bool IsCoreTypeReference(byte[] image, int[] heaps, int[] layout, int row)
         {
             var counts = new int[45];

@@ -5,7 +5,7 @@ Run `npm run demo -- stage-368-returned-runtime-types` on Windows with the .NET 
 `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
 
 The fixture is an ordinary net10.0 library, bundled as the library, `System.Runtime` and the x86
-CoreLib (#315, decision 0107). Its methods return `System.Type` values read from a static field
+CoreLib (#315, decision 0110). Its methods return `System.Type` values read from a static field
 (`ldsfld; ret`), an argument (`ldarg.0; ret`), a local and an instance field. Each case compares
 the returned reference with `typeof(...)` by `ReferenceEquals`, so only identity is under test:
 
@@ -18,4 +18,4 @@ the returned reference with `typeof(...)` by `ReferenceEquals`, so only identity
 - **Chained:** a value passed through three Type-returning calls keeps its identity.
 
 The oracle checks that `Stored` and `Pass` keep the exact IL shapes from the issue. Before decision
-0107 each case except PassedNull was rejected as malformed (-1).
+0110 each case except PassedNull was rejected as malformed (-1).

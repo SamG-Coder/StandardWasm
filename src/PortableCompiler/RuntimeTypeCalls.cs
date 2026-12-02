@@ -7,14 +7,14 @@ namespace PortableCompiler
     internal sealed class RuntimeTypeCalls
     {
         private const int Width = 4, ResultSlot = -1, Body = 0, ClosedBody = 1, Declaration = 2, Refused = 3;
-        // Decision 0107: stack-analysis slots after the read-only character entries. A body
+        // Decision 0110: stack-analysis slots after the read-only character entries. A body
         // that cannot produce (or a caller that cannot supply) a demanded descriptor refuses it.
         internal const int RefusedResult = ReadOnlyCharacterCalls.MismatchWidth, RefusedTarget = RefusedResult + 1,
             RefusedArgument = RefusedTarget + 1, MismatchWidth = RefusedArgument + 1;
         private int[] slots = new int[16];
         private int used;
 
-        // Decision 0107: set once a method verified only with descriptors widened to the linked
+        // Decision 0110: set once a method verified only with descriptors widened to the linked
         // Type class. Every later emission pass starts with the guards that this enables.
         internal bool DescriptorsWidened;
 

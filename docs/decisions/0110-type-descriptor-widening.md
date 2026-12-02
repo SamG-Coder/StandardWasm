@@ -1,4 +1,4 @@
-# 0107 · Runtime type descriptors widen to System.Type
+# 0110 · Runtime type descriptors widen to System.Type
 
 Status: proposed in #315 (Claude, lane B of #329).
 

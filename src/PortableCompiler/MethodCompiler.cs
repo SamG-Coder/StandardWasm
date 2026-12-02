@@ -1119,7 +1119,7 @@ namespace PortableCompiler
                                 return Reemit;
                             }
                         }
-                        // Decision 0107: withdraw a descriptor demand this body or call cannot meet.
+                        // Decision 0110: withdraw a descriptor demand this body or call cannot meet.
                         int refusedCall = descriptorMismatch[RuntimeTypeCalls.RefusedTarget] - 1;
                         if (descriptorMismatch[RuntimeTypeCalls.RefusedResult] != 0 && typeCalls.Refuse(owner, source, -1) ||
                             refusedCall >= 0 && rows[refusedCall] > 0 &&
@@ -1128,7 +1128,7 @@ namespace PortableCompiler
                             features[0] = hostFeatures | hostUse[0];
                             return Reemit;
                         }
-                        // Decision 0107 (#315): no descriptor demand applies. Verify once more with
+                        // Decision 0110 (#315): no descriptor demand applies. Verify once more with
                         // descriptors widened to the linked Type class, which shares their eqref.
                         if (status != -1 || (ObjectLayouts.DescriptorWidening(objects) & ObjectLayouts.WideningAllowed) != 0 ||
                             !ObjectLayouts.HasDescriptorReference(objects))
