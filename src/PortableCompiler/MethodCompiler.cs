@@ -2118,7 +2118,7 @@ namespace PortableCompiler
                 functions++;
             }
             var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue,
-                BranchIl.RuntimeTypeIsGenericDefinition };
+                BranchIl.RuntimeTypeIsGenericDefinition, BranchIl.RuntimeTypeCode };
             for (int index = 0; index < predicates.Length; index++)
             {
                 int predicate = predicates[index];
@@ -4377,16 +4377,18 @@ namespace PortableCompiler
                         bool finalClosedMethod = targetContext > 0 && (symbol[4] & 0x20) != 0;
                         bool deferred = opcode == 0x6f && virtualMethod && !finalClosedMethod;
                         bool valueKindCandidate = !addressed && (opcode == 0x28 || opcode == 0x6f) &&
-                            RuntimeTypeMetadata.IsValueKindCandidate(symbol[4]);
+                            RuntimeTypeMetadata.IsValueKindCandidate(symbol[4]) ||
+                            // Only an unlinked static call is examined, so linked static calls pay no metadata read.
+                            opcode == 0x28 && linked < 0 && RuntimeTypeMetadata.IsTypeCodeCandidate(symbol[4]);
                         if (deferred || valueKindCandidate || linked < 0)
                         {
                             byte[] targetImage = bundle.Get(targetOwner);
                             var targetLayout = new int[4];
                             var targetHeaps = new int[8];
                             if (CompressedTables.FindWithHeaps(targetImage, targetLayout, targetHeaps) < 0) return -1;
-                            if (deferred || valueKindCandidate &&
-                                RuntimeTypeMetadata.CoreTypeDescriptorOperation(targetImage, targetHeaps, targetLayout, targetRow) ==
-                                    RuntimeTypeMetadata.ValueKind)
+                            int candidate = valueKindCandidate ?
+                                RuntimeTypeMetadata.CoreTypeDescriptorOperation(targetImage, targetHeaps, targetLayout, targetRow) : 0;
+                            if (deferred || candidate == RuntimeTypeMetadata.ValueKind || candidate == RuntimeTypeMetadata.TypeCodeKind)
                             {
                                 int staged = StageVirtualCall(bundle, targetImage, targetLayout, targetHeaps,
                                     targetOwner, targetRow, objects, records, slot, virtualTypes, virtualUsed, typeCalls, targetContext);
@@ -4897,8 +4899,11 @@ namespace PortableCompiler
             if (ObjectLayouts.IsValueType(objects, receiver)) return -2;
             int shape = used[0];
             int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            // #315: static Type.GetTypeCode(Type) is staged like a descriptor getter; its Type argument
+            // takes the receiver's place, so its signature is read without an implicit this.
+            bool staticMethod = (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) != 0;
             int arity = SignatureTypes.Read(bundle, image, heaps, blob, types, shape,
-                receiver, layout, objects, owner, closed);
+                staticMethod ? 0 : receiver, layout, objects, owner, closed);
             if (arity < 1) return arity < 0 ? arity : -1;
             int operation = arity == 1 ? RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, row) : 0;
             if (operation != RuntimeTypeMetadata.GenericDefinition && RuntimeTypeLocals.IsLinkedSystemType(bundle, objects, types[shape]))
@@ -4920,6 +4925,9 @@ namespace PortableCompiler
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsEnum;
             if (operation == RuntimeTypeMetadata.GenericDefinitionKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsGenericDefinition;
+            if (operation == RuntimeTypeMetadata.TypeCodeKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeCode;
+            else if (staticMethod) return -2;
             if (operation == RuntimeTypeMetadata.ValueKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsValue;
             if (operation == RuntimeTypeMetadata.GenericArguments)
@@ -4953,10 +4961,15 @@ namespace PortableCompiler
                 int bound = actual == NullValue ? declared : actual;
                 int owner = records[slot + BranchIl.Width + 1], row = records[slot + BranchIl.Width + 3];
                 int operation = records[slot + BranchIl.Width + 2];
+                // A static GetTypeCode staged as a descriptor read has no virtual body to fall back to.
+                if (operation == BranchIl.RuntimeTypeCode && actual != NullValue &&
+                    !RuntimeTypeGenericKind.IsDescriptorReceiver(actual) && !ObjectLayouts.IsDescriptorReference(objects, actual))
+                    return -2;
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
-                    operation == BranchIl.RuntimeTypeIsGenericDefinition) &&
-                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || ObjectLayouts.IsDescriptorReference(objects, actual)))
+                    operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
+                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || ObjectLayouts.IsDescriptorReference(objects, actual) ||
+                        operation == BranchIl.RuntimeTypeCode && actual == NullValue))
                 {
                     // Select the descriptor path only after dataflow has seen
                     // every predecessor. Nominal receivers keep virtual dispatch.
