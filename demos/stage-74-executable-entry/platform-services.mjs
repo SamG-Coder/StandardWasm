@@ -19,6 +19,7 @@ import { createGlobalizationRegistry } from "./globalization-host.mjs";
 import { createImmRegistry } from "./imm-host.mjs";
 import { createKernel32Registry } from "./kernel32-host.mjs";
 import { createOleRegistry } from "./ole-host.mjs";
+import { createShellRegistry } from "./shell-host.mjs";
 import { createSessionNotificationRegistry } from "./wtsapi-host.mjs";
 export { createWindowState } from "./window-state.mjs";
 
@@ -26,5 +27,5 @@ export function createPlatformServices({ windows, apartment = "sta", registry, f
     return { ...windowsPointers, ...createKernel32Registry({ windows, culture }), ...createOleRegistry({ apartment }),
         ...createAdvapiRegistry(registry ? { snapshot: registry } : {}), ...createFileRegistry({ filesystem }),
         ...createCommonControlsRegistry(), ...createImmRegistry({ windows }),
-        ...createSessionNotificationRegistry({ windows }), ...createGlobalizationRegistry({ icu }), ...createEventPipeRegistry() };
+        ...createSessionNotificationRegistry({ windows }), ...createGlobalizationRegistry({ icu }), ...createEventPipeRegistry(), ...createShellRegistry() };
 }
