@@ -1,3 +1,4 @@
+import { keyboardState, mapVirtualKey, translateKey } from "./keyboard-layout.mjs";
 import { createWindowGeometry } from "./window-geometry.mjs";
 import { threadMessageQueue, writeMessage } from "./window-messages.mjs";
 import { createDefaultWindowProcedure } from "./window-state.mjs";
@@ -26,6 +27,15 @@ function messageAddress(state, pointer) {
     return at;
 }
 
+// A 256-byte keyboard state buffer in memory 0. A bad address ends the launch, as the access
+// violation does on Windows.
+function keyboardAddress(state, pointer) {
+    const at = pointer >>> 0;
+    if (!(state.memory instanceof WebAssembly.Memory) || at === 0 || at + 256 > state.memory.buffer.byteLength)
+        throw Error("StandardWasm: access violation at native address " + at);
+    return at;
+}
+
 function readMessage(state, pointer) {
     const view = new DataView(state.memory.buffer);
     const at = messageAddress(state, pointer);
@@ -33,23 +43,9 @@ function readMessage(state, pointer) {
         wParam: view.getUint32(at + 8, true), lParam: view.getInt32(at + 12, true) };
 }
 
-// The character TranslateMessage posts for a virtual key, or null when the key has none. The
-// guest keyboard state has no modifier or toggle tracking yet, so letters are lower case, as on
-// Windows with Shift and Caps Lock up. Keys whose character depends on the keyboard layout are a
-// diagnostic, not a guess.
-function translatedCharacter(virtualKey) {
-    if (virtualKey >= 0x41 && virtualKey <= 0x5a) return virtualKey + 0x20;       // VK_A..VK_Z
-    if (virtualKey >= 0x30 && virtualKey <= 0x39) return virtualKey;              // VK_0..VK_9
-    if (virtualKey === 0x08 || virtualKey === 0x09 || virtualKey === 0x0d ||      // BACK, TAB, RETURN
-        virtualKey === 0x1b || virtualKey === 0x20) return virtualKey;            // ESCAPE, SPACE
-    if (virtualKey >= 0x60 && virtualKey <= 0x69) return virtualKey - 0x30;       // NUMPAD0..NUMPAD9
-    if (virtualKey >= 0x6a && virtualKey <= 0x6f || virtualKey >= 0xba && virtualKey <= 0xe2)
-        throw Error(`StandardWasm: user32!TranslateMessage has no keyboard layout for virtual key 0x${virtualKey.toString(16)}`);
-    return null;
-}
-
 export function createUser32Registry(windows) {
     const queue = threadMessageQueue(windows);
+    const keyState = keyboardState(windows);
     const validFilter = filter => filter === 0 || filter === 0xffffffff || windows.hasWindow(filter);
 
     function deliver(state, pointer, entry) {
@@ -126,11 +122,25 @@ export function createUser32Registry(windows) {
             if (hwnd === 0) return 0;
             if (message === keyUp || message === systemKeyUp) return 1;
             if (message !== keyDown && message !== systemKeyDown) return 0;
-            const unit = translatedCharacter(wParam & 0xffff);
+            // Stage 374: the thread key state picks the character, as on the US layout.
+            const unit = translateKey(keyState, wParam & 0xff, message === systemKeyDown);
             // The character joins the tail of the posted queue, behind messages already there.
             if (unit !== null) queue.post(hwnd, message === keyDown ? character : systemCharacter, unit, lParam);
             return 1;
         },
+        // Stage 374: the thread keyboard state. GetKeyState's SHORT has the high bit for down and
+        // the low bit for toggled, so a down key reads as negative.
+        "user32!GetKeyState": (_state, key) => ((keyState[key & 0xff] & 0x80) !== 0 ? -128 : 0) | (keyState[key & 0xff] & 1),
+        "user32!GetKeyboardState"(state, pointer) {
+            new Uint8Array(state.memory.buffer).set(keyState, keyboardAddress(state, pointer));
+            return 1;
+        },
+        "user32!SetKeyboardState"(state, pointer) {
+            const at = keyboardAddress(state, pointer);
+            keyState.set(new Uint8Array(state.memory.buffer, at, 256));
+            return 1;
+        },
+        "user32!MapVirtualKeyW": (_state, code, type) => mapVirtualKey(code, type >>> 0),
         "user32!DispatchMessageW"(state, pointer) {
             const { hwnd, message, wParam, lParam } = readMessage(state, pointer);
             if (message === timerMessage && lParam !== 0)
