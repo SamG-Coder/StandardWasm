@@ -23,4 +23,4 @@ the runner saves both images in its evidence folder and lists the first differin
   DC_PEN, and CreateBitmap initial bits
 
 Geometric and styled pens, hatched brushes and shrinking or mirrored StretchBlt stay explicit
-host errors naming the entry (decision 0112).
+host errors naming the entry (decision 0116).

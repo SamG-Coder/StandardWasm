@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Shared runner for the lane D GDI stages (380-389, issue #330, decision 0112).
+// Shared runner for the lane D GDI stages (380-389, issue #330, decision 0116).
 //
 // The x86 CLR runs every public static long kernel of GdiFixture.Kernels against the real gdi32
 // and user32; its results are the oracle. Edge compiles the same DLL with the self-hosted

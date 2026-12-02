@@ -242,7 +242,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         const registry = wantsNativeSymbol ? { ...windowsScalars, ...windowsClock,
             "qcall!NativeLibrary_GetSymbol": createNativeSymbolLookup(memory, dynamicLibraries, errors)
         } : { ...windowsScalars, ...windowsClock };
-        Object.assign(registry, createGdiHost({ displayCapabilities: platform?.displayCapabilities }).registry); // lane D, decision 0112
+        Object.assign(registry, createGdiHost({ displayCapabilities: platform?.displayCapabilities }).registry); // lane D, decision 0116
         Object.assign(imports, nativeImports(module, registry, errors));
     }
     if (requestedWin32.size) {

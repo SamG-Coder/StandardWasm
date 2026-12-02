@@ -1,5 +1,5 @@
 // The first GDI drawing backend: CPU pixel surfaces, with Canvas 2D for text and presentation
-// (lane D, issue #330, decision 0112).
+// (lane D, issue #330, decision 0116).
 //
 // gdi-host.mjs owns GDI semantics: handles, DC state, coordinate mapping, clipping and the exact
 // pixel coverage of each primitive. A backend owns pixels. It receives device-space rectangles
@@ -10,7 +10,7 @@
 // Pixels use the Windows 32-bpp DIB layout: one little-endian uint32 per pixel, 0x00RRGGBB,
 // rows top-down. GetDIBits and CreateBitmap copy them without conversion.
 //
-// The interface (decision 0112) is what a WebGPU backend (#313) must provide:
+// The interface (decision 0116) is what a WebGPU backend (#313) must provide:
 //   backend.createSurface(width, height)             -> surface
 //   backend.measureAdvances(font, codeUnits)         -> fractional advance widths (text-host.mjs)
 //   surface.width, surface.height

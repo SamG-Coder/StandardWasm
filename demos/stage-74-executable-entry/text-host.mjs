@@ -1,4 +1,4 @@
-// GDI fonts and text measurement for the browser host (lane D, issue #330, decision 0112).
+// GDI fonts and text measurement for the browser host (lane D, issue #330, decision 0116).
 //
 // GDI measures text with hinted integer advance widths: GetTextExtentPoint32W is the sum of
 // the per-glyph advances (no kerning), and the cell height is TEXTMETRIC.tmHeight. The browser

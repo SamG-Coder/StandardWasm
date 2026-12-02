@@ -1,4 +1,4 @@
-# 0112 · GDI device contexts, a replaceable drawing backend, and the window DC handoff
+# 0116 · GDI device contexts, a replaceable drawing backend, and the window DC handoff
 
 Status: proposed in #330 (Claude, lane D of #329).
 

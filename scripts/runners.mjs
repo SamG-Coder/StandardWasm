@@ -25,7 +25,7 @@ const bootstrapChain = ["stage-117-winforms-census", "stage-14-winforms-webgpu",
     "stage-70-profile-caption-redraw", "stage-17-dense-webgpu", "stage-152-finalization-root-tracing",
     "stage-160-native-receiver-demand"];
 
-// Build Stage 380's GDI oracle and its shared gdi32 declarations (decision 0112).
+// Build Stage 380's GDI oracle and its shared gdi32 declarations (decision 0116).
 const gdiChain = ["stage-380-gdi-device-contexts", "stage-381-gdi-fills-and-blits", "stage-382-gdi-text-metrics"];
 
 function command(stage) {

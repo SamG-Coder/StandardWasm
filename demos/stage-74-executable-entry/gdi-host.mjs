@@ -1,16 +1,16 @@
 // gdi32 (and the drawing entries of user32) for the browser host: device contexts, GDI objects,
 // clipping, coordinate origins and the core raster primitives (lane D, issue #330,
-// decision 0112).
+// decision 0116).
 //
 // createGdiHost returns a decision 0083 registry ("gdi32!Entry" -> function(state, ...args)),
-// plus the window-DC interface lane C's BeginPaint/GetDC use (decision 0112, C<->D handoff).
+// plus the window-DC interface lane C's BeginPaint/GetDC use (decision 0116, C<->D handoff).
 // An entry that is reached but not implemented is absent from the registry, so the module
 // raises EntryPointNotFoundException naming it. An implemented entry that meets a parameter
 // combination this milestone does not model throws a host Error naming the entry and the
 // combination. Neither is ever a silent approximation.
 //
 // Win32 semantics reproduced here were measured on Windows 11 x86 (10.0.26300) by the Stage
-// 380/381 oracles and the probes recorded in decision 0112:
+// 380/381 oracles and the probes recorded in decision 0116:
 // - Handles follow the Windows layout: index in the low 16 bits, object type in bits 16..22,
 //   0x00800000 for stock objects, and a reuse counter in the top byte. Stock objects keep the
 //   handle values Windows 11 reports.
@@ -960,7 +960,7 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
     return {
         registry,
         fillRectWithBrush,
-        // Decision 0112 handoff. Lane C supplies the window's surface, the DC origin within it and
+        // Decision 0116 handoff. Lane C supplies the window's surface, the DC origin within it and
         // the visible region in DC device coordinates (client area minus clipped children).
         acquireWindowDC({ surface, origin = [0, 0], visible }) {
             return createDc(false, { surface, origin: [...origin], visible: visible.map(rect => [...rect]) });

@@ -1,6 +1,6 @@
 import { runGdiStage } from "./gdi-stage.mjs";
 
-// Stage 380 (issue #330, lane D of #329, decision 0112): the GDI device context model and object
+// Stage 380 (issue #330, lane D of #329, decision 0116): the GDI device context model and object
 // lifetime, compared between the x86 CLR on Windows and the browser host in Edge.
 await runGdiStage({
     stage: "stage-380-gdi-device-contexts",

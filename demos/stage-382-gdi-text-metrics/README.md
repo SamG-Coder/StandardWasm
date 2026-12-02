@@ -19,4 +19,4 @@ Browsers expose only unhinted fractional advances, which differ from GDI at thes
 therefore reads `demos/stage-74-executable-entry/gdi-font-metrics.json`, a Windows-captured
 snapshot that `dotnet run --project tools/GdiFontMetrics -- <file>` regenerates. Fonts outside
 the snapshot fall back to rounded browser measurement and are reported as approximations
-(decision 0112).
+(decision 0116).

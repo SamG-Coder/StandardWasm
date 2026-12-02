@@ -1,6 +1,6 @@
 import { runGdiStage } from "../stage-380-gdi-device-contexts/gdi-stage.mjs";
 
-// Stage 382 (issue #330, lane D of #329, decision 0112): GDI text metrics and extents for the
+// Stage 382 (issue #330, lane D of #329, decision 0116): GDI text metrics and extents for the
 // WinForms faces, compared exactly between Windows and Edge through the metrics snapshot.
 await runGdiStage({
     stage: "stage-382-gdi-text-metrics",

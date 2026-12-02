@@ -6,7 +6,7 @@ runtime and Microsoft Edge, after `npm test` has built the self-hosted compiler.
 
 The fixture is an ordinary .NET Standard 2.0 library whose `[DllImport]`s call gdi32 and user32.
 On the x86 CLR they reach the real Windows GDI, and every kernel's result is the oracle. In Edge,
-the same DLL runs through the browser host's `gdi-host.mjs` registry (decision 0112) and must
+the same DLL runs through the browser host's `gdi-host.mjs` registry (decision 0116) and must
 return identical values. The kernels cover:
 
 - a memory DC's type and default objects, and the stock objects' identities
