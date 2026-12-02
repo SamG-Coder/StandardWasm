@@ -11,6 +11,7 @@ import { createGdiHost } from "./gdi-host.mjs";
 import { createPresenterSource } from "./presenter.mjs";
 import { createWindowManagerAdapter } from "./window-adapter.mjs";
 import { createGdiplusHost } from "./gdiplus-host.mjs";
+import { createIconHost } from "./icon-host.mjs";
 import { createUxThemeHost } from "./uxtheme-host.mjs";
 
 export const resourceImportModule = "standardwasm:resources";
@@ -275,7 +276,10 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
                 presenter.flush();
             });
         }
-        Object.assign(registry, createGdiplusHost({ gdi }).registry); // lane D2, decision 0135
+        // Lane D2: icons (decision 0139), and GDI+ (decision 0135) over them.
+        const icons = createIconHost({ gdi });
+        Object.assign(registry, icons.registry);
+        Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.
         Object.assign(registry, createUxThemeHost({ gdi, appThemed: platform?.visualStyles !== false,
             dpi: platform?.displayCapabilities?.[88] ?? 96 }).registry);
