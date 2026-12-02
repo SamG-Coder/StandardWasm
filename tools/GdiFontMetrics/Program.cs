@@ -42,7 +42,19 @@ foreach (int height in heights)
         foreach (int width in buffer) widths.Add(checked((byte)width));
     }
     versions.TryAdd(face, Native.FontVersion(dc));
-    fonts.Add(new { face, weight, italic, height, textMetric = Convert.ToBase64String(metrics), advances = Convert.ToBase64String(widths.ToArray()) });
+    // DrawText applies kerning pairs (TextOutW and GetTextExtentPoint32W do not): uint16 first,
+    // uint16 second, int8 amount, for printable ASCII pairs with a non-zero amount. The host
+    // reports DrawText on other pairs as outside the snapshot rather than guessing.
+    var kerning = new List<byte>();
+    foreach (var (first, second, amount) in Native.KerningPairs(dc))
+    {
+        if (amount == 0 || first < 0x20 || first > 0x7e || second < 0x20 || second > 0x7e) continue;
+        kerning.AddRange(BitConverter.GetBytes((ushort)first));
+        kerning.AddRange(BitConverter.GetBytes((ushort)second));
+        kerning.Add((byte)checked((sbyte)amount));
+    }
+    fonts.Add(new { face, weight, italic, height, textMetric = Convert.ToBase64String(metrics), advances = Convert.ToBase64String(widths.ToArray()),
+        kerning = Convert.ToBase64String(kerning.ToArray()) });
     Native.SelectObject(dc, previous);
     Native.DeleteObject(font);
 }
@@ -52,7 +64,8 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
     source = "tools/GdiFontMetrics",
     windows = Environment.OSVersion.Version.ToString(),
     fontVersions = versions,
-    // TEXTMETRICW (x86 layout, 60 bytes) is stored verbatim; advances are GetCharWidth32W bytes in range order.
+    // TEXTMETRICW (x86 layout, 60 bytes) is stored verbatim; advances are GetCharWidth32W bytes in range order;
+    // kerning is GetKerningPairsW as (uint16 first, uint16 second, int8 amount) records.
     ranges, fonts
 }, new JsonSerializerOptions { WriteIndented = true }) + "\n");
 Console.WriteLine("Wrote " + fonts.Count + " font metric records to " + args[0]);
@@ -74,6 +87,7 @@ static unsafe class Native
     [DllImport("gdi32")] public static extern int DeleteObject(IntPtr value);
     [DllImport("gdi32")] public static extern int GetTextMetricsW(IntPtr dc, byte[] metric);
     [DllImport("gdi32")] public static extern int GetCharWidth32W(IntPtr dc, uint first, uint last, int[] widths);
+    [DllImport("gdi32")] static extern int GetKerningPairsW(IntPtr dc, int count, int* pairs);
     [DllImport("gdi32", CharSet = CharSet.Unicode)] static extern int GetTextFaceW(IntPtr dc, int count, char[] face);
     [DllImport("gdi32")] static extern uint GetFontData(IntPtr dc, uint table, uint offset, byte[]? buffer, uint length);
 
@@ -82,6 +96,17 @@ static unsafe class Native
     {
         var font = new LogFont { Height = height, Weight = weight, Italic = (byte)italic, Charset = 1, FaceName = face };
         return CreateFontIndirectW(ref font);
+    }
+
+    // KERNINGPAIR: WORD wFirst, WORD wSecond, int iKernAmount (8 bytes).
+    public static List<(int First, int Second, int Amount)> KerningPairs(IntPtr dc)
+    {
+        int count = GetKerningPairsW(dc, 0, null);
+        int* pairs = stackalloc int[Math.Max(1, count * 2)];
+        count = GetKerningPairsW(dc, count, pairs);
+        var result = new List<(int, int, int)>();
+        for (int i = 0; i < count; i++) result.Add((pairs[2 * i] & 0xffff, (pairs[2 * i] >> 16) & 0xffff, pairs[2 * i + 1]));
+        return result;
     }
 
     public static string Face(IntPtr dc)
