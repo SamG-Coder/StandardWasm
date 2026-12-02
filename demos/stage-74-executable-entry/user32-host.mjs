@@ -1,4 +1,6 @@
+import { createWindowGeometry } from "./window-geometry.mjs";
 import { threadMessageQueue, writeMessage } from "./window-messages.mjs";
+import { createDefaultWindowProcedure } from "./window-state.mjs";
 
 // Stage 370 (#329 lane C, decision 0107): user32 entries reached through the typed native import
 // table (decision 0083). The keys are "user32!<entry>". Each function receives the shared
@@ -83,7 +85,18 @@ export function createUser32Registry(windows) {
     }
     getMessageW.suspending = true;
 
+    const geometry = createWindowGeometry(windows);
+    let creationDefaults;
     return {
+        ...geometry.entries,
+        // Geometry and destruction messages first, then the Stage 201 creation defaults, which
+        // diagnose any other message.
+        "user32!DefWindowProcW"(state, hwnd, message, wParam, lParam) {
+            const handled = geometry.defaultGeometryMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
+            if (handled !== undefined) return handled;
+            creationDefaults ??= createDefaultWindowProcedure(state.memory, windows);
+            return creationDefaults(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
+        },
         "user32!GetMessageW": getMessageW,
         "user32!TranslateMessage"(state, pointer) {
             const { hwnd, message, lParam, wParam } = readMessage(state, pointer);

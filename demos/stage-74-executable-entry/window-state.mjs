@@ -138,6 +138,18 @@ export function createWindowState() {
             }
             return false;
         },
+        // WS_CHILD windows of parent in creation order, which is the order DestroyWindow
+        // visits siblings in the Stage 371 oracle.
+        childWindows(parent) {
+            parent >>>= 0;
+            const children = [];
+            for (const [handle, window] of windows)
+                if ((window.style & childStyle) !== 0 && (window.attributes.parent >>> 0) === parent) children.push(handle);
+            return children;
+        },
+        getWindowAttributes(handle) {
+            return windows.get(handle >>> 0)?.attributes;
+        },
         hasChildWindows(parent) {
             parent >>>= 0;
             for (const window of windows.values())
