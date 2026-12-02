@@ -243,7 +243,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         (platform?.win32Desktop === true || typeof platform?.configureNativeLibraries === "function");
     if (wantsNativeIndirect || wantsNativeSymbol || requestedLibrary || requestedCallbacks.size) {
         dynamicLibraries = createDynamicLibraryHost(errors);
-        // Only the guest's own retain imports mint managed callback tokens (decision 0127).
+        // Only the guest's own retain imports mint managed callback tokens (decision 0130).
         const { invoke, invokeScoped, hasTarget, retainCallback, ...registry } = dynamicLibraries;
         if (requestedCallbacks.size) imports[callbackImportModule] = createCallbackImports(requestedCallbacks, retainCallback);
         platform?.configureNativeLibraries?.({ memory, errors, ...registry });

@@ -1,4 +1,4 @@
-// Decision 0127: managed delegates converted by Marshal.GetFunctionPointerForDelegate<TDelegate>.
+// Decision 0130: managed delegates converted by Marshal.GetFunctionPointerForDelegate<TDelegate>.
 //
 // The guest imports standardwasm:callbacks/retain:<result>(<words>) with the Wasm type
 // (anyref delegate, funcref entry) -> i32. The entry is (delegate, word...) -> word: it invokes the
@@ -9,7 +9,7 @@
 //
 // Lifetime: the CLR only requires the caller to keep the delegate alive while native code may call
 // the pointer. The host holds every retained delegate until the launch ends and never frees a
-// token. That is the documented deviation of decision 0127; a launch that converts an unbounded
+// token. That is the documented deviation of decision 0130; a launch that converts an unbounded
 // number of distinct delegates grows without bound.
 //
 // Reentrancy: the host calls an entry only synchronously, inside the import that is delivering the

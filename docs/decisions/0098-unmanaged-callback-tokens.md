@@ -67,7 +67,7 @@ diagnostic. The Stage 361 fixture checks this with a cdecl declaration.
   (a `webgpu.h` request callback, for instance) would have to enter through the
   decision 0057 export-entry wrapper. That retention is not implemented. A
   consumer that needs it must add the wrapper and a fixture first.
-  [Decision 0127](0127-retained-delegate-callbacks.md) adds launch-retained tokens for managed
+  [Decision 0130](0130-retained-delegate-callbacks.md) adds launch-retained tokens for managed
   delegates (`Marshal.GetFunctionPointerForDelegate`), still called only synchronously inside an
   import. Host-initiated asynchronous calls still need the wrapper.
 
