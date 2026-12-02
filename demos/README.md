@@ -383,7 +383,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [378 · Addresses of int64 locals](stage-378-wide-frame-addresses/README.md) | `npm run demo -- stage-378-wide-frame-addresses` | Pass `&longLocal` / `&ulongLocal` as pointers through an eight-byte native frame word (#342), matching the x86 CLR in Node and Edge |
 | [379 · Field stores into address-taken struct locals](stage-379-frame-struct-field-stores/README.md) | `npm run demo -- stage-379-frame-struct-field-stores` | Write `s.F = value` into a struct local whose address escapes, through its native frame slot (#343), matching the x86 CLR in Node and Edge |
 | [430 · CoreLib vectors as sized layouts](stage-430-core-vector-layouts/README.md) | `npm run demo -- stage-430-core-vector-layouts` | Store Vector64/128/256 fields as proven sized layouts (decision 0109) and call a private protected generic base constructor, matching the x86 CLR in Node and Edge; SIMD operations stay diagnosed |
-| [441 · Parameter addresses](stage-441-parameter-addresses/README.md) | `npm run demo -- stage-441-parameter-addresses` | Take `&param` of int, long and struct parameters and read and write through it (#317), matching the x86 CLR in Edge |
+| [471 · Parameter addresses](stage-471-parameter-addresses/README.md) | `npm run demo -- stage-471-parameter-addresses` | Take `&param` of int, long and struct parameters and read and write through it (#317), matching the x86 CLR in Edge |
 
 ## Adding a stage
 

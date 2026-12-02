@@ -1,6 +1,6 @@
-# Stage 441 · Parameter addresses
+# Stage 471 · Parameter addresses
 
-Run `npm run demo -- stage-441-parameter-addresses` on Windows with the .NET 10 SDK, the x86 .NET 10
+Run `npm run demo -- stage-471-parameter-addresses` on Windows with the .NET 10 SDK, the x86 .NET 10
 runtime and Microsoft Edge. Pass `--release` to also compare Node. The runner reads
 `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
 
