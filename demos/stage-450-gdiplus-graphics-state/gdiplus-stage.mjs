@@ -27,9 +27,11 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 //
 // extensions lists GDI+ host extension modules in demos/stage-74-executable-entry (file name and
 // export, for example { file: "gdiplus-text.mjs", export: "createGdiplusText" }). They are passed
-// to createGdiplusHost({ extensions }). assets lists the further host files they import.
+// to createGdiplusHost({ extensions }). registries lists other host modules whose export returns
+// { registry } (decision 0083 entries of other DLLs, such as memory-streams.mjs's shlwapi entry),
+// merged into each kernel's imports. assets lists the further host files they import.
 export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExpected = {}, tolerances = {}, summary,
-    extensions = [], assets = [] }) {
+    extensions = [], registries = [], assets = [] }) {
     const stageDirectory = join(root, "demos", stage);
     const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
     if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
@@ -69,7 +71,8 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         // icon-host reads module resources with the Stage 73 PE reader.
         "/stage-73-executable-intake/loader/pe.mjs": join(root, "demos", "stage-73-executable-intake", "loader", "pe.mjs")
     };
-    for (const file of [...extensions.map(extension => extension.file), ...assets]) modules["/host/" + file] = join(hostDirectory, file);
+    for (const file of [...extensions.map(extension => extension.file), ...registries.map(registry => registry.file), ...assets])
+        modules["/host/" + file] = join(hostDirectory, file);
     for (const name of [...Object.keys(browserExpected), ...Object.keys(tolerances)])
         assert.ok(oracle.cases.some(test => test.name === name), "the stage names an unknown kernel " + name);
     const browser = await chromium.launch({ channel: "msedge" });
@@ -83,7 +86,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
             return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
         });
         await page.goto("http://127.0.0.1/");
-        const results = await page.evaluate(async ({ cases, count, tolerant, extensionModules, assemblyFile }) => {
+        const results = await page.evaluate(async ({ cases, count, tolerant, extensionModules, registryModules, assemblyFile }) => {
             const native = await import("/native-imports.mjs");
             const { createGdiHost } = await import("/host/gdi-host.mjs");
             const { createGdiplusHost } = await import("/host/gdiplus-host.mjs");
@@ -92,6 +95,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
             // Lane C3's system cursors (decision 0126); the window state only keys its cursor state.
             const { createCursorRegistry } = await import("/host/window-cursor.mjs");
             const extensions = await Promise.all(extensionModules.map(async ({ file, export: name }) => (await import("/host/" + file))[name]));
+            const registryFactories = await Promise.all(registryModules.map(async ({ file, export: name }) => (await import("/host/" + file))[name]));
             const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
             const { instance: { exports: build } } = await WebAssembly.instantiate(bytes[0]);
             const capacity = 1 << 22;
@@ -142,7 +146,8 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                 const gdiplus = createGdiplusHost({ gdi, extensions, iconImage: icons.iconImage });
                 const memory = new WebAssembly.Memory({ initial: 1 });
                 const state = { system: 0, pinvoke: 0, memory };
-                const imports = native.nativeImports(module, { ...native.windowsScalars, ...modules, ...createCursorRegistry({}), ...gdi.registry, ...icons.registry,
+                const others = Object.assign({}, ...registryFactories.map(create => create().registry));
+                const imports = native.nativeImports(module, { ...native.windowsScalars, ...modules, ...others, ...createCursorRegistry({}), ...gdi.registry, ...icons.registry,
                     ...gdiplus.registry }, state);
                 if (WebAssembly.Module.imports(module).some(entry => entry.module === "standardwasm:resources" && entry.name === "memory"))
                     imports["standardwasm:resources"] = { memory };
@@ -154,7 +159,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                     pixels: (value === test.expected && !tolerant.includes(test.name)) || !pixels ? undefined : { width: pixels.width, height: pixels.height, pixels: Array.from(pixels.pixels) } });
             }
             return results;
-        }, { cases, count: files.length, tolerant: Object.keys(tolerances), extensionModules: extensions, assemblyFile });
+        }, { cases, count: files.length, tolerant: Object.keys(tolerances), extensionModules: extensions, registryModules: registries, assemblyFile });
 
         const failures = [];
         for (const [index, result] of results.entries()) {
