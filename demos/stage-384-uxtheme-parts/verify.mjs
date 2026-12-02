@@ -10,10 +10,7 @@ await runGdiStage({
     browserExpected: {
         // The oracle is a console process without a Common Controls 6 activation context (FALSE);
         // the browser launch models the context EnableVisualStyles creates (TRUE), decision 0121.
-        AppThemed: "1",
-        // DrawThemeParentBackground needs the parent window's painting (lane C): a located
-        // EntryPointNotFoundException.
-        ParentBackground: "-9"
+        AppThemed: "1"
     },
     summary: "push buttons in six states and nine-grid sizes, check boxes and radio buttons in every state at, above " +
         "and below true size, tiled group box frames, clip rectangles, clip regions and origins, and theme queries"
