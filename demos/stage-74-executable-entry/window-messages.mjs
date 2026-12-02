@@ -56,6 +56,11 @@ function integerMessageName(name) {
 
 const quitMessage = 0x0012; // WM_QUIT
 const timerMessage = 0x0113; // WM_TIMER
+// QS_* bits (GetQueueStatus, PM_QS_* >> 16, MsgWaitForMultipleObjectsEx wake masks).
+const queuePosted = 0x08, queueTimer = 0x10, queuePaint = 0x20, queueSent = 0x40, queueAllPosted = 0x100;
+// Stage 446 oracle: a PM_QS_HOTKEY filter returns posted messages, so QS_POSTMESSAGE, QS_HOTKEY and
+// QS_TIMER each admit the posted group (PM_QS_POSTMESSAGE is all three).
+const postedGroup = 0x98;
 const queues = new WeakMap();
 
 // The launch's one GUI thread queue (Stage 315, 326, 370). The Stage 74 win32 imports and the
@@ -85,6 +90,16 @@ function createQueue(windows) {
     // The window-paint source. It is consulted only after no posted message or quit request
     // is eligible, because Windows synthesizes WM_PAINT on demand.
     let nextPaint = () => 0;
+    let paintPending = () => false;
+    // Stage 446: the QS_* change bits, the input types that arrived since a call last checked the
+    // queue (GetQueueStatus's low word). WaitMessage and MsgWaitForMultipleObjectsEx wake on these.
+    // The Windows oracle fixes who clears them: PeekMessage and GetMessage clear every bit, with any
+    // filter, except QS_ALLPOSTMESSAGE, which only an unfiltered call clears; GetQueueStatus clears
+    // the bits it is asked about; the two waits clear nothing. Timers and paint have no arrival
+    // event, so a timer sets QS_TIMER once when it comes due (again after each re-arm), and paint
+    // sets QS_PAINT when the first update region appears.
+    let changed = 0;
+    let paintSeen = false;
     // Stage 440: the cursor position in screen coordinates, which each queued message records as
     // its MSG.pt, and the position of the last message retrieved (GetMessagePos).
     const cursor = [0, 0];
@@ -100,6 +115,32 @@ function createQueue(windows) {
                 if (entry.hwnd === 0 || windows.hasWindow(entry.hwnd)) list[live++] = entry;
             list.length = live;
         }
+    }
+
+    function refreshChanges() {
+        const now = performance.now();
+        for (const timer of timers)
+            if (!timer.announced && timer.due <= now && (timer.hwnd === 0 || windows.hasWindow(timer.hwnd))) {
+                timer.announced = true;
+                changed |= queueTimer;
+            }
+        const painting = paintPending();
+        if (painting && !paintSeen) changed |= queuePaint;
+        paintSeen = painting;
+    }
+
+    // GetQueueStatus's high word: the types in the queue now. Posts and WM_QUIT are QS_POSTMESSAGE
+    // and QS_ALLPOSTMESSAGE; keyboard and mouse input carry their own bits. An activation change
+    // from the browser (status 0xffff, window-activation.mjs) sends messages when it runs, so it
+    // counts as QS_SENDMESSAGE.
+    function wakeBits() {
+        pruneDestroyedTargets();
+        let bits = messages.length !== 0 || quitCode !== null ? queuePosted | queueAllPosted : 0;
+        for (const entry of inputs) bits |= entry.status === 0xffff ? queueSent : entry.status;
+        const now = performance.now();
+        if (timers.some(timer => timer.due <= now && (timer.hwnd === 0 || windows.hasWindow(timer.hwnd)))) bits |= queueTimer;
+        if (paintPending()) bits |= queuePaint;
+        return bits;
     }
 
     function wake() {
@@ -139,8 +180,41 @@ function createQueue(windows) {
     }
 
     return {
-        setPaintSource(source) {
+        setPaintSource(source, pending = () => false) {
             nextPaint = source;
+            paintPending = pending;
+        },
+        // Stage 446: PeekMessage or GetMessage checked the queue with these filters.
+        checked(filter, minimum, maximum, queueStatus) {
+            refreshChanges();
+            const unfiltered = filter === 0 && minimum === 0 && maximum === 0 && queueStatus === 0;
+            changed = unfiltered ? 0 : changed & queueAllPosted;
+        },
+        // GetQueueStatus. When QS_POSTMESSAGE is asked for, the oracle reports no QS_ALLPOSTMESSAGE.
+        queueStatus(flags) {
+            refreshChanges();
+            const reported = (flags & queuePosted) !== 0 ? flags & ~queueAllPosted : flags;
+            const result = ((wakeBits() & reported) << 16 | (changed & reported)) >>> 0;
+            changed &= ~flags;
+            return result;
+        },
+        // Whether input of the mask's types is new, or with MWMO_INPUTAVAILABLE merely queued.
+        inputReady(mask, available) {
+            refreshChanges();
+            return ((changed | (available ? wakeBits() : 0)) & mask) !== 0;
+        },
+        // Resolves on the next arrival or when the next timer comes due that has not set QS_TIMER
+        // yet. The caller re-checks.
+        nextChange() {
+            const now = performance.now();
+            let due = Infinity;
+            for (const timer of timers)
+                if (!timer.announced && (timer.hwnd === 0 || windows.hasWindow(timer.hwnd))) due = Math.min(due, timer.due);
+            if (due === Infinity) return this.nextArrival();
+            let timeout;
+            return Promise.race([this.nextArrival(),
+                new Promise(resolve => { timeout = setTimeout(resolve, Math.ceil(Math.max(0, due - now))); })])
+                .finally(() => clearTimeout(timeout));
         },
         // Returns false when the per-queue post quota is exhausted (ERROR_NOT_ENOUGH_QUOTA).
         post(hwnd, message, wParam, lParam) {
@@ -148,6 +222,7 @@ function createQueue(windows) {
             if (messages.length === maximumPostedMessages) return false;
             messages.push({ hwnd: hwnd >>> 0, message: message >>> 0, wParam: wParam >>> 0, lParam: lParam | 0,
                 time: performance.now() >>> 0, pt: cursor.slice() });
+            changed |= queuePosted | queueAllPosted;
             wake();
             return true;
         },
@@ -158,6 +233,7 @@ function createQueue(windows) {
             pruneDestroyedTargets();
             inputs.push({ hwnd: hwnd >>> 0, message: message >>> 0, wParam: wParam >>> 0, lParam: lParam | 0,
                 time: performance.now() >>> 0, pt: cursor.slice(), retrieved, status: 0x01 });
+            changed |= 0x01;
             wake();
         },
         // Stage 440 (decision 0126): raw mouse input. The target window, message and coordinates
@@ -174,6 +250,7 @@ function createQueue(windows) {
             const record = { hwnd: 0, message: 0, wParam: 0, lParam: 0, pt: entry.pt.slice(), ...entry };
             if (entry.coalesce && last?.coalesce && !last.resolved) inputs[inputs.length - 1] = record;
             else inputs.push(record);
+            changed |= record.status === 0xffff ? queueSent : record.status;
             wake();
         },
         // The cursor position later posts record (mouse-input.mjs moves it).
@@ -190,6 +267,7 @@ function createQueue(windows) {
         // PostQuitMessage sets a flag rather than posting. A later request replaces the exit code.
         quit(code) {
             quitCode = code | 0;
+            changed |= queuePosted | queueAllPosted;
             wake();
         },
         // The next message a PeekMessageW/GetMessageW with these filters retrieves, or null.
@@ -200,7 +278,7 @@ function createQueue(windows) {
         // the quit request but never a WM_PAINT, which stays until the window is validated.
         take(filter, minimum, maximum, queueStatus, remove) {
             const threadOnly = filter === 0xffffffff;
-            const postedEligible = queueStatus === 0 || (queueStatus & 0x08) !== 0; // QS_POSTMESSAGE
+            const postedEligible = queueStatus === 0 || (queueStatus & postedGroup) !== 0;
             pruneDestroyedTargets();
             const allMessages = minimum === 0 && maximum === 0;
             // A thread post of WM_QUIT follows the range filter like any other post.
@@ -230,13 +308,16 @@ function createQueue(windows) {
                 return { hwnd: paintTarget, message: 0x000f, wParam: 0, lParam: 0, time: performance.now() >>> 0, pt: cursor.slice() };
             // The Windows oracle returns timers for QS_POSTMESSAGE as well as QS_TIMER, and never
             // returns a thread timer for the thread-only (-1) filter.
-            if (queueStatus !== 0 && (queueStatus & 0x18) === 0) return null;
+            if (queueStatus !== 0 && (queueStatus & postedGroup) === 0) return null;
             if (!(allMessages || (timerMessage >= minimum && timerMessage <= maximum)) || threadOnly) return null;
             const now = performance.now();
             const timer = timers.find(entry => entry.due <= now && (entry.hwnd === 0 || windows.hasWindow(entry.hwnd)) &&
                 (filter === 0 || entry.hwnd === filter || windows.isWindowChild(filter, entry.hwnd)));
             if (!timer) return null;
-            if (remove) timer.due = now + timer.period;
+            if (remove) {
+                timer.due = now + timer.period;
+                timer.announced = false;
+            }
             return { hwnd: timer.hwnd, message: timerMessage, wParam: timer.id, lParam: 0, time: now >>> 0, pt: cursor.slice() };
         },
         // SetTimer without a TIMERPROC. A window timer keeps its ID; a thread timer (null HWND)
@@ -288,9 +369,9 @@ export function writeMessage(memory, pointer, { hwnd, message, wParam, lParam, t
 }
 
 // nextPaint is the window-paint source; see threadMessageQueue.
-export function createThreadMessageQueue(memory, windows, setError, nextPaint = () => 0) {
+export function createThreadMessageQueue(memory, windows, setError, nextPaint = () => 0, paintPending = () => false) {
     const queue = threadMessageQueue(windows);
-    queue.setPaintSource(nextPaint);
+    queue.setPaintSource(nextPaint, paintPending);
 
     function fail(error) {
         setError(error);
@@ -323,6 +404,7 @@ export function createThreadMessageQueue(memory, windows, setError, nextPaint = 
                 if (!queue.take(filter, minimum >>> 0, maximum >>> 0, flags >>> 16, false)) return 0;
                 return fail(998); // ERROR_NOACCESS
             }
+            queue.checked(filter, minimum >>> 0, maximum >>> 0, flags >>> 16);
             const entry = queue.take(filter, minimum >>> 0, maximum >>> 0, flags >>> 16, (flags & 1) !== 0); // PM_REMOVE
             if (!entry) return 0;
             writeMessage(memory, at, entry);
