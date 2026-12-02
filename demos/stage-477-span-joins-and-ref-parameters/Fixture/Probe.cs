@@ -8,6 +8,7 @@ namespace CalendarShapes;
 // - CalendarData.LoadCalendarDataFromSystemCore: `NormalizeCalendarId(ref calendarId, ref
 //   localeName)` passes managed references to its own parameters.
 public enum CalendarId : ushort { Gregorian = 1, Japan = 3, Taiwan = 4 }
+public enum Offset : short { Back = -300, None = 0, Forward = 250 }
 
 public static class Probe
 {
@@ -54,6 +55,28 @@ public static class Probe
     }
 
     public static int RefParameterString() => Build("x").Length * 100 + Build("long").Length;
+
+    // Signed 16-bit references: a short parameter and a short enum parameter, written through
+    // `ref` in a callee and read back with sign extension.
+    private static void Shift(ref short value, ref Offset offset) { value -= 1000; offset = Offset.Back; }
+
+    private static int SignedPair(short value, Offset offset)
+    {
+        Shift(ref value, ref offset);
+        return value * 1000 + (int)offset;
+    }
+
+    public static int SignedShortRefs() => SignedPair(200, Offset.Forward);
+
+    private static void Bump(ref ushort value) => value += 10;
+
+    public static int UnsignedShortLocal()
+    {
+        ushort counter = 65530;
+        Bump(ref counter);
+        Bump(ref counter);
+        return counter;
+    }
 
     // CoreLib's own DateTime.DateToTicks.
     public static int CoreLibTicks() => (int)(new DateTime(2024, 3, 1).Ticks / 864000000000L);
