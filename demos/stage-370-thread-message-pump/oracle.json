@@ -1,0 +1,1434 @@
+{
+ "fixtureSources": "a3c4cdcd826eaab332893631eea4f32c8654edd0cae90dc0c51ffca625f68fa4",
+ "clr": "10.0.10",
+ "operations": [
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 5,
+   "lParam": 50,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post-thread",
+   "msg": 32769,
+   "wParam": 6,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "B",
+   "msg": 32770,
+   "wParam": 10,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 256,
+   "wParam": 65,
+   "lParam": 1966081,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32771,
+   "wParam": 9,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "A",
+     "msg": 32769,
+     "wParam": 5,
+     "lParam": 50
+    }
+   }
+  },
+  {
+   "kind": "translate",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 11,
+    "error": 789
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "zero",
+     "msg": 32769,
+     "wParam": 6,
+     "lParam": -100
+    }
+   }
+  },
+  {
+   "kind": "translate",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "B",
+     "msg": 32770,
+     "wParam": 10,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "translate",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 123,
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "A",
+     "msg": 256,
+     "wParam": 65,
+     "lParam": 1966081
+    }
+   }
+  },
+  {
+   "kind": "translate",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "A",
+     "msg": 32771,
+     "wParam": 9,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "translate",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 7,
+    "error": 0
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "A",
+     "msg": 258,
+     "wParam": 97,
+     "lParam": 1966081
+    }
+   }
+  },
+  {
+   "kind": "translate",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "A",
+     "msg": 32769,
+     "wParam": 9,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "translate",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 19,
+    "error": 789
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "log",
+   "expected": [
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 5,
+     "lParam": 50
+    },
+    {
+     "window": "B",
+     "msg": 32770,
+     "wParam": 10,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 11,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 256,
+     "wParam": 65,
+     "lParam": 1966081
+    },
+    {
+     "window": "A",
+     "msg": 32771,
+     "wParam": 9,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 258,
+     "wParam": 97,
+     "lParam": 1966081
+    },
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 9,
+     "lParam": 0
+    }
+   ]
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 257,
+   "wParam": 65,
+   "lParam": -1071775743,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 256,
+   "wParam": 112,
+   "lParam": 3866625,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 260,
+   "wParam": 65,
+   "lParam": 538836993,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 256,
+   "wParam": 13,
+   "lParam": 1835009,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 256,
+   "wParam": 55,
+   "lParam": 524289,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 256,
+   "wParam": 32,
+   "lParam": 3735553,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 256,
+   "wParam": 8,
+   "lParam": 917505,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 256,
+   "wParam": 27,
+   "lParam": 65537,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 256,
+   "wParam": 9,
+   "lParam": 983041,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 65,
+   "lParam": 0,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "translate",
+   "target": "zero",
+   "msg": 256,
+   "wParam": 90,
+   "lParam": 2883585,
+   "expected": {
+    "result": 0
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 262,
+     "wParam": 97,
+     "lParam": 538836993
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 258,
+     "wParam": 13,
+     "lParam": 1835009
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 258,
+     "wParam": 55,
+     "lParam": 524289
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 258,
+     "wParam": 32,
+     "lParam": 3735553
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 258,
+     "wParam": 8,
+     "lParam": 917505
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 258,
+     "wParam": 27,
+     "lParam": 65537
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 258,
+     "wParam": 9,
+     "lParam": 983041
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "send",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 20,
+   "lParam": 0,
+   "words": false,
+   "expected": {
+    "result": 41,
+    "error": 0
+   }
+  },
+  {
+   "kind": "send",
+   "target": "B",
+   "msg": 32770,
+   "wParam": 30,
+   "lParam": 0,
+   "words": false,
+   "expected": {
+    "result": 163,
+    "error": 0
+   }
+  },
+  {
+   "kind": "send",
+   "target": "A",
+   "msg": 32774,
+   "wParam": 3,
+   "lParam": 4,
+   "words": true,
+   "expected": {
+    "result": 7,
+    "error": 789
+   }
+  },
+  {
+   "kind": "send",
+   "target": "invalid",
+   "msg": 32769,
+   "wParam": 1,
+   "lParam": 0,
+   "words": false,
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "send",
+   "target": "zero",
+   "msg": 32769,
+   "wParam": 1,
+   "lParam": 0,
+   "words": false,
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": "invalid",
+   "msg": 32769,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 1400
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": "zero",
+   "msg": 32769,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 0,
+    "error": 789
+   }
+  },
+  {
+   "kind": "log",
+   "expected": [
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 20,
+     "lParam": 0
+    },
+    {
+     "window": "B",
+     "msg": 32770,
+     "wParam": 30,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 31,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 32774,
+     "wParam": 3,
+     "lParam": 4
+    },
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 3,
+     "lParam": 4
+    }
+   ]
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "B",
+   "msg": 32773,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 2,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "A",
+     "msg": 32769,
+     "wParam": 1,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 3,
+    "error": 789
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "B",
+     "msg": 32773,
+     "wParam": 0,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 1,
+    "error": 0
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "log",
+   "expected": [
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 1,
+     "lParam": 0
+    },
+    {
+     "window": "B",
+     "msg": 32773,
+     "wParam": 0,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 2,
+     "lParam": 0
+    }
+   ]
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "B",
+   "msg": 32769,
+   "wParam": 2,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post-thread",
+   "msg": 32769,
+   "wParam": 3,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "B",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "B",
+     "msg": 32769,
+     "wParam": 2,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "thread",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "zero",
+     "msg": 32769,
+     "wParam": 3,
+     "lParam": -100
+    }
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 32769,
+   "maximum": 32769,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "message": {
+     "target": "A",
+     "msg": 32769,
+     "wParam": 1,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "get",
+   "filter": "invalid",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": -1,
+    "error": 1400,
+    "message": {
+     "target": "zero",
+     "msg": 0,
+     "wParam": 0,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 4,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "quit",
+   "code": 3
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 32769,
+     "wParam": 4,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "B",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 32775,
+   "maximum": 32775,
+   "flags": 0,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 2097153,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 32769,
+     "wParam": 4,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "B",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "zero",
+     "msg": 18,
+     "wParam": 3,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "thread",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "zero",
+     "msg": 18,
+     "wParam": 3,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 32775,
+   "maximum": 32775,
+   "flags": 0,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "zero",
+     "msg": 18,
+     "wParam": 3,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 2097153,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "zero",
+     "msg": 18,
+     "wParam": 3,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "quit",
+   "code": 5
+  },
+  {
+   "kind": "quit",
+   "code": 6
+  },
+  {
+   "kind": "get",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "expected": {
+    "result": 0,
+    "error": 0,
+    "message": {
+     "target": "zero",
+     "msg": 18,
+     "wParam": 6,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 1,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 256,
+   "wParam": 66,
+   "lParam": 3145729,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "B",
+   "msg": 32771,
+   "wParam": 2,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "A",
+   "msg": 32772,
+   "wParam": 42,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "post",
+   "target": "B",
+   "msg": 32769,
+   "wParam": 99,
+   "lParam": 0,
+   "expected": {
+    "result": 1
+   }
+  },
+  {
+   "kind": "pump",
+   "expected": {
+    "result": 7,
+    "message": {
+     "target": "zero",
+     "msg": 18,
+     "wParam": 42,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "peek",
+   "filter": "zero",
+   "minimum": 0,
+   "maximum": 0,
+   "flags": 1,
+   "expected": {
+    "result": 0,
+    "message": {
+     "target": "unknown",
+     "msg": 65535,
+     "wParam": 65535,
+     "lParam": -1
+    }
+   }
+  },
+  {
+   "kind": "log",
+   "expected": [
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 1,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 256,
+     "wParam": 66,
+     "lParam": 3145729
+    },
+    {
+     "window": "B",
+     "msg": 32771,
+     "wParam": 2,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 32772,
+     "wParam": 42,
+     "lParam": 0
+    },
+    {
+     "window": "B",
+     "msg": 32769,
+     "wParam": 99,
+     "lParam": 0
+    },
+    {
+     "window": "A",
+     "msg": 258,
+     "wParam": 98,
+     "lParam": 3145729
+    },
+    {
+     "window": "B",
+     "msg": 32769,
+     "wParam": 2,
+     "lParam": 0
+    }
+   ]
+  },
+  {
+   "kind": "wait",
+   "target": "A",
+   "msg": 32769,
+   "wParam": 77,
+   "expected": {
+    "result": 1,
+    "message": {
+     "target": "A",
+     "msg": 32769,
+     "wParam": 77,
+     "lParam": 0
+    }
+   }
+  },
+  {
+   "kind": "dispatch",
+   "target": null,
+   "msg": 0,
+   "wParam": 0,
+   "lParam": 0,
+   "expected": {
+    "result": 155,
+    "error": 789
+   }
+  },
+  {
+   "kind": "log",
+   "expected": [
+    {
+     "window": "A",
+     "msg": 32769,
+     "wParam": 77,
+     "lParam": 0
+    }
+   ]
+  },
+  {
+   "kind": "activate",
+   "target": "A",
+   "expected": {
+    "previous": "zero",
+    "error": 0
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "B",
+   "expected": {
+    "previous": "A",
+    "error": 0
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "B",
+   "expected": {
+    "previous": "B",
+    "error": 789
+   }
+  },
+  {
+   "kind": "activate",
+   "target": "invalid",
+   "expected": {
+    "previous": "zero",
+    "error": 1400
+   }
+  }
+ ]
+}
