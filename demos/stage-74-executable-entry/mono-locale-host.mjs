@@ -1,3 +1,5 @@
+import { createIcuSidecar } from "./icu-sidecar.mjs";
+
 export const monoLocaleModule = "native:libSystem.Globalization.Native";
 export const monoLocaleEntry = "GlobalizationNative_IsPredefinedLocale";
 
@@ -28,40 +30,22 @@ export function bindMonoLocale(memory, isPredefinedLocale) {
     };
 }
 
-// The sidecar links the stock .NET globalization PAL and ICU libraries. Its
-// memory and pinned ICU data are private to this provider.
+// The provider is a thin user of the shared ICU sidecar (icu-sidecar.mjs). The sidecar links the
+// stock .NET globalization PAL and ICU libraries; its memory and pinned ICU data are private to it.
 export function createMonoLocaleIcuProvider(module, icuData) {
     if (!(module instanceof WebAssembly.Module) || !(icuData instanceof Uint8Array) || !icuData.length)
         throw TypeError("Mono locale lookup requires a compiled ICU sidecar and its ICU data.");
-    let wasm;
-    const imports = {
-        env: { emscripten_notify_memory_growth() {} },
-        wasi_snapshot_preview1: {
-            proc_exit(code) { throw new WebAssembly.RuntimeError("ICU sidecar exited with " + code); },
-            environ_sizes_get(count, size) {
-                const view = new DataView(wasm.memory.buffer);
-                view.setUint32(count, 0, true);
-                view.setUint32(size, 0, true);
-                return 0;
-            },
-            environ_get() { return 0; }
-        }
-    };
-    wasm = new WebAssembly.Instance(module, imports).exports;
-    wasm._initialize();
-    const data = wasm.malloc(icuData.length) >>> 0;
-    const scratch = wasm.malloc(2 * (localeUnits + 1)) >>> 0;
-    if (!data || !scratch) throw new WebAssembly.RuntimeError("Unable to allocate ICU locale storage.");
-    new Uint8Array(wasm.memory.buffer, data, icuData.length).set(icuData);
-    if (wasm.installIcuData(data) !== 0) throw new WebAssembly.RuntimeError("ICU data initialization failed.");
+    const icu = createIcuSidecar(module, icuData);
+    const scratch = icu.alloc(2 * (localeUnits + 1));
+    if (!scratch) throw new WebAssembly.RuntimeError("Unable to allocate ICU locale storage.");
 
     return function (input) {
         if (!(input instanceof Uint16Array) || input.length > localeUnits)
             throw TypeError("ICU expects a bounded UTF-16 locale name.");
-        const view = new DataView(wasm.memory.buffer);
+        const view = new DataView(icu.memory.buffer);
         for (let index = 0; index < input.length; index++)
             view.setUint16(scratch + 2 * index, input[index], true);
         view.setUint16(scratch + 2 * input.length, 0, true);
-        return wasm[monoLocaleEntry](scratch);
+        return icu.call(monoLocaleEntry, scratch);
     };
 }

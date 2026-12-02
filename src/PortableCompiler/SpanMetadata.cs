@@ -206,9 +206,15 @@ namespace PortableCompiler
             int limit = heaps[0] + heaps[1];
             int size = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
             int at = cursor[0];
-            // static int IndexOf<T>(ReadOnlySpan<T>, T) or IndexOfAny<T>(ReadOnlySpan<T>, T, T).
+            // static int [Last]IndexOf<T>(ReadOnlySpan<T>, T), static int [Last]IndexOfAny<T>(ReadOnlySpan<T>, T, T),
+            // or static bool EndsWith<T>/StartsWith<T>(ReadOnlySpan<T>, T).
+            int direction = arity & SearchModes;
+            arity &= ~SearchModes;
+            int mode = direction >> 8;
+            uint result = mode == CharacterSpanSearchWasm.EndsWith || mode == CharacterSpanSearchWasm.StartsWith
+                ? 0x02000110u : 0x08000110u;
             if (size < 8 + 2 * arity || size > limit - at ||
-                U32(image, (uint)at) != (0x08000110u | (uint)arity << 16)) return 0;
+                U32(image, (uint)at) != (result | (uint)arity << 16)) return 0;
             cursor[0] = at + 4;
             int end = at + size;
             int span = SignatureReader.ReadSingleArgumentValue(image, cursor, end);
@@ -216,12 +222,22 @@ namespace PortableCompiler
             for (int element = 0; element < arity; element++)
                 if (!SignatureReader.TakeElement(image, cursor, end, 0x1e) ||
                     !SignatureReader.TakeElement(image, cursor, end, 0)) return 0;
-            return cursor[0] == end ? arity : 0;
+            return cursor[0] == end ? arity | direction : 0;
         }
+
+        // The value count of a character search, plus its CharacterSpanSearchWasm mode shifted by
+        // eight bits (#273): LastIndexOf forms scan backward, and EndsWith/StartsWith test one end.
+        internal const int SearchModes = 0x300;
+
+        internal static int SearchMode(int arity) => (arity & SearchModes) >> 8;
 
         private static int SearchArity(byte[] image, int[] heaps, int name) =>
             MatchesAscii(image, heaps, (uint)name, "IndexOf") ? 2 :
-                MatchesAscii(image, heaps, (uint)name, "IndexOfAny") ? 3 : 0;
+                MatchesAscii(image, heaps, (uint)name, "IndexOfAny") ? 3 :
+                MatchesAscii(image, heaps, (uint)name, "LastIndexOf") ? CharacterSpanSearchWasm.Last << 8 | 2 :
+                MatchesAscii(image, heaps, (uint)name, "LastIndexOfAny") ? CharacterSpanSearchWasm.Last << 8 | 3 :
+                MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanSearchWasm.EndsWith << 8 | 2 :
+                MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanSearchWasm.StartsWith << 8 | 2 : 0;
 
         internal static bool IsCharacterCopyTo(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int member, int context, int[] methodArguments, int sourceType, int[] objects)
