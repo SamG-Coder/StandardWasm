@@ -14,12 +14,8 @@ namespace GdiFixture
 
         static IntPtr Font(string face, int height, int weight, int italic)
         {
-            LogFont logFont = new LogFont();
-            logFont.Height = height;
-            logFont.Weight = weight;
-            logFont.Italic = (byte)italic;
-            logFont.CharSet = 1;
-            for (int i = 0; i < face.Length; i++) logFont.FaceName[i] = face[i];
+            LogFont logFont = new LogFont { Height = height, Weight = weight, Italic = (byte)italic, CharSet = 1 };
+            Faces.Write(&logFont, face);
             return Gdi.CreateFontIndirectW(&logFont);
         }
 

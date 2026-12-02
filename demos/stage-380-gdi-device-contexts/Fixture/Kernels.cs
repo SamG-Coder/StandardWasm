@@ -289,13 +289,8 @@ namespace GdiFixture
         // Fonts: the stock fonts' types and a LOGFONTW round trip through CreateFontIndirectW.
         public static long FontObjects()
         {
-            LogFont logFont = new LogFont();
-            logFont.Height = -12;
-            logFont.Weight = 700;
-            logFont.Italic = 1;
-            logFont.CharSet = 1;
-            string face = "Segoe UI";
-            for (int i = 0; i < face.Length; i++) logFont.FaceName[i] = face[i];
+            LogFont logFont = new LogFont { Height = -12, Weight = 700, Italic = 1, CharSet = 1 };
+            Faces.Write(&logFont, "Segoe UI");
             IntPtr font = Gdi.CreateFontIndirectW(&logFont);
             long result = Gdi.GetObjectType(font);
             result = result * 10 + Gdi.GetObjectType(Gdi.GetStockObject(DefaultGuiFont));
@@ -306,7 +301,7 @@ namespace GdiFixture
             result = result * 10 + back.Italic;
             result = result * 10 + back.CharSet;
             long name = 0;
-            for (int i = 0; i < 32; i++) name = unchecked(name * 31 + back.FaceName[i]);
+            for (int i = 0; i < 32; i++) name = unchecked(name * 31 + Faces.Read(&back, i));
             result = unchecked(result * 1000 + (name & 0x3ff) % 1000);
             IntPtr dc = Gdi.CreateCompatibleDC(IntPtr.Zero);
             IntPtr previous = Gdi.SelectObject(dc, font);
@@ -333,14 +328,14 @@ namespace GdiFixture
             return result;
         }
 
-        // Handle errors: null and deleted handles report failure instead of trapping.
+        // Handle errors: a second DeleteObject or DeleteDC fails, and null handles report failure
+        // instead of trapping. GetObjectType on a deleted object is not compared: Windows frees
+        // handle-table entries lazily, per object kind (decision 0116).
         public static long StaleHandles()
         {
             IntPtr dc = Gdi.CreateCompatibleDC(IntPtr.Zero);
             IntPtr brush = Gdi.CreateSolidBrush(0);
-            Gdi.DeleteObject(brush);
-            long result = Gdi.GetObjectType(brush);
-            result = result * 10 + (Gdi.SelectObject(dc, brush) == IntPtr.Zero ? 1 : 0);
+            long result = Gdi.DeleteObject(brush);
             result = result * 10 + Gdi.DeleteObject(brush);
             result = result * 10 + Gdi.DeleteDC(dc);
             result = result * 10 + Gdi.DeleteDC(dc);
@@ -352,14 +347,15 @@ namespace GdiFixture
         }
 
         // An entry the host does not implement in this milestone. The CLR draws an ellipse and
-        // returns 1. The browser host raises EntryPointNotFoundException, whose message names
-        // the entry and DLL ("Unable to find an entry point named 'Ellipse' in DLL 'gdi32'.").
+        // returns 1. The browser host raises EntryPointNotFoundException naming gdi32!Ellipse
+        // (Stage 156 covers the message text).
         public static long UnimplementedEntry()
         {
             IntPtr dc = Canvas.Open(4, 4);
             long result;
             try { result = Gdi.Ellipse(dc, 0, 0, 4, 4); }
-            catch (EntryPointNotFoundException e) { result = -e.Message.Length; }
+            catch (DllNotFoundException) { result = -8; }
+            catch (EntryPointNotFoundException) { result = -9; }
             Canvas.Close();
             return result;
         }

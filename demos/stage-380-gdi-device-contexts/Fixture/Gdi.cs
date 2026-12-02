@@ -46,6 +46,19 @@ namespace GdiFixture
         public byte Italic, Underlined, StruckOut, PitchAndFamily, CharSet;
     }
 
+    public static unsafe class Faces
+    {
+        // LOGFONTW.lfFaceName starts at byte 28. Writing through a pointer keeps the kernels to
+        // the pointer forms the P/Invoke lowering admits.
+        public static void Write(LogFont* font, string face)
+        {
+            ushort* name = (ushort*)((byte*)font + 28);
+            for (int i = 0; i < face.Length; i++) name[i] = face[i];
+        }
+
+        public static ushort Read(LogFont* font, int index) => ((ushort*)((byte*)font + 28))[index];
+    }
+
     public static unsafe class Gdi
     {
         [DllImport("gdi32")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -166,8 +179,9 @@ namespace GdiFixture
             Gdi.SelectObject(Dc, Previous);
             int count = Width * Height;
             int* pixels = stackalloc int[count];
-            BitmapInfoHeader info = new BitmapInfoHeader();
-            info.Size = 40; info.Width = Width; info.Height = -Height; info.Planes = 1; info.BitCount = 32;
+            // An initializer, not field stores: the compiler lowers stores into an address-taken
+            // struct local only through a whole-value initialization (decision 0083).
+            BitmapInfoHeader info = new BitmapInfoHeader { Size = 40, Width = Width, Height = -Height, Planes = 1, BitCount = 32 };
             int lines = Gdi.GetDIBits(Dc, Bitmap, 0, Height, pixels, &info, 0);
             Gdi.DeleteObject(Bitmap);
             Gdi.DeleteDC(Dc);

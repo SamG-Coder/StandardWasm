@@ -118,8 +118,9 @@ export function createTextHost(backend, onApproximateFont = font =>
     return {
         // A font object's measurable description from its LOGFONTW bytes.
         describe: describeLogFont,
-        // GetTextFaceW: the face GDI realized, after font substitution.
-        faceName: font => actualFace(font.face),
+        // GetTextFaceW reports the requested face for a substituted one ("MS Shell Dlg"), while
+        // the metrics come from the substitute.
+        faceName: font => font.face,
         textMetric,
         // GetTextExtentPoint32W: the sum of the integer advances and the cell height.
         extent(font, codeUnits) {

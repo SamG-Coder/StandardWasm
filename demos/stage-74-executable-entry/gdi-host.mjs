@@ -681,7 +681,8 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         GetGraphicsMode(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.graphicsMode : 0; },
         SetROP2(state, hdc, mode) { return setMode(hdc, "rop2", mode, mode >= 1 && mode <= 16); },
         GetROP2(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.rop2 : 0; },
-        SetBkMode(state, hdc, mode) { return setMode(hdc, "bkMode", mode, mode === 1 || mode === 2); },
+        // Windows stores any background mode without validating it (Stage 382).
+        SetBkMode(state, hdc, mode) { return setMode(hdc, "bkMode", mode, true); },
         GetBkMode(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.bkMode : 0; },
         SetStretchBltMode(state, hdc, mode) { return setMode(hdc, "stretchMode", mode, mode >= 1 && mode <= 4); },
         GetStretchBltMode(state, hdc) { const dc = dcOf(hdc); return dc ? dc.state.stretchMode : 0; },
@@ -812,7 +813,8 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
                 description.face + " font is not implemented");
             const view = count ? guest(state, "gdi32!GetTextExtentPoint32W", pointer, count * 2) : null;
             const units = Array.from({ length: count }, (_, i) => view.getUint16(2 * i, true));
-            writeInts(guest(state, "gdi32!GetTextExtentPoint32W", size, 8), text.extent(description, units));
+            // An empty string measures 0 x 0, not 0 x tmHeight.
+            writeInts(guest(state, "gdi32!GetTextExtentPoint32W", size, 8), count === 0 ? [0, 0] : text.extent(description, units));
             return 1;
         },
         GetTextFaceW(state, hdc, count, pointer) {
@@ -923,7 +925,9 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             // Unlike FillRect, FrameRect takes only brush handles, not COLOR_* + 1 values.
             const pixel = brushPixel(dc, "user32!FrameRect", brushHandle >>> 0);
             if (pixel === undefined) return 0;
-            if (pixel === null || right <= left || bottom <= top) return 1;
+            // An empty or inverted rectangle draws nothing and fails, as on Windows.
+            if (right <= left || bottom <= top) return 0;
+            if (pixel === null) return 1;
             const [l, t, r, b] = deviceRect(dc, left, top, right, bottom);
             for (const edge of [[l, t, r, t + 1], [l, b - 1, r, b], [l, t + 1, l + 1, b - 1], [r - 1, t + 1, r, b - 1]])
                 fillDevice(dc, "user32!FrameRect", edge, pixel, 0xf0, "rop3");

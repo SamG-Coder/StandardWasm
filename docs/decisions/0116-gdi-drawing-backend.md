@@ -63,7 +63,11 @@ nothing above the interface changes.
     alive and selected. A second `DeleteObject` returns FALSE.
   - Stock objects and system color brushes ignore deletion and return TRUE.
   - A bitmap selected into one DC cannot be selected into another.
+  - A second `DeleteObject` or `DeleteDC` returns FALSE.
   - A deleted DC handle still reports `OBJ_DC`.
+  - `GetObjectType` on another deleted handle is undefined. Windows frees handle-table entries
+    lazily, per object kind: the last 10 solid brushes stay typed, and pens, fonts and bitmaps
+    stayed typed for 30 in a row. The host reports 0, and the stages do not compare it.
 - **DC state:** each DC holds its selected objects, colors, modes, the viewport, window and brush
   origins, the current position, and the clip region. `SaveDC`/`RestoreDC` keep a stack with
   Windows' level rules: relative and absolute levels, and level 0 is invalid.
@@ -74,7 +78,11 @@ nothing above the interface changes.
   visible region: the bitmap for a memory DC, the window's visible area for a window DC.
 - **Lines:** cosmetic lines follow GDI's Bresenham with its octant tie bias: octants 3, 5, 6 and
   8 round down on an exact half. The end point is excluded.
-- **Rectangles:** `Rectangle` without a pen fills one pixel less on the right and bottom.
+- **Rectangles:** `Rectangle` without a pen fills one pixel less on the right and bottom, and
+  draws no outline when it is under two pixels wide or high. `FillRect` orders inverted edges.
+  `FrameRect` fails on an empty rectangle, and takes brush handles only: `COLOR_* + 1` values are
+  for `FillRect` and class brushes.
+- **Modes:** `SetBkMode` stores any value, as Windows does.
 - **Not implemented yet** (each fails with a host error that names the entry and the case):
   geometric and styled pens, hatched and pattern brushes, palettes, monochrome and DIB-section
   bitmaps, mirrored or shrinking `StretchBlt`, and non-`MM_TEXT` mapping. Entries absent from
@@ -96,14 +104,17 @@ TEXTMETRICW bytes and `GetCharWidth32W` advances for:
 
 The snapshot records the Windows build and each font's `head` revision. Outside the snapshot the
 host measures with the backend and rounds per glyph. That is not Windows parity, so the host
-reports each such font once through `onApproximateFont`. `MS Shell Dlg` resolves to Microsoft
-Sans Serif through Windows' FontSubstitutes entry.
+reports each such font once through `onApproximateFont`. `MS Shell Dlg` measures as Microsoft
+Sans Serif through Windows' FontSubstitutes entry, while `GetTextFaceW` still reports
+`MS Shell Dlg`. An empty string measures 0 x 0.
 
 ## Window DC handoff with lane C (proposed on #329)
 
 - **Handles:** lane D owns every HDC and GDI handle. Lane C's `GetDC`/`BeginPaint`/`ReleaseDC`/
   `EndPaint` call `gdi.acquireWindowDC({ surface, origin, visible })` and
-  `gdi.releaseWindowDC(hdc)`.
+  `gdi.releaseWindowDC(hdc)`. This is the geometry-level form of the #329 proposal: lane C
+  resolves the HWND, kind and update region into the three values. A window DC reports
+  `OBJ_DC` and refuses bitmap selection.
 - **Geometry:** lane C provides the window's backing surface, the DC origin within it and the
   visible region in DC coordinates: the client area or update region, minus clipped children
   and siblings.
