@@ -741,6 +741,15 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, ints ? WritableInt32Span : WritableCharacterSpan, top),
                         scratch + 3, scratch + 4, frameShape[25] != 0, ints ? 2 : 1);
                 }
+                else if (kind == CompareCharacterSpans)
+                {
+                    // #273: both views share the CharacterSpan spill bank.
+                    used = CharacterSpanCompareWasm.Compare(code, used,
+                        Spill(spills, maximum, spillFlags, CharacterSpan, top - 1),
+                        Spill(spills, maximum, spillFlags, CharacterSpan, top),
+                        Spill(spills, maximum, spillFlags, I32, top - 1),
+                        scratch + 3, scratch + 4, frameShape[25] != 0, operand);
+                }
                 else if (kind == FindCharacterInSpan)
                 {
                     int view = top - operand + 1;
