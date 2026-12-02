@@ -126,7 +126,8 @@ assert.deepEqual(node.rejectedOutput, { status: -2, location: [0, rows.badOutput
 assert.deepEqual(node.rejectedLibrary, { status: -2, location: [0, rows.badLibraryLeaf, -1] });
 assert.deepEqual(node.imports, [
     { module: "standardwasm:resources", name: "memory", kind: "memory" },
-    { module: "standardwasm:com", name: "stdcall:i32(p32,u32,p32,p32)", kind: "function" },
+    // Decision 0148: the cookie lookup's calli reaches the COM registry through native-call.
+    { module: "standardwasm:native-call", name: "stdcall:i32(i32,i32,i32,i32)", kind: "function" },
     { module: "standardwasm:com", name: "coCreateInstance", kind: "function" }
 ]);
 const server = await serveLaunch(0, compilerPath);

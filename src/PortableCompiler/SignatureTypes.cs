@@ -217,7 +217,7 @@ namespace PortableCompiler
         // context is the closed declaring layout that supplies VAR arguments,
         // or zero when the declaring type is not generic.
         internal static int Read(BundleImages bundle, byte[] image, int[] heap, int index, int[] types, int offset, int receiver, int[] methods, int[] objects, int assembly, int context, int[] methodArguments = null, int[] pinned = null, int[] filters = null, byte[] localElements = null,
-            bool[] unresolvedLocals = null)
+            bool[] unresolvedLocals = null, int unmanagedConvention = 0)
         {
             if (index <= 0 || index >= heap[1])
                 return -2;
@@ -228,6 +228,9 @@ namespace PortableCompiler
             int cursor = next[0];
             int callingConvention = locals ? 7 : receiver == 0 ? 0 : 0x20;
             if (!locals && methodArguments != null) callingConvention |= 0x10;
+            // Decision 0148: a static unmanaged calli signature (stdcall 0x02 or platform 0x09) has the
+            // same parameter layout as a managed one.
+            if (unmanagedConvention != 0 && receiver == 0) callingConvention = unmanagedConvention;
             if (size < 2 || size > limit - cursor || image[cursor] != callingConvention)
                 return -2;
             int end = cursor + size;

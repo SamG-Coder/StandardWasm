@@ -60,6 +60,9 @@ namespace PortableCompiler
         // StandAloneSig row, then linked to a carrier function index. FunctionAddress:
         // ldftn into a pointer, operand the table-2 slot. [] -> [Native].
         internal const int CallIndirect = 138, FunctionAddress = 139;
+        // Decision 0148: an unmanaged calli over ABI words. [arguments, pointer] -> [result]; operand the
+        // carrier function, auxiliary its fixup chain, and records[slot + Width + 1] the host import.
+        internal const int CallUnmanagedIndirect = 480;
         internal const int StringRange = 140;
         internal const int SuppressFinalizer = 141; // [object] -> []
         internal const int NativeCharacterSpan = 142, BoundScopedFieldLoad = 143, BoundScopedFieldStore = 144;
