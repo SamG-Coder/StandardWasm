@@ -14,7 +14,8 @@ namespace PortableCompiler
         // blittable layout plan index, leaving managed cell encodings untouched.
         internal static bool IsCell(int storage) => storage == Native || storage < 0;
 
-        internal static int BindAddresses(BundleImages bundle, int[] objects, NativeAggregatePlans plans,
+        internal static int BindAddresses(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] objects, NativeAggregatePlans plans,
             int[] records, int[] clauses, int[] frame, int parameters, byte[] localElements, int[] cells, int[] location,
             int[] scopedCalls)
         {
@@ -52,6 +53,15 @@ namespace PortableCompiler
                     if (cells[records[at + 1]] < 0 && next < records.Length &&
                         (records[next] == BranchIl.InitializeValue || records[next] == BranchIl.GetField) &&
                         !ValueOperands.Entry(records, next / BranchIl.Width, clauses)) continue;
+                    // #343: `s.F = value` before &s escapes. The address feeds one stfld of a
+                    // field of this assembly; it becomes the slot's native address, and the
+                    // stfld writes the slot's bytes through decision 0071's p->F path.
+                    if (cells[records[at + 1]] < 0 && StoresField(image, layout, heaps, methodCount, records, at, clauses))
+                    {
+                        records[at] = BranchIl.LoadFrameLocation;
+                        records[at + 3] = Native;
+                        continue;
+                    }
                     return At(location, at, -2);
                 }
                 int conversion = records[at + 2] * BranchIl.Width;
@@ -69,6 +79,45 @@ namespace PortableCompiler
         {
             int next = records[at + 2];
             return calls != null && next < calls.Length && calls[next] == records[at + 1] + 1;
+        }
+
+        // True when the address at `at` is consumed by an stfld of a field defined in this
+        // assembly (a native offset exists), after a straight-line computation that only
+        // pushes, converts and combines temporaries above it. Nothing else can observe
+        // or retain the address, and control cannot enter between the two.
+        private static bool StoresField(byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] records, int at, int[] clauses)
+        {
+            int next = records[at + 2] * BranchIl.Width, depth = 0;
+            while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
+            {
+                int kind = records[next];
+                if (kind == BranchIl.SetField) return depth == 1 && records[next + 3] == 0;
+                // A static call such as IntPtr.op_Explicit(int) that consumes only temporaries.
+                if (kind == BranchIl.Call && records[next + 3] == 0 || kind == BranchIl.MemberCall && records[next + 3] == 0x28)
+                {
+                    int after = ValueOperands.TemporaryCallDepth(image, layout, heaps, methodCount,
+                        kind, records[next + 1], depth, false);
+                    if (after < 1) return false;
+                    depth = after;
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
+                }
+                if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
+                    kind == BranchIl.SingleConstant || kind == BranchIl.DoubleConstant || kind == BranchIl.NullLiteral ||
+                    kind == BranchIl.LoadString || kind == BranchIl.SizeOf)
+                    depth++;
+                else if (kind == BranchIl.Binary)
+                {
+                    if (depth < 2) return false;
+                    depth--;
+                }
+                else if (kind != BranchIl.Nop && (depth == 0 || kind != BranchIl.Unary && kind != BranchIl.Narrow &&
+                    kind != BranchIl.ConvertInteger && kind != BranchIl.ConvertFloat && kind != BranchIl.GetField))
+                    return false;
+                next = records[next + 2] * BranchIl.Width;
+            }
+            return false;
         }
 
         private static bool ConvertsToPointer(int[] records, int at, int[] clauses)

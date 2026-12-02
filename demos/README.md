@@ -358,6 +358,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [400 · WinForms reference traces](stage-400-winforms-reference-traces/README.md) | `npm run demo -- stage-400-winforms-reference-traces --no-rebuild` | Capture 18 unchanged WinForms fixtures on Windows, replay them in Edge through the Stage 74 launcher, and write the gate summary to results.md |
 | [377 · Nested struct fields through native addresses](stage-377-native-nested-fields/README.md) | `npm run demo -- stage-377-native-nested-fields` | Read and write nested struct fields of addressed statics whole through linear memory (#356), matching the x86 CLR in Node and Edge |
 | [420 · Window device contexts through the GDI host](stage-420-window-device-contexts/README.md) | `npm run demo -- stage-420-window-device-contexts` | GetDC, ReleaseDC, BeginPaint and EndPaint return lane D's GDI DCs over a per-top-level surface with the window's visible region, matching Windows x86 hidden-window clip, fill and pixel results and the documented visible-window paint clip in Edge |
+| [379 · Field stores into address-taken struct locals](stage-379-frame-struct-field-stores/README.md) | `npm run demo -- stage-379-frame-struct-field-stores` | Write `s.F = value` into a struct local whose address escapes, through its native frame slot (#343), matching the x86 CLR in Node and Edge |
 
 ## Adding a stage
 
