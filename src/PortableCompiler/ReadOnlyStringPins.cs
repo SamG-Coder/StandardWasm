@@ -74,8 +74,8 @@ namespace PortableCompiler
             {
                 int kind = records[slot];
                 // Only local accesses name a local in the operand; a constant 2 is not local 2.
-                if (records[slot + 1] != local || kind != Load && kind != Store && kind != FrameAddress) continue;
-                if (kind == FrameAddress) return false;
+                if (records[slot + 1] != local || !NamesLocal(kind)) continue;
+                if (kind == FrameAddress || kind == LoadFrameLocation) return false;
                 if (kind == Store)
                 {
                     bool pinStore = false;
@@ -96,9 +96,10 @@ namespace PortableCompiler
                 int pointer = records[save + 1];
                 for (int other = 0; other < records.Length; other += Width)
                 {
-                    if (records[other + 1] != pointer) continue;
                     int use = records[other];
-                    if (use == FrameAddress || use == Store && other != save) return false;
+                    if (records[other + 1] != pointer || !NamesLocal(use)) continue;
+                    // An address of p (ldloca, or an earlier pass's frame location) could write it.
+                    if (use == FrameAddress || use == LoadFrameLocation || use == Store && other != save) return false;
                     if (use == Load && !ReadsThrough(records, other)) return false;
                 }
                 pointers++;
@@ -157,6 +158,11 @@ namespace PortableCompiler
             }
             return false;
         }
+
+        // Record kinds whose operand names a local, as NativeSpanPins and ScopedCharacterPins count them.
+        // LoadFrameLocation comes from earlier pin passes (FreshStringPins, NativeSpanPins).
+        private static bool NamesLocal(int kind) =>
+            kind == Load || kind == Store || kind == FrameAddress || kind == LoadFrameLocation;
 
         private static bool IsLoadIndirect(int[] records, int slot) => slot >= 0 && records[slot] == LoadIndirect;
 
