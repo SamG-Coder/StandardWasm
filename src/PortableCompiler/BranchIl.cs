@@ -155,6 +155,8 @@ namespace PortableCompiler
         // FreshStringMoves: `ldflda String::_firstChar` of a fresh string ([String] -> [CharacterLocation]) and
         // Buffer.Memmove<char> between character locations ([destination, source, count] -> []).
         internal const int TakeFreshCharacterLocation = 456, MoveCharacters = 457;
+        // NativeSpanPins: GetPinnableReference of a Span<char> over linear memory ([span] -> [native address or 0]).
+        internal const int NativeSpanPointer = 466;
         // Lane B records take ids 470-479 (#273).
         internal const int NativeByteSpan = 470, ReadOnlyCharacterArraySpan = 471, NativeInt32Span = 472;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global

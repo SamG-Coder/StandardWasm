@@ -95,9 +95,10 @@ namespace PortableCompiler
                 }
             }
             // ldloca span; pointer; length; call .ctor(void*, int): a native view stored to the local.
-            // #273: byte and Int32 views (NativeByteSpan, NativeInt32Span) take the same form.
-            if (!field && (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.WritableByteSpan ||
-                spanType == SignatureTypes.WritableInt32Span) && records[call] == Load &&
+            // ReadOnlySpan<char> views (NativeSpanPins) and (#273) byte and Int32 views take the same form.
+            if (!field && (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.CharacterSpan ||
+                spanType == SignatureTypes.WritableByteSpan || spanType == SignatureTypes.WritableInt32Span) &&
+                records[call] == Load &&
                 SignatureTypes.IsNativeInteger(frame[records[call + 1]]))
             {
                 int size = Next(records, call, clauses);
@@ -109,8 +110,12 @@ namespace PortableCompiler
                             context, methodArguments, objects, constructor: true) : 0;
                     if (native == NativeCharacterSpan || native == NativeByteSpan || native == NativeInt32Span)
                     {
+                        // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (the operand held the member row).
+                        bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
+                            owner, records[constructor + 1], context, methodArguments, objects);
                         records[address] = Nop;
                         records[constructor] = native;
+                        records[constructor + 1] = native == NativeCharacterSpan && readOnlyView ? 1 : 0;
                         records[constructor + 3] = records[address + 1] + 1;
                         hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                         return 1;
