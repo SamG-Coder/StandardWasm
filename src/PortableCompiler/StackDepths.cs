@@ -306,15 +306,17 @@ namespace PortableCompiler
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
 
-        // An unmanaged pointer passed where a managed byref is expected (`ref *p`), or a byref
-        // where a pointer is expected, is valid unverifiable IL (ECMA-335 III.1.8.1.2.3). Managed
-        // locations here are GC carriers with no native address, so it is unsupported, not malformed.
+        // An unmanaged pointer passed where a managed byref is expected (`ref *p`), a byref where a
+        // pointer is expected, or a byref of another element type (`ref Unsafe.As<int, byte>(...)`
+        // style punning, or an array element passed to Unsafe's `ref byte`) is valid unverifiable IL
+        // (ECMA-335 III.1.8.1.2.3). Managed locations here are typed GC carriers with no native
+        // address, so these are unsupported, not malformed.
         private static bool PointerByrefMix(int argument, int parameter)
         {
-            bool pointer = IsNativeInteger(argument) || argument == I32;
-            bool byref = IsManagedLocation(parameter) || IsValueLocation(parameter);
-            return pointer && byref ||
-                (IsManagedLocation(argument) || IsValueLocation(argument)) && IsNativeInteger(parameter);
+            bool pointerArgument = IsNativeInteger(argument) || argument == I32;
+            bool byrefArgument = IsManagedLocation(argument) || IsValueLocation(argument);
+            bool byrefParameter = IsManagedLocation(parameter) || IsValueLocation(parameter);
+            return (pointerArgument || byrefArgument) && byrefParameter || byrefArgument && IsNativeInteger(parameter);
         }
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
@@ -760,7 +762,10 @@ namespace PortableCompiler
                 // pinning semantics before it can be exposed to memory 0.
                 if (extra == PinnedLocals.Character && (source == CharacterLocation || source == ReadOnlyCharacterLocation)) return -2;
                 if (source == ReadOnlyCharacterLocation && frame[operand] != ReadOnlyCharacterLocation) return -2;
-                return Assignable(source, frame[operand], objects) ? depth - 1 : -1;
+                // `fixed (T* p = &byrefParameter)` stores a managed byref into a pinned local; pinning
+                // a general managed location needs native-backed byrefs, like the call case.
+                if (Assignable(source, frame[operand], objects)) return depth - 1;
+                return PointerByrefMix(source, frame[operand]) ? -2 : -1;
             }
             if (kind == CheckedConversion)
             {
