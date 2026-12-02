@@ -7,7 +7,7 @@ namespace PortableCompiler
     // The offset then holds a byte address instead of an array index.
     internal static class NativeCharacterViewWasm
     {
-        internal static int Create(byte[] code, int used, int pointer, int length)
+        internal static int Create(byte[] code, int used, int pointer, int length, int type = WritableCharacterSpan)
         {
             used = Local(code, used, 0x20, length);
             used = Const(code, used, 0);
@@ -16,7 +16,7 @@ namespace PortableCompiler
             used = NullOwner(code, used);
             used = Local(code, used, 0x20, pointer);
             used = Local(code, used, 0x20, length);
-            return Gc(code, used, 0, WritableCharacterSpan);
+            return Gc(code, used, 0, type);
         }
 
         internal static int ElementLocation(byte[] code, int used, int view, int index)

@@ -403,15 +403,17 @@ namespace PortableCompiler
                 return Push(stack, allocated, depth - operand - 1, kind == ReadOnlyByteArraySpan ? ReadOnlyByteSpan :
                     bytes ? WritableByteSpan : CharacterSpan);
             }
-            if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan)
+            if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan)
             {
                 bool bytes = kind == ByteArrayAsSpan;
                 if (!Match(stack, depth, bytes ? Bytes : Chars)) return -2;
-                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan : WritableCharacterSpan) : depth - 1;
+                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan :
+                    kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan) : depth - 1;
             }
-            if (kind == NativeCharacterSpan)
+            if (kind == NativeCharacterSpan || kind == NativeByteSpan)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32
-                    ? extra == 0 ? Push(stack, allocated, depth - 2, WritableCharacterSpan) : depth - 2 : -2;
+                    ? extra == 0 ? Push(stack, allocated, depth - 2,
+                        kind == NativeByteSpan ? WritableByteSpan : WritableCharacterSpan) : depth - 2 : -2;
             if (kind == SpanAsReadOnly)
             {
                 bool signed = extra == ReadOnlyInt16Span;

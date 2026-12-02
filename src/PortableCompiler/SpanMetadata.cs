@@ -121,7 +121,7 @@ namespace PortableCompiler
             if (!MatchesAscii(image, heaps, (uint)reference[4], constructor ? ".ctor" : "op_Implicit")) return 0;
             int type = ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps,
                 owner, parent, objects, context, methodArguments);
-            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan) return 0;
+            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && type != CharacterSpan) return 0;
 
             int blob = reference[5];
             if (blob < 1 || blob >= heaps[1]) return 0;
@@ -135,7 +135,10 @@ namespace PortableCompiler
                 // instance void .ctor(!0[], int32, int32).
                 bool ranged = size == 8 && U32(image, (uint)start) == 0x1d010320 &&
                     U32(image, (uint)(start + 4)) == 0x08080013;
-                if (type == WritableByteSpan) return ranged ? BranchIl.WritableByteArraySpan : 0;
+                if (type == WritableByteSpan)
+                    // #273: instance void .ctor(void*, int) gives a native byte view, as for characters.
+                    return ranged ? BranchIl.WritableByteArraySpan : size == 6 && U32(image, (uint)start) == 0x0f010220 &&
+                        U16(image, (uint)(start + 4)) == 0x0801 ? BranchIl.NativeByteSpan : 0;
                 if (type == ReadOnlyByteSpan && ranged) return BranchIl.ReadOnlyByteArraySpan;
                 // instance void .ctor(void*, int).
                 if (type == WritableCharacterSpan && size == 6 && U32(image, (uint)start) == 0x0f010220 &&
@@ -143,7 +146,8 @@ namespace PortableCompiler
                 // instance void .ctor(!0[]).
                 return size == 6 && U32(image, (uint)start) == 0x1d010120 &&
                     U16(image, (uint)(start + 4)) == 0x0013
-                    ? type == ReadOnlyByteSpan ? BranchIl.ByteArrayAsSpan : BranchIl.CharacterArrayAsSpan : 0;
+                    ? type == ReadOnlyByteSpan ? BranchIl.ByteArrayAsSpan :
+                        type == CharacterSpan ? BranchIl.ReadOnlyCharacterArraySpan : BranchIl.CharacterArrayAsSpan : 0;
             }
 
             if (image[start] != 0 || image[start + 1] != 1) return 0;
@@ -152,8 +156,10 @@ namespace PortableCompiler
             if (arrayParameter >= 0 && end - arrayParameter == 3 && image[arrayParameter] == 0x1d &&
                 image[arrayParameter + 1] == 0x13 && image[arrayParameter + 2] == 0)
                 return type == ReadOnlyByteSpan ? BranchIl.ByteArrayAsSpan :
-                    type == WritableCharacterSpan ? BranchIl.CharacterArrayAsSpan : 0;
-            if (type == ReadOnlyByteSpan) return 0;
+                    type == WritableCharacterSpan ? BranchIl.CharacterArrayAsSpan :
+                    // #273: ReadOnlySpan<char>.op_Implicit(char[]), for example from a null array.
+                    type == CharacterSpan ? BranchIl.ReadOnlyCharacterArraySpan : 0;
+            if (type == ReadOnlyByteSpan || type == CharacterSpan) return 0;
 
             int parameter = OpenSpan(image, layout, heaps, start + 2, end, next, false);
             if (parameter < 0) return 0;

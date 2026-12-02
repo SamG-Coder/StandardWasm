@@ -1761,21 +1761,28 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, view);
                     }
                 }
-                else if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan)
+                else if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan)
                 {
-                    int source = Spill(spills, maximum, spillFlags, states[state + top], top);
                     int target = records[slot + 3] - 1;
-                    int type = kind == ByteArrayAsSpan ? ReadOnlyByteSpan : WritableCharacterSpan;
-                    used = SpanWasm.FromOwner(code, used, source, type, false);
+                    int type = kind == ByteArrayAsSpan ? ReadOnlyByteSpan :
+                        kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan;
+                    // A null array gives the default span: a null view, as FromOwner gives for a null owner.
+                    if (states[state + top] == NullValue)
+                    {
+                        code[used++] = 0xd0; // ref.null
+                        used = WasmBinary.Signed(code, used, WasmBinary.HeapType(type));
+                    }
+                    else used = SpanWasm.FromOwner(code, used, Spill(spills, maximum, spillFlags, states[state + top], top), type, false);
                     used = Local(code, used, 0x21, target >= 0 ? target : Spill(spills, maximum, spillFlags, type, top));
                 }
-                else if (kind == NativeCharacterSpan)
+                else if (kind == NativeCharacterSpan || kind == NativeByteSpan)
                 {
+                    int viewType = kind == NativeByteSpan ? WritableByteSpan : WritableCharacterSpan;
                     used = NativeCharacterViewWasm.Create(code, used,
-                        Spill(spills, maximum, spillFlags, Native, top - 1), Spill(spills, maximum, spillFlags, I32, top));
+                        Spill(spills, maximum, spillFlags, Native, top - 1), Spill(spills, maximum, spillFlags, I32, top), viewType);
                     int destination = records[slot + 3];
                     used = Local(code, used, 0x21, destination == 0
-                        ? Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1) : destination - 1);
+                        ? Spill(spills, maximum, spillFlags, viewType, top - 1) : destination - 1);
                 }
                 // Read-only conversions only change the logical type.
                 // Both descriptors occupy the same Wasm spill bank.
