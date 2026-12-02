@@ -82,14 +82,17 @@ namespace PortableCompiler
                     spec[MethodSpecifications.Arguments] + 1 == spec[MethodSpecifications.End]
                     ? image[spec[MethodSpecifications.Arguments]] : 0;
                 // MemoryMarshal.GetArrayDataReference<T>(T[]): the location of element 0, null-checked
-                // but not bounds-checked, as the CLR returns it even for an empty array.
-                if (ElementVector(single) != 0 && MatchesAscii(image, heaps, (uint)member[4], "GetArrayDataReference") &&
+                // but not bounds-checked, as the CLR returns it even for an empty array. CoreLib's IL
+                // for it calls itself (a JIT intrinsic), so an unlowered call never returns.
+                // Decision 0145: char[] gives a character location (an ArrayPool buffer for a P/Invoke).
+                int dataVector = single == 0x03 ? Chars : ElementVector(single);
+                if (dataVector != 0 && MatchesAscii(image, heaps, (uint)member[4], "GetArrayDataReference") &&
                     MatchesAscii(image, heaps, (uint)member[2], "MemoryMarshal") &&
                     MatchesAscii(image, heaps, (uint)member[3], "System.Runtime.InteropServices") &&
                     PlatformAssemblyIdentity.IsPlatformAssembly(image, heaps, layout, counts, member[AssemblyReferences.AssemblyRow]))
                 {
                     records[slot] = ArrayDataReference;
-                    records[slot + 1] = ElementVector(single);
+                    records[slot + 1] = dataVector;
                     records[slot + 3] = 0;
                     continue;
                 }
@@ -145,7 +148,8 @@ namespace PortableCompiler
             element == 0x08 || element == 0x09 ? Ints : element == 0x0a || element == 0x0b ? Longs : 0;
 
         // The managed location type of a vector's elements.
-        internal static int ElementLocation(int vector) => vector == Ints ? Int32Location : Int64Location;
+        internal static int ElementLocation(int vector) =>
+            vector == Ints ? Int32Location : vector == Chars ? CharacterLocation : Int64Location;
 
         // !!0& Add<T>(!!0&, int32 or native int)
         private static bool AddsToReference(byte[] image, int[] heaps, int blob)
