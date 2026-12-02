@@ -1,6 +1,6 @@
-# Stage 410 · Window device contexts through the GDI host
+# Stage 420 · Window device contexts through the GDI host
 
-Run `npm run demo -- stage-410-window-device-contexts` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge, with a self-hosted or natively built compiler (`STANDARDWASM_COMPILER_PATH`).
+Run `npm run demo -- stage-420-window-device-contexts` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge, with a self-hosted or natively built compiler (`STANDARDWASM_COMPILER_PATH`).
 
 The Windows results are checked in as `oracle.json`, so a routine run opens no windows. To re-record on Windows x86 (a hidden popup and its hidden child, never shown), run with `STANDARDWASM_RECORD_ORACLE=1`.
 

@@ -128,7 +128,7 @@ export function createWindowPaint(memory, windows, contexts, setError) {
         }
         const windowStyle = style(hwnd);
         // A window that is not visible through its ancestors has no visible region, so it stays
-        // clean and nothing propagates (Stage 410 oracle: a hidden popup and its child).
+        // clean and nothing propagates (Stage 420 oracle: a hidden popup and its child).
         if (!windows.isWindowVisible(hwnd)) {
             if (rectangle !== 0 && !inBounds(rectangle, rectBytes)) return fail(noAccess);
             return 1;

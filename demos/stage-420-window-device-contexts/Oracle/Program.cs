@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
-// Stage 410 oracle: window device contexts of a hidden popup and its hidden child on the x86 CLR.
+// Stage 420 oracle: window device contexts of a hidden popup and its hidden child on the x86 CLR.
 // No window is ever shown: a hidden window's DC has an empty visible region, which is what this
 // records (owner direction on #329). Recorded once and checked in.
 if (!OperatingSystem.IsWindows() || IntPtr.Size != 4)
@@ -12,7 +12,7 @@ var windows = new Dictionary<string, nint>();
 WindowProcedure procedure = DefWindowProcW;
 unsafe
 {
-    fixed (char* name = "StandardWasmStage410")
+    fixed (char* name = "StandardWasmStage420")
     {
         var type = new WindowClass { procedure = Marshal.GetFunctionPointerForDelegate(procedure), instance = GetModuleHandleW(0),
             name = name, background = 6 };

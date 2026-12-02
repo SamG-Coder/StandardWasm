@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
 
-// Stage 410 (#329 lane C, decision 0116 handoff): window device contexts are lane D's GDI DCs.
+// Stage 420 (#329 lane C, decision 0116 handoff): window device contexts are lane D's GDI DCs.
 // GetDC, ReleaseDC, BeginPaint and EndPaint come from USER32; GetClipBox, FillRect and GetPixel
 // run on the returned DC. The values a test reads are kept in statics.
 public static unsafe class DeviceContextGuest

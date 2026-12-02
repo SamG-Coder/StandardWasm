@@ -8,14 +8,14 @@ import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 410 (#329 lane C, decision 0116 handoff): USER32 window DCs are lane D's GDI DCs. The
+// Stage 420 (#329 lane C, decision 0116 handoff): USER32 window DCs are lane D's GDI DCs. The
 // Windows x86 oracle (recorded; a hidden popup and its hidden child, never shown) fixes the hidden
 // case: InvalidateRect succeeds but the window stays clean, the paint DC and GetDC report
 // NULLREGION, FillRect succeeds without drawing, GetPixel returns CLR_INVALID, a released DC stops
 // working, and GetDC(NULL) is a SIMPLEREGION screen DC. Edge replays it, then checks the visible
 // case on a host-only visible window against the documented semantics.
-const stage = join(root, "demos/stage-410-window-device-contexts");
-const evidence = join(root, "artifacts/stage-410-window-device-contexts");
+const stage = join(root, "demos/stage-420-window-device-contexts");
+const evidence = join(root, "artifacts/stage-420-window-device-contexts");
 mkdirSync(evidence, { recursive: true });
 const runtime = wasm32Runtime();
 const { oracle, fixture } = recordedOracle(stage, "WindowDeviceContexts", runtime);

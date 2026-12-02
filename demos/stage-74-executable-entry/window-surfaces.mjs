@@ -8,7 +8,7 @@ import { createCanvasBackend } from "./gdi-backend-canvas.mjs";
 //            per-child redirection.
 //   origin   the window's client top-left within that surface
 //   visible  the drawable region in DC (client) coordinates: empty for a window that is not
-//            visible, as Windows reports NULLREGION for a hidden window's DC (Stage 410 oracle);
+//            visible, as Windows reports NULLREGION for a hidden window's DC (Stage 420 oracle);
 //            otherwise the client area, or the update region for BeginPaint.
 // Clipping visible children (WS_CLIPCHILDREN) and siblings needs z-order and is a host
 // diagnostic until it is modeled.
