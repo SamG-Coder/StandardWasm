@@ -91,7 +91,7 @@ for (const key of Object.keys(host.windowsPointers))
 assert.ok(node.filter(result => result.value !== undefined && result.name !== "NullPointers").every(result => result.memory));
 const diagnostics = node.filter(result => result.status !== undefined).map(result => result.name);
 assert.deepEqual(diagnostics, ["ByReference", "ReadOnlyReference", "ByteArray", "AnsiString", "DelegateArgument",
-    "BooleanArgument", "CharacterArgument", "StructByValue", "BooleanPointer", "CharacterPointer", "PackedPointer",
+    "BooleanArgument", "CharacterArgument", "StructByValue", "BooleanPointer", "PackedPointer",
     "AutoLayoutPointer"]);
 // Dereferencing entries refuse null and addresses past the memory instead of reading host data.
 {

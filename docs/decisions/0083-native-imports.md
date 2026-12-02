@@ -112,8 +112,11 @@ unblocks the WebGPU `webgpu.h` descriptor entries (#313, #314). By-value structs
 - **Still a located -2 at the import:**
   - `ref`, `out` and `in` byrefs (the CLR pins and passes them, which is a separate contract)
   - strings, arrays, delegates, and by-value `bool`, `char` and structs
-  - `bool*` and `char*`. The raw address would be faithful, but Win32 declarations usually mean a
-    4-byte `BOOL*` or a wide string there. They wait for a consumer that pins down the intent.
+  - `bool*`. The raw address would be faithful, but Win32 declarations usually mean a 4-byte `BOOL*`
+    there. It waits for a consumer that pins down the intent. `char*` had the same status until
+    CoreLib's `System.Globalization.Native` declarations (#206, lane E of #329) pinned it down: a
+    `char*` is the address of UTF-16 units, passed unchanged, so it is now admitted like any
+    primitive pointer. Stage 365 compares `wcslen(char*)` with the CLR.
   - pointers to structs with `Pack`/`Size`, auto layout, a TypeRef (another assembly) or a
     generic instance, and pointers with custom modifiers or to function pointers
 - **The host lends memory.** A module that forms such an address imports
