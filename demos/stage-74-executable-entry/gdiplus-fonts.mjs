@@ -20,6 +20,7 @@
 // Windows would pick.
 
 import snapshot from "./gdiplus-font-families.json" with { type: "json" };
+import { actualFace } from "./text-host.mjs";
 
 const UnitWorld = 0, UnitDisplay = 1, UnitPixel = 2, UnitPoint = 3, UnitInch = 4, UnitDocument = 5, UnitMillimeter = 6;
 const FontFamilyNotFound = 14;
@@ -27,7 +28,6 @@ const dpi = 96;
 const F = Math.fround;
 // Units per inch of the physical units, as float32 constants (25.4 included: measured).
 const perInch = { [UnitPoint]: 72, [UnitInch]: 1, [UnitDocument]: 300, [UnitMillimeter]: F(25.4) };
-const substitutes = { "ms shell dlg": "Microsoft Sans Serif", "ms shell dlg 2": "Tahoma" };
 const faces = new Map(Object.keys(snapshot.families).map(face => [face.toLowerCase(), face]));
 const metricsOf = face => snapshot.families[face].styles["0"];
 
@@ -73,11 +73,9 @@ export function createGdiplusFonts(context) {
     const fontOf = handle => objectOf(handle, "font");
     const fail = (name, problem) => Error("StandardWasm gdiplus!" + name + ": " + problem);
 
-    // A face name -> the snapshot's face, through the substitutes; undefined when missing.
-    function resolve(name) {
-        const key = name.toLowerCase();
-        return faces.get(key) ?? substitutes[key];
-    }
+    // A face name -> the snapshot's face, through text-host's substitutes (the one face model
+    // lane D's GDI text uses); undefined when missing.
+    const resolve = name => faces.get(actualFace(name).toLowerCase());
     function readString(state, name, address, maxUnits) {
         const data = view(state, name, address, 2);
         let text = "";
