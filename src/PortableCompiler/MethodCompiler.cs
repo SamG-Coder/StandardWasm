@@ -4331,7 +4331,16 @@ namespace PortableCompiler
                         else if (opcode == 0x28 && !addressed && symbol[6] != 0 && primitiveReceiver == 0)
                         {
                             int receiver = targetContext != 0 ? targetContext : ObjectLayouts.Find(objects, targetOwner, symbol[6], new int[0]);
-                            if (UsesLocationReceiver(objects, receiver)) targetContext = ~targetContext;
+                            // #401: the declaring value type may not have a layout yet, for example a COM
+                            // interface struct reached only through a pointer field of a generic class
+                            // (WinForms' StandardDispatch<T>._typeInfo->AddRef()). Register it now so the
+                            // call takes a location (or native) receiver instead of failing stack analysis.
+                            if (receiver == 0)
+                            {
+                                receiver = RegisterDeclaringValue(bundle, objects, targetOwner, symbol[6]);
+                                if (receiver < 0 && receiver != -2) return receiver;
+                            }
+                            if (receiver > 0 && UsesLocationReceiver(objects, receiver)) targetContext = ~targetContext;
                         }
                         int linked = Lookup(owners, rows, contexts, bases, indices, functions, targetOwner, targetRow, targetContext);
                         bool virtualMethod = (symbol[4] & 0x40) != 0;
@@ -5531,6 +5540,20 @@ namespace PortableCompiler
             literalSize[0] = start + 2;
             DelegatePointers.Records(records, current, retain, start, constructor);
             return functions;
+        }
+
+        // #401: the layout of value type TypeDef `definition` in bundle assembly `assembly`, registered on
+        // demand. A struct reached only through S* has no class layout, so it gets a value layout (as
+        // decision 0071 does for field access). Returns the layout key or a status.
+        private static int RegisterDeclaringValue(BundleImages bundle, int[] objects, int assembly, int definition)
+        {
+            byte[] image = bundle.Get(assembly);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            int type = BundleLayouts.Register(bundle, image, layout, heaps, assembly, definition, objects);
+            if (type == -2) type = BundleLayouts.RegisterValue(bundle, image, layout, heaps, assembly, definition, objects);
+            return type;
         }
 
         internal static int NextSignature(int[] offsets, int[] arities, int functions) =>
