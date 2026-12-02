@@ -124,7 +124,9 @@ namespace PortableCompiler
             while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
             {
                 int kind = records[next];
-                if (kind == BranchIl.SetField) return depth == 1 && records[next + 3] == 0;
+                // A FieldDef (0) or, #380, a MemberRef (1) field of another bundle assembly such as
+                // WinForms' CsWin32 structs; linking records the native offset of either.
+                if (kind == BranchIl.SetField) return depth == 1 && (records[next + 3] == 0 || records[next + 3] == 1);
                 // A static call such as IntPtr.op_Explicit(int) that consumes only temporaries.
                 if (kind == BranchIl.Call && records[next + 3] == 0 || kind == BranchIl.MemberCall && records[next + 3] == 0x28)
                 {
@@ -137,7 +139,9 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
                     kind == BranchIl.SingleConstant || kind == BranchIl.DoubleConstant || kind == BranchIl.NullLiteral ||
-                    kind == BranchIl.LoadString || kind == BranchIl.SizeOf)
+                    kind == BranchIl.LoadString || kind == BranchIl.SizeOf ||
+                    // #380: a static field value. Its type initializer cannot reach this frame slot.
+                    kind == BranchIl.LoadStaticField || kind == BranchIl.LoadNativeStatic)
                     depth++;
                 else if (kind == BranchIl.Binary)
                 {

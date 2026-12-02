@@ -232,6 +232,9 @@ namespace PortableCompiler
             if (type == 0) type = ObjectLayouts.Find(objects, matched, declaringType, new int[0]);
             if (type == 0)
                 type = BundleLayouts.Register(bundle, target, targetLayout, targetHeaps, matched, declaringType, objects);
+            // #380 (as decision 0071 for FieldDefs): a struct reached only through S* has no class layout.
+            if (type == -2)
+                type = BundleLayouts.RegisterValue(bundle, target, targetLayout, targetHeaps, matched, declaringType, objects);
             if (type < 0) return type;
             int index = ObjectLayouts.FieldOrdinal(objects, type, row);
             if (index < 0) return index;
