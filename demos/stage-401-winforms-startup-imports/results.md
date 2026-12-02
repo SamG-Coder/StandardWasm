@@ -10,9 +10,9 @@ which browser host answers the entry ([registry-keys.mjs](registry-keys.mjs)): `
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (370, 616, 469 ms). App SHA-256 `4396f631001e4bd5…`.
 
-151 bindings of 146 distinct entries: 111 answered by a browser host, **35 missing**.
+151 bindings of 146 distinct entries: 122 answered by a browser host, **24 missing**.
 
-Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHostingBehavior`, `user32!SetThreadDpiHostingBehavior`, `gdiplus!GdipCreateFontFromLogfontW`, `gdiplus!GdipGetFontUnit`, `gdiplus!GdipGetFontSize`, `gdiplus!GdipGetFontStyle`, `gdiplus!GdipGetFamily`, `gdiplus!GdipGetFontHeight`, `gdiplus!GdipGetEmHeight`, `gdiplus!GdipGetLineSpacing`, `gdiplus!GdipCreateFont`, `gdiplus!GdipGetFamilyName`, `kernel32!SetConsoleCtrlHandler`, `user32!SetWindowTextW`, `kernel32!GetStartupInfoW`, `user32!GetSystemMetricsForDpi`, `user32!GetSystemMenu`, `user32!GetWindowPlacement`, `user32!EnableMenuItem`, `user32!GetWindowTextLengthW`, `user32!GetWindowTextW`, `user32!GetWindow`, `gdiplus!GdipGetLogFontW`, `user32!GetKeyboardLayout`, `oleaut32!LoadRegTypeLib`, `oleacc!CreateStdAccessibleObject`, `ole32!CoCreateInstance`, `ucrtbase!_aligned_malloc`, `oleacc!LresultFromObject`, `uiautomationcore!UiaClientsAreListening`, `uiautomationcore!UiaRaiseAutomationEvent`, `gdi32!GetNearestColor`, `gdi32!CreateDIBSection`, `uxtheme!DrawThemeParentBackground`.
+Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHostingBehavior`, `user32!SetThreadDpiHostingBehavior`, `gdiplus!GdipCreateFontFromLogfontW`, `gdiplus!GdipGetFontUnit`, `gdiplus!GdipGetFontSize`, `gdiplus!GdipGetFontStyle`, `gdiplus!GdipGetFamily`, `gdiplus!GdipGetFontHeight`, `gdiplus!GdipGetEmHeight`, `gdiplus!GdipGetLineSpacing`, `gdiplus!GdipCreateFont`, `gdiplus!GdipGetFamilyName`, `user32!SetWindowTextW`, `user32!GetSystemMetricsForDpi`, `user32!GetSystemMenu`, `user32!GetWindowPlacement`, `user32!EnableMenuItem`, `user32!GetWindowTextLengthW`, `user32!GetWindowTextW`, `user32!GetWindow`, `gdiplus!GdipGetLogFontW`, `user32!GetKeyboardLayout`, `ucrtbase!_aligned_malloc`.
 
 | # | Entry | Found on Windows | Registry | After |
 | ---: | --- | --- | --- | --- |
@@ -172,9 +172,9 @@ Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHosti
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (805, 398, 356 ms). App SHA-256 `8b538358a8e17849…`.
 
-152 bindings of 147 distinct entries: 112 answered by a browser host, **35 missing**.
+152 bindings of 147 distinct entries: 123 answered by a browser host, **24 missing**.
 
-Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHostingBehavior`, `user32!SetThreadDpiHostingBehavior`, `gdiplus!GdipCreateFontFromLogfontW`, `gdiplus!GdipGetFontUnit`, `gdiplus!GdipGetFontSize`, `gdiplus!GdipGetFontStyle`, `gdiplus!GdipGetFamily`, `gdiplus!GdipGetFontHeight`, `gdiplus!GdipGetEmHeight`, `gdiplus!GdipGetLineSpacing`, `gdiplus!GdipCreateFont`, `gdiplus!GdipGetFamilyName`, `kernel32!SetConsoleCtrlHandler`, `user32!SetWindowTextW`, `kernel32!GetStartupInfoW`, `user32!GetSystemMetricsForDpi`, `user32!GetSystemMenu`, `user32!GetWindowPlacement`, `user32!EnableMenuItem`, `user32!GetWindowTextLengthW`, `user32!GetWindowTextW`, `user32!GetWindow`, `gdiplus!GdipGetLogFontW`, `user32!GetKeyboardLayout`, `oleaut32!LoadRegTypeLib`, `oleacc!CreateStdAccessibleObject`, `ole32!CoCreateInstance`, `ucrtbase!_aligned_malloc`, `oleacc!LresultFromObject`, `uiautomationcore!UiaClientsAreListening`, `uiautomationcore!UiaRaiseAutomationEvent`, `gdi32!GetNearestColor`, `gdi32!CreateDIBSection`, `uxtheme!DrawThemeParentBackground`.
+Missing, in first-use order: `user32!GetDpiForSystem`, `user32!GetThreadDpiHostingBehavior`, `user32!SetThreadDpiHostingBehavior`, `gdiplus!GdipCreateFontFromLogfontW`, `gdiplus!GdipGetFontUnit`, `gdiplus!GdipGetFontSize`, `gdiplus!GdipGetFontStyle`, `gdiplus!GdipGetFamily`, `gdiplus!GdipGetFontHeight`, `gdiplus!GdipGetEmHeight`, `gdiplus!GdipGetLineSpacing`, `gdiplus!GdipCreateFont`, `gdiplus!GdipGetFamilyName`, `user32!SetWindowTextW`, `user32!GetSystemMetricsForDpi`, `user32!GetSystemMenu`, `user32!GetWindowPlacement`, `user32!EnableMenuItem`, `user32!GetWindowTextLengthW`, `user32!GetWindowTextW`, `user32!GetWindow`, `gdiplus!GdipGetLogFontW`, `user32!GetKeyboardLayout`, `ucrtbase!_aligned_malloc`.
 
 | # | Entry | Found on Windows | Registry | After |
 | ---: | --- | --- | --- | --- |
