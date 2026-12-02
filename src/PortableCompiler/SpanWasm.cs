@@ -177,15 +177,16 @@ namespace PortableCompiler
             code[used++] = 0x05;
             used = LoadField(code, used, view, 0);
             used = LoadField(code, used, view, 1);
-            if (nativeCharacters && (type == CharacterSpan || type == WritableCharacterSpan || type == ReadOnlyInt16Span))
+            if (nativeCharacters && (type == CharacterSpan || type == WritableCharacterSpan || type == ReadOnlyInt16Span ||
+                type == WritableInt32Span))
             {
-                // Null owner on a non-default character descriptor denotes a
+                // Null owner on a non-default character or Int32 descriptor denotes a
                 // byte address. Managed owners use element offsets.
                 used = LoadField(code, used, view, 0);
                 code[used++] = 0xd1;
                 code[used++] = 0x04; code[used++] = 0x7f;
                 used = Local(code, used, 0x20, start);
-                used = Const(code, used, 1);
+                used = Const(code, used, type == WritableInt32Span ? 2 : 1);
                 code[used++] = 0x74; // i32.shl
                 code[used++] = 0x05;
                 used = Local(code, used, 0x20, start);

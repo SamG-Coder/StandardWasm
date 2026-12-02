@@ -424,15 +424,20 @@ namespace PortableCompiler
                 return Push(stack, allocated, depth - operand - 1, kind == ReadOnlyByteArraySpan ? ReadOnlyByteSpan :
                     bytes ? WritableByteSpan : CharacterSpan);
             }
-            if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan)
+            if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan ||
+                kind == Int32ArrayAsSpan)
             {
-                bool bytes = kind == ByteArrayAsSpan;
-                if (!Match(stack, depth, bytes ? Bytes : Chars)) return -2;
-                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan : WritableCharacterSpan) : depth - 1;
+                bool bytes = kind == ByteArrayAsSpan, ints = kind == Int32ArrayAsSpan;
+                if (!Match(stack, depth, bytes ? Bytes : ints ? Ints : Chars)) return -2;
+                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
+                    kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan) : depth - 1;
             }
-            if (kind == NativeCharacterSpan)
+            if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32
-                    ? extra == 0 ? Push(stack, allocated, depth - 2, operand == 1 ? CharacterSpan : WritableCharacterSpan) : depth - 2 : -2;
+                    ? extra == 0 ? Push(stack, allocated, depth - 2, kind == NativeByteSpan ? WritableByteSpan :
+                        kind == NativeInt32Span ? WritableInt32Span :
+                        // NativeSpanPins: operand 1 marks a ReadOnlySpan<char>(void*, int) view.
+                        operand == 1 ? CharacterSpan : WritableCharacterSpan) : depth - 2 : -2;
             if (kind == SpanAsReadOnly)
             {
                 bool signed = extra == ReadOnlyInt16Span;
@@ -443,7 +448,7 @@ namespace PortableCompiler
                 return Match(stack, depth, WritableByteSpan) ? Push(stack, allocated, depth - 1, ReadOnlyByteSpan) : -2;
             if (kind == SpanAddress)
                 return IsWritableSpan(extra) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
-                    ? Push(stack, allocated, depth - 2, extra == WritableByteSpan ? WritableByteLocation : CharacterLocation) : -2;
+                    ? Push(stack, allocated, depth - 2, ElementLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == ArrayClear)
@@ -645,7 +650,8 @@ namespace PortableCompiler
             if (kind == PinScopedValue)
                 return Match(stack, depth, frame[0]) && frame[operand] == Native ? depth - 1 : -2;
             if (kind == CopyCharacterSpan)
-                return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra) ? depth - 2 : -2;
+                return Match(stack, depth, extra == WritableInt32Span ? WritableInt32Span : WritableCharacterSpan) &&
+                    Match(stack, depth - 1, extra) ? depth - 2 : -2;
             if (kind == CompareCharacterSpans)
                 return depth >= 2 && (Match(stack, depth, CharacterSpan) || Match(stack, depth, WritableCharacterSpan)) &&
                     (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan))
@@ -661,6 +667,11 @@ namespace PortableCompiler
                 return Match(stack, depth, Chars) ? Push(stack, allocated, depth - 1, String) : -1;
             if (kind == StringFromSpan)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, String) : -1;
+            if (kind == CopyBlockUnaligned)
+                return depth >= 3 && IsNativeInteger(stack[depth - 3]) && stack[depth - 1] == I32 &&
+                    (IsNativeInteger(stack[depth - 2]) || stack[depth - 2] == StaticByteLocation) ? depth - 3 : -2;
+            if (kind == PinCharacterSpan)
+                return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == AllocateString)
                 return Match(stack, depth, Native) || Match(stack, depth, I32) ? Push(stack, allocated, depth - 1, String) : -1;
             if (kind == NativeUtf16Length)
