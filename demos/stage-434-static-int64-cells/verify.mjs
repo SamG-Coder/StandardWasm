@@ -18,7 +18,7 @@ mkdirSync(output, { recursive: true });
 const evidence = mkdtempSync(join(output, "run-"));
 
 run("dotnet", ["build", "-c", "Release", join(stage, "Fixture")]);
-const fixture = join(stage, "Fixture", "bin", "Release", "netstandard2.0", "StaticInt64Cells.dll");
+const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "StaticInt64Cells.dll");
 runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
     [evidence, fixture]);
 const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));

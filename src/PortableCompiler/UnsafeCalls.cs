@@ -25,6 +25,25 @@ namespace PortableCompiler
                     "Unsafe", "AsRef", new byte[] { 0x10, 1, 1, 0x10, 0x1e, 0, 0x10, 0x1e, 0 }, true);
         }
 
+        // `static ref TTo As<TFrom, TTo>(ref TFrom)` declared by CoreLib's Unsafe.
+        private static bool IsCoreAsLocation(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
+        {
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
+            return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
+                CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, "System.Runtime.CompilerServices",
+                    "Unsafe", "As", new byte[] { 0x10, 2, 1, 0x10, 0x1e, 1, 0x10, 0x1e, 0 }, true);
+        }
+
+        // Two primitive type arguments whose byrefs are one managed location: equal, int/uint or long/ulong.
+        private static bool SameLocation(byte[] image, int[] spec)
+        {
+            int at = spec[MethodSpecifications.Arguments];
+            if (at + 2 != spec[MethodSpecifications.End]) return false;
+            int from = image[at], to = image[at + 1];
+            return from == to && from >= 2 && from <= 0x0d || (from == 8 || from == 9) && (to == 8 || to == 9) ||
+                (from == 0x0a || from == 0x0b) && (to == 0x0a || to == 0x0b);
+        }
+
         internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
         {
             int[] counts = null;
@@ -41,10 +60,14 @@ namespace PortableCompiler
                 int target = spec[MethodSpecifications.Target];
                 if ((target & 1) == 0)
                 {
-                    // CoreLib's own Unsafe.AsRef<T>(ref readonly T) (Interlocked.Read): its IL body is a
-                    // `throw new PlatformNotSupportedException()` placeholder the JIT replaces. The
+                    // CoreLib's own Unsafe.AsRef<T>(ref readonly T) (Interlocked.Read) and
+                    // Unsafe.As<TFrom, TTo>(ref TFrom) between integers that share one managed location
+                    // (Interlocked.Decrement(ref uint) -> ref int): their IL bodies are
+                    // `throw new PlatformNotSupportedException()` placeholders the JIT replaces. The
                     // managed location passes through unchanged, so the call is a no-op.
-                    if (spec[MethodSpecifications.Arity] == 1 && IsCoreAsReference(image, layout, heaps, counts, target >> 1))
+                    if (spec[MethodSpecifications.Arity] == 1 && IsCoreAsReference(image, layout, heaps, counts, target >> 1) ||
+                        spec[MethodSpecifications.Arity] == 2 && SameLocation(image, spec) &&
+                        IsCoreAsLocation(image, layout, heaps, counts, target >> 1))
                     {
                         records[slot] = Nop;
                         records[slot + 1] = 0;

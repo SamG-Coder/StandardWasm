@@ -41,6 +41,13 @@ namespace StaticInt64Cells
         public long Value;
     }
 
+    // The shape of System.Threading.Lock's _state word.
+    public sealed class LockState
+    {
+        public uint State = 5;
+        public int Count = 5;
+    }
+
     public static class Kernels
     {
         public static long IncrementTwice()
@@ -96,6 +103,28 @@ namespace StaticInt64Cells
             long value = 0x123456789L;
             var values = new long[] { -5 };
             return Interlocked.Read(ref value) + Interlocked.Read(ref values[0]);
+        }
+
+        // Interlocked.Decrement(ref uint) reaches Unsafe.As<uint, int>(ref uint) and ExchangeAdd(ref int, int).
+        public static long UnsignedField()
+        {
+            var state = new LockState();
+            long decremented = Interlocked.Decrement(ref state.State);
+            long swapped = Interlocked.CompareExchange(ref state.State, 9, 4);
+            return decremented * 100 + swapped * 10 + Interlocked.Increment(ref state.State);
+        }
+
+        public static long UnsignedWraps()
+        {
+            uint value = 0;
+            return Interlocked.Decrement(ref value);
+        }
+
+        // CoreCLR's ExchangeAdd(ref int, int) IL calls itself; it used to compile to an endless loop.
+        public static long Int32FieldAdd()
+        {
+            var state = new LockState();
+            return Interlocked.Decrement(ref state.Count) * 100L + Interlocked.Add(ref state.Count, 7);
         }
 
         // A static field of a generic class keeps its existing boundary: no addressable cell.
