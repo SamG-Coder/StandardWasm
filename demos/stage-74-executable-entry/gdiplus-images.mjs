@@ -35,7 +35,14 @@
 //   the image are transparent.
 // - At unit scale on integer positions, every mode copies.
 // - Scaled or fractional drawing in Bicubic and the HighQuality modes prefilters the source. Those
-//   are a named error, as are rotation, ImageAttributes and abort callbacks.
+//   are a named error, as are rotation and abort callbacks.
+//
+// **ImageAttributes** recolor each source pixel before sampling: remap table, then color keys
+// (RGB inclusive, alpha ignored), then the color matrix in float32. Their wrap mode replaces the
+// transparent outside of the image with tiles, mirrors or a clamp color. **Texture brushes** tile
+// a snapshot of the image's pixels.
+
+import { halftonePaletteEntries } from "./gdiplus-halftone.mjs";
 
 const PixelFormat32bppARGB = 0x0026200a, PixelFormat32bppPARGB = 0x000e200b, PixelFormat32bppRGB = 0x00022009,
     PixelFormat24bppRGB = 0x00021808;
@@ -84,7 +91,7 @@ export function unpremultiplyArgb(pargb) {
 export function createGdiplusImages(context) {
     const { entry, withGraphics, objectOf, mint, release, view, writeInt, writeUint, readInts, deviceMatrix,
         pixelShift, targetBounds, clipTest, gdi, Raster, status: { Ok, InvalidParameter, OutOfMemory, WrongState } } = context;
-    const Win32Error = 7;
+    const Win32Error = 7, PropertyNotFound = 19;
     const imageKinds = ["image"];
 
     // ---------------------------------------------------------------- guest pages
@@ -240,7 +247,7 @@ export function createGdiplusImages(context) {
 
     // ---------------------------------------------------------------- DrawImage
 
-    function drawImage(state, graphics, image, entryName, [dx, dy, dw, dh], [sx, sy, sw, sh]) {
+    function drawImage(state, graphics, image, entryName, [dx, dy, dw, dh], [sx, sy, sw, sh], attributes = null) {
         if (image.locked) return WrongState;
         if (!(dw !== 0 && dh !== 0 && sw > 0 && sh > 0)) return InvalidParameter;
         const m = deviceMatrix(graphics);
@@ -264,7 +271,21 @@ export function createGdiplusImages(context) {
         const mask = Raster.fillMask([[[left, top], [right, top], [right, bottom], [left, bottom]]], { clipBounds: bounds });
         const store = storeOf(image);
         // As a source, 32bppRGB is opaque whatever its fourth byte holds.
-        const sample = (i, j) => i < 0 || j < 0 || i >= image.width || j >= image.height ? 0 : sourceColor(image.format, store.get(i, j));
+        const recolor = attributes ? recolorOf(attributes) : null;
+        const wrap = attributes?.wrap ?? null;
+        if (wrap && (wrap.mode < 0 || wrap.mode > 4))
+            throw Error("StandardWasm gdiplus!" + entryName + ": ImageAttributes wrap mode " + wrap.mode + " is not implemented");
+        const sample = (i, j) => {
+            if (i < 0 || j < 0 || i >= image.width || j >= image.height) {
+                // Without ImageAttributes (or with their default clamp to transparent) samples
+                // outside the image are transparent; a wrap mode tiles or mirrors them instead.
+                if (!wrap || wrap.mode === 4) return wrap ? wrap.color : 0;
+                [i, j] = [wrapIndex(i, image.width, wrap.mode === 1 || wrap.mode === 3), wrapIndex(j, image.height, wrap.mode === 2 || wrap.mode === 3)];
+            }
+            const stored = store.get(i, j);
+            return recolor ? recolor(image.format === PixelFormat32bppRGB || image.format === PixelFormat24bppRGB ?
+                (0xff000000 | stored) >>> 0 : storedToArgb(image.format, stored)) : sourceColor(image.format, stored);
+        };
         const unpack = p => [p >>> 24, p >>> 16 & 0xff, p >>> 8 & 0xff, p & 0xff];
         // GDI+ steps source coordinates in 16.16 fixed point from device x = 0:
         // u(x) = sx * 65536 + x * du - round(left * 65536 * scale), with du = round(65536 * scale)
@@ -291,6 +312,90 @@ export function createGdiplusImages(context) {
         Raster.compositeMask(graphics.target, mask, shade, clipTest(graphics), false);
         return Ok;
     }
+
+    // ---------------------------------------------------------------- ImageAttributes and textures
+
+    // A tile index for wrap modes: Tile repeats, a flip mirrors every other copy.
+    function wrapIndex(i, size, flip) {
+        const period = flip ? 2 * size : size;
+        const k = ((i % period) + period) % period;
+        return k < size ? k : period - 1 - k;
+    }
+
+    // The recoloring GDI+ applies to each source pixel (straight ARGB in, premultiplied out), in
+    // its measured order: the remap table, then color keys, then the color matrix (Stage 452).
+    // Settings for ColorAdjustTypeBitmap replace the Default ones when any are set.
+    function recolorOf(attributes) {
+        const settings = attributes.types.get(1) ?? attributes.types.get(0);
+        if (!settings) return null;
+        const { remap, keys, matrix, skipGrays } = settings;
+        return argb => {
+            argb >>>= 0;
+            if (remap && remap.has(argb)) argb = remap.get(argb);
+            if (keys) {
+                const [low, high] = keys;
+                const inRange = shift => (argb >>> shift & 0xff) >= (low >>> shift & 0xff) && (argb >>> shift & 0xff) <= (high >>> shift & 0xff);
+                // The color key tests red, green and blue inclusively and ignores alpha.
+                if (inRange(16) && inRange(8) && inRange(0)) argb = 0;
+            }
+            if (matrix && !(skipGrays && (argb >>> 16 & 0xff) === (argb >>> 8 & 0xff) && (argb >>> 8 & 0xff) === (argb & 0xff))) {
+                // float32 sums over 0..255 channels, starting from the translation row times 255,
+                // rounded half up and clamped (fits every Stage 452 probe exactly).
+                const channels = [argb >>> 16 & 0xff, argb >>> 8 & 0xff, argb & 0xff, argb >>> 24];
+                const out = [0, 1, 2, 3].map(j => {
+                    let sum = Math.fround(matrix[20 + j] * 255);
+                    for (let i = 0; i < 4; i++) sum = Math.fround(sum + Math.fround(channels[i] * matrix[i * 5 + j]));
+                    return Math.min(255, Math.max(0, Math.floor(sum + 0.5)));
+                });
+                argb = pack(out[3], out[0], out[1], out[2]);
+            }
+            return premultiplyArgb(argb);
+        };
+    }
+
+    function attributeSettings(attributes, type) {
+        if (!attributes.types.has(type)) attributes.types.set(type, {});
+        return attributes.types.get(type);
+    }
+
+    // Texture brushes shade from a snapshot of the image's premultiplied pixels (GDI+ copies the
+    // image into the brush). Identity or integer-translation transforms index pixels directly.
+    // Axis-aligned scaling samples bilinearly in DrawImage's 16.16 arithmetic, bit-exact. Rotation
+    // and shear are reported as an approximation.
+    context.addBrushKind("texture", (graphics, brush) => {
+        const inverse = Raster.invert(Raster.multiply(brush.transform, deviceMatrix(graphics)));
+        if (!inverse) return () => [0, 0, 0, 0, false];
+        const { width, height, pixels, wrap } = brush;
+        const unpack = p => [p >>> 24, p >>> 16 & 0xff, p >>> 8 & 0xff, p & 0xff];
+        const at = (i, j) => {
+            if (wrap === 4) return i < 0 || j < 0 || i >= width || j >= height ? null : pixels[j * width + i];
+            return pixels[wrapIndex(j, height, wrap === 2 || wrap === 3) * width + wrapIndex(i, width, wrap === 1 || wrap === 3)];
+        };
+        const direct = inverse[0] === 1 && inverse[1] === 0 && inverse[2] === 0 && inverse[3] === 1 &&
+            Number.isInteger(inverse[4]) && Number.isInteger(inverse[5]);
+        const clear = [0, 0, 0, 0, false];
+        const axisAligned = inverse[1] === 0 && inverse[2] === 0;
+        if (!direct && !axisAligned) context.approximate("texture brush interpolation under a transform");
+        // Axis-aligned scaling steps in 16.16 like DrawImage: u(x) = round(65536 * c) + x * du with
+        // du = round(65536 * a) for u = a * x + c (measured, Stage 452).
+        const du = Math.round(65536 * inverse[0]), dv = Math.round(65536 * inverse[3]);
+        const u0 = Math.round(65536 * inverse[4]), v0 = Math.round(65536 * inverse[5]);
+        // Texture brushes interpolate bilinearly whatever the graphics' interpolation mode (measured).
+        return (x, y) => {
+            const [u, v] = Raster.apply(inverse, x, y);
+            if (direct) {
+                const p = at(u, v);
+                return p === null ? clear : [...unpack(p), false];
+            }
+            const fu = axisAligned ? u0 + x * du : Math.round(u * 65536), fv = axisAligned ? v0 + y * dv : Math.round(v * 65536);
+            const i = Math.floor(fu / 65536), j = Math.floor(fv / 65536), fx = (fu >> 8) & 255, fy = (fv >> 8) & 255;
+            const corners = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)].map(p => unpack(p ?? 0));
+            return [0, 1, 2, 3].map(k => {
+                const upper = (corners[0][k] * (256 - fx) + corners[1][k] * fx + 128) >> 8, lower = (corners[2][k] * (256 - fx) + corners[3][k] * fx + 128) >> 8;
+                return (upper * (256 - fy) + lower * fy + 128) >> 8;
+            }).concat(false);
+        };
+    });
 
     // ---------------------------------------------------------------- entries
 
@@ -496,12 +601,32 @@ export function createGdiplusImages(context) {
             if ((hpalette >>> 0) !== 0) throw Error("StandardWasm gdiplus!GdipCreateBitmapFromHBITMAP: palettes are not implemented");
             const source = gdi.bitmapPixels(hbitmap);
             if (!source) return InvalidParameter;
+            if (!source.surface)
+                throw Error("StandardWasm gdiplus!GdipCreateBitmapFromHBITMAP: " + source.bitsPerPixel + "-bpp source bitmaps are not implemented");
             const bitmap = newBitmap(state, "GdipCreateBitmapFromHBITMAP", source.width, source.height, PixelFormat32bppRGB);
             const pixels = source.surface.read(0, 0, source.width, source.height);
             const store = storeOf(bitmap);
             for (let y = 0; y < source.height; y++)
                 for (let x = 0; x < source.width; x++) store.set(x, y, pixels[y * source.width + x]);
             writeUint(state, "GdipCreateBitmapFromHBITMAP", out, mint(bitmap));
+            return Ok;
+        }),
+        GdipCreateBitmapFromHICON: entry("GdipCreateBitmapFromHICON", (state, hicon, out) => {
+            if ((out >>> 0) === 0) return InvalidParameter;
+            if (typeof context.iconImage !== "function")
+                throw Error("StandardWasm gdiplus!GdipCreateBitmapFromHICON: no icon host is connected (icon-host.mjs, decision 0139)");
+            const icon = context.iconImage(hicon);
+            if (!icon) return InvalidParameter;
+            // GDI+ keeps only the mask: AND-masked pixels become transparent, the rest opaque, and
+            // the icon's own alpha is dropped (measured, Stage 480).
+            const bitmap = newBitmap(state, "GdipCreateBitmapFromHICON", icon.width, icon.height, PixelFormat32bppARGB);
+            const store = storeOf(bitmap);
+            for (let y = 0; y < icon.height; y++)
+                for (let x = 0; x < icon.width; x++) {
+                    const i = y * icon.width + x;
+                    store.set(x, y, icon.mask[i] ? 0 : (0xff000000 | icon.pixels[i]) >>> 0);
+                }
+            writeUint(state, "GdipCreateBitmapFromHICON", out, mint(bitmap));
             return Ok;
         }),
         GdipCreateHBITMAPFromBitmap: withImage("GdipCreateHBITMAPFromBitmap", (state, image, out, background) => {
@@ -525,6 +650,96 @@ export function createGdiplusImages(context) {
             return Ok;
         }),
 
+        // ------------------------------------------------------------ ImageAttributes
+        GdipCreateImageAttributes: entry("GdipCreateImageAttributes", (state, out) => {
+            if ((out >>> 0) === 0) return InvalidParameter;
+            writeUint(state, "GdipCreateImageAttributes", out, mint({ kind: "imageattributes", types: new Map(), wrap: null }));
+            return Ok;
+        }),
+        GdipDisposeImageAttributes: entry("GdipDisposeImageAttributes", (state, handle) => {
+            if (!objectOf(handle, "imageattributes")) return InvalidParameter;
+            release(handle);
+            return Ok;
+        }),
+        GdipSetImageAttributesColorMatrix: entry("GdipSetImageAttributesColorMatrix", (state, handle, type, enable, matrix, grayMatrix, flags) => {
+            const attributes = objectOf(handle, "imageattributes");
+            if (!attributes || type < 0 || type > 4) return InvalidParameter;
+            const settings = attributeSettings(attributes, type);
+            if (!enable) { delete settings.matrix; return Ok; }
+            if ((matrix >>> 0) === 0) return InvalidParameter;
+            if (flags === 2) throw Error("StandardWasm gdiplus!GdipSetImageAttributesColorMatrix: ColorMatrixFlagsAltGray is not implemented");
+            if (flags !== 0 && flags !== 1) return InvalidParameter;
+            const data = view(state, "GdipSetImageAttributesColorMatrix", matrix, 100);
+            settings.matrix = Array.from({ length: 25 }, (_, i) => data.getFloat32(4 * i, true));
+            settings.skipGrays = flags === 1;
+            return Ok;
+        }),
+        GdipSetImageAttributesColorKeys: entry("GdipSetImageAttributesColorKeys", (state, handle, type, enable, low, high) => {
+            const attributes = objectOf(handle, "imageattributes");
+            if (!attributes || type < 0 || type > 4) return InvalidParameter;
+            const settings = attributeSettings(attributes, type);
+            if (enable) settings.keys = [low >>> 0, high >>> 0];
+            else delete settings.keys;
+            return Ok;
+        }),
+        GdipSetImageAttributesRemapTable: entry("GdipSetImageAttributesRemapTable", (state, handle, type, enable, count, map) => {
+            const attributes = objectOf(handle, "imageattributes");
+            if (!attributes || type < 0 || type > 4) return InvalidParameter;
+            const settings = attributeSettings(attributes, type);
+            if (!enable) { delete settings.remap; return Ok; }
+            if (count <= 0 || (map >>> 0) === 0) return InvalidParameter;
+            const data = view(state, "GdipSetImageAttributesRemapTable", map, 8 * count);
+            // ColorMap entries { oldColor, newColor }, matched on the whole ARGB value.
+            settings.remap = new Map(Array.from({ length: count }, (_, i) => [data.getUint32(8 * i, true), data.getUint32(8 * i + 4, true)]));
+            return Ok;
+        }),
+        GdipSetImageAttributesWrapMode: entry("GdipSetImageAttributesWrapMode", (state, handle, wrap, argb, clamp) => {
+            const attributes = objectOf(handle, "imageattributes");
+            // Windows accepts any wrap value here; drawing with one outside 0..4 is a named error.
+            if (!attributes) return InvalidParameter;
+            // The clamp color is used as given, its bytes taken as premultiplied (measured).
+            attributes.wrap = { mode: wrap, color: argb >>> 0 };
+            return Ok;
+        }),
+
+        // ------------------------------------------------------------ texture brushes
+        GdipCreateTexture: entry("GdipCreateTexture", (state, handle, wrap, out) => {
+            const image = imageOf(handle);
+            if (!image || (out >>> 0) === 0) return InvalidParameter;
+            // An unknown wrap mode fails creation with OutOfMemory, as on Windows.
+            if (wrap < 0 || wrap > 4) return OutOfMemory;
+            if (image.locked) return WrongState;
+            const store = storeOf(image);
+            const pixels = new Uint32Array(image.width * image.height);
+            for (let y = 0; y < image.height; y++)
+                for (let x = 0; x < image.width; x++) pixels[y * image.width + x] = sourceColor(image.format, store.get(x, y));
+            writeUint(state, "GdipCreateTexture", out, mint({ kind: "texture", width: image.width, height: image.height, pixels, wrap,
+                transform: [1, 0, 0, 1, 0, 0] }));
+            return Ok;
+        }),
+        GdipSetTextureTransform: entry("GdipSetTextureTransform", (state, handle, matrixHandle) => {
+            const brush = objectOf(handle, "texture"), matrix = objectOf(matrixHandle, "matrix");
+            if (!brush || !matrix || !Raster.invert(matrix.elements)) return InvalidParameter;
+            brush.transform = [...matrix.elements];
+            return Ok;
+        }),
+        GdipGetTextureTransform: entry("GdipGetTextureTransform", (state, handle, matrixHandle) => {
+            const brush = objectOf(handle, "texture"), matrix = objectOf(matrixHandle, "matrix");
+            if (!brush || !matrix) return InvalidParameter;
+            matrix.elements = [...brush.transform];
+            return Ok;
+        }),
+
+        // ------------------------------------------------------------ palettes
+        // A new GDI HPALETTE with GDI+'s 256 halftone entries on every call (decision 0141). It
+        // returns a handle, not a status, so no GdiplusNotInitialized wrapper applies.
+        GdipCreateHalftonePalette: () => gdi.createPalette(halftonePaletteEntries),
+
+        // ------------------------------------------------------------ property items
+        // Memory bitmaps carry no metadata: Windows answers PropertyNotFound (19).
+        GdipGetPropertyItemSize: withImage("GdipGetPropertyItemSize", (state, image, id, out) => (out >>> 0) === 0 ? InvalidParameter : PropertyNotFound),
+        GdipGetPropertyItem: withImage("GdipGetPropertyItem", (state, image, id, size, out) => (out >>> 0) === 0 ? InvalidParameter : PropertyNotFound),
+
         // ------------------------------------------------------------ drawing
         GdipDrawImage: withGraphics("GdipDrawImage", (state, graphics, handle, x, y) => {
             const image = imageOf(handle);
@@ -541,9 +756,10 @@ export function createGdiplusImages(context) {
             const image = imageOf(handle);
             if (!image) return InvalidParameter;
             if (unit !== 2) throw Error("StandardWasm gdiplus!GdipDrawImageRectRect: source unit " + unit + " (only UnitPixel) is not implemented");
-            if ((attributes >>> 0) !== 0) throw Error("StandardWasm gdiplus!GdipDrawImageRectRect: ImageAttributes are not implemented");
+            const imageAttributes = (attributes >>> 0) !== 0 ? objectOf(attributes, "imageattributes") : null;
+            if ((attributes >>> 0) !== 0 && !imageAttributes) return InvalidParameter;
             if ((callback >>> 0) !== 0) throw Error("StandardWasm gdiplus!GdipDrawImageRectRect: abort callbacks are not implemented");
-            return drawImage(state, graphics, image, "GdipDrawImageRectRect", [dx, dy, dw, dh], [sx, sy, sw, sh]);
+            return drawImage(state, graphics, image, "GdipDrawImageRectRect", [dx, dy, dw, dh], [sx, sy, sw, sh], imageAttributes);
         })
     };
 }
