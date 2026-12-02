@@ -20,3 +20,7 @@ interfaces or delegates with the host. A returned mutable alias can also
 let a foreign Wasm instance inject a compatible type. Managed interface calls, dynamic assembly loading and constrained
 value calls have separate binding requirements. Unsupported explicit
 method mappings retain their diagnostics when encountered.
+
+Amended by [decision 0143](0143-dispatch-on-exchanged-receivers.md): exports may exchange managed
+classes. Their receivers stay within the allocation closed world, and a forged foreign receiver
+reaches the unreachable guard.

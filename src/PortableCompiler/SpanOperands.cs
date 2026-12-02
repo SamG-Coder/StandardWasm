@@ -197,12 +197,14 @@ namespace PortableCompiler
                     spanType == SignatureTypes.ReadOnlyInt16Span ? 0x48 :
                     spanType == SignatureTypes.ReadOnlyInt32Span ? 0x4a :
                     spanType == SignatureTypes.ReadOnlyInt64Span ? 0x4c : 0;
+                // A ReadOnlySpan<uint> element is read with ldind.u4 (see ManagedReferenceSignatures).
+                bool unsignedWord = indirect == 0x4a && records[load] == LoadIndirect && records[load + 1] == 0x4b;
                 // #273: a generic body reads its element with ldobj !T (CoreLib's Any1SearchValues<T, TImpl>
                 // reads values[0] as ldobj TImpl). When the TypeSpec closes over the span's own primitive
                 // element, it is the same read as the matching ldind.
                 bool genericRead = indirect != 0 && records[load] == LoadObject &&
                     ElementLoadObject(bundle, image, layout, heaps, owner, context, methodArguments, objects, records[load + 1], spanType);
-                if (indirect != 0 ? (records[load] != LoadIndirect || records[load + 1] != indirect) && !genericRead :
+                if (indirect != 0 ? (records[load] != LoadIndirect || records[load + 1] != indirect && !unsignedWord) && !genericRead :
                     records[load] != LoadObjectIndirect) return 0;
                 int vector = spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.ReadOnlyInt16Span ? SignatureTypes.Chars :
                     spanType == SignatureTypes.ReadOnlyByteSpan ? SignatureTypes.Bytes :
