@@ -1,5 +1,6 @@
 import { defaultActivationMessage } from "./window-activation.mjs";
 import { getNonClientInsets } from "./window-rect.mjs";
+import { defaultControlColor } from "./control-colors.mjs";
 
 const disabledStyle = 0x08000000; // WS_DISABLED
 const childStyle = 0x40000000; // WS_CHILD
@@ -833,6 +834,9 @@ export function createDefaultWindowProcedure(memory, windows) {
         // WM_USER and above are class-private, WM_APP and registered-string messages. DefWindowProc
         // processes none of them and returns 0 for any window (Stage 421 oracle).
         if (message >= userMessage) return 0;
+        // Lane D2, decision 0156: WM_CTLCOLOR* from the BUTTON and STATIC system classes.
+        const color = defaultControlColor(windows.gdi?.(), { memory, system: 0 }, message, wparam >>> 0);
+        if (color !== undefined) return color;
         // Stage 441: activation and focus defaults apply to every window.
         const activation = defaultActivationMessage(windows, hwnd, message, wparam, lparam);
         if (activation !== undefined) return activation;

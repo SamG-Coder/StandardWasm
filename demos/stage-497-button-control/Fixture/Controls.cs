@@ -218,6 +218,28 @@ public static unsafe class Controls
         return value;
     }
 
+    // The parent's DefWindowProcW for a WM_CTLCOLOR* message (0x132-0x138) on a memory DC whose colours
+    // were set first: field 0 the returned brush (n + 1 when it is GetSysColorBrush(n) for n 0..30,
+    // else -1 for another non-null brush, 0 for null), 1 the text colour, 2 the background colour,
+    // 3 the background mode left on the DC.
+    public static int CtlColor(int message, int field)
+    {
+        nint dc = CreateCompatibleDC(0);
+        SetTextColor(dc, 0x123456);
+        SetBkColor(dc, 0x654321);
+        SetBkMode(dc, 1);
+        nint brush = (nint)SendRaw(parent, (uint)message, dc, slotCount > 0 ? slots[1] : 0);
+        int result;
+        if (field == 0)
+        {
+            result = brush == 0 ? 0 : -1;
+            for (int i = 0; i <= 30; i++) if (brush != 0 && brush == GetSysColorBrush(i)) { result = i + 1; break; }
+        }
+        else result = field == 1 ? GetTextColor(dc) : field == 2 ? GetBkColor(dc) : GetBkMode(dc);
+        DeleteDC(dc);
+        return result;
+    }
+
     public static int Focus(int slot) => Slot(SetFocus(Handle(slot)));
 
     public static int Enable(int slot, int enable) => EnableWindow(new HWND(Handle(slot)), new BOOL(enable)).Value;
@@ -305,6 +327,13 @@ public static unsafe class Controls
     [DllImport("user32")] private static extern nint LoadCursorW(nint instance, nint name);
     [DllImport("user32")] private static extern int FillRect(nint dc, nint rect, nint brush);
     [DllImport("gdi32")] private static extern nint CreateFontIndirectW(nint logfont);
+    [DllImport("gdi32")] private static extern int SetTextColor(nint dc, int color);
+    [DllImport("gdi32")] private static extern int SetBkColor(nint dc, int color);
+    [DllImport("gdi32")] private static extern int SetBkMode(nint dc, int mode);
+    [DllImport("gdi32")] private static extern int GetTextColor(nint dc);
+    [DllImport("gdi32")] private static extern int GetBkColor(nint dc);
+    [DllImport("gdi32")] private static extern int GetBkMode(nint dc);
+    [DllImport("user32")] private static extern nint GetSysColorBrush(int index);
     [DllImport("gdi32")] private static extern nint CreateCompatibleDC(nint dc);
     [DllImport("gdi32")] private static extern nint CreateBitmap(int width, int height, int planes, int bits, void* data);
     [DllImport("gdi32")] private static extern nint SelectObject(nint dc, nint value);

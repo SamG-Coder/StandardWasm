@@ -15,6 +15,7 @@ import { createWindowShow } from "./window-show.mjs";
 import { createWindowFrame } from "./window-frame.mjs";
 import { threadMessageQueue, writeMessage } from "./window-messages.mjs";
 import { createDefaultWindowProcedure } from "./window-state.mjs";
+import { defaultControlColor } from "./control-colors.mjs";
 
 // Stage 370 (#329 lane C, decision 0107): user32 entries reached through the typed native import
 // table (decision 0083). The keys are "user32!<entry>". Each function receives the shared
@@ -206,6 +207,9 @@ export function createUser32Registry(windows) {
                 if (shown !== undefined) return shown;
                 const texts = text.defaultMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
                 if (texts !== undefined) return texts;
+                // Lane D2, decision 0156: WM_CTLCOLOR* from the BUTTON and STATIC system classes.
+                const color = defaultControlColor(windows.gdi?.(), state, message >>> 0, wParam >>> 0);
+                if (color !== undefined) return color;
             }
             creationDefaults ??= createDefaultWindowProcedure(state.memory, windows);
             return creationDefaults(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);

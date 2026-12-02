@@ -1,5 +1,5 @@
 {
- "fixtureSources": "f2f7c602832ce13dcc0babbb22e7d950feba373461b8e47fb155cf7f6211a1da",
+ "fixtureSources": "28aa770c38486163471fd561884e6201ba17785268e3a1506ca0528c200b617c",
  "clr": ".NET 10.0.10 X86",
  "os": "Microsoft Windows 10.0.26300",
  "operations": [
@@ -37,6 +37,16 @@
     [
      297,
      0,
+     0
+    ],
+    [
+     295,
+     196609,
+     0
+    ],
+    [
+     296,
+     196609,
      0
     ],
     [
@@ -184,12 +194,12 @@
     [
      70,
      0,
-     12053316
+     47705300
     ],
     [
      28,
      1,
-     6148
+     4736
     ],
     [
      134,
@@ -639,6 +649,230 @@
    "expected": 0
   },
   {
+   "call": "CtlColor",
+   "args": [
+    306,
+    0
+   ],
+   "expected": 16
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    306,
+    1
+   ],
+   "expected": 0
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    306,
+    2
+   ],
+   "expected": 15790320
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    306,
+    3
+   ],
+   "expected": 1
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    307,
+    0
+   ],
+   "expected": 6
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    307,
+    1
+   ],
+   "expected": 0
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    307,
+    2
+   ],
+   "expected": 16777215
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    307,
+    3
+   ],
+   "expected": 1
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    308,
+    0
+   ],
+   "expected": 6
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    308,
+    1
+   ],
+   "expected": 0
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    308,
+    2
+   ],
+   "expected": 16777215
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    308,
+    3
+   ],
+   "expected": 1
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    309,
+    0
+   ],
+   "expected": 16
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    309,
+    1
+   ],
+   "expected": 0
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    309,
+    2
+   ],
+   "expected": 15790320
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    309,
+    3
+   ],
+   "expected": 1
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    310,
+    0
+   ],
+   "expected": 16
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    310,
+    1
+   ],
+   "expected": 0
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    310,
+    2
+   ],
+   "expected": 15790320
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    310,
+    3
+   ],
+   "expected": 1
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    311,
+    0
+   ],
+   "expected": -1
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    311,
+    1
+   ],
+   "expected": 15790320
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    311,
+    2
+   ],
+   "expected": 16777215
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    311,
+    3
+   ],
+   "expected": 1
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    312,
+    0
+   ],
+   "expected": 16
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    312,
+    1
+   ],
+   "expected": 0
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    312,
+    2
+   ],
+   "expected": 15790320
+  },
+  {
+   "call": "CtlColor",
+   "args": [
+    312,
+    3
+   ],
+   "expected": 1
+  },
+  {
    "call": "SetFont",
    "args": [
     1,
@@ -668,7 +902,148 @@
   {
    "call": "log",
    "args": [],
-   "expected": []
+   "expected": [
+    [
+     306,
+     1,
+     -1001
+    ],
+    [
+     306,
+     1,
+     -1001
+    ],
+    [
+     306,
+     1,
+     -1001
+    ],
+    [
+     306,
+     1,
+     -1001
+    ],
+    [
+     307,
+     1,
+     -1001
+    ],
+    [
+     307,
+     1,
+     -1001
+    ],
+    [
+     307,
+     1,
+     -1001
+    ],
+    [
+     307,
+     1,
+     -1001
+    ],
+    [
+     308,
+     1,
+     -1001
+    ],
+    [
+     308,
+     1,
+     -1001
+    ],
+    [
+     308,
+     1,
+     -1001
+    ],
+    [
+     308,
+     1,
+     -1001
+    ],
+    [
+     309,
+     1,
+     -1001
+    ],
+    [
+     309,
+     1,
+     -1001
+    ],
+    [
+     309,
+     1,
+     -1001
+    ],
+    [
+     309,
+     1,
+     -1001
+    ],
+    [
+     310,
+     1,
+     -1001
+    ],
+    [
+     310,
+     1,
+     -1001
+    ],
+    [
+     310,
+     1,
+     -1001
+    ],
+    [
+     310,
+     1,
+     -1001
+    ],
+    [
+     311,
+     1,
+     -1001
+    ],
+    [
+     311,
+     1,
+     -1001
+    ],
+    [
+     311,
+     1,
+     -1001
+    ],
+    [
+     311,
+     1,
+     -1001
+    ],
+    [
+     312,
+     1,
+     -1001
+    ],
+    [
+     312,
+     1,
+     -1001
+    ],
+    [
+     312,
+     1,
+     -1001
+    ],
+    [
+     312,
+     1,
+     -1001
+    ]
+   ]
   },
   {
    "call": "Send",
@@ -1077,7 +1452,7 @@
     ],
     [
      196651,
-     16,
+     784,
      -1002
     ],
     [
