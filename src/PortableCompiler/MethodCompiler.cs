@@ -2462,7 +2462,12 @@ namespace PortableCompiler
                     RuntimeTypeMetadata.IsAssemblyDefinition(image, heaps, layout, records[slot + 1]))
                 {
                     int entryMember = ReflectionMembers.CoreEntryAssemblyMember(image, heaps, layout, callerRow);
-                    if (entryMember == ReflectionMembers.EntryGetter || entryMember == ReflectionMembers.EntrySetter)
+                    // #288: every Assembly-typed slot holds the canonical descriptor, which is the runtime's
+                    // RuntimeAssembly, so `as RuntimeAssembly` is exactly the descriptor test. The Assembly base
+                    // itself keeps its diagnostic.
+                    bool runtimeAssembly = !RuntimeTypeMetadata.IsAssemblyDefinition(image, heaps, layout, records[slot + 1],
+                        includeRuntimeAssembly: false);
+                    if (entryMember == ReflectionMembers.EntryGetter || entryMember == ReflectionMembers.EntrySetter || runtimeAssembly)
                     {
                         int status = reflection.Bind(bundle, globals, literals, literalSize);
                         if (status < 0) return status;
