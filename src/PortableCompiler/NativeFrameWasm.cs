@@ -10,15 +10,25 @@ namespace PortableCompiler
     {
         internal const int Capacity = StackAllocationWasm.Capacity + 32;
 
-        // Positive Native marks a four-byte word slot and I64 an eight-byte one (#342).
-        // A negative value is the negated blittable layout plan index. Managed cells use
-        // vector IDs (Longs for int64), so neither marker collides with them.
-        internal static bool IsCell(int storage) => storage == Native || storage == I64 || storage < 0;
+        // Positive Native marks a four-byte word slot and I64 an eight-byte one (#342). A narrow
+        // storage code (NarrowStorage, 256..260) marks a one- or two-byte slot for a bool, char,
+        // (s)byte or (u)short local (#401). A negative value is the negated blittable layout plan
+        // index. Managed cells use vector IDs (below 256), so no marker collides with them.
+        internal static bool IsCell(int storage) => storage == Native || storage == I64 || IsNarrow(storage) || storage < 0;
 
         // A scalar slot read or written as one memory word.
-        internal static bool IsWord(int storage) => storage == Native || storage == I64;
+        internal static bool IsWord(int storage) => storage == Native || storage == I64 || IsNarrow(storage);
 
-        internal static int WordSize(int storage) => storage == I64 ? 8 : 4;
+        internal static int WordSize(int storage) => storage == I64 ? 8 :
+            storage == Signed8 || storage == Unsigned8 ? 1 : IsNarrow(storage) ? 2 : 4;
+
+        // ldind for the slot: narrow slots extend as the CLI does when it loads the local.
+        private static int LoadOpcode(int cell) => cell == I64 ? 0x4c : cell == Signed8 ? 0x46 : cell == Unsigned8 ? 0x47 :
+            cell == Signed16 ? 0x48 : cell == Unsigned16 || cell == Character ? 0x49 : 0x4d;
+
+        // stind for the slot: a narrow store keeps only the low bytes, as stloc truncates.
+        private static int StoreOpcode(int cell) => cell == I64 ? 0x55 : cell == Signed8 || cell == Unsigned8 ? 0x52 :
+            IsNarrow(cell) ? 0x53 : 0xdf;
 
         internal static int BindAddresses(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int methodCount,
             int[] objects, NativeAggregatePlans plans,
@@ -41,6 +51,12 @@ namespace PortableCompiler
                 if (type == Native || type == I32 && (local < parameters || element == 8 || element == 9)) cells[local] = Native;
                 // #342: int64/uint64 (an I64 value is never a Boolean) use an eight-byte word.
                 else if (type == I64) cells[local] = I64;
+                // #401: a char, (s)byte or (u)short local or parameter has a narrow frame type, the
+                // slot's exact width and signedness (InitializeSlots copies a parameter in). A bool
+                // local has an I32 frame type; its declared element gives the one-byte width.
+                else if (IsNarrow(type)) cells[local] = type;
+                else if (type == I32 && local >= parameters && NarrowStorage.FromElement(element) != 0)
+                    cells[local] = NarrowStorage.FromElement(element);
                 else if (ObjectLayouts.IsValueType(objects, type))
                 {
                     int next = records[at + 2] * BranchIl.Width;
@@ -191,7 +207,7 @@ namespace PortableCompiler
 
         // ldind.i for a four-byte word, ldind.i8 for an eight-byte one.
         internal static int LoadWord(byte[] code, int used, int address, int cell) =>
-            LinearMemoryWasm.Load(code, Local(code, used, 0x20, address), cell == I64 ? 0x4c : 0x4d);
+            LinearMemoryWasm.Load(code, Local(code, used, 0x20, address), LoadOpcode(cell));
 
         internal static int StoreAggregate(byte[] code, int used, int[] plans, int[] objects, int plan, int address,
             int spilled, int source, int type, int spills, int maximum, int spillFlags, int depth)
@@ -207,7 +223,7 @@ namespace PortableCompiler
         {
             used = Local(code, used, 0x20, address);
             used = LoadOperand(code, used, source, sourceType, cell == I64 ? I64 : Native);
-            return LinearMemoryWasm.Store(code, used, cell == I64 ? 0x55 : 0xdf);
+            return LinearMemoryWasm.Store(code, used, StoreOpcode(cell));
         }
     }
 }
