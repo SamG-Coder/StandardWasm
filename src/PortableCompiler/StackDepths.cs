@@ -728,6 +728,15 @@ namespace PortableCompiler
                     address == ReadOnlyCharacterLocation && extra == CharacterLocation
                     ? Push(stack, allocated, depth - 1, I32) : -2;
             }
+            if (kind == CallPinnedCharacterNative && extra != 0)
+            {
+                // Decision 0145 thunk mode: a P/Invoke thunk call whose argument extra - 1 is the
+                // pinned character location; the thunk receives its native address (char*).
+                int count = arities[operand], position = depth - count + extra - 1;
+                if (position < 0 || position >= depth || stack[position] != CharacterLocation) return -2;
+                stack[position] = Native;
+                return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
+            }
             if (kind == CallDynamicNative || kind == CallPinnedCharacterNative)
             {
                 if (depth < 3 || !IsNativeInteger(stack[depth - 1]) || stack[depth - 3] != I32) return -2;

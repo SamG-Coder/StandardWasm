@@ -11,6 +11,23 @@ namespace PortableCompiler
             int chars, int start, int count, int address, int index, int size, int saved, int scratch,
             int sp, int stackBase, int limit)
         {
+            used = Prepare(code, used, location, chars, start, count, address, size, saved, scratch, sp, stackBase, limit, index);
+            used = Local(code, used, 0x20, token);
+            used = Local(code, used, 0x20, input);
+            used = Local(code, used, 0x20, address);
+            used = Local(code, used, 0x20, count);
+            code[used++] = 0x10;
+            used = WasmBinary.Unsigned(code, used, import);
+            used = Local(code, used, 0x21, result);
+            return Finish(code, used, chars, start, count, address, index, saved, sp, limit);
+        }
+
+        // Leaves in `address` the linear address the native callee receives: the location's own
+        // address when it is native-backed (or null), otherwise a shadow-stack copy of the owner
+        // array's suffix from the location's index. `chars` is non-null exactly in the copy case.
+        internal static int Prepare(byte[] code, int used, int location, int chars, int start, int count,
+            int address, int size, int saved, int scratch, int sp, int stackBase, int limit, int index)
+        {
             // A native-backed location already names linear memory. When the
             // location has a traced owner, lend the callback a copy of the
             // suffix and publish its writes before any managed IL resumes.
@@ -59,15 +76,14 @@ namespace PortableCompiler
             used = StackAllocationWasm.Allocate(code, used, sp, stackBase, limit, size, address, scratch);
             used = Copy(code, used, chars, start, count, address, index, writeBack: false);
             code[used++] = 0x0b;
+            return used;
+        }
 
-            used = Local(code, used, 0x20, token);
-            used = Local(code, used, 0x20, input);
-            used = Local(code, used, 0x20, address);
-            used = Local(code, used, 0x20, count);
-            code[used++] = 0x10;
-            used = WasmBinary.Unsigned(code, used, import);
-            used = Local(code, used, 0x21, result);
-
+        // Publishes the callee's writes to the owner array and releases the copy, before any
+        // managed IL resumes. A native-backed location was written in place.
+        internal static int Finish(byte[] code, int used, int chars, int start, int count, int address, int index,
+            int saved, int sp, int limit)
+        {
             used = IfHasChars(code, used, chars);
             used = Copy(code, used, chars, start, count, address, index, writeBack: true);
             used = StackAllocationWasm.Release(code, used, sp, limit, saved);

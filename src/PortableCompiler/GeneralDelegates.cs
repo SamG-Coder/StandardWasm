@@ -119,11 +119,19 @@ namespace PortableCompiler
         // A generic argument's signature storage when a delegate parameter or result can carry it.
         private static int CliStorage(int[] objects, int argument)
         {
+            // A generic Boolean argument is stored as one unsigned byte, but a method signature reads
+            // Boolean as I32 (SignatureTypes.Read), and a delegate's thunk must match its target's
+            // signature exactly. So Func<..., bool> keys use I32 for Boolean, as Invoke's CLI
+            // stack value is int32 either way (#329: LowLevelLock's Func<object, bool>).
+            if (argument == GenericScalar.Key(2)) return I32;
             int storage = ObjectLayouts.IsEnumKey(argument) || argument >= 0x200 && argument < 0x260
                 ? ObjectLayouts.SignatureStorage(objects, argument) : argument;
             if (storage == I32 || IsNarrow(storage) || storage == I64 || storage == F32 || storage == F64 || storage == Native ||
                 storage == String || storage == ObjectLayouts.ObjectReference || DelegateShapes.IsKey(storage) ||
-                storage == Delegate)
+                storage == Delegate ||
+                // #329: reflection descriptors (Type, Module, Assembly) are object references, so the
+                // thunk transport erases them like any class (DllImportResolver's Assembly parameter).
+                RuntimeTypeMetadata.IsReference(storage))
                 return storage;
             // The key retains class, interface and value identity. The
             // thunk uses the same representation as the ordinary call ABI.
