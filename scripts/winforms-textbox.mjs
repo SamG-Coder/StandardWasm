@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { root, run } from "./toolchain.mjs";
 import { comparePixels, recordProfileTiming, timingOptions } from "../demos/stage-38-profile-rendering/measurements.mjs";
+import { captureWindows, windowsMachine, windowsReference } from "./windows-reference.mjs";
 
 process.chdir(root);
 const stage = "demos/stage-32-winforms-textbox";
@@ -18,6 +19,9 @@ const verify = benchmark || process.argv.includes("--verify");
 const timingOutput = redraw ? "artifacts/profile-caption-redraw" :
     regional ? "artifacts/profile-text-uploads" : "artifacts/profile-rendering";
 mkdirSync(artifacts, { recursive: true });
+// Everything the native Profile program compiles (Desktop.csproj links the shared form and timing).
+const desktopSources = [stage + "/Desktop", stage + "/Model", "demos/stage-34-shared-winforms-source/ProfileApplication.cs",
+    "demos/stage-38-profile-rendering/ProfileTiming.cs"];
 const browserModel = ["run", "-c", "Release", "--project", stage + "/BrowserModel", "--"];
 const reference = artifacts + "/Profile.wasm";
 if (generated) {
@@ -26,10 +30,17 @@ if (generated) {
 } else {
     run("dotnet", [...browserModel, reference]);
 }
-if (verify)
+// Owner direction (#329): routine runs open no desktop UI. The native WinForms Profile result is a
+// checked-in recording; --capture-windows re-records it by running the real Desktop program.
+const native = verify ? windowsReference(stage + "/windows-native.json", desktopSources, () => {
     run("dotnet", ["run", "-c", "Release", "--project", stage + "/Desktop", "--", artifacts + "/native.json"]);
-if (benchmark) {
-    mkdirSync(timingOutput, { recursive: true });
+    return { recording: windowsMachine(1), ...JSON.parse(readFileSync(artifacts + "/native.json", "utf8")) };
+}) : null;
+// Native timing is a live measurement of a real WinForms form, so it is not recorded. Only
+// --capture-windows measures it; otherwise the timing evidence reports it as not measured.
+const nativeTiming = benchmark && captureWindows;
+if (benchmark) mkdirSync(timingOutput, { recursive: true });
+if (nativeTiming) {
     const { samples, warmup, repeats, values } = timingOptions;
     run("dotnet", ["run", "-c", "Release", "--no-build", "--project", stage + "/Desktop", "--",
         "--benchmark", timingOutput + "/native.json", String(samples * repeats), String(warmup), ...values]);
@@ -129,7 +140,6 @@ if (verify) {
         await record();
 
         assert.equal(await input.evaluate(node => node === document.activeElement), true);
-        const native = JSON.parse(readFileSync(artifacts + "/native.json", "utf8"));
         assert.deepEqual(states, native.states);
         const surfaceBounds = await surface.boundingBox();
         const button = page.getByRole("button", { name: "Clear" });
@@ -167,11 +177,11 @@ if (verify) {
             assert.equal(changed, 0, "Clearing must fully restore the initial frame.");
         }
         assert.deepEqual(errors, []);
-        const evidence = { engine: browser.version(), states, controls, changedPixels, portable };
+        const evidence = { engine: browser.version(), native: native.recording, states, controls, changedPixels, portable };
         writeFileSync(artifacts + "/browser.json", JSON.stringify(evidence, null, 2) + "\n");
         console.log(JSON.stringify(evidence, null, 2));
         if (benchmark) {
-            await recordProfileTiming(page, browser.version(), timingOutput);
+            await recordProfileTiming(page, browser.version(), timingOutput, nativeTiming);
             assert.deepEqual(errors, []);
         }
     } finally {

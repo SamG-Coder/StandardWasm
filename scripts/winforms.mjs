@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "./toolchain.mjs";
+import { windowsMachine, windowsReference } from "./windows-reference.mjs";
 import assert from "node:assert/strict";
 
 process.chdir(root);
@@ -13,8 +14,13 @@ mkdirSync(artifacts, { recursive: true });
 
 run("dotnet", ["run", "-c", "Release", "--project", stage + "/BrowserModel", "--",
     artifacts + "/resources.json", artifacts + "/Handlers.wasm"]);
-if (verify)
-    run("dotnet", ["run", "-c", "Release", "--project", stage + "/Desktop", "--", "--verify", artifacts + "/desktop.png"]);
+// Owner direction (#329): routine runs open no desktop UI. The native WinForms Counter result is a
+// checked-in recording; --capture-windows re-records it by running the real Desktop program.
+const desktop = verify ? windowsReference(stage + "/windows-desktop.json",
+    [stage + "/Desktop", stage + "/Shared", stage + "/Handlers"], () => {
+        run("dotnet", ["run", "-c", "Release", "--project", stage + "/Desktop", "--", "--verify", artifacts + "/desktop.png"]);
+        return { recording: windowsMachine(1), ...JSON.parse(readFileSync(join(artifacts, "desktop.json"), "utf8")) };
+    }) : null;
 
 const assets = new Map([
     ["/", ["text/html", join(stage, "web/index.html")]],
@@ -99,7 +105,6 @@ if (verify) {
         await page.mouse.click(canvasBox.x + 250, canvasBox.y + 175);
         assert.equal(await label.textContent(), "Count: 4");
 
-        const desktop = JSON.parse(readFileSync(join(artifacts, "desktop.json"), "utf8"));
         assert.deepEqual({ sequence, labelLeft: positions, controlCounts, dynamicBounds }, {
             sequence: desktop.sequence, labelLeft: desktop.labelLeft, controlCounts: desktop.controlCounts,
             dynamicBounds: desktop.dynamicBounds
@@ -235,7 +240,7 @@ if (verify) {
             "The Canvas buffer must scale uniformly in a narrow viewport: " + JSON.stringify(narrowViewport));
         assert.deepEqual(errors, []);
         const evidence = {
-            engine: browser.version(), sequence, controlCounts, dynamicBounds,
+            engine: browser.version(), desktop: desktop.recording, sequence, controlCounts, dynamicBounds,
             labelLeft: positions, movedEdgePixels: movedEdge, changedLabelPixels: changed, insertedPixels: inserted, instances, resized, narrowViewport, expandedTiming, ...timing
         };
         writeFileSync(artifacts + "/timing.json", JSON.stringify(evidence, null, 2) + "\n");
