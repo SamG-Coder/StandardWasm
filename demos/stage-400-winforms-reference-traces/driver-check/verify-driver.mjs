@@ -5,7 +5,7 @@
 //   node demos/stage-400-winforms-reference-traces/driver-check/verify-driver.mjs
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -17,7 +17,10 @@ const page = readFileSync(join(here, "mock-launcher.html"));
 const server = createServer((request, response) => response.writeHead(200, { "Content-Type": "text/html" }).end(page));
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const launchUrl = "http://127.0.0.1:" + server.address().port + "/";
-const output = mkdtempSync(join(here, "../../../artifacts/driver-check-"));
+// A fresh clone has no artifacts/ directory yet.
+const artifacts = join(here, "../../../artifacts");
+mkdirSync(artifacts, { recursive: true });
+const output = mkdtempSync(join(artifacts, "driver-check-"));
 const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || (existsSync(edge) ? edge : undefined) });
 
