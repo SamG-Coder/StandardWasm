@@ -27,7 +27,7 @@ nearest ones assigned to lane E were not implemented:
   `GetCPInfo` answers UTF-8 (65001) and the single-byte pages 1252, 437, 20127 and 28591 as Windows does:
   MaxCharSize 4 or 1, default character `?`, no lead bytes. Every other code page, including
   `CP_MACCP`, is not installed in a launch and fails with `ERROR_INVALID_PARAMETER`, as an uninstalled
-  code page does on Windows.
+  code page does on Windows. When `GetACP` and `GetOEMCP` are added, they must return 65001 to agree.
 - **`PropVariantClear`.** A null pointer is S_OK. A value type (VT_EMPTY through VT_UINT, VT_FILETIME)
   zeroes the 16-byte PROPVARIANT and returns S_OK. A base VARTYPE that Windows doesn't define, or the
   reserved flag, is zeroed and returns `STG_E_INVALIDPARAMETER`, as Windows does. Diagnosed until
