@@ -305,7 +305,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.
         Object.assign(registry, createUxThemeHost({ gdi, appThemed: platform?.visualStyles !== false,
-            dpi: platform?.displayCapabilities?.[88] ?? 96 }).registry);
+            dpi: platform?.displayCapabilities?.[88] ?? 96, windows }).registry);
         if (wantsMonoLocale && platform?.monoLocaleIcu !== undefined)
             registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = bindMonoLocale(memory, platform.monoLocaleIcu);
         Object.assign(imports, nativeImports(module, registry, errors));
