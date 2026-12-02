@@ -40,8 +40,19 @@ Resolution follows ECMA-335 II.12.2 for a closed constraint type:
     which list the full set, including for primitives such as `char` that have no object layout.
     It matches the override by name, conservatively. An interface it can't identify also counts
     as a possible override. CoreLib has no such override for `INumber<char>.Min` or `Max`.
-- Calls whose constraint isn't a closed TypeSpec, and member references through a MethodSpec
-  (generic static virtual methods), stay -2 as before.
+- **Generic static virtual methods.** A member named through a MethodSpec, as in
+  `constrained. TInteger call INumberBase<TInteger>::CreateTruncating<uint>`, resolves its slot
+  from the MethodSpec's target with the method's generic arity. The slot and body signatures are
+  compared closed over the call's method type arguments. The selected body's own generic
+  constraints are checked, and it is registered as a generic method instance with those
+  arguments. Constrained **instance** calls through a MethodSpec stay -2.
+- **Interface bounds on other interfaces.** `BundleConstraints.ValidateInterface` used to accept
+  only a self-referential bound (`TSelf : INumberBase<TSelf>`). A bound on another interface made
+  the interface look like a class constraint, so every call through a generic parser struct
+  failed. CoreLib's `IBinaryIntegerParseAndFormatInfo<TSelf>` has this shape, as does the
+  fixture's `IDigitParser<TInteger> where TInteger : INumber<TInteger>`. Such a bound is now
+  proven for the argument, and an unproven bound is a located -2.
+- Calls whose constraint isn't a closed TypeSpec stay -2 as before.
 
 ## Consequences
 
@@ -49,11 +60,17 @@ Resolution follows ECMA-335 II.12.2 for a closed constraint type:
   direct call, with no indirection.
 - Selecting the most specific default among several interfaces is not implemented. Its
   diagnostic names the call site.
-- The two probes in the PR stop at other causes, unchanged from main:
-  - `int.Parse` stops at `Number.TryParseBinaryInteger` IL 0x2e, a generic-method instantiation
-    (`TryParseBinaryIntegerHexOrBinaryNumberStyle<…>`).
+- **Where `int.Parse` now stops.**
+  - On main it stopped at `Number.TryParseBinaryInteger` IL 0x2e, which was the interface-bound
+    check.
+  - With the bound fix it stopped at `TryParseBinaryIntegerStyle` IL 0x249, the generic
+    `TInteger.CreateTruncating<uint>`.
+  - It now links all of `TryParseBinaryIntegerStyle` and stops in a later pass at IL 0x16:
+    `ldobj !!TChar` through a managed reference (byrefs, #273).
+- **Other stops, outside this change.**
+  - `Int32.CreateTruncating<TOther>` stops at IL 0x54, a generic-method call with an `out` byref.
   - `SearchValues.Create("aeiou")` stops at `Any1SearchValues<T,U>..ctor` IL 0x0f (`ldobj`).
-  - `int.CreateTruncating<TOther>` stops at IL 0x54, a generic-method call with an `out` byref.
+  - A constrained instance `IEquatable<T>.Equals` on a primitive `T` remains unsupported.
 
 ## Verification
 

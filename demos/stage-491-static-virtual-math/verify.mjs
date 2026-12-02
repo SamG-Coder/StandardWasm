@@ -88,5 +88,6 @@ try {
     console.log("Edge " + browser.version() + " matched " + (edge.length - diagnosed) +
         " generic-math results from the x86 CLR " + oracle.runtime +
         " (INumber Min/Max on char, int and uint, MinValue/MaxValue, operators, One, explicit, implicit and default" +
-        " static virtual bodies); " + diagnosed + " more-specific interface default diagnosed.");
+        " static virtual bodies, generic parser structs, generic static abstract methods); " + diagnosed +
+        " more-specific interface default diagnosed.");
 } finally { await browser.close(); }

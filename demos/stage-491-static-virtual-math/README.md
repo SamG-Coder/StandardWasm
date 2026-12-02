@@ -23,6 +23,14 @@ and Edge must return the same value:
   - a `static virtual` default body (`Tenths.Twice`)
   - an explicit override of that default (`Halves.Twice`)
 
+- the `Number.TryParseBinaryIntegerHexOrBinaryNumberStyle<TChar, TInteger, TParser>` shape:
+  generic parser structs (`DecimalParser<TInteger>`, `OctalParser<TInteger>`) closed over `int`
+  and `long`
+  - their `IDigitParser<TInteger>` bounds `TInteger` by `INumber<TInteger>`
+  - their implicit or explicit static abstract members are called through `TParser`
+  - this includes a generic static abstract method, `TParser.Count<TItem>`, reached through a
+    MethodSpec
+
 `RejectMoreSpecificDefault` must be diagnosed (-2). There, `Quarters` implements a derived
 interface that re-implements the default. The CLR would pick that more specific body, and this
 compiler doesn't select between defaults yet. See

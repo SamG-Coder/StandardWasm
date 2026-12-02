@@ -9,10 +9,11 @@ namespace PortableCompiler
         // Resolve the declaration first and then the concrete type's MethodImpl.
         internal static int Resolve(BundleImages bundle, byte[] caller, int[] layout, int[] heaps,
             int owner, int typeToken, int memberToken, int context, int[] methodArguments, int[] objects, int[] result,
-            int methodArity = 0)
+            int[] slotArguments = null)
         {
-            // methodArity is the generic arity of a static virtual method reached through a
-            // MethodSpec (decision 0148), such as INumberBase<TSelf>.CreateTruncating<TOther>.
+            // slotArguments are the closed type arguments of a generic static virtual method reached
+            // through a MethodSpec (decision 0148), such as INumberBase<TSelf>.CreateTruncating<TOther>.
+            int methodArity = slotArguments == null ? 0 : slotArguments.Length;
             if (bundle.Length == 0 || (uint)typeToken >> 24 != 0x1b) return -2;
             int blob = AssemblyReferences.TypeSpecBlob(caller, heaps, layout, typeToken & 0xffffff);
             if (blob < 0) return blob;
@@ -84,7 +85,7 @@ namespace PortableCompiler
             var targetHeaps = new int[8];
             if (CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps) < 0) return -1;
             int body = FindImplementation(bundle, objects, contract, declared, declaredLayout, declaredHeaps,
-                slot, target, targetLayout, targetHeaps, definition[0], definition[1], targetContext, methodArity);
+                slot, target, targetLayout, targetHeaps, definition[0], definition[1], targetContext, slotArguments);
             if (body < 0) return body;
             if (body == 0)
                 return DefaultBody(bundle, objects, contract, declared, declaredLayout, declaredHeaps, slot,
@@ -227,8 +228,9 @@ namespace PortableCompiler
 
         private static int FindImplementation(BundleImages bundle, int[] objects, int[] contract,
             byte[] declared, int[] declaredLayout, int[] declaredHeaps, int slot,
-            byte[] image, int[] layout, int[] heaps, int owner, int type, int context, int methodArity)
+            byte[] image, int[] layout, int[] heaps, int owner, int type, int context, int[] slotArguments)
         {
+            int methodArity = slotArguments == null ? 0 : slotArguments.Length;
             var counts = new int[45];
             if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return -1;
             if (counts[25] == 0) return 0;
@@ -271,7 +273,7 @@ namespace PortableCompiler
                 if ((MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x450) != 0x10) return -2;
                 int bodySignature = MethodDefinitions.ReadColumn(image, layout, row, 4);
                 int match = MatchBody(bundle, objects, contract, declared, declaredLayout, declaredHeaps, signature,
-                    image, layout, heaps, owner, bodySignature, context, methodArity);
+                    image, layout, heaps, owner, bodySignature, context, slotArguments);
                 if (match <= 0) return match < 0 ? match : -2;
                 if (selected != 0) return -5;
                 selected = row;
@@ -281,8 +283,10 @@ namespace PortableCompiler
 
         private static int MatchBody(BundleImages bundle, int[] objects, int[] contract,
             byte[] declared, int[] declaredLayout, int[] declaredHeaps, int signature,
-            byte[] image, int[] layout, int[] heaps, int owner, int bodySignature, int context, int methodArity)
+            byte[] image, int[] layout, int[] heaps, int owner, int bodySignature, int context, int[] slotArguments)
         {
+            // Both signatures are compared closed over the call's method type arguments (!!n).
+            int methodArity = slotArguments == null ? 0 : slotArguments.Length;
             var left = new int[1];
             var right = new int[1];
             int leftEnd = GenericMethodSignatures.Start(declared, declaredHeaps, signature, left, methodArity);
@@ -309,18 +313,11 @@ namespace PortableCompiler
                     right[0] = right[0] + 1;
                     continue;
                 }
-                if (declared[left[0]] == 0x1e && image[right[0]] == 0x1e)
-                {
-                    // The same method type variable (!!n) in the slot and the body.
-                    int leftIndex = CompressedUnsigned(declared, left[0] + 1, leftEnd, left);
-                    int rightIndex = CompressedUnsigned(image, right[0] + 1, rightEnd, right);
-                    if (leftIndex < 0 || leftIndex != rightIndex) return 0;
-                    continue;
-                }
                 int expected = ManagedReferenceSignatures.Read(bundle, declared, declaredLayout, declaredHeaps, contract[0],
-                    left, leftEnd, 0, objects, 0, declaringArguments);
+                    left, leftEnd, 0, objects, 0, declaringArguments, methodArguments: slotArguments);
                 if (expected < 0) return expected;
-                int actual = ManagedReferenceSignatures.Read(bundle, image, layout, heaps, owner, right, rightEnd, context, objects, 0);
+                int actual = ManagedReferenceSignatures.Read(bundle, image, layout, heaps, owner, right, rightEnd, context, objects, 0,
+                    methodArguments: slotArguments);
                 if (actual != expected) return 0;
             }
             return left[0] == leftEnd && right[0] == rightEnd ? 1 : 0;

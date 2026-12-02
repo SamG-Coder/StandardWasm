@@ -2990,7 +2990,7 @@ namespace PortableCompiler
                         member = ((specTarget & 1) == 0 ? 0x06000000 : 0x0a000000) | (specTarget >> 1);
                     }
                     int status = StaticInterfaceSlots.Resolve(bundle, image, layout, heaps, owner, records[slot + 1],
-                        member, context, methodArguments, objects, symbol, genericTypes == null ? 0 : genericTypes.Length);
+                        member, context, methodArguments, objects, symbol, genericTypes);
                     if (status < 0) return status;
                     int targetOwner = symbol[0], row = symbol[1], targetContext = symbol[2];
                     if (genericTypes != null)
