@@ -297,17 +297,31 @@ namespace PortableCompiler
             for (int i = constructed; i < arity; i++)
             {
                 int argument = stack[start + i - constructed];
-                // #273: an unmanaged pointer passed where a managed byref is expected is valid but
-                // unverifiable IL, as in CoreLib's Number.WriteTwoDigits passing
-                // its TChar* to Unsafe.CopyBlockUnaligned(ref byte, ...). A native address cannot become
-                // a managed location here, so it is an unsupported operation, not malformed IL.
-                if (!Assignable(argument, types[offset + 1 + i], objects))
-                    return argument == ReadOnlyCharacterLocation ||
-                        IsNativeInteger(argument) && IsManagedLocation(types[offset + 1 + i]) ? -2 : -1;
+                // #273 (lane B) and #401: an unmanaged pointer passed where a managed byref is expected
+                // is valid but unverifiable IL, as in CoreLib's Number.WriteTwoDigits passing its
+                // TChar* to Unsafe.CopyBlockUnaligned(ref byte, ...). A native address cannot become a
+                // managed location here, so it is unsupported, not malformed. PointerByrefMix also
+                // covers a byref to a pointer parameter and a byref of another element type.
+                int parameter = types[offset + 1 + i];
+                if (!Assignable(argument, parameter, objects))
+                    return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
+        }
+
+        // An unmanaged pointer passed where a managed byref is expected (`ref *p`), a byref where a
+        // pointer is expected, or a byref of another element type (`ref Unsafe.As<int, byte>(...)`
+        // style punning, or an array element passed to Unsafe's `ref byte`) is valid unverifiable IL
+        // (ECMA-335 III.1.8.1.2.3). Managed locations here are typed GC carriers with no native
+        // address, so these are unsupported, not malformed.
+        private static bool PointerByrefMix(int argument, int parameter)
+        {
+            bool pointerArgument = IsNativeInteger(argument) || argument == I32;
+            bool byrefArgument = IsManagedLocation(argument) || IsValueLocation(argument);
+            bool byrefParameter = IsManagedLocation(parameter) || IsValueLocation(parameter);
+            return (pointerArgument || byrefArgument) && byrefParameter || byrefArgument && IsNativeInteger(parameter);
         }
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
@@ -759,7 +773,10 @@ namespace PortableCompiler
                 // pinning semantics before it can be exposed to memory 0.
                 if (extra == PinnedLocals.Character && (source == CharacterLocation || source == ReadOnlyCharacterLocation)) return -2;
                 if (source == ReadOnlyCharacterLocation && frame[operand] != ReadOnlyCharacterLocation) return -2;
-                return Assignable(source, frame[operand], objects) ? depth - 1 : -1;
+                // `fixed (T* p = &byrefParameter)` stores a managed byref into a pinned local; pinning
+                // a general managed location needs native-backed byrefs, like the call case.
+                if (Assignable(source, frame[operand], objects)) return depth - 1;
+                return PointerByrefMix(source, frame[operand]) ? -2 : -1;
             }
             if (kind == CheckedConversion)
             {
