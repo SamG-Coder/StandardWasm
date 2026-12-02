@@ -228,7 +228,7 @@ All 13 Stage 452 kernels are bit-exact, including scaled nearest-neighbor and bi
 
 ### Part 2a: ImageAttributes, texture brushes and property items (Stage 452)
 
-Measured on Windows 11 x86; all 19 Stage 452 kernels are bit-exact.
+Measured on Windows 11 x86; all 20 Stage 452 kernels are bit-exact.
 
 - **Recoloring:** ImageAttributes recolor each straight-ARGB source pixel before sampling, in this
   order:
@@ -249,7 +249,8 @@ Measured on Windows 11 x86; all 19 Stage 452 kernels are bit-exact.
   - Identity and integer-translation transforms index pixels directly.
   - Axis-aligned scaling samples bilinearly, whatever the graphics' interpolation mode, in
     DrawImage's 16.16 stepping: u(x) = round(65536·c) + x·round(65536·a) for u = a·x + c.
-    This is bit-exact (Stage 452 `ScaledTextures`).
+    This is bit-exact, including mirroring (negative) scales (Stage 452 `ScaledTextures` and
+    `MirroredTextures`).
   - Rotated or sheared transforms are reported as "texture brush interpolation under a transform".
 - **Property items:** memory bitmaps answer PropertyNotFound (19).
 

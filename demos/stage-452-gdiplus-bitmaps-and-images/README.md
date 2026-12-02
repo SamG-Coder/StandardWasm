@@ -6,7 +6,7 @@ runtime and Microsoft Edge, after `npm test`.
 Lane D2 of #329, item 4, part 1 ([decision 0135, images addendum](../../docs/decisions/0135-gdiplus-flat-api.md)).
 An ordinary C# library P/Invokes the GDI+ flat API. Bitmaps live in memory, and drawing goes only into
 memory bitmaps and memory DCs, so no window opens. The x86 CLR on real GDI+ is the oracle. Edge
-runs the same kernels against `gdiplus-images.mjs` through the GDI+ host, and all 19 must match bit
+runs the same kernels against `gdiplus-images.mjs` through the GDI+ host, and all 20 must match bit
 for bit.
 
 - 32bppARGB, 32bppPARGB, 32bppRGB and 24bppRGB bitmaps: format, flags, type, raw format and frame
@@ -34,3 +34,4 @@ for bit.
 - Property items on memory bitmaps
 - Texture brushes under 2x, 1.5x by 0.75x and 3x by 2x transforms, which stay bilinear even in
   NearestNeighbor mode
+- Texture brushes under mirroring transforms: -1, -2 by -1.5 and 1.5 by -1
