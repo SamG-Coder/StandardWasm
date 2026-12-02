@@ -94,18 +94,23 @@ namespace PortableCompiler
                 int save = conversion >= 0 ? Next(records, conversion) : -1;
                 if (conversion < 0 || records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0 ||
                     save < 0 || records[save] != Store || records[save + 1] == local) return false;
-                int pointer = records[save + 1];
+                int pointer = records[save + 1], loads = 0, inputs = 0;
                 for (int other = 0; other < records.Length; other += Width)
                 {
                     int use = records[other];
                     if (records[other + 1] != pointer || !NamesLocal(use)) continue;
                     // An address of p (ldloca, or an earlier pass's frame location) could write it.
                     if (use == FrameAddress || use == LoadFrameLocation || use == Store && other != save) return false;
+                    if (use != Load) continue;
+                    loads++;
                     // Each read either loads through p or (decision 0112, ICU inputs) passes p directly to
                     // an allowlisted `const UChar*` parameter of a System.Globalization.Native entry.
-                    if (use == Load && !ReadsThrough(records, other) &&
-                        !NativeInputPins.PassesToInput(image, heaps, layout, counts, records, other)) return false;
+                    if (ReadsThrough(records, other)) continue;
+                    if (!NativeInputPins.PassesToInput(image, heaps, layout, counts, records, other)) return false;
+                    inputs++;
                 }
+                // A pointer handed to an ICU input has no other use, before or after that call.
+                if (inputs != 0 && loads != 1) return false;
                 pointers++;
             }
             return pointers != 0;

@@ -63,3 +63,39 @@ Everything else keeps the call and its located -2. This includes pointers passed
 
 Stage 462 compiles the CoreCLR x86 CoreLib's own `ToLowerAsciiInvariant` and compares nine inputs
 with the CLR in Node and Edge. It also checks that `EqualStartingCharacterCount` stays a located -2.
+
+## ICU inputs
+
+A read-only pin's pointer may also pass directly into a `const UChar*` input of a
+`System.Globalization.Native` entry. CoreLib's `CompareInfo.IcuStartsWith` pins its source and prefix
+and hands both to `GlobalizationNative_StartsWith`. The rule follows the coordinator's conditions on #273:
+
+- **Keyed by platform identity.** The call target's ImplMap module must be `libSystem.Globalization.Native`
+  (CoreLib) or `System.Globalization.Native`, and the entry and argument index must be on this list. The
+  managed method name is never used. A CoreLib `LibraryImport` wrapper is accepted only when it loads
+  arguments 0..n-1 in order, calls such an entry once and then only converts the result.
+- **Only `const UChar*` inputs that the PAL reads,** in .NET 10.0.10's `pal_collation.h`:
+
+  | Entry | Arguments | Header lines |
+  | --- | --- | --- |
+  | `GlobalizationNative_CompareString` | `lpStr1` (1), `lpStr2` (3) | 23-28 |
+  | `GlobalizationNative_IndexOf` | `lpTarget` (1), `lpSource` (3) | 30-36 |
+  | `GlobalizationNative_LastIndexOf` | `lpTarget` (1), `lpSource` (3) | 38-44 |
+  | `GlobalizationNative_StartsWith` | `lpTarget` (1), `lpSource` (3) | 46-52 |
+  | `GlobalizationNative_EndsWith` | `lpTarget` (1), `lpSource` (3) | 54-60 |
+  | `GlobalizationNative_GetSortKey` | `lpStr` (1) | 62-67 |
+
+  `pal_collation.c` only reads these through `ucol_strcoll`, `ucol_getSortKey`, collation element iterators and
+  `usearch`. The search paths keep a `UStringSearch` in the sort handle's cache after the call, still pointing at
+  the caller's buffers. Each later use first re-points it with `usearch_setText`/`usearch_setPattern`, so a
+  stale pointer is never read. The CLR's own pins have the same lifetime.
+- **Direct flow only.** A stack simulation from `ldloc p` allows argument expressions (loads, constants,
+  conversions, field reads, span lengths and calls above the pointer) until the call that consumes `p`.
+  Nothing may duplicate, store, advance or combine `p`. That load is then the pointer's only use, before or
+  after the call.
+- **Outputs stay -2:** `pMatchedLength`, `GetSortKey`'s `sortKey`, and every casing or normalization
+  destination.
+
+Stage 466 runs `StartsWith`, `EndsWith`, `IndexOf`, `LastIndexOf` and `CompareString` through these pins in
+Edge, over the ICU sidecar, and on the Windows x86 CLR. The cases include empty spans, a string slice and
+`stackalloc` views.

@@ -43,6 +43,12 @@ namespace PortableCompiler
                 else if (kind == Constant) depth++;
                 else if (kind == ConvertInteger) { if (depth < 2) return false; }
                 else if (kind == GetField) { if (depth < 2) return false; }
+                // Earlier span lowerings: `ldarga span; call get_Length` becomes Nop; SpanLength.
+                else if (kind == Nop) { }
+                else if (kind == SpanLength || kind == SpanIsEmpty) { if (depth < 2) return false; }
+                // Earlier span lowerings: `ldarga span; call get_Length` becomes Nop; SpanLength.
+                else if (kind == Nop) { }
+                else if (kind == SpanLength || kind == SpanIsEmpty) { if (depth < 2) return false; }
                 else if (kind == Call && records[at + 3] == 0 || kind == MemberCall)
                 {
                     if (!CallShape(image, heaps, layout, counts, records, at, shape)) return false;
@@ -76,7 +82,9 @@ namespace PortableCompiler
             else
             {
                 var reference = new int[AssemblyReferences.SymbolWidth];
-                if (AssemblyReferences.ReadMember(image, heaps, layout, records[slot + 1], reference) < 0) return false;
+                // A span accessor's parent is a closed generic TypeSpec, such as ReadOnlySpan<char>.get_Length.
+                if (AssemblyReferences.ReadMember(image, heaps, layout, records[slot + 1], reference, allowClosedParent: true) < 0)
+                    return false;
                 blob = reference[5];
             }
             if (blob < 1 || blob >= heaps[1]) return false;

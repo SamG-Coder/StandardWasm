@@ -14,6 +14,6 @@ const data = process.env.STANDARDWASM_ICU_DATA || join(process.env.USERPROFILE, 
 if (!existsSync(sidecar)) throw Error("Build the ICU sidecar first (Stage 336's build-icu.ps1) or set STANDARDWASM_ICU_SIDECAR.");
 if (!existsSync(data)) throw Error("The browser-wasm ICU data was not found; set STANDARDWASM_ICU_DATA.");
 const stage = join(root, "demos", "stage-466-icu-input-pins");
-const prepared = prepareOracle(stage, "Fixture", "IcuInputPins", "icu-input-pins");
+const prepared = prepareOracle(stage, "Fixture", "IcuInputPins", "icu-input-pins", "net10.0");
 console.log("Windows ICU " + prepared.oracle.icuVersion + "; browser data " + data + ".");
 await verifyInEdge(prepared, ["system.globalization.native"], "ICU input pin results", { icu: { sidecar, data } });
