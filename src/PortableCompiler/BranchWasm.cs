@@ -1800,7 +1800,7 @@ namespace PortableCompiler
                     int location = bytes ? WritableByteLocation : CharacterLocation;
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
                     int index = Spill(spills, maximum, spillFlags, I32, top);
-                    if (!bytes && frameShape[25] != 0) used = NativeCharacterViewWasm.ElementLocation(code, used, view, index);
+                    if (frameShape[25] != 0) used = NativeCharacterViewWasm.ElementLocation(code, used, view, index, bytes);
                     else
                     {
                         used = SpanWasm.Address(code, used, bytes ? Bytes : Chars, view, index);
@@ -1857,8 +1857,8 @@ namespace PortableCompiler
                     int type = records[slot + 3];
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
                     int index = Spill(spills, maximum, spillFlags, I32, top);
-                    used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span)
-                        ? NativeCharacterViewWasm.Read(code, used, view, index)
+                    used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span || type == WritableByteSpan)
+                        ? NativeCharacterViewWasm.Read(code, used, view, index, type == WritableByteSpan)
                         : SpanWasm.Read(code, used, operand, view, index);
                     if (type == ReadOnlyInt16Span) code[used++] = 0xc1; // i32.extend16_s
                     int resultType = type == ObjectSpan ? ObjectReference : type == ReadOnlyInt64Span ? I64 : I32;
@@ -1913,8 +1913,18 @@ namespace PortableCompiler
                     int type = states[state + top];
                     int address = Spill(spills, maximum, spillFlags, type, top);
                     bool packed = IsPacked16ReadLocation(type);
+                    bool nativeBytes = frameShape[25] != 0 && type == WritableByteLocation;
                     if (frameShape[25] != 0 && packed)
                         used = NativeCharacterViewWasm.ReadLocation(code, used, address);
+                    else if (nativeBytes)
+                    {
+                        // #273: a null owner is a native byte view's location (NumberBuffer digits).
+                        used = NativeCharacterViewWasm.OpenByteLocation(code, used, address, I32);
+                        used = LinearMemoryWasm.Load(code, used, 0x47); // ldind.u1
+                        code[used++] = 0x05;
+                        used = ValueFieldProjectionWasm.Read(code, used, frameShape[7], address, Bytes, type, projections);
+                        code[used++] = 0x0b;
+                    }
                     else if (packed || type == BooleanLocation || type == StaticByteLocation || type == WritableByteLocation ||
                         type == Int32Location || type == Int64Location || type == NativeIntLocation)
                     {
@@ -1941,6 +1951,15 @@ namespace PortableCompiler
                     int source = Spill(spills, maximum, spillFlags, value, top);
                     if (frameShape[25] != 0 && IsPacked16Location(type))
                         used = NativeCharacterViewWasm.WriteLocation(code, used, address, source);
+                    else if (frameShape[25] != 0 && type == WritableByteLocation)
+                    {
+                        // #273: a null owner is a native byte view's location (NumberBuffer digits).
+                        used = NativeCharacterViewWasm.OpenByteLocation(code, used, address, Void);
+                        used = LinearMemoryWasm.Store(code, Local(code, used, 0x20, source), 0x52); // stind.i1
+                        code[used++] = 0x05;
+                        used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, Bytes, type, projections);
+                        code[used++] = 0x0b;
+                    }
                     else if (IsPacked16Location(type) || type == BooleanLocation || type == WritableByteLocation ||
                         type == Int32Location || type == Int64Location || type == NativeIntLocation)
                     {
