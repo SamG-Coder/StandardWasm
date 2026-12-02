@@ -92,7 +92,11 @@ namespace PortableCompiler
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "MemberInfo")
                 ? RuntimeTypeMetadata.Type :
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "Module")
-                ? RuntimeTypeMetadata.Module : 0;
+                ? RuntimeTypeMetadata.Module :
+                // A RuntimeTypeHandle struct stores fields, so a handle descriptor never widens to it; the
+                // verification-only probe still reports that conversion as unsupported, not malformed.
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System", "RuntimeTypeHandle")
+                ? RuntimeTypeMetadata.Handle : 0;
             return kind != 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ? kind : 0;
         }
 

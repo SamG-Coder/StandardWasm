@@ -1,0 +1,280 @@
+using PeLibrary;
+using static PortableCompiler.BranchIl;
+using static PortableCompiler.SignatureTypes;
+
+namespace PortableCompiler
+{
+    // Decision 0111: `fixed (char* p = result)` over a string that this method has just created with
+    // String.FastAllocateString and writes through `p` (CoreLib's number formatting, TextInfo case
+    // changes, Convert.ToBase64String). The fresh string has no other reference, so the decision
+    // 0105 copy-pin is exact: the pinned char& local P is retyped to the string's Chars array, its
+    // `ldloc P; conv.u` becomes PinArray (a native copy), and the unpin copies the block back into
+    // that same array (UnpinByteSpan). Two Roslyn shapes are recognized:
+    //   A. the string is in a local R:
+    //        call FastAllocateString; stloc R; ...
+    //        ldloc R; brtrue L; ldc.i4.0; conv.u; br M; L: ldloc R; call GetRawStringData; stloc P;
+    //        ldloc P; conv.u; M: ... ldc.i4.0; conv.u; stloc P; ... ldloc R
+    //      R is stored once, never addressed, read while pinned only for its Length, and read
+    //      before the pin only for the null test and the pin itself.
+    //   B. the string stays on the evaluation stack and is returned after the unpin:
+    //        call FastAllocateString; dup; dup; brtrue L; pop; ldc.i4.0; conv.u; br M;
+    //        L: call GetRawStringData; stloc P; ldloc P; conv.u; M: ... ldc.i4.0; conv.u; stloc P; ret
+    //      The stack copies are dropped: P holds the Chars, and the unpin rewraps them into the
+    //      returned string. The original wrapper never escaped, so a new wrapper over the same
+    //      array is indistinguishable.
+    // Any other pinned char& keeps PinnedStrings' read-only copy and its diagnostics.
+    internal static class FreshStringPins
+    {
+        // Returns 0, or 1 + the record index of a shape-B pin (whose stack rewrite makes a later
+        // -1 an unsupported shape rather than malformed IL), or a negative status.
+        internal static int Lower(byte[] image, int[] heaps, int[] layout, int[] records, int[] pinned, int[] frame,
+            int parameters, int locals, int[] clauses, int[] globals)
+        {
+            if (clauses.Length != 0) return 0;
+            int stackPin = 0, heap = -1;
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return 0;
+            for (int i = 0; i < locals; i++)
+            {
+                if (pinned[i] != PinnedLocals.Character) continue;
+                int local = parameters + i;
+                int pin = FindPin(image, heaps, layout, counts, first, records, local);
+                if (pin < 0) continue;
+                int source = Previous(records, Previous(records, pin));
+                bool stack = source >= 0 && records[source] == Branch;
+                if (stack ? !ProveStack(image, heaps, layout, counts, first, records, local, pin) :
+                    !ProveLocal(image, heaps, layout, counts, first, records, frame, parameters, local, pin, source))
+                    continue;
+                if (heap < 0)
+                {
+                    heap = StaticFields.Register(globals, NativeMemoryMembers.HeapOwner, 0, I32);
+                    if (heap < 0) return heap;
+                }
+                Rewrite(records, local, pin, heap, stack);
+                frame[local] = Chars;
+                pinned[i] = 0;
+                if (stack && stackPin == 0) stackPin = pin / Width + 1;
+            }
+            return stackPin;
+        }
+
+        // The one `call GetRawStringData|GetPinnableReference; stloc P` store, when every other
+        // store of P is an unpin (`ldc.i4.0; conv.u; stloc P`) and every read of P is `ldloc P; conv.u`.
+        private static int FindPin(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int[] records, int local)
+        {
+            int pin = -1, unpins = 0;
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (records[slot + 1] != local) continue;
+                if (records[slot] == Load)
+                {
+                    int next = records[slot + 2] * Width;
+                    if (next >= records.Length || records[next] != ConvertInteger || records[next + 1] != 0xe0) return -1;
+                    continue;
+                }
+                if (records[slot] == FrameAddress || records[slot] == LoadFrameLocation) return -1;
+                if (records[slot] != Store) continue;
+                if (IsUnpin(records, slot)) { unpins++; continue; }
+                int call = Previous(records, slot);
+                if (pin >= 0 || call < 0 || records[call] != Call || records[call + 3] != 0 ||
+                    !IsRawStringData(image, heaps, layout, counts, first, records[call + 1])) return -1;
+                pin = slot;
+            }
+            return unpins == 0 ? -1 : pin;
+        }
+
+        private static bool ProveLocal(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int[] records,
+            int[] frame, int parameters, int local, int pin, int source)
+        {
+            if (source < 0 || records[source] != Load) return false;
+            int text = records[source + 1];
+            if (text < parameters || frame[text] != String) return false;
+            int stores = 0;
+            bool[] live = Reach(records, pin, local, true), after = Reach(records, pin, local, false);
+            if (live == null || after == null) return false;
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                int kind = records[slot];
+                if (records[slot + 1] == local && kind == Store && IsUnpin(records, slot))
+                {
+                    // A loop back to the pin would re-pin a string that may have escaped meanwhile.
+                    bool[] again = Reach(records, slot, local, false);
+                    if (again == null || again[pin / Width]) return false;
+                }
+                if (records[slot + 1] != text) continue;
+                if (kind == FrameAddress || kind == LoadFrameLocation) return false;
+                if (kind == Store)
+                {
+                    int call = Previous(records, slot);
+                    if (++stores > 1 || call < 0 || records[call] != Call || records[call + 3] != 0 ||
+                        !IsFastAllocateString(image, heaps, layout, counts, first, records[call + 1])) return false;
+                    continue;
+                }
+                if (kind != Load) continue;
+                int next = records[slot + 2] * Width;
+                if (next >= records.Length) return false;
+                bool length = records[next] == Call && records[next + 3] != 0 &&
+                    StringMetadata.AccessorDefinition(image, heaps, layout, records[next + 1]) == StringMetadata.Length;
+                if (live[slot / Width])
+                {
+                    if (!length) return false;
+                }
+                else if (!after[slot / Width] && !length && slot != source && records[next] != Conditional)
+                    return false;
+            }
+            return stores == 1;
+        }
+
+        private static bool ProveStack(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int[] records,
+            int local, int pin)
+        {
+            int call = Previous(records, pin), branch = Previous(records, call);
+            int conversion = Previous(records, branch), zero = Previous(records, conversion), pop = Previous(records, zero);
+            int test = Previous(records, pop), copy = Previous(records, test), original = Previous(records, copy);
+            int allocation = Previous(records, original);
+            int load = records[pin + 2] * Width;
+            int convert = load < records.Length ? records[load + 2] * Width : records.Length;
+            if (allocation < 0 || records[allocation] != Call || records[allocation + 3] != 0 ||
+                !IsFastAllocateString(image, heaps, layout, counts, first, records[allocation + 1]) ||
+                records[original] != Dup || records[copy] != Dup || records[test] != Conditional ||
+                records[test + 1] != call / Width || records[pop] != Pop || records[zero] != Constant || records[zero + 1] != 0 ||
+                records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0 ||
+                load >= records.Length || convert >= records.Length || records[load] != Load ||
+                records[load + 1] != local || records[branch + 1] != records[convert + 2]) return false;
+            // The single unpin returns the string; nothing returns while it is pinned.
+            bool[] live = Reach(records, pin, local, true);
+            if (live == null) return false;
+            int unpins = 0;
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (live[slot / Width] && records[slot] == Return) return false;
+                if (records[slot] != Store || records[slot + 1] != local || slot == pin) continue;
+                int next = records[slot + 2] * Width;
+                if (++unpins > 1 || next >= records.Length || records[next] != Return) return false;
+            }
+            return unpins == 1;
+        }
+
+        private static void Rewrite(int[] records, int local, int pin, int heap, bool stack)
+        {
+            int call = Previous(records, pin), chars = call;
+            if (stack)
+            {
+                // [FAS] dup -> StringChars; dup, brtrue, pop, ldc.i4.0, conv.u, br, call -> nop.
+                for (int step = 0; step < 7; step++)
+                {
+                    int previous = Previous(records, chars);
+                    records[chars] = Nop;
+                    chars = previous;
+                }
+            }
+            records[chars] = StringChars;
+            records[chars + 1] = 0;
+            records[chars + 3] = 0;
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (records[slot + 1] != local) continue;
+                if (records[slot] == Load)
+                {
+                    int convert = records[slot + 2] * Width;
+                    if (records[convert] != ConvertInteger) continue; // the rewritten unpin's own load
+                    records[convert] = PinArray;
+                    records[convert + 1] = local;
+                    records[convert + 3] = heap;
+                }
+                else if (records[slot] == Store && slot != pin)
+                {
+                    int conversion = Previous(records, slot), zero = Previous(records, conversion);
+                    if (stack)
+                    {
+                        // ldloc P (the Chars); copy back and free; rewrap the same array as the result.
+                        records[zero] = Load;
+                        records[zero + 1] = local;
+                        records[zero + 3] = 0;
+                        records[conversion] = UnpinByteSpan;
+                        records[conversion + 1] = local;
+                        records[conversion + 3] = 0;
+                        records[slot] = WrapStringChars;
+                        records[slot + 1] = 0;
+                    }
+                    else
+                    {
+                        records[zero] = Nop;
+                        records[conversion] = Nop;
+                        records[slot] = UnpinByteSpan;
+                    }
+                    records[slot + 3] = 0;
+                }
+            }
+        }
+
+        private static bool IsUnpin(int[] records, int store)
+        {
+            int conversion = Previous(records, store), zero = Previous(records, conversion);
+            return zero >= 0 && records[conversion] == ConvertInteger && records[conversion + 1] == 0xe0 &&
+                records[zero] == Constant && records[zero + 1] == 0;
+        }
+
+        // CoreCLR's String.FastAllocateString(nint) or Mono's FastAllocateString(int).
+        private static bool IsFastAllocateString(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int row) =>
+            CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, "System", "String", "FastAllocateString",
+                new byte[] { 0, 1, 0x0e, 0x18 }, true) ||
+            CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, "System", "String", "FastAllocateString",
+                new byte[] { 0, 1, 0x0e, 0x08 }, true);
+
+        // String.GetRawStringData() or String.GetPinnableReference(): parameterless String instance
+        // methods returning the first character's reference (`ref readonly char` carries a modreq).
+        private static bool IsRawStringData(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int row)
+        {
+            if (row < 1 || row > counts[6] || (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) != 0) return false;
+            uint name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
+            if (!ImageBytes.MatchesAscii(image, heaps, name, "GetRawStringData") &&
+                !ImageBytes.MatchesAscii(image, heaps, name, "GetPinnableReference")) return false;
+            int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            return owner >= 1 && ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner, "System", "String") &&
+                blob > 0 && blob < heaps[1] && image[heaps[0] + blob + 1] == 0x20 && image[heaps[0] + blob + 2] == 0;
+        }
+
+        // Records reachable after `start`. With `pinned`, the walk stops at a store to `local`
+        // (an unpin) and at ret, giving the records that run while the pin is live. Unknown
+        // control flow (switch, leave, endfinally) gives null, which fails the proof.
+        private static bool[] Reach(int[] records, int start, int local, bool pinned)
+        {
+            int count = records.Length / Width;
+            var seen = new bool[count];
+            var work = new int[2 * count + 8];
+            int top = 0;
+            work[top++] = records[start + 2];
+            while (top > 0)
+            {
+                int index = work[--top];
+                if (index < 0 || index >= count || seen[index]) continue;
+                seen[index] = true;
+                int slot = index * Width, kind = records[slot];
+                if (pinned && (kind == Return || kind == Store && records[slot + 1] == local)) continue;
+                if (kind == Return || kind == ThrowNull || kind == Rethrow) continue;
+                if (kind == Switch || kind == Leave || kind == EndFinally) return null;
+                if (top + 2 > work.Length) return null;
+                if (kind == Branch || kind == Conditional) work[top++] = records[slot + 1];
+                if (kind != Branch) work[top++] = records[slot + 2];
+            }
+            return seen;
+        }
+
+        // The unique straight-line predecessor of `slot`, or -1.
+        private static int Previous(int[] records, int slot)
+        {
+            if (slot < 0) return -1;
+            int found = -1;
+            for (int at = 0; at < records.Length; at += Width)
+                if (records[at] != 0 && records[at + 2] * Width == slot)
+                {
+                    if (found >= 0) return -1;
+                    found = at;
+                }
+            return found;
+        }
+    }
+}

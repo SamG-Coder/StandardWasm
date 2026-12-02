@@ -56,7 +56,8 @@ namespace PortableCompiler
         {
             for (int index = 0; index < allocationsCount; index++)
                 for (int type = allocations[index]; type != 0; type = Parent(objects, type))
-                    if (IsTypeReferenceClass(objects, type)) return true;
+                    if (DescriptorKind(objects, type) == RuntimeTypeMetadata.Type ||
+                        DescriptorKind(objects, type) == RuntimeTypeMetadata.Module) return true;
             return false;
         }
 
