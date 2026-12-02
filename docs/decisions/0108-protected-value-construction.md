@@ -18,8 +18,14 @@ try/finally, #232).
 An in-place value constructor call at IL offset `pc` on frame slot `s` is lowered when, for every
 exception clause whose protected range contains `pc`:
 
-- the clause is a finally. The exception then leaves the frame once the handlers have run, so no
-  later code in this frame runs. Catch and filter clauses resume the frame and stay rejected.
+- the clause cannot resume the frame:
+  - A finally clause can't. The exception leaves the frame once the handlers have run, so no
+    later code in this frame runs.
+  - A catch clause without a filter, whose handler contains no `leave`, can't either (added for
+    #329, `Lock.TryEnterSlow`'s `catch { …; throw; }`). Its handler can only exit by throwing.
+    That exception leaves the frame, or reaches an enclosing clause, which also covers `pc` and is
+    checked on its own.
+  - Other catch clauses and every filter clause resume the frame and stay rejected.
 - the clause's handler body never names `s` with ldarg/ldarga/starg/ldloc/ldloca/stloc (in any
   form).
 
@@ -43,4 +49,6 @@ Calls outside every protected range keep the existing rule: the exception leaves
 
 [Stage 376](../../demos/stage-376-protected-value-construction/README.md) compares same-assembly
 and cross-assembly `using` scopes, nested finally clauses and a constructor that throws after one
-field write with the x86 CLR in Node and Edge. Construction under a catch stays diagnosed.
+field write with the x86 CLR in Node and Edge. It also checks a `using` scope constructed inside a
+catch that cleans up and rethrows. Construction under a resuming catch or a filtered catch stays
+diagnosed.

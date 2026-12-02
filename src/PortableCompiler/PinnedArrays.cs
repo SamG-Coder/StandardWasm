@@ -131,8 +131,15 @@ namespace PortableCompiler
             return site;
         }
 
+        // A PinByteSpan record's heap operand carries this flag when the pin came from
+        // MemoryMarshal.GetReference rather than GetPinnableReference. The two differ only for an
+        // empty span: GetPinnableReference returns null, while GetReference returns null only for
+        // a default span and otherwise a valid (non-null, non-dereferenceable) address.
+        internal const int ReferencePin = 1 << 30;
+
         // `fixed (byte* p = span)` over an array-backed ReadOnlySpan<byte> or Span<byte>:
         //   ldloca/ldarga S; call !0& GetPinnableReference(); stloc P (pinned uint8&)
+        //   or ldloc/ldarg S; call !!0& MemoryMarshal.GetReference(ReadOnlySpan<!!0>); stloc P
         //   ...; ldloc P; conv.u            (the pinned address)
         //   ...; ldc.i4.0; conv.u; stloc P  (the unpin)
         // P is retyped to the span: it holds the pinned view, and the conv.u becomes PinByteSpan.
@@ -141,7 +148,7 @@ namespace PortableCompiler
         private static int LowerSpan(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int[] records, int[] frame, int local, int[] clauses, int[] location, int heap)
         {
-            int spanType = 0;
+            int spanType = 0, sawReference = -1;
             for (int slot = 0; slot < records.Length; slot += Width)
             {
                 if (records[slot] != Store || records[slot + 1] != local) continue;
@@ -154,11 +161,18 @@ namespace PortableCompiler
                     continue; // the unpin
                 }
                 int address = Previous(records, previous);
-                if (records[previous] != MemberCall || records[previous + 3] != 0x28 || address < 0 ||
-                    records[address] != FrameAddress) return 0;
+                if (address < 0) return 0;
+                // ldloca/ldarga S; call GetPinnableReference (the C# `fixed` form), or
+                // ldloc/ldarg S; call MemoryMarshal.GetReference<byte> (CoreLib's form, a method
+                // spec call over the span value). One pinned local uses one form.
+                bool reference = records[address] == Load && IsByteSpanReference(image, layout, heaps, records, previous);
+                if (!reference && (records[previous] != MemberCall || records[previous + 3] != 0x28 ||
+                    records[address] != FrameAddress)) return 0;
+                if (sawReference >= 0 && sawReference != (reference ? 1 : 0)) return 0;
+                sawReference = reference ? 1 : 0;
                 int type = frame[records[address + 1]];
                 if (type != ReadOnlyByteSpan && type != WritableByteSpan || spanType != 0 && spanType != type) return 0;
-                if (!IsPinnableReference(image, layout, heaps, records[previous + 1])) return 0;
+                if (!reference && !IsPinnableReference(image, layout, heaps, records[previous + 1])) return 0;
                 if (PinnedByteSpans.FindStaticBacking(records, address, clauses) >= 0) return 0;
                 spanType = type;
             }
@@ -201,8 +215,11 @@ namespace PortableCompiler
                     else
                     {
                         int address = Previous(records, previous);
-                        records[address] = Load;
-                        records[address + 3] = 0;
+                        if (records[address] == FrameAddress)
+                        {
+                            records[address] = Load;
+                            records[address + 3] = 0;
+                        }
                         records[previous] = Nop;
                         records[slot + 3] = PinnedLocals.Array; // a re-pin ends the previous pin first
                     }
@@ -212,7 +229,7 @@ namespace PortableCompiler
                     int convert = records[slot + 2] * Width;
                     records[convert] = PinByteSpan;
                     records[convert + 1] = local;
-                    records[convert + 3] = heap;
+                    records[convert + 3] = heap | (sawReference == 1 ? ReferencePin : 0);
                 }
             }
             return 1;
@@ -286,6 +303,18 @@ namespace PortableCompiler
                     found = at;
                 }
             return found;
+        }
+
+        // `call !!0& MemoryMarshal.GetReference<uint8>(ReadOnlySpan<!!0>)`, the record the
+        // intrinsic pass would later turn into TakeStaticByteLocation.
+        private static bool IsByteSpanReference(byte[] image, int[] layout, int[] heaps, int[] records, int call)
+        {
+            if (records[call] != MethodSpecCall || records[call + 3] != 0) return false;
+            var counts = new int[45];
+            var spec = new int[MethodSpecifications.Width];
+            return MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) >= 0 &&
+                MethodSpecifications.Read(image, heaps, layout, counts, records[call + 1], spec) >= 0 &&
+                StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, null) == TakeStaticByteLocation;
         }
 
         private static bool IsPinnableReference(byte[] image, int[] layout, int[] heaps, int member)
@@ -423,8 +452,9 @@ namespace PortableCompiler
                         // A span over native memory never views an array: its constructor, and
                         // Fill(constant)/Clear() through `ldloca S` of a local only ever assigned one.
                         int spanMember = PointerSpanMember(image, layout, heaps, row);
-                        if (spanMember == 1 && op == 0x73) continue;
-                        if (spanMember > 1 && op == 0x28)
+                        if ((spanMember == 1 || spanMember == 4) && op == 0x73) continue;
+                        // GetPinnableReference of a native span yields its pointer; no array is read.
+                        if (spanMember > 1 && spanMember != 4 && op == 0x28)
                         {
                             int receiver = spanMember == 2 ? last2 : last;
                             if (spanMember == 2 && (last < 0 || !IsConstant(image, start + last))) return false;
@@ -455,7 +485,7 @@ namespace PortableCompiler
             return pc == length;
         }
 
-        // Per local of a method body: 1 when every store to it is `newobj Span<T>::.ctor(void*, int32);
+        // Per local of a method body: 1 when every store to it is `newobj (ReadOnly)Span<T>::.ctor(void*, int32);
         // stloc`, 2 when some other store reaches it, 0 when it is never stored. null on malformed IL.
         private static int[] PointerSpanLocals(byte[] image, int[] layout, int[] heaps, int start, int length)
         {
@@ -486,12 +516,19 @@ namespace PortableCompiler
                 {
                     bool pointer = previous >= 0 && image[start + previous] == 0x73 &&
                         U32(image, (uint)(start + previous + 1)) >> 24 == 0x0a &&
-                        PointerSpanMember(image, layout, heaps, (int)(U32(image, (uint)(start + previous + 1)) & 0xffffff)) == 1;
+                        PointerSpanKind(image, layout, heaps, (int)(U32(image, (uint)(start + previous + 1)) & 0xffffff));
                     kinds[stored] = pointer && kinds[stored] != 2 ? 1 : 2;
                 }
                 previous = at;
             }
             return pc == length ? kinds : null;
+        }
+
+        // A span constructor over a native pointer (Span or ReadOnlySpan).
+        private static bool PointerSpanKind(byte[] image, int[] layout, int[] heaps, int row)
+        {
+            int member = PointerSpanMember(image, layout, heaps, row);
+            return member == 1 || member == 4;
         }
 
         // The local of `ldloca.s n` or `ldloca n` at `at`, or -1.
@@ -506,8 +543,9 @@ namespace PortableCompiler
         // ldc.i4.m1 .. ldc.i4.8, ldc.i4.s, ldc.i4, ldc.i8, ldc.r4 or ldc.r8 at `at`.
         private static bool IsConstant(byte[] image, int at) => at >= 0 && image[at] >= 0x15 && image[at] <= 0x23;
 
-        // 1 for Span<T>::.ctor(void*, int32), 2 for Span<T>::Fill(!0), 3 for Span<T>::Clear(), with T
-        // a primitive; otherwise 0.
+        // 1 for Span<T>::.ctor(void*, int32), 2 for Span<T>::Fill(!0), 3 for Span<T>::Clear(),
+        // 4 for ReadOnlySpan<T>::.ctor(void*, int32) and 5 for GetPinnableReference() of either,
+        // with T a primitive; otherwise 0.
         // The primitive T of a Span<T> MemberRef recognized by PointerSpanMember.
         internal static int PointerSpanLane(byte[] image, int[] layout, int[] heaps, int row)
         {
@@ -530,13 +568,24 @@ namespace PortableCompiler
             int at = next[0];
             if (size < 5 || size > limit - at || image[at] != 0x15 || image[at + 1] != 0x11) return 0;
             int coded = CompressedUnsigned(image, at + 2, at + size, next);
-            if (coded < 0 || (coded & 3) != 1 || next[0] + 2 != at + size || image[next[0]] != 1) return 0;
+            if (coded < 0 || next[0] + 2 != at + size || image[next[0]] != 1) return 0;
             int lane = image[next[0] + 1];
             if (lane < 0x02 || lane > 0x0d) return 0;
-            var type = new int[AssemblyReferences.SymbolWidth];
-            if (AssemblyReferences.ReadType(image, heaps, layout, coded >> 2, type) < 0 ||
-                !MatchesAscii(image, heaps, (uint)type[3], "System") || !MatchesAscii(image, heaps, (uint)type[2], "Span`1"))
-                return 0;
+            bool readOnly;
+            if ((coded & 3) == 0)
+            {
+                // Inside CoreLib the span types are TypeDefs.
+                readOnly = SpanMetadata.IsDefinition(image, layout, heaps, coded);
+                if (!readOnly && !SpanMetadata.IsDefinition(image, layout, heaps, coded, writable: true)) return 0;
+            }
+            else
+            {
+                var type = new int[AssemblyReferences.SymbolWidth];
+                if ((coded & 3) != 1 || AssemblyReferences.ReadType(image, heaps, layout, coded >> 2, type) < 0 ||
+                    !MatchesAscii(image, heaps, (uint)type[3], "System")) return 0;
+                readOnly = MatchesAscii(image, heaps, (uint)type[2], "ReadOnlySpan`1");
+                if (!readOnly && !MatchesAscii(image, heaps, (uint)type[2], "Span`1")) return 0;
+            }
             var reference = new int[AssemblyReferences.SymbolWidth];
             if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference, allowClosedParent: true) < 0) return 0;
             uint name = (uint)reference[4];
@@ -545,7 +594,12 @@ namespace PortableCompiler
             uint s = (uint)(heaps[0] + signature);
             // instance void .ctor(void*, int32): 06 20 02 01 0f 01 08
             if (MatchesAscii(image, heaps, name, ".ctor"))
-                return image[s] == 6 && U32(image, s + 1) == 0x0f010220 && U16(image, s + 5) == 0x0801 ? 1 : 0;
+                return image[s] == 6 && U32(image, s + 1) == 0x0f010220 && U16(image, s + 5) == 0x0801
+                    ? readOnly ? 4 : 1 : 0;
+            // instance !0& GetPinnableReference() (ReadOnlySpan adds modreq(InAttribute) to the return)
+            if (MatchesAscii(image, heaps, name, "GetPinnableReference"))
+                return image[s + 1] == 0x20 && image[s + 2] == 0 ? 5 : 0;
+            if (readOnly) return 0;
             // instance void Fill(!0): 05 20 01 01 13 00
             if (MatchesAscii(image, heaps, name, "Fill"))
                 return image[s] == 5 && U32(image, s + 1) == 0x13010120 && image[s + 5] == 0 ? 2 : 0;
