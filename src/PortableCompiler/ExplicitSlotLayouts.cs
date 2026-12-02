@@ -19,7 +19,7 @@ namespace PortableCompiler
             var order = new int[fields];
             var slots = new int[fields];
             var reference = new int[3];
-            int count = 0;
+            int count = 0, fieldEnd = 0, alignment = 1;
             for (int field = 0; field < fields; field++)
             {
                 int stored = BundleLayouts.ReadFieldStorage(bundle, image, layout, heaps, owner, table, first + field,
@@ -31,9 +31,19 @@ namespace PortableCompiler
                 // Use the larger CLR pointer width to prove separation. The
                 // Wasm GC slot never stores or exposes the underlying address.
                 int width = traced ? ExplicitSlotWidth : ExplicitValueLayouts.Width(stored);
-                if (width == 0 || reference[2] == 2 || traced && (offsets[field] - 1) % width != 0) return -2;
+                if (traced && (offsets[field] - 1) % width != 0) return -2;
+                if (width == 0 || reference[2] == 2)
+                {
+                    // Decision 0137: a nested value, native integer or bool member has no slot
+                    // projection. Every access to it is diagnosed, so no managed write reaches bytes
+                    // outside the represented members (zero on the CLR as well); those keep their slots.
+                    SetUnrepresentedField(objects, type, field);
+                    continue;
+                }
                 storage[field] = stored;
                 widths[field] = width;
+                if (offsets[field] - 1 + width > fieldEnd) fieldEnd = offsets[field] - 1 + width;
+                if (width > alignment) alignment = width;
                 int at = count++;
                 while (at > 0 && offsets[order[at - 1]] > offsets[field])
                 {
@@ -42,6 +52,13 @@ namespace PortableCompiler
                 }
                 order[at] = field;
             }
+
+            // A declared Size (EventDescriptor: Size = 16) may restate the extent the fields already
+            // occupy, rounded up to their largest width. Slots hold only field bytes, so a larger size
+            // would add trailing bytes that a copy or byte view could observe; keep that diagnosed.
+            // sizeof reads the declared size separately (ManagedSizeOf, NativeValueLayouts).
+            int natural = (fieldEnd + alignment - 1) / alignment * alignment;
+            if (read > natural) return -2;
 
             int slot = 0;
             for (int start = 0; start < count;)

@@ -61,6 +61,8 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         "/host/gdiplus-host.mjs": join(hostDirectory, "gdiplus-host.mjs"),
         "/host/gdiplus-raster.mjs": join(hostDirectory, "gdiplus-raster.mjs"),
         "/host/gdiplus-images.mjs": join(hostDirectory, "gdiplus-images.mjs"),
+        "/host/gdiplus-halftone.mjs": join(hostDirectory, "gdiplus-halftone.mjs"),
+        "/host/gdi-palettes.mjs": join(hostDirectory, "gdi-palettes.mjs"),
         "/host/icon-host.mjs": join(hostDirectory, "icon-host.mjs"),
         "/host/system-icons.json": join(hostDirectory, "system-icons.json"),
         "/host/window-cursor.mjs": join(hostDirectory, "window-cursor.mjs")
@@ -83,6 +85,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
             const native = await import("/native-imports.mjs");
             const { createGdiHost } = await import("/host/gdi-host.mjs");
             const { createGdiplusHost } = await import("/host/gdiplus-host.mjs");
+            const { createGdiPalettes } = await import("/host/gdi-palettes.mjs");
             const { createIconHost } = await import("/host/icon-host.mjs");
             // Lane C3's system cursors (decision 0126); the window state only keys its cursor state.
             const { createCursorRegistry } = await import("/host/window-cursor.mjs");
@@ -118,7 +121,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                 const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
                 const module = await WebAssembly.compile(code);
                 // A fresh GDI host, memory and last-error state per kernel: one launch each.
-                const gdi = createGdiHost();
+                const gdi = createGdiHost({ extensions: [createGdiPalettes] });
                 const icons = createIconHost({ gdi });
                 const gdiplus = createGdiplusHost({ gdi, extensions, iconImage: icons.iconImage });
                 const memory = new WebAssembly.Memory({ initial: 1 });

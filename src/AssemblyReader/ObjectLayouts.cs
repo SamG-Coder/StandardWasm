@@ -237,6 +237,20 @@ namespace PeLibrary
             return FirstClass + index;
         }
 
+        // A placeholder argument is above every layout ID, so the type predicates treat it as unknown.
+        internal const int FirstPlaceholder = FirstClass + MaxClasses, MaxPlaceholders = 1024;
+
+        // Replaces a reservation placeholder in every recorded generic argument list.
+        internal static void ReplaceArgument(int[] registry, int placeholder, int type)
+        {
+            for (int i = 0; i < registry[0]; i++)
+            {
+                int slot = Slot(FirstClass + i), start = registry[slot + Arguments];
+                for (int j = 0; j < registry[slot + Arity]; j++)
+                    if (registry[start + j] == placeholder) registry[start + j] = type;
+            }
+        }
+
         internal static int DeclaredShapeFieldCount(int[] shape) => (shape[4] & InlineArrayShape) != 0 ? 1 : shape[2];
 
         internal static int RegisterArray(int[] registry, int element)
@@ -801,6 +815,14 @@ namespace PeLibrary
         internal static void SetFieldType(int[] registry, int type, int offset, int fieldType) =>
             registry[registry[Slot(type) + Storage] + offset] = fieldType;
 
+        // Decision 0137: an explicit member with no slot lowering (PropertyValue.Scalar.AsGuid). Its
+        // storage reads as 0, so no copy or enumeration treats it as a slot, and FieldOrdinal reports
+        // -2, so every access is diagnosed where it occurs. A represented entry never has zero storage.
+        private const int UnrepresentedField = unchecked((int)0xffff0000);
+
+        internal static void SetUnrepresentedField(int[] registry, int type, int index) =>
+            SetFieldType(registry, type, index, UnrepresentedField);
+
         internal static void SetExplicitField(int[] registry, int type, int index, int storage, int offset) =>
             SetFieldType(registry, type, index, storage | ((offset + 1) << FieldStorageBits));
 
@@ -821,6 +843,7 @@ namespace PeLibrary
             int index = field - registry[slot + FirstField], storage = registry[slot + Storage];
             if (index < 0 || index >= DeclaredFieldCount(registry, type) || registry[storage + index] == 0)
                 return -1;
+            if (registry[storage + index] == UnrepresentedField) return -2;
             if (IsExplicitValue(registry, type))
                 return (int)((uint)registry[storage + index] >> FieldStorageBits) - 1;
             int ordinal = 0;
