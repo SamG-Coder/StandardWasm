@@ -252,7 +252,7 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
         ...paint.imports,
         adjustWindowRectExForDpi: createAdjustWindowRectExForDpi(memory, setError),
         ...createThreadHandleHost(memory, () => windows.getCurrentThreadId(), setError),
-        ...createThreadMessageQueue(memory, windows, setError, paint.nextPaint),
+        ...createThreadMessageQueue(memory, windows, setError, paint.nextPaint, paint.paintPending),
         notifyWinEvent: createWindowEventPublisher(windows, onWinEvent),
         enumThreadWindows: createThreadWindowEnumerator(windows),
         sendMessageTimeoutW: createWindowSender(memory, windows, setError),

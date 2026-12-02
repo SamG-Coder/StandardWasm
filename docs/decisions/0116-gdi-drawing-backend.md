@@ -128,3 +128,13 @@ Sans Serif through Windows' FontSubstitutes entry, while `GetTextFaceW` still re
 Stages 380 (device contexts and objects), 381 (fills, blits, lines and pixels) and 382 (text
 metrics) run each kernel on the x86 CLR against the real gdi32/user32 and in Edge through the
 host, and require identical results.
+
+## Addendum: DIB sections (Stage 386)
+
+`CreateDIBSection` (32 bpp, `BI_RGB` or the standard `BI_BITFIELDS` masks) puts a bitmap's pixels in guest memory at `*ppvBits`, in pages the GDI host appends with `memory.grow` and reuses after deletion.
+
+- **The surface:** `createGuestSurface` in `gdi-backend-canvas.mjs` implements the backend surface interface over a view of that memory, made afresh on every call because `memory.grow` detaches buffers. Row order follows the DIB, so a bottom-up section stores its rows reversed.
+- **GetObject:** returns the `BITMAP` (`bmBits` is the pointer) or the 84-byte `DIBSECTION`. That one reports the height positive and the masks only for `BI_BITFIELDS`.
+- **The GetDIBits query (NULL bits):** with `biBitCount` 0 it fills only the header; a 32-bpp bitmap reports `BI_BITFIELDS`. A second call also writes the masks for 32 bpp, or the black/white table for 1 bpp. All of this was measured on Windows 11.
+- **GetNearestColor:** on 32-bpp DCs it returns the RGB value, drops the `PALETTERGB` flags, and maps `PALETTEINDEX` through the DC's palette.
+- **Not implemented:** other depths, `DIB_PAL_COLORS` and file-mapping sections raise named errors.
