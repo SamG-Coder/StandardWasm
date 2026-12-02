@@ -1568,6 +1568,23 @@ namespace PortableCompiler
                     used = WasmBinary.Unsigned(code, used, operand);
                     code[used++] = 0x0b;
                 }
+                else if (kind == Monitor && MonitorWasm.IsMember(records[slot + 3]))
+                {
+                    // Decision 0144: TryEnter, Pulse, PulseAll and Wait; the object sits under a timeout.
+                    int extra = records[slot + 3], popped = MonitorWasm.Operands(extra), at = top - popped + 1;
+                    int target = Spill(spills, maximum, spillFlags, states[state + at], at);
+                    int timeout = popped == 2 ? Spill(spills, maximum, spillFlags, I32, top) : -1;
+                    int monitorResult = MonitorWasm.Pushes(extra) ? Spill(spills, maximum, spillFlags, I32, at) : -1;
+                    bool backed = operand > 0 && frameCells[operand - 1] == Bytes;
+                    if (backed)
+                    {
+                        used = ManagedLocationWasm.LoadCell(code, used, cellLocals[operand - 1], Bytes, I32);
+                        used = Local(code, used, 0x21, operand - 1);
+                    }
+                    used = MonitorWasm.EmitMember(code, used, extra, target, timeout, operand, monitorResult, frameShape[23]);
+                    if (backed)
+                        used = InlineObjectStorageWasm.Set(code, used, Bytes, cellLocals[operand - 1], 0, operand - 1);
+                }
                 else if (kind == Monitor)
                 {
                     int target = Spill(spills, maximum, spillFlags, states[state + top], top);

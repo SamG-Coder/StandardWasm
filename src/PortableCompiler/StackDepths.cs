@@ -359,7 +359,13 @@ namespace PortableCompiler
             // A proven null (NativeZero) spills as Native and raises NullReferenceException
             // at run time, as on the CLR. A managed byref stays a diagnostic.
             if (kind == Monitor)
-                return depth > 0 && Assignable(stack[depth - 1], ObjectReference, objects) ? depth - 1 : -2;
+            {
+                // The object, then a timeout for the timed members; TryEnter and Wait push a bool (0144).
+                int popped = MonitorWasm.Operands(extra);
+                if (depth < popped || !Assignable(stack[depth - popped], ObjectReference, objects) ||
+                    popped == 2 && !Match(stack, depth, I32)) return -2;
+                return MonitorWasm.Pushes(extra) ? Push(stack, allocated, depth - popped, I32) : depth - popped;
+            }
             if (kind == Win32Error)
                 return PeLibrary.MarshalErrorMetadata.IsSetter(operand)
                     ? Match(stack, depth, I32) ? depth - 1 : -1

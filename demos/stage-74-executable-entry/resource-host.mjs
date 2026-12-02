@@ -107,8 +107,15 @@ export function createMonitorHost() {
     // stays in the GC, and unused monitor keys can be collected.
     const depth = new WeakMap();
     return {
+        // delta 1 enters, -1 exits (0 for an unmatched Exit). Decision 0144: delta 0 asks whether this
+        // thread holds the lock (Pulse, PulseAll, Wait); delta 2 is a Monitor.Wait that only another
+        // thread's Pulse could end, which a one-thread launch can never deliver.
         changeMonitorDepth(target, delta) {
             const current = depth.get(target) ?? 0;
+            if (delta === 0) return current > 0 ? 1 : 0;
+            if (delta === 2)
+                throw new Error("StandardWasm: Monitor.Wait without a zero timeout would wait for another thread's " +
+                    "Pulse, but a launch runs managed code on one thread (decision 0144).");
             if (delta === -1 && current === 0) return 0;
             const next = current + delta;
             if (next === 0) depth.delete(target);
