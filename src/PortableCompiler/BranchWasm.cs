@@ -403,7 +403,14 @@ namespace PortableCompiler
                         else if (IsValueLocation(frameCells[operand]))
                             used = ManagedValueLocationWasm.ReadLocation(code, used, cellLocals[operand], pushed);
                         else if (frameCells[operand] != 0)
+                        {
                             used = ManagedLocationWasm.LoadCell(code, used, cellLocals[operand], frameCells[operand], Representation(objects, pushed));
+                            // #401: a packed 16-bit cell reads unsigned; a short (or short enum) local
+                            // sign-extends, as ldloc/ldarg of int16 does.
+                            if (frameCells[operand] == Chars && ManagedReferenceSignatures.Packed16Location(
+                                PeLibrary.ObjectLayouts.IsEnumKey(frame[operand]) ? PeLibrary.ObjectLayouts.SignatureStorage(objects, frame[operand]) :
+                                frame[operand]) == Int16Location) code[used++] = 0xc1; // i32.extend16_s
+                        }
                         else used = inlineLocations[operand] == 0 ? Local(code, used, 0x20, operand) :
                             InlineObjectStorageWasm.Snapshot(code, used, pushed, inlineLocations[operand], operand, FieldCount(objects, pushed));
                     }
@@ -1252,6 +1259,36 @@ namespace PortableCompiler
                         used = ManagedLocationWasm.TestCharacterAddress(code, used, address);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
+                else if (kind == CallPinnedCharacterNative && records[slot + 3] != 0)
+                {
+                    // Decision 0145 thunk mode: an ordinary P/Invoke thunk call. Argument
+                    // records[slot + 3] - 1 is the pinned character location; the thunk gets its
+                    // native address, or a shadow-stack copy that is written back after the call.
+                    int arity = arities[operand], shape = offsets[operand], first = depth - arity;
+                    int pinned = first + records[slot + 3] - 1;
+                    int chars = scopedPinLocals, start = scopedPinLocals + 1, count = scopedPinLocals + 2,
+                        address = scopedPinLocals + 3, index = scopedPinLocals + 4, size = scopedPinLocals + 5,
+                        saved = scopedPinLocals + 6, characterScratch = scopedPinLocals + 7;
+                    used = ScopedCharacterPinWasm.Prepare(code, used, Spill(spills, maximum, spillFlags, CharacterLocation, pinned),
+                        chars, start, count, address, size, saved, characterScratch, stackPointer, stackBase, stackLimit, index);
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        if (argument == pinned)
+                        {
+                            used = Local(code, used, 0x20, address);
+                            continue;
+                        }
+                        int source = states[state + argument];
+                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
+                    }
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, hostImports + operand);
+                    int returned = signatures[shape];
+                    if (returned != Void)
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
+                    used = ScopedCharacterPinWasm.Finish(code, used, chars, start, count, address, index, saved, stackPointer, stackLimit);
+                }
                 else if (kind == CallPinnedCharacterNative)
                 {
                     used = ScopedCharacterPinWasm.Call(code, used,
@@ -1368,7 +1405,8 @@ namespace PortableCompiler
                     used = GuardNull(code, used, array);
                     used = Local(code, used, 0x20, array);
                     used = Const(code, used, 0);
-                    used = Gc(code, used, 0, ObjectLocation); // struct.new (array, 0)
+                    // struct.new (array, 0); characters use their own location struct.
+                    used = Gc(code, used, 0, operand == Chars ? CharacterLocation : ObjectLocation);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, UnsafeCalls.ElementLocation(operand), top));
                 }
                 else if (kind == OffsetLocation)
