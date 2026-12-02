@@ -536,5 +536,31 @@ namespace GdiFixture
             Stop();
             return Mix(result, Canvas.Close());
         }
+        // Texture brushes under mirroring (negative-scale) transforms.
+        public static long MirroredTextures()
+        {
+            long result = Start();
+            IntPtr g = Open(24, 8, Background);
+            IntPtr source = Pattern(Argb);
+            IntPtr* slot = stackalloc IntPtr[2];
+            GdipCreateTexture(source, 0, slot);
+            GdipCreateMatrix2(-1, 0, 0, 1, 12, 0, slot + 1);
+            result = Mix(result, GdipSetTextureTransform(slot[0], slot[1]));
+            result = Mix(result, GdipFillRectangle(g, slot[0], 0, 0, 12, 4));
+            GdipDeleteMatrix(slot[1]);
+            GdipCreateMatrix2(-2, 0, 0, -1.5f, 11, 7.5f, slot + 1);
+            GdipSetTextureTransform(slot[0], slot[1]);
+            result = Mix(result, GdipFillRectangle(g, slot[0], 12, 0, 12, 8));
+            GdipDeleteMatrix(slot[1]);
+            GdipCreateMatrix2(1.5f, 0, 0, -1, 0.5f, 3, slot + 1);
+            GdipSetTextureTransform(slot[0], slot[1]);
+            result = Mix(result, GdipFillRectangle(g, slot[0], 0, 4, 12, 4));
+            GdipDeleteMatrix(slot[1]);
+            GdipDeleteBrush(slot[0]);
+            GdipDisposeImage(source);
+            result = Mix(result, GdipDeleteGraphics(g));
+            Stop();
+            return Mix(result, Canvas.Close());
+        }
     }
 }
