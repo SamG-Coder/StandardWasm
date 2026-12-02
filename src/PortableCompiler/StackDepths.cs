@@ -297,8 +297,13 @@ namespace PortableCompiler
             for (int i = constructed; i < arity; i++)
             {
                 int argument = stack[start + i - constructed];
+                // #273: an unmanaged pointer passed where a managed byref is expected is valid but
+                // unverifiable IL, as in CoreLib's Number.WriteTwoDigits passing
+                // its TChar* to Unsafe.CopyBlockUnaligned(ref byte, ...). A native address cannot become
+                // a managed location here, so it is an unsupported operation, not malformed IL.
                 if (!Assignable(argument, types[offset + 1 + i], objects))
-                    return argument == ReadOnlyCharacterLocation ? -2 : -1;
+                    return argument == ReadOnlyCharacterLocation ||
+                        IsNativeInteger(argument) && IsManagedLocation(types[offset + 1 + i]) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);

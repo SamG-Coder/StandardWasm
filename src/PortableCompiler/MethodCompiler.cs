@@ -966,6 +966,9 @@ namespace PortableCompiler
                     {
                         PinnedByteSpans.Lower(bundle, image, heaps, layout, owner, context, methodArguments,
                             objects, records, pinned, frame, parameters, locals, catchRegion, literals);
+                        // #273: CoreLib read-only fixed strings, proved before decision 0077's copy applies.
+                        if (pinned != null)
+                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion);
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
                         if (status < 0) return status;
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
@@ -974,6 +977,8 @@ namespace PortableCompiler
                         ScopedValuePins.Lower(bundle, image, layout, heaps, owner, source, count, localBlob,
                             records, catchRegion, frame, parameters, locals, objects, nativePlans);
                     }
+                    // #273: remaining CoreLib FastAllocateString calls, after every pass that matches them.
+                    CoreStringAllocation.Lower(image, layout, heaps, records);
                     virtualUsed[0] = 0;
                     var inlineLocations = new int[parameters + locals];
                     var frameCells = new int[parameters + locals];
