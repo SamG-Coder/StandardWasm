@@ -1,0 +1,25 @@
+{"event":"Main"}
+{"event":"Resize","target":"form","client":[300,52],"focus":null}
+{"event":"Run","client":[300,52],"focus":null}
+{"event":"HandleCreated","target":"form","client":[300,52],"focus":null}
+{"event":"Load","target":"form","client":[300,52],"focus":null,"dpi":96,"font":"Segoe UI","fontPoints":900,"bounds":[0,0,316,91]}
+{"event":"Enter","target":"open","client":[300,52],"focus":"open"}
+{"event":"Shown","target":"form","client":[300,52],"focus":"open"}
+{"event":"Layout","target":"form","client":[300,52],"focus":"open","controls":[{"name":"open","bounds":[12,12,80,27],"text":"Open�"},{"name":"chosen","bounds":[104,17,42,15],"text":"No file"}]}
+{"event":"BeginInvoke","target":"form","client":[300,52],"focus":"open"}
+{"event":"Timer","target":"form","client":[300,52],"focus":"open"}
+{"event":"MouseDown","target":"open","client":[300,52],"focus":"open","button":1048576,"x":40,"y":13}
+{"event":"DialogShowing","target":"open","client":[300,52],"focus":"open"}
+{"event":"DialogResult","target":"open","client":[300,52],"focus":"open","result":2,"file":"","filterIndex":1}
+{"event":"Click","target":"open","client":[300,52],"focus":"open"}
+{"event":"MouseUp","target":"open","client":[300,52],"focus":"open","button":1048576,"x":40,"y":13}
+{"event":"KeyUp","target":"open","client":[300,52],"focus":"open","key":27}
+{"event":"MouseDown","target":"open","client":[300,52],"focus":"open","button":1048576,"x":40,"y":13}
+{"event":"DialogShowing","target":"open","client":[300,52],"focus":"open"}
+{"event":"DialogResult","target":"open","client":[300,52],"focus":"open","result":2,"file":"","filterIndex":1}
+{"event":"Click","target":"open","client":[300,52],"focus":"open"}
+{"event":"MouseUp","target":"open","client":[300,52],"focus":"open","button":1048576,"x":40,"y":13}
+{"event":"KeyUp","target":"open","client":[300,52],"focus":"open","key":27}
+{"event":"FormClosing","target":"form","client":[300,52],"focus":"open","reason":3}
+{"event":"FormClosed","target":"form","client":[300,52],"focus":"open","reason":3}
+{"event":"Exit","client":[300,52],"focus":null}

@@ -1,0 +1,21 @@
+{"event":"Main"}
+{"event":"Resize","target":"form","client":[300,90],"focus":null}
+{"event":"Run","client":[300,90],"focus":null}
+{"event":"HandleCreated","target":"form","client":[300,90],"focus":null}
+{"event":"Load","target":"form","client":[300,90],"focus":null,"dpi":96,"font":"Segoe UI","fontPoints":900,"bounds":[0,0,316,129]}
+{"event":"Enter","target":"step","client":[300,90],"focus":"step"}
+{"event":"Shown","target":"form","client":[300,90],"focus":"step"}
+{"event":"Layout","target":"form","client":[300,90],"focus":"step","controls":[{"name":"step","bounds":[12,12,80,27],"text":"Step"},{"name":"status","bounds":[0,66,300,24],"text":""},{"name":"ToolStripProgressBarControl","bounds":[172,69,80,18],"text":""},{"name":"status.message","bounds":[1,69,170,19]},{"name":"status.progress","bounds":[172,69,80,18]},{"name":"status.position","bounds":[253,69,33,19]}]}
+{"event":"BeginInvoke","target":"form","client":[300,90],"focus":"step"}
+{"event":"Timer","target":"form","client":[300,90],"focus":"step"}
+{"event":"MouseDown","target":"step","client":[300,90],"focus":"step","button":1048576,"x":40,"y":13}
+{"event":"StatusUpdated","target":"status","client":[300,90],"focus":"step","message":[1,3,170,19],"progress":[172,3,80,18],"position":[253,3,33,19],"value":1}
+{"event":"Click","target":"step","client":[300,90],"focus":"step"}
+{"event":"MouseUp","target":"step","client":[300,90],"focus":"step","button":1048576,"x":40,"y":13}
+{"event":"MouseDown","target":"step","client":[300,90],"focus":"step","button":1048576,"x":40,"y":13}
+{"event":"StatusUpdated","target":"status","client":[300,90],"focus":"step","message":[1,3,170,19],"progress":[172,3,80,18],"position":[253,3,33,19],"value":2}
+{"event":"Click","target":"step","client":[300,90],"focus":"step"}
+{"event":"MouseUp","target":"step","client":[300,90],"focus":"step","button":1048576,"x":40,"y":13}
+{"event":"FormClosing","target":"form","client":[300,90],"focus":"step","reason":3}
+{"event":"FormClosed","target":"form","client":[300,90],"focus":"step","reason":3}
+{"event":"Exit","client":[300,90],"focus":null}

@@ -1,0 +1,17 @@
+{
+  "description": "Click File to open its drop-down, Down twice and Enter activates Save; click View, Down and Enter toggles Word wrap. F10 activation is not scripted: Windows decides it from the real keyboard state, so posted F10 is unreliable.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "text", "until": "MouseUp:text" },
+    { "click": "menu.file", "until": "DropDownOpened:menu" },
+    { "key": "Down", "down": null },
+    { "key": "Down", "down": null },
+    { "key": "Enter", "down": "ItemClick:menu", "until": "MenuDeactivate:menu" },
+    { "click": "menu.view", "until": "DropDownOpened:menu" },
+    { "key": "Down", "down": null },
+    { "key": "Enter", "down": "ItemClick:menu", "until": "MenuDeactivate:menu" },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}

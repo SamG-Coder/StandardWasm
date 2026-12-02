@@ -1,0 +1,15 @@
+{
+  "description": "Click tab headers, switch with arrow keys on the focused strip, Tab into a page control.",
+  "steps": [
+    { "wait": "Timer" },
+    { "capture": "initial" },
+    { "click": "tabs.tab1", "until": "MouseUp:tabs" },
+    { "key": "Right", "until": "KeyUp:tabs" },
+    { "key": "Left", "until": "KeyUp:tabs" },
+    { "click": "tabs.tab0", "until": "MouseUp:tabs" },
+    { "key": "Tab", "down": "Enter:title", "until": "KeyUp:title" },
+    { "type": "doc", "until": "KeyUp:title", "count": 3 },
+    { "capture": "final" },
+    { "close": true, "until": "FormClosed:form" }
+  ]
+}
