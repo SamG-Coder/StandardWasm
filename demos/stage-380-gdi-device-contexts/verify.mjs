@@ -37,8 +37,13 @@ import { runGdiStage } from "./gdi-stage.mjs";
     assert.equal(gdi.bitmapPixels(bitmap).surface.read(2, 2, 1, 1)[0], 0xff0000); // live while selected
     assert.equal(gdi.bitmapPixels(dc), undefined);
     assert.equal(gdi.bitmapPixels(0x12345678), undefined);
-    assert.throws(() => gdi.bitmapPixels(gdi.registry["gdi32!GetCurrentObject"](state, gdi.registry["gdi32!CreateCompatibleDC"](state, 0), 7)),
-        /1-bpp bitmap are not implemented/);
+    // 1-bpp bitmaps (decision 0139) answer with their WORD-aligned rows, the 1x1 default bitmap included.
+    assert.deepEqual(gdi.bitmapPixels(gdi.registry["gdi32!GetCurrentObject"](state, gdi.registry["gdi32!CreateCompatibleDC"](state, 0), 7)),
+        { width: 1, height: 1, bitsPerPixel: 1, rows: new Uint8Array(2) });
+    const mask = gdi.createMonochromeBitmap(9, 2, Uint8Array.of(0xa5, 0x80, 0x01, 0x00));
+    assert.deepEqual(Array.from(gdi.bitmapPixels(mask).rows), [0xa5, 0x80, 0x01, 0x00]);
+    assert.equal(gdi.registry["gdi32!GetObjectType"](state, mask), 7);
+    assert.throws(() => gdi.createMonochromeBitmap(9, 2, new Uint8Array(3)), RangeError);
     assert.throws(() => gdi.createBitmapFromPixels(2, 2, new Uint32Array(3)), RangeError);
 }
 

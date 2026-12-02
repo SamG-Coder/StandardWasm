@@ -65,8 +65,45 @@ export function cursorState(windows) {
 }
 
 // The CSS cursor for a cursor handle: "none" for NULL, as SetCursor(NULL) hides the cursor.
-export function cssCursor(handle) {
+// Created cursors and icons (lane D2's icon-host.mjs, decision 0139): resource-host.mjs lends its
+// iconImage(handle) here, so SetCursor accepts them and the page shows them as an image cursor.
+const iconSources = new WeakMap();
+export function useIconImages(windows, iconImage) {
+    iconSources.set(windows, iconImage);
+}
+const createdImage = (windows, handle) => windows ? iconSources.get(windows)?.(handle >>> 0) : undefined;
+
+// A created cursor as a CSS url() cursor at its hotspot. An alpha image keeps its straight ARGB
+// pixels; otherwise mask 1 with color 0 is transparent and mask 0 is opaque. Mask 1 with a
+// nonzero color inverts the screen on Windows, which CSS cannot show, so it is reported.
+function cssImageCursor(handle, image) {
+    const { width, height, pixels, mask, alpha, hotspot } = image;
+    if (typeof document === "undefined")
+        throw Error("StandardWasm: showing a created cursor needs a page document (the cursor is set from a worker)");
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    const data = context.createImageData(width, height);
+    for (let i = 0; i < width * height; i++) {
+        const pixel = pixels[i] >>> 0, rgb = [pixel >>> 16 & 0xff, pixel >>> 8 & 0xff, pixel & 0xff];
+        let a;
+        if (alpha) a = pixel >>> 24;
+        else if (mask[i]) {
+            if ((pixel & 0xffffff) !== 0)
+                throw Error(`StandardWasm: created cursor 0x${(handle >>> 0).toString(16)} inverts screen pixels (an AND-mask 1 with a nonzero XOR color), which a CSS cursor cannot show`);
+            a = 0;
+        } else a = 255;
+        data.data.set([...rgb, a], 4 * i);
+    }
+    context.putImageData(data, 0, 0);
+    return `url("${canvas.toDataURL("image/png")}") ${hotspot[0]} ${hotspot[1]}, auto`;
+}
+
+export function cssCursor(handle, windows) {
     if ((handle >>> 0) === 0) return "none";
+    const image = cursorId(handle) === 0 ? createdImage(windows, handle) : undefined;
+    if (image) return cssImageCursor(handle, image);
     const css = systemCursors.get(cursorId(handle));
     if (!css) throw Error(`StandardWasm: the system cursor ${cursorId(handle)} has no CSS cursor in this host`);
     return css;
@@ -76,7 +113,7 @@ export function cssCursor(handle) {
 export function attachCursor(element, windows, onUnsupported = error => { throw error; }) {
     return cursorState(windows).subscribe(handle => {
         try {
-            element.style.cursor = cssCursor(handle);
+            element.style.cursor = cssCursor(handle, windows);
         } catch (error) {
             onUnsupported(error);
         }
@@ -124,7 +161,7 @@ export function createCursorRegistry(windows) {
         },
         "user32!SetCursor"(registryState, handle) {
             handle >>>= 0;
-            if (handle !== 0 && cursorId(handle) === 0) {
+            if (handle !== 0 && cursorId(handle) === 0 && !createdImage(windows, handle)) {
                 registryState.system = invalidCursorHandle;
                 return 0;
             }
