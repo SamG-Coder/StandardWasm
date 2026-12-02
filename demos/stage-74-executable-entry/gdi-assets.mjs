@@ -4,9 +4,9 @@ import { join } from "node:path";
 export function gdiAssets(route, stage) {
     return [
         ...["gdi-host", "gdi-region", "gdi-backend-canvas", "text-host", "gdi-glyphs", "gdi-drawtext", "uxtheme-host",
-            "gdiplus-host", "gdiplus-raster", "gdiplus-images", "gdiplus-halftone", "gdi-palettes", "presenter", "presenter-page"].map(name =>
+            "gdiplus-host", "gdiplus-raster", "gdiplus-images", "gdiplus-halftone", "gdi-palettes", "presenter", "presenter-page", "gdiplus-fonts"].map(name =>
             [route + "/" + name + ".mjs", ["text/javascript", join(stage, name + ".mjs")]]),
-        ...["gdi-font-metrics", "gdi-glyphs", "uxtheme-aero", "system-icons"].map(name =>
+        ...["gdi-font-metrics", "gdi-glyphs", "uxtheme-aero", "system-icons", "gdiplus-font-families"].map(name =>
             [route + "/" + name + ".json", ["application/json", join(stage, name + ".json")]])
     ];
 }
