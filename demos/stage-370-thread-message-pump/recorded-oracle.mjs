@@ -14,7 +14,10 @@ function fixtureSourceHash(fixtureDirectory) {
     const project = readdirProject(fixtureDirectory);
     const text = readFileSync(project, "utf8");
     const linked = [...text.matchAll(/<Compile Include="([^"]+)"/g)].map(match => resolve(fixtureDirectory, match[1]));
-    const own = readdirSources(fixtureDirectory);
+    // A referenced library's sources count too (Stage 373's wrappers live in library A).
+    const referenced = [...text.matchAll(/<ProjectReference Include="([^"]+)"/g)]
+        .flatMap(match => readdirSources(dirname(resolve(fixtureDirectory, match[1]))));
+    const own = [...readdirSources(fixtureDirectory), ...referenced];
     const hash = createHash("sha256");
     for (const path of [...own, ...linked].sort((a, b) => a.localeCompare(b)))
         hash.update(path.slice(path.lastIndexOf("demos")).replaceAll("\\", "/")).update("\0")
