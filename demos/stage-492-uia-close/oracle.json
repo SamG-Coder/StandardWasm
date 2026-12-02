@@ -1,0 +1,71 @@
+{
+ "fixtureSources": "5fee8529cb83a09f4afe8ff9b2854da2d4914671a54bb4062697b940b7b65100",
+ "clr": "10.0.10",
+ "os": "Microsoft Windows 10.0.26300",
+ "architecture": "X86",
+ "operations": [
+  {
+   "kind": "returnProvider",
+   "args": [
+    "w1",
+    "0"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "returnProvider",
+   "args": [
+    "w1",
+    "-25"
+   ],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  },
+  {
+   "kind": "returnProvider",
+   "args": [
+    "zero",
+    "0"
+   ],
+   "expected": {
+    "value": 0,
+    "error": 0
+   }
+  },
+  {
+   "kind": "disconnectNull",
+   "args": [],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  },
+  {
+   "kind": "hostProvider",
+   "args": [
+    "zero",
+    "1"
+   ],
+   "expected": {
+    "value": -2147020713,
+    "error": 0
+   }
+  },
+  {
+   "kind": "hostProvider",
+   "args": [
+    "w1",
+    "0"
+   ],
+   "expected": {
+    "value": -2147024809,
+    "error": 0
+   }
+  }
+ ]
+}

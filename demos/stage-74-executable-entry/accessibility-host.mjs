@@ -11,6 +11,7 @@
 import { nativeBytes } from "../../scripts/native-imports.mjs";
 
 const eInvalidArg = 0x80070057 | 0, eFail = 0x80004005 | 0;
+const uiaRootObjectId = -25;
 
 export function createAccessibilityRegistry() {
     return {
@@ -31,6 +32,37 @@ export function createAccessibilityRegistry() {
             throw new Error("StandardWasm: oleacc LresultFromObject is not modelled: a launch has no MSAA clients to marshal to.");
         },
         "uiautomationcore!UiaClientsAreListening": () => 0,
+        // Decision 0156 (Stage 492): the entries lane F's interaction capture (#474) shows WinForms binding when text
+        // changes and when a window closes. A null provider or window gets Windows' recorded codes. A launch hands out no
+        // UIA providers, so a real provider or a host provider for a live window is diagnosed.
+        // UiaRaiseAutomationPropertyChangedEvent(pProvider, id, oldValue, newValue): the VARIANTs are not read.
+        "uiautomationcore!UiaRaiseAutomationPropertyChangedEvent": (state, provider, propertyId) => {
+            if ((provider >>> 0) === 0) return eInvalidArg;
+            throw new Error("StandardWasm: uiautomationcore UiaRaiseAutomationPropertyChangedEvent " + propertyId +
+                " is not modelled; UiaClientsAreListening reports that no client listens in a launch.");
+        },
+        // UiaReturnRawElementProvider(hwnd, wParam, lParam, el): with no provider, WinForms' release on close (lParam 0) is
+        // 0, and answering UiaRootObjectId is E_INVALIDARG.
+        "uiautomationcore!UiaReturnRawElementProvider": (state, window, wParam, lParam, provider) => {
+            if ((provider >>> 0) === 0 && lParam === 0) return 0;
+            if ((provider >>> 0) === 0 && lParam === uiaRootObjectId) return eInvalidArg;
+            throw new Error("StandardWasm: uiautomationcore UiaReturnRawElementProvider for object " + lParam +
+                " with provider " + provider + " is not modelled: a launch has no UIA clients to marshal to.");
+        },
+        "uiautomationcore!UiaDisconnectProvider": (state, provider) => {
+            if ((provider >>> 0) === 0) return eInvalidArg;
+            throw new Error("StandardWasm: uiautomationcore UiaDisconnectProvider is not modelled: a launch hands out no providers.");
+        },
+        // UiaHostProviderFromHwnd(hwnd, ppProvider): a null output or window 0 is E_INVALIDARG (the output cleared).
+        "uiautomationcore!UiaHostProviderFromHwnd": (state, window, result) => {
+            if ((result >>> 0) === 0) return eInvalidArg;
+            if ((window >>> 0) === 0) {
+                new DataView(nativeBytes(state, result, 4).buffer).setUint32(result >>> 0, 0, true);
+                return eInvalidArg;
+            }
+            throw new Error("StandardWasm: uiautomationcore UiaHostProviderFromHwnd for window " + window +
+                " is not modelled: a launch has no UIA host providers.");
+        },
         // UiaRaiseAutomationEvent(pProvider, id): a null provider is E_INVALIDARG.
         "uiautomationcore!UiaRaiseAutomationEvent": (state, provider, eventId) => {
             if ((provider >>> 0) === 0) return eInvalidArg;
