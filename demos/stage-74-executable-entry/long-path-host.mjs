@@ -152,12 +152,27 @@ function resolvePath(path, mount) {
 // the mount. They are directories, so a deletion reports access denied.
 const ancestorDirectory = Object.freeze({ name: "", children: new Map() });
 
+// One mount per launch (identified by the memory 0 it lends), so the USER32-era path bindings
+// and the decision 0083 kernel32 file registry (file-host.mjs, Stage 393) see the same files.
+// A launch without memory gets a private mount.
+const launchMounts = new WeakMap();
+export function launchMount(memory, filesystem) {
+    const index = () => indexMount(filesystem, filesystem.longPathMount ?? { root: filesystem.currentDirectory, entries: [] });
+    if (!(memory instanceof WebAssembly.Memory)) return index();
+    let mount = launchMounts.get(memory);
+    if (!mount) launchMounts.set(memory, mount = index());
+    return mount;
+}
+export { resolvePath as resolveMountPath };
+
+const sharingViolation = 32, shareDelete = 4;
+
 export function createFilePathHost(memory, filesystem, errors) {
     const fail = error => { errors.system = error; return 0; };
     const configured = filesystem?.longPathMount;
     // The readiness of this tree only depends on the guest's mount inventory.
     // A deletion cannot access the browser origin or the machine's filesystem.
-    const mount = filesystem && indexMount(filesystem, configured ?? { root: filesystem.currentDirectory, entries: [] });
+    const mount = filesystem && launchMount(memory, filesystem);
 
     function getLongPathNameW(source, destination, bufferCapacity) {
         if (!configured) return fail(notSupported);
@@ -203,10 +218,14 @@ export function createFilePathHost(memory, filesystem, errors) {
         if (path.error) return fail(path.error);
         const { node, parent } = path;
         if (node.children || node.readOnly) return fail(accessDenied);
+        // An open handle without FILE_SHARE_DELETE refuses the deletion. Otherwise Windows (POSIX
+        // delete semantics, Stage 393) removes the name at once, and open handles keep the data.
+        if (node.opens && [...node.opens].some(open => (open.share & shareDelete) === 0)) return fail(sharingViolation);
         // Both keys refer to the same file. A single deletion removes its
         // long and DOS aliases for every subsequent operation in this launch.
         parent.children.delete(fold(node.name));
         if (node.alias) parent.children.delete(node.alias);
+        node.deleted = true;
         return 1;
     }
 
