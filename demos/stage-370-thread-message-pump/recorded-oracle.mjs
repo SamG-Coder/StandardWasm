@@ -10,7 +10,7 @@ import { run } from "../../scripts/toolchain.mjs";
 // a hash of the fixture's C# sources, including linked files, so a stale recording fails instead
 // of comparing a changed fixture against old Windows results. Hashing the sources rather than the
 // DLL keeps the check independent of the worktree path that the build embeds.
-function fixtureSourceHash(fixtureDirectory) {
+export function fixtureSourceHash(fixtureDirectory, inputs = []) {
     const project = readdirProject(fixtureDirectory);
     const text = readFileSync(project, "utf8");
     const linked = [...text.matchAll(/<Compile Include="([^"]+)"/g)].map(match => resolve(fixtureDirectory, match[1]));
@@ -19,7 +19,8 @@ function fixtureSourceHash(fixtureDirectory) {
         .flatMap(match => readdirSources(dirname(resolve(fixtureDirectory, match[1]))));
     const own = [...readdirSources(fixtureDirectory), ...referenced];
     const hash = createHash("sha256");
-    for (const path of [...own, ...linked].sort((a, b) => a.localeCompare(b)))
+    // Oracle inputs (such as an operation list) count too.
+    for (const path of [...own, ...linked, ...inputs].map(path => resolve(path)).sort((a, b) => a.localeCompare(b)))
         hash.update(path.slice(path.lastIndexOf("demos")).replaceAll("\\", "/")).update("\0")
             .update(readFileSync(path, "utf8").replace(/\r\n/g, "\n")).update("\0");
     return hash.digest("hex");
@@ -35,16 +36,17 @@ function readdirSources(directory) {
     return readdirSync(directory).filter(entry => entry.endsWith(".cs")).map(entry => join(directory, entry));
 }
 
-// Builds the fixture and returns { oracle, fixture } with the fixture DLL bytes.
-export function recordedOracle(stage, fixtureName, runtime) {
+// Builds the fixture and returns { oracle, fixture } with the fixture DLL bytes. inputs are files the
+// oracle reads, passed to it before the output path and hashed with the sources.
+export function recordedOracle(stage, fixtureName, runtime, inputs = []) {
     const fixtureDirectory = join(stage, "Fixture");
     run("dotnet", ["build", "-c", "Release", fixtureDirectory]);
     const fixturePath = join(fixtureDirectory, "bin/Release/net10.0", fixtureName + ".dll");
     const recordingPath = join(stage, "oracle.json");
-    const sources = fixtureSourceHash(fixtureDirectory);
+    const sources = fixtureSourceHash(fixtureDirectory, inputs);
     if (process.env.STANDARDWASM_RECORD_ORACLE === "1") {
         const scratch = join(dirname(stage), "..", "artifacts", "oracle-" + fixtureName + ".json");
-        runOn32BitClr(runtime, join(stage, "Oracle"), join(stage, "Oracle/bin/Release/net10.0/Oracle.dll"), [scratch]);
+        runOn32BitClr(runtime, join(stage, "Oracle"), join(stage, "Oracle/bin/Release/net10.0/Oracle.dll"), [...inputs, scratch]);
         const { assembly, ...recorded } = JSON.parse(readFileSync(scratch, "utf8"));
         writeFileSync(recordingPath, JSON.stringify({ fixtureSources: sources, ...recorded }, null, 1) + "\n");
     }

@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
+import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
+import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
 import { createWindowState } from "../stage-74-executable-entry/window-state.mjs";
@@ -12,12 +13,11 @@ import { createWindowState } from "../stage-74-executable-entry/window-state.mjs
 const stage = join(root, "demos/stage-340-window-paint-delivery");
 const evidence = join(root, "artifacts/stage-340-window-paint-delivery");
 mkdirSync(evidence, { recursive: true });
-const oraclePath = join(evidence, "oracle.json");
-runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle/bin/Release/net10.0/Oracle.dll"),
-    [join(stage, "operations.json"), oraclePath]);
-const oracle = JSON.parse(readFileSync(oraclePath, "utf8"));
+// The Windows oracle shows two popups, so it is recorded once and checked in (owner direction on
+// #329). STANDARDWASM_RECORD_ORACLE=1 re-records it.
+const { oracle, fixture } = recordedOracle(stage, "WindowPaint", wasm32Runtime(), [join(stage, "operations.json")]);
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts/StandardWasm.Compiler.wasm");
-const compiler = readFileSync(compilerPath), fixture = readFileSync(oracle.assembly);
+const compiler = readFileSync(compilerPath);
 
 // Runs in Node and, through its source text, in Edge. It must stay self-contained.
 async function exercise(compiler, fixture, operations, instantiate, createWindows) {
