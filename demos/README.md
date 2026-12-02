@@ -398,6 +398,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [460 · Span search slices](stage-460-span-search-slices/README.md) | `npm run demo -- stage-460-span-search-slices` | Slice a `ReadOnlySpan<char>` at a `LastIndexOf`, `LastIndexOfAny` or `IndexOf` result and test one end with `EndsWith`/`StartsWith`, as `Type.FilterNameImpl` does, matching the x86 CLR in Edge |
 | [461 · Native byte and Int32 spans](stage-461-native-byte-int-spans/README.md) | `npm run demo -- stage-461-native-byte-int-spans` | Wrap `stackalloc` memory in `Span<byte>` and `Span<int>` views, as CoreLib's `NumberBuffer` and `NumberToStringFormat` do, matching the x86 CLR in Edge |
 | [462 · CoreLib read-only string pins](stage-462-corelib-readonly-string-pins/README.md) | `npm run demo -- stage-462-corelib-readonly-string-pins` | Compile the CoreCLR x86 CoreLib's `TextInfo.ToLowerAsciiInvariant`, whose read-only `fixed` string pin is proved (decision 0112), matching the CLR in Node and Edge, with a located -2 for a pin that is not |
+| [463 · Read-only span pins](stage-463-read-only-span-pins/README.md) | `npm run demo -- stage-463-read-only-span-pins` | Pin a `ReadOnlySpan<char>` with `fixed (char* p = &MemoryMarshal.GetReference(span))` and read through it (decision 0112), matching the x86 CLR in Edge, with a located -2 for a write through the pin |
 
 ## Adding a stage
 
