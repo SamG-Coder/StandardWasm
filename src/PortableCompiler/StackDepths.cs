@@ -431,11 +431,13 @@ namespace PortableCompiler
                     bytes ? WritableByteSpan : CharacterSpan);
             }
             if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan ||
-                kind == Int32ArrayAsSpan)
+                kind == Int32ArrayAsSpan || kind == WritableByteArrayAsSpan)
             {
-                bool bytes = kind == ByteArrayAsSpan, ints = kind == Int32ArrayAsSpan;
+                bool writableBytes = kind == WritableByteArrayAsSpan;
+                bool bytes = kind == ByteArrayAsSpan || writableBytes, ints = kind == Int32ArrayAsSpan;
                 if (!Match(stack, depth, bytes ? Bytes : ints ? Ints : Chars)) return -2;
-                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
+                return extra == 0 ? Push(stack, allocated, depth - 1, writableBytes ? WritableByteSpan :
+                    bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
                     kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan) : depth - 1;
             }
             if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
@@ -725,6 +727,15 @@ namespace PortableCompiler
                 return IsNativeInteger(address) || extra != 0 && address == extra ||
                     address == ReadOnlyCharacterLocation && extra == CharacterLocation
                     ? Push(stack, allocated, depth - 1, I32) : -2;
+            }
+            if (kind == CallPinnedCharacterNative && extra != 0)
+            {
+                // Decision 0145 thunk mode: a P/Invoke thunk call whose argument extra - 1 is the
+                // pinned character location; the thunk receives its native address (char*).
+                int count = arities[operand], position = depth - count + extra - 1;
+                if (position < 0 || position >= depth || stack[position] != CharacterLocation) return -2;
+                stack[position] = Native;
+                return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
             }
             if (kind == CallDynamicNative || kind == CallPinnedCharacterNative)
             {

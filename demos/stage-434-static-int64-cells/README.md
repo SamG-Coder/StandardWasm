@@ -19,8 +19,15 @@ is taken already live in a one-element `Int32` cell. Static `long` fields had no
 - **`Unsafe.AsRef<T>(ref readonly T)` inside CoreLib:** its IL body is a placeholder,
   `throw new PlatformNotSupportedException()`, that the JIT replaces. It was compiled as written,
   so `Interlocked.Read` threw. The call is now a no-op, because the location passes through unchanged.
+  The same applies to `Unsafe.As<TFrom, TTo>(ref TFrom)` between integers that share one managed
+  location (int/uint, long/ulong). `Interlocked.Decrement(ref uint)` goes through it.
+- **`ExchangeAdd(ref int, int)`:** CoreCLR's IL for it calls itself, because the JIT expands the
+  intrinsic, so `Interlocked.Increment`, `Decrement` and `Add` on an `int` field looped forever.
+  It now gets a Wasm body like `Exchange` and `CompareExchange`.
+- **`uint` instance fields:** they take the same `Int32` field projection as `int` fields, so
+  `ref state._state` reaches `Interlocked` (`Lock.State.Unlock`).
 
-The fixture is an ordinary .NET Standard 2.0 library. The x86 CLR runs it as the oracle. Node and
+The fixture is an ordinary net10.0 library (the `uint` overloads are not in .NET Standard 2.0). The x86 CLR runs it as the oracle. Node and
 Edge must return its value for each kernel:
 
 - `Increment`, `Read`, `Add` (wrapping), `Exchange`, `CompareExchange` and `Decrement` on static
@@ -28,5 +35,7 @@ Edge must return its value for each kernel:
 - `Increment` and `Exchange` on array elements
 - `Add` on an instance field
 - `Interlocked.Read` on a local and an array element
+- `Decrement`, `CompareExchange` and `Increment` on a `uint` field, `uint` wrapping on a local,
+  and `Decrement`/`Add` on an `int` field
 
 `RejectGenericStaticCell` must be diagnosed (-2).
