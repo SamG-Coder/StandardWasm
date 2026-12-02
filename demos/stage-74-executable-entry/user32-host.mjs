@@ -75,7 +75,12 @@ export function createUser32Registry(windows) {
         if (entry) return deliver(state, pointer, entry);
         return (async () => {
             for (;;) {
-                await queue.nextArrival();
+                // Wake on a post, a quit request or host input, or when the next timer is due.
+                const delay = queue.nextTimerDelay();
+                let timeout;
+                await Promise.race([queue.nextArrival(),
+                    ...(delay === Infinity ? [] : [new Promise(resolve => { timeout = setTimeout(resolve, Math.ceil(delay)); })])]);
+                clearTimeout(timeout);
                 // A window can be destroyed while the guest waits for it.
                 if (!validFilter(filter)) return rejectFilter(state, pointer);
                 const next = queue.take(filter, first, last, 0, true);
@@ -134,6 +139,28 @@ export function createUser32Registry(windows) {
         },
         "user32!PostQuitMessage"(_state, code) {
             queue.quit(code);
+        },
+        // Stage 372. WinForms passes a null TIMERPROC and handles WM_TIMER in its window procedure.
+        // A callback would need a retained decision 0098 token, so a non-null one is diagnosed.
+        "user32!SetTimer"(state, hwnd, id, elapse, procedure) {
+            if (procedure !== 0) throw Error("StandardWasm: user32!SetTimer with a TIMERPROC is not implemented by this host");
+            hwnd >>>= 0;
+            if (hwnd !== 0 && !windows.hasWindow(hwnd)) {
+                state.system = invalidWindow;
+                return 0;
+            }
+            const timer = queue.setTimer(hwnd, id, elapse);
+            // The oracle returns 1 for a window timer with ID 0, otherwise the ID.
+            return hwnd !== 0 && timer === 0 ? 1 : timer;
+        },
+        "user32!KillTimer"(state, hwnd, id) {
+            hwnd >>>= 0;
+            if (hwnd !== 0 && !windows.hasWindow(hwnd)) {
+                state.system = invalidWindow;
+                return 0;
+            }
+            // An unknown timer fails without changing the last error.
+            return queue.killTimer(hwnd, id) ? 1 : 0;
         }
     };
 }

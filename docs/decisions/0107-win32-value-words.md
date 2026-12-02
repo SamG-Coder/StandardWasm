@@ -24,6 +24,10 @@ assembly** (a `VALUETYPE` TypeDef, not a TypeRef or TypeSpec), as a parameter or
   not explicit, auto, byref-like or an inline array, with exactly one instance field of `int`,
   `uint`, `nint` or `nuint`. Static fields are ignored. This is `UnmanagedCallbackSignatures.AbiWord`,
   the same rule decision 0098 uses for callbacks. Each crosses as an i32 on wasm32.
+- An **unmanaged function pointer** (`ELEMENT_TYPE_FNPTR`, any calling convention) crosses as its
+  table-2 slot (decision 0078), an i32. It is a parameter only. The host can't call a slot without
+  a decision 0098 entry, so a registry function that would call back must diagnose a non-null
+  value. `SetTimer` does this for TIMERPROC, which WinForms passes as null (Stage 372).
 - Anything else stays a **located -2** at the P/Invoke's MethodDef. That covers a two-field struct
   by value, such as `POINT` for `WindowFromPoint`, and wrappers from another assembly.
 
@@ -70,4 +74,4 @@ entry and DLL, as decision 0083 specifies. A host registry entry is never a sile
 
 ## Verification
 
-`npm run demo -- stage-370-thread-message-pump` (see its README).
+`npm run demo -- stage-370-thread-message-pump`, `stage-371-window-geometry` and `stage-372-window-timers` (see their READMEs).

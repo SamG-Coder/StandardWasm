@@ -194,6 +194,14 @@ namespace PortableCompiler
                 cursor[0] = read[0];
                 return (coded & 3) == 0 && coded >> 2 != 0 ? ValueWord : -2;
             }
+            if (element == 0x1b)
+            {
+                // FNPTR by value (decision 0107): a table-2 slot (decision 0078), passed as an i32.
+                // The host cannot call it without a decision 0098 entry, so an entry that would
+                // call back must diagnose a non-null value rather than ignore it.
+                if (result) return -2;
+                return SkipMethodSignature(image, end, cursor, 0) ? 0x7f : -1;
+            }
             if (element != 0x0f)
             {
                 int scalar = WasmType(element, result);
@@ -201,6 +209,46 @@ namespace PortableCompiler
             }
             int pointee = Pointee(image, end, cursor, 0);
             return pointee < 0 ? pointee : 0x7f;
+        }
+
+        // Advances past a MethodDefSig/StandAloneMethodSig (II.23.2.1): calling convention, the
+        // parameter count, the return type and the parameters.
+        private static bool SkipMethodSignature(byte[] image, int end, int[] cursor, int depth)
+        {
+            if (cursor[0] >= end || depth > 8) return false;
+            int convention = image[cursor[0]++];
+            if ((convention & 0x10) != 0 && ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor) < 0) return false;
+            int count = ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor);
+            if (count < 0) return false;
+            for (int i = 0; i <= count; i++)
+                if (!SkipType(image, end, cursor, depth + 1)) return false;
+            return true;
+        }
+
+        // Advances past one Type (II.23.2.12) with its custom modifiers. False when malformed.
+        private static bool SkipType(byte[] image, int end, int[] cursor, int depth)
+        {
+            if (cursor[0] >= end || depth > 16) return false;
+            int element = image[cursor[0]++];
+            if (element >= 0x01 && element <= 0x0e || element == 0x16 || element == 0x18 || element == 0x19 ||
+                element == 0x1c) return true;
+            if (element == 0x0f || element == 0x10 || element == 0x1d || element == 0x45)
+                return SkipType(image, end, cursor, depth + 1);
+            if (element == 0x11 || element == 0x12 || element == 0x13 || element == 0x1e)
+                return ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor) >= 0;
+            if (element == 0x1f || element == 0x20)
+                return ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor) >= 0 && SkipType(image, end, cursor, depth + 1);
+            if (element == 0x1b) return SkipMethodSignature(image, end, cursor, depth + 1);
+            if (element == 0x15)
+            {
+                if (!SkipType(image, end, cursor, depth + 1)) return false;
+                int arguments = ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor);
+                if (arguments < 0) return false;
+                for (int i = 0; i < arguments; i++)
+                    if (!SkipType(image, end, cursor, depth + 1)) return false;
+                return true;
+            }
+            return false;
         }
 
         // The type after an ELEMENT_TYPE_PTR. Admitted: void, the integer and floating-point
