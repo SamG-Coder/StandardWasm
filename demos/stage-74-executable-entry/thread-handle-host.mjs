@@ -25,14 +25,23 @@ function createHandleTable() {
         // The object a handle names: each pseudo handle stands for itself, an owned handle for
         // what it was created or duplicated from, anything else undefined.
         get: handle => handle === currentProcess ? currentProcess : handle === currentThread ? currentThread : handles.get(handle),
-        // A fresh owned handle, or 0 when the realm-wide token space is exhausted.
+        // A fresh owned handle, or 0 when the realm-wide token space is exhausted. An object may be
+        // named by several handles (DuplicateHandle); it counts them.
         add(object) {
             if (nextHandle > lastHandle) return 0;
             const handle = nextHandle++;
             handles.set(handle, object);
+            if (typeof object === "object") object.handles = (object.handles ?? 0) + 1;
             return handle;
         },
-        remove: handle => handles.delete(handle),
+        // Closes one handle. When the last handle of an object with a close() goes (an open
+        // file, Stage 393), the object closes too.
+        remove(handle) {
+            const object = handles.get(handle);
+            if (!handles.delete(handle)) return false;
+            if (typeof object === "object" && --object.handles === 0) object.close?.();
+            return true;
+        },
     };
 }
 
