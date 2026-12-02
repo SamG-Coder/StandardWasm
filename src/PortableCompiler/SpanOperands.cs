@@ -447,6 +447,15 @@ namespace PortableCompiler
                 (records[next] == Call && records[next + 3] == 0 && IsStaticValueCall(image, layout, heaps, records[next + 1]) ||
                     IsDirectMemberCall(records, next) && IsStaticValueMember(image, layout, heaps, records[next + 1])))
                 next = Next(records, next, clauses);
+            // #273: an index plus or minus a constant (span[i + 1] in CoreLib's InvariantModeCasing.ToLower).
+            // Both operands are values, so the arithmetic cannot reach the span's address.
+            else if (next >= 0 && records[read] == Load && records[next] == Constant)
+            {
+                int arithmetic = Next(records, next, clauses);
+                if (arithmetic >= 0 && records[arithmetic] == Binary &&
+                    (records[arithmetic + 1] == 0x6a || records[arithmetic + 1] == 0x6b))
+                    next = Next(records, arithmetic, clauses);
+            }
             return next;
         }
 

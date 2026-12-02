@@ -394,6 +394,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [452 · GDI+ bitmaps, pixel formats, LockBits and DrawImage](stage-452-gdiplus-bitmaps-and-images/README.md) | `npm run demo -- stage-452-gdiplus-bitmaps-and-images` | Store GDI+ bitmaps in guest memory in four pixel formats, convert them with Windows' premultiply rounding, lock, draw into and through them, and draw images unscaled, nearest-neighbor and bilinear, matching the x86 CLR on real GDI+ bit for bit in Edge |
 | [460 · Span search slices](stage-460-span-search-slices/README.md) | `npm run demo -- stage-460-span-search-slices` | Slice a `ReadOnlySpan<char>` at a `LastIndexOf`, `LastIndexOfAny` or `IndexOf` result and test one end with `EndsWith`/`StartsWith`, as `Type.FilterNameImpl` does, matching the x86 CLR in Edge |
 | [461 · Native byte and Int32 spans](stage-461-native-byte-int-spans/README.md) | `npm run demo -- stage-461-native-byte-int-spans` | Wrap `stackalloc` memory in `Span<byte>` and `Span<int>` views, as CoreLib's `NumberBuffer` and `NumberToStringFormat` do, matching the x86 CLR in Edge |
+| [462 · CoreLib read-only string pins](stage-462-corelib-readonly-string-pins/README.md) | `npm run demo -- stage-462-corelib-readonly-string-pins` | Compile the CoreCLR x86 CoreLib's `TextInfo.ToLowerAsciiInvariant`, whose read-only `fixed` string pin is proved (decision 0112), matching the CLR in Node and Edge, with a located -2 for a pin that is not |
 
 ## Adding a stage
 
