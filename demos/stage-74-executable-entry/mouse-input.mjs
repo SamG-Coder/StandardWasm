@@ -243,7 +243,7 @@ function createMouseState(windows) {
                 const answer = send(entry.hwnd, mouseActivate, top, pack(entry.hit, entry.clientMessage));
                 if (answer < 1 || answer > 4)
                     throw Error(`StandardWasm: WM_MOUSEACTIVATE returned ${answer}, which is not an MA_* value`);
-                if (answer === 1 || answer === 2) windows.setActiveWindow(top, () => {});
+                if (answer === 1 || answer === 2) windows.activateTopLevel(top, 2); // WA_CLICKACTIVE
                 if (answer === 2 || answer === 4) return false;
                 if (!live(entry.hwnd)) return false;
             }

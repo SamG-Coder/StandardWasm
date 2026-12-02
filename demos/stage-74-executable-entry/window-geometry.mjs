@@ -145,6 +145,8 @@ export function createWindowGeometry(windows) {
             return 0;
         }
         windows.dispatchWindowMessage(hwnd, uahDestroyMessage, 0, 0);
+        // Stage 441: destroying the active window deactivates the thread before WM_DESTROY.
+        if (windows.hasWindow(hwnd)) windows.releaseActivation(hwnd);
         const parent = parentOf(hwnd);
         if (parent !== 0 && (extendedStyle(hwnd) & noParentNotify) === 0 && windows.hasWindow(parent)) {
             const id = windows.getWindowLong(hwnd, -12, () => {});
