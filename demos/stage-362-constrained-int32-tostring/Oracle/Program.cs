@@ -92,7 +92,8 @@ static int[] FreshStringPin(string path, string type, string method)
             MethodDefinition callee = md.GetMethodDefinition((MethodDefinitionHandle)target);
             if (md.GetString(callee.Name) == "GetPinnableReference" &&
                 md.GetString(md.GetTypeDefinition(callee.GetDeclaringType()).Name) == "String")
-                return [MetadataTokens.GetRowNumber(handle), at];
+                // The diagnostic is the store of that char& into the pinned local, right after the call.
+                return [MetadataTokens.GetRowNumber(handle), at + 5];
         }
     }
     throw new InvalidDataException("The linked CoreLib has no " + type + "." + method + " string pin.");

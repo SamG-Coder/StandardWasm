@@ -23,7 +23,17 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         rejection = index != 6 ? null : new
         {
             status = -2,
-            location = new[] { 0, run.Method.MetadataToken & 0xffffff, -1 }
+            // The writable Span<short> view is unsupported. The diagnostic is located where the
+            // result of MemoryMarshal.Cast<char, short> is stored into its local.
+            location = new[] { 0, run.Method.MetadataToken & 0xffffff, CastStoreOffset(run.Method) }
         }
     })
 }));
+
+static int CastStoreOffset(System.Reflection.MethodInfo method)
+{
+    byte[] il = method.GetMethodBody()!.GetILAsByteArray()!;
+    for (int at = 0; at + 6 <= il.Length; at++)
+        if (il[at] == 0x28 && il[at + 4] == 0x2b && il[at + 5] == 0x0a) return at + 5; // call MethodSpec; stloc.0
+    throw new InvalidDataException(method.Name + ": expected MemoryMarshal.Cast followed by stloc.0.");
+}
