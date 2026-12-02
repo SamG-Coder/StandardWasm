@@ -87,6 +87,57 @@ foreach (var (name, parts) in classes)
     classRecords[name] = partRecords;
 }
 
+// Higher DPIs. uxtheme reports the same images and margins for a theme opened for another DPI,
+// and stretched parts draw the same; only parts that select their image by DPI (IMAGESELECTTYPE
+// 2: check boxes, radio buttons) draw a different, larger glyph. GetThemeBitmap does not return
+// those, so each state is drawn at true size over a transparent, all-zero bitmap: compositing over
+// zero leaves the premultiplied source exactly. The model check then confirms the captured glyph
+// at every probed size.
+var dpiRecords = new Dictionary<string, object>();
+foreach (int dpi in new[] { 144 })
+{
+    var dpiClasses = new Dictionary<string, object>();
+    foreach (var (name, parts) in classes)
+    {
+        IntPtr theme = Native.OpenThemeDataForDpi(IntPtr.Zero, name, dpi);
+        if (theme == IntPtr.Zero) throw new InvalidOperationException("OpenThemeDataForDpi(" + name + ", " + dpi + ") failed");
+        var partRecords = new Dictionary<string, object>();
+        foreach (var (part, states) in parts)
+        {
+            if (Native.GetThemeEnumValue(theme, part, 0, 4013, out int select) != 0 || select != 2) continue;
+            var stateRecords = new Dictionary<string, object>();
+            var baseStates = (Dictionary<string, object>)((Dictionary<string, object>)classRecords[name])[part.ToString()];
+            for (int state = 1; state <= states; state++)
+            {
+                target.Fill(0);
+                int[] drawn = target.DrawBackground(theme, part, state, 0, 0, 64, 64);
+                int minX = 64, minY = 64, maxX = -1, maxY = -1;
+                for (int y = 0; y < 64; y++)
+                    for (int x = 0; x < 64; x++)
+                        if (drawn[y * target.Width + x] != 0) { minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minY = Math.Min(minY, y); maxY = Math.Max(maxY, y); }
+                if (maxX < 0) throw new InvalidOperationException(name + " part " + part + " state " + state + " drew nothing at " + dpi + " DPI");
+                int width = maxX - minX + 1, height = maxY - minY + 1;
+                int[] pixels = new int[width * height];
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < width; x++) pixels[y * width + x] = drawn[(minY + y) * target.Width + minX + x];
+                var image = (images.Count, width, height, pixels);
+                images[new IntPtr(-1 - images.Count)] = image;
+                var baseRecord = (Dictionary<string, object>)baseStates[state.ToString()];
+                var properties = new Dictionary<string, object>((Dictionary<string, object>)baseRecord["properties"]) { ["2401"] = 1 };
+                var record = new Dictionary<string, object> { ["image"] = image.Item1 };
+                int baseImage = (int)baseRecord["image"];
+                int baseCount = Math.Max(1, (int)((Dictionary<string, object>)baseRecord["properties"])["2401"]);
+                Model.Check(target, theme, name + "@" + dpi, part, state, properties, images, record, (baseImage, baseCount));
+                stateRecords[state.ToString()] = record;
+            }
+            partRecords[part.ToString()] = stateRecords;
+        }
+        Native.CloseThemeData(theme);
+        dpiClasses[name] = partRecords;
+    }
+    dpiRecords[dpi.ToString()] = dpiClasses;
+}
+
 var (themeFile, colorName, sizeName) = Native.CurrentThemeName();
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
 {
@@ -97,6 +148,9 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
     // classes[class][part][state] = { defined, partiallyTransparent, properties: { "<TMT id>": value }, image }
     // State 0 is the part itself (uxtheme's fallback), as IsThemePartDefined(part, 0) reports it.
     classes = classRecords,
+    // dpis[dpi][class][part][state] = { image }: the single image a DPI-selected part draws at
+    // that DPI (IMAGECOUNT 1); every other property is the 96-DPI record's.
+    dpis = dpiRecords,
     // images[i]: width, height and raw-deflated premultiplied BGRA pixels, rows top-down.
     images = images.Values.OrderBy(image => image.Index).Select(image => new
     {
@@ -118,7 +172,8 @@ static class Model
     // Checks the nine-grid model for stretchable image backgrounds (BGTYPE imagefile, SIZINGTYPE
     // stretch, vertical layout): DrawThemeBackground must equal it at every probed size.
     public static void Check(Target target, IntPtr theme, string name, int part, int state, Dictionary<string, object> properties,
-        Dictionary<IntPtr, (int Index, int Width, int Height, int[] Pixels)> images, Dictionary<string, object> record)
+        Dictionary<IntPtr, (int Index, int Width, int Height, int[] Pixels)> images, Dictionary<string, object> record,
+        (int Image, int Count)? fallback = null)
     {
         if (!record.ContainsKey("image") || Get(properties, 4001) != 0 || Get(properties, 4011) > 0) return;
         var image = images.Values.First(candidate => candidate.Index == (int)record["image"]);
@@ -135,6 +190,15 @@ static class Model
                 if (sizingType == 2 && (width < sizing[0] + sizing[1] || height < sizing[2] + sizing[3])) continue;
                 target.Fill(background);
                 int[] drawn = target.DrawBackground(theme, part, state, 3, 4, width, height);
+                // A DPI-selected glyph that does not fit falls back to the 96-DPI glyph.
+                var source = image;
+                int sourceHeight = subHeight, sourceIndex = index;
+                if (sizingType == 0 && fallback is (int fallbackImage, int fallbackCount) && (width < image.Width || height < subHeight))
+                {
+                    source = images.Values.First(candidate => candidate.Index == fallbackImage);
+                    sourceHeight = source.Height / fallbackCount;
+                    sourceIndex = Math.Min(state, fallbackCount) - 1;
+                }
                 for (int y = -4; y < target.Height - 4; y++)
                     for (int x = -3; x < target.Width - 3; x++)
                     {
@@ -145,12 +209,13 @@ static class Model
                             // True size: the image at its own size, centred, rounding down. A
                             // rectangle smaller than the image shrinks it (uniformly when
                             // UNIFORMSIZING is set), sampling at pixel centres.
-                            var (drawWidth, drawHeight) = TrueSize(image.Width, subHeight, width, height, Get(properties, 2210) == 1);
+                            var (drawWidth, drawHeight) = TrueSize(source.Width, sourceHeight, width, height, Get(properties, 2210) == 1);
                             int left = (width - drawWidth) / 2, top = (height - drawHeight) / 2;
                             if (x - left >= 0 && x - left < drawWidth && y - top >= 0 && y - top < drawHeight)
                             {
-                                sx = (2 * (x - left) + 1) * image.Width / (2 * drawWidth);
-                                sy = (2 * (y - top) + 1) * subHeight / (2 * drawHeight);
+                                int column = (2 * (x - left) + 1) * source.Width / (2 * drawWidth);
+                                int row = (2 * (y - top) + 1) * sourceHeight / (2 * drawHeight);
+                                expected = Blend((uint)source.Pixels[(sourceIndex * sourceHeight + row) * source.Width + column], background);
                             }
                         }
                         else if (x >= 0 && x < width && y >= 0 && y < height)
@@ -281,6 +346,7 @@ static unsafe class Native
     [DllImport("gdi32")] public static extern int GetDIBits(IntPtr dc, IntPtr bitmap, int start, int lines, int* bits, int* info, int usage);
     [DllImport("gdi32")] public static extern int SetDIBits(IntPtr dc, IntPtr bitmap, int start, int lines, int* bits, int* info, int usage);
     [DllImport("uxtheme", CharSet = CharSet.Unicode)] public static extern IntPtr OpenThemeData(IntPtr hwnd, string classes);
+    [DllImport("uxtheme", CharSet = CharSet.Unicode)] public static extern IntPtr OpenThemeDataForDpi(IntPtr hwnd, string classes, int dpi);
     [DllImport("uxtheme")] public static extern int CloseThemeData(IntPtr theme);
     [DllImport("uxtheme")] public static extern int DrawThemeBackground(IntPtr theme, IntPtr dc, int part, int state, int* rect, int* clip);
     [DllImport("uxtheme")] public static extern int IsThemePartDefined(IntPtr theme, int part, int state);

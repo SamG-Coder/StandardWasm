@@ -15,6 +15,8 @@ HRESULT, rectangle and flag, and Edge must match Windows bit for bit. The kernel
   and shrunk into smaller ones
 - tiled, border-only group box frames
 - the clip-rectangle argument, the DC's clip region and its viewport origin
+- the theme at 144 DPI (`OpenThemeDataForDpi`), where check boxes and radio buttons draw their 20×20
+  glyph when it fits and the 96-DPI glyph when it does not
 - `IsThemePartDefined`, `IsThemeBackgroundPartiallyTransparent`, `GetThemeColor` (including
   unsupported properties), `GetThemeBackgroundContentRect`, `GetThemeAppProperties`,
   `GetCurrentThemeName` (including a short buffer) and `CloseThemeData`
