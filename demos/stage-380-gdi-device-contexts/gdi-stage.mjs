@@ -44,7 +44,10 @@ export async function runGdiStage({ stage, fixture, assemblyFile, browserExpecte
         "/host/gdi-backend-canvas.mjs": join(hostDirectory, "gdi-backend-canvas.mjs"),
         "/host/gdi-region.mjs": join(hostDirectory, "gdi-region.mjs"),
         "/host/text-host.mjs": join(hostDirectory, "text-host.mjs"),
-        "/host/gdi-font-metrics.json": join(hostDirectory, "gdi-font-metrics.json")
+        "/host/gdi-font-metrics.json": join(hostDirectory, "gdi-font-metrics.json"),
+        "/host/gdi-glyphs.mjs": join(hostDirectory, "gdi-glyphs.mjs"),
+        "/host/gdi-glyphs.json": join(hostDirectory, "gdi-glyphs.json"),
+        "/host/gdi-drawtext.mjs": join(hostDirectory, "gdi-drawtext.mjs")
     };
     const browser = await chromium.launch({ channel: "msedge" });
     try {
