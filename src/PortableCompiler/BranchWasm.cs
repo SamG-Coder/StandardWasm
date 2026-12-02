@@ -583,6 +583,26 @@ namespace PortableCompiler
                         SpanWasm.TakeLocation(code, used, view, locationType);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, locationType, top));
                 }
+                else if (kind == NativeSpanPointer)
+                {
+                    // [native Span<char>] -> [byte address, or 0 for an empty span as GetPinnableReference
+                    // returns a null reference]. NativeSpanPins proved the owner is linear memory.
+                    // A default span is a null descriptor, which is empty as well.
+                    int view = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top);
+                    used = Local(code, used, 0x20, view);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04; code[used++] = 0x7f; // if (result i32)
+                    used = Const(code, used, 0);
+                    code[used++] = 0x05;
+                    used = SpanWasm.LoadField(code, used, view, 2);
+                    code[used++] = 0x04; code[used++] = 0x7f; // if (result i32): nonempty
+                    used = SpanWasm.LoadField(code, used, view, 1);
+                    code[used++] = 0x05;
+                    used = Const(code, used, 0);
+                    code[used++] = 0x0b;
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
+                }
                 else if (kind == TakeFreshCharacterLocation)
                 {
                     // [fresh String] -> [CharacterLocation (Chars, 0)]. The string came from
@@ -728,7 +748,7 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, I32, view + 1),
                         operand == 3 ? Spill(spills, maximum, spillFlags, I32, top) : -1,
                         Spill(spills, maximum, spillFlags, I32, view),
-                        scratch + 3, scratch + 4, frameShape[25] != 0);
+                        scratch + 3, scratch + 4, frameShape[25] != 0, records[slot + 3]);
                 }
                 else if (kind == StringRange)
                 {
@@ -1775,7 +1795,8 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, Native, top - 1), Spill(spills, maximum, spillFlags, I32, top));
                     int destination = records[slot + 3];
                     used = Local(code, used, 0x21, destination == 0
-                        ? Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1) : destination - 1);
+                        ? Spill(spills, maximum, spillFlags, operand == 1 ? CharacterSpan : WritableCharacterSpan, top - 1)
+                        : destination - 1);
                 }
                 // Read-only conversions only change the logical type.
                 // Both descriptors occupy the same Wasm spill bank.

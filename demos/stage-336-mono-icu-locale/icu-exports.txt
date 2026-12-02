@@ -1,0 +1,38 @@
+# Functions the shared ICU sidecar exports (decision 0123, #206). One C symbol per line, without the
+# leading underscore. build-icu.ps1 reads this file. The PAL entries come from the stock browser-wasm
+# libSystem.Globalization.Native.a. IanaIdToWindowsId, WindowsIdToIanaId and the managed-callback
+# EnumCalendarInfo are absent from or unusable in that build, so the sidecar does not export them.
+installIcuData
+malloc
+free
+GlobalizationNative_LoadICU
+GlobalizationNative_GetICUVersion
+GlobalizationNative_GetLocaleName
+GlobalizationNative_GetDefaultLocaleName
+GlobalizationNative_IsPredefinedLocale
+GlobalizationNative_GetLocaleInfoString
+GlobalizationNative_GetLocaleInfoInt
+GlobalizationNative_GetLocaleInfoGroupingSizes
+GlobalizationNative_GetLocaleTimeFormat
+GlobalizationNative_GetLocales
+GlobalizationNative_GetSortHandle
+GlobalizationNative_CloseSortHandle
+GlobalizationNative_GetSortVersion
+GlobalizationNative_CompareString
+GlobalizationNative_StartsWith
+GlobalizationNative_EndsWith
+GlobalizationNative_IndexOf
+GlobalizationNative_LastIndexOf
+GlobalizationNative_GetSortKey
+GlobalizationNative_InitOrdinalCasingPage
+GlobalizationNative_ChangeCase
+GlobalizationNative_ChangeCaseInvariant
+GlobalizationNative_ChangeCaseTurkish
+GlobalizationNative_NormalizeString
+GlobalizationNative_IsNormalized
+GlobalizationNative_ToAscii
+GlobalizationNative_ToUnicode
+GlobalizationNative_GetCalendars
+GlobalizationNative_GetCalendarInfo
+GlobalizationNative_GetJapaneseEraStartDate
+GlobalizationNative_GetLatestJapaneseEra

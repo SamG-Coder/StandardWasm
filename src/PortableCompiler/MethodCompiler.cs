@@ -886,6 +886,9 @@ namespace PortableCompiler
                     // Decision 0105: proved alias-free pins of primitive arrays.
                     if (pinned != null)
                     {
+                        // fixed (char* p = span) over a Span<char>(void*, int): the span's native address.
+                        NativeSpanPins.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
+                            records, pinned, frame, parameters, locals, catchRegion);
                         status = PinnedArrays.Lower(bundle, image, layout, heaps, owner, records, pinned, frame,
                             parameters, locals, catchRegion, globals, location);
                         if (status < 0)
@@ -2994,7 +2997,8 @@ namespace PortableCompiler
                             if (element[0] == GenericScalar.Key(3))
                             {
                                 records[slot] = BranchIl.FindCharacterInSpan;
-                                records[slot + 1] = searchArity;
+                                records[slot + 1] = searchArity & ~SpanMetadata.SearchModes;
+                                records[slot + 3] = SpanMetadata.SearchMode(searchArity); // #273: CharacterSpanSearchWasm mode
                                 continue;
                             }
                         }
@@ -3835,7 +3839,11 @@ namespace PortableCompiler
                             owner, member, context, methodArguments, objects, opcode == 0x73);
                         if (span == BranchIl.NativeCharacterSpan && opcode == 0x73)
                         {
+                            // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (CoreLib's Kernel32.GetMessage).
+                            bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
+                                owner, member, context, methodArguments, objects);
                             records[slot] = span;
+                            records[slot + 1] = readOnlyView ? 1 : 0;
                             records[slot + 3] = 0;
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                             continue;

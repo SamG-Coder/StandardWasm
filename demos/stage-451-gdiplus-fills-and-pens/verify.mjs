@@ -1,4 +1,42 @@
+import assert from "node:assert/strict";
+import { createGdiHost } from "../stage-74-executable-entry/gdi-host.mjs";
+import { createGdiplusHost } from "../stage-74-executable-entry/gdiplus-host.mjs";
 import { runGdiPlusStage } from "../stage-450-gdiplus-graphics-state/gdiplus-stage.mjs";
+
+// Host-level checks (decision 0135, lane D's #390 review notes):
+// - Documented approximations are reported once per kind through onApproximation.
+// - A Graphics on a DC that still holds its 1-bpp default bitmap is created, as on Windows, and
+//   drawing on it is the named error.
+// - GdipGetDC on the desktop Graphics names the case.
+{
+    const gdi = createGdiHost();
+    const reports = [];
+    const plus = createGdiplusHost({ gdi, onApproximation: kind => reports.push(kind) });
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    const state = { system: 0, memory };
+    const view = new DataView(memory.buffer);
+    const call = (name, ...args) => plus.registry["gdiplus!" + name](state, ...args);
+    view.setInt32(16, 1, true);
+    assert.equal(call("GdiplusStartup", 8, 16, 0), 0);
+    const dc = gdi.registry["gdi32!CreateCompatibleDC"](state, 0);
+    const bitmap = gdi.registry["gdi32!CreateBitmap"](state, 8, 8, 1, 32, 0);
+    const previous = gdi.registry["gdi32!SelectObject"](state, dc, bitmap);
+    assert.equal(call("GdipCreateFromHDC", dc, 32), 0);
+    const graphics = view.getUint32(32, true);
+    assert.equal(call("GdipCreatePen1", 0xff000000 | 0, 1, 2, 36), 0);
+    const pen = view.getUint32(36, true);
+    assert.equal(call("GdipSetSmoothingMode", graphics, 4), 0);
+    assert.equal(call("GdipDrawLine", graphics, pen, 0, 0, 7, 3), 0);
+    assert.equal(call("GdipDrawLine", graphics, pen, 0, 3, 7, 0), 0);
+    assert.deepEqual(reports, ["antialiased strokes"]);
+    gdi.registry["gdi32!SelectObject"](state, dc, previous);
+    const fresh = gdi.registry["gdi32!CreateCompatibleDC"](state, 0);
+    assert.equal(call("GdipCreateFromHDC", fresh, 40), 0);
+    assert.throws(() => call("GdipDrawLine", view.getUint32(40, true), pen, 0, 0, 1, 1),
+        /gdiplus!GdipDrawLine: drawing on a 1-bpp bitmap is not implemented/);
+    assert.equal(call("GdipCreateFromHWND", 0, 44), 0);
+    assert.throws(() => call("GdipGetDC", view.getUint32(44, true), 48), /GdipCreateFromHWND\(NULL\) \(the desktop\) has no DC/);
+}
 
 // Stage 451 (lane D2 of #329, decision 0135): GDI+ fills, pens, paths, gradients and
 // antialiasing, compared between Windows and Edge.
