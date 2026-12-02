@@ -8,7 +8,7 @@ namespace PortableCompiler
     internal sealed class VirtualDispatch
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
-            Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11, SiteWidth = 12;
+            Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11, RootSlot = 12, SiteWidth = 13;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
 
         private readonly byte[] known = new byte[MaxClasses];
@@ -89,7 +89,9 @@ namespace PortableCompiler
                 unsupportedRootReceiver = true;
         }
 
-        internal int Add(int function, int owner, int row, int receiver, int declared, int callerOwner, int callerRow, int pc)
+        // rootSlot names the System.Object slot of a root receiver (RootObjectSlots, decision 0163).
+        internal int Add(int function, int owner, int row, int receiver, int declared, int callerOwner, int callerRow, int pc,
+            int rootSlot = RootObjectSlots.None)
         {
             for (int site = 0; site < sitesUsed; site += SiteWidth)
                 if (sites[site + Owner] == owner && sites[site + Row] == row &&
@@ -112,6 +114,7 @@ namespace PortableCompiler
             sites[at + CallerOwner] = callerOwner;
             sites[at + CallerRow] = callerRow;
             sites[at + CallerOffset] = pc;
+            sites[at + RootSlot] = rootSlot;
             return function;
         }
 
@@ -315,7 +318,13 @@ namespace PortableCompiler
                 {
                     if (code.Length - length < 64) return -3;
                     if (typeDescriptors)
+                    {
+                        // Only ToString has a descriptor arm (its display name). Equals and
+                        // GetHashCode on a Type descriptor would need their own arms, so a root
+                        // site for them stays a located diagnostic when descriptors exist.
+                        if (sites[site + RootSlot] != RootObjectSlots.ToString) return -2;
                         length = VirtualDispatchWasm.DescriptorArm(code, length, reflection);
+                    }
                     int root = hostImports + sites[site + RootTarget] - 1;
                     length = VirtualDispatchWasm.ArmHeap(code, length, WasmBinary.RootObjectHeap, ObjectReference, root, arity);
                     for (int element = PrimitiveArrayWasm.FirstElement; element < PrimitiveArrayWasm.EndElement; element++)
