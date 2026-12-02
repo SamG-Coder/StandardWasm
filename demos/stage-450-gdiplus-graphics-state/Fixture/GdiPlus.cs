@@ -109,6 +109,7 @@ namespace GdiFixture
         [DllImport("gdiplus")] public static extern int GdipImageRotateFlip(IntPtr image, int type);
         [DllImport("gdiplus")] public static extern int GdipGetImageGraphicsContext(IntPtr image, IntPtr* graphics);
         [DllImport("gdiplus")] public static extern int GdipCreateBitmapFromHBITMAP(IntPtr hbitmap, IntPtr palette, IntPtr* bitmap);
+        [DllImport("gdiplus")] public static extern int GdipCreateBitmapFromHICON(IntPtr icon, IntPtr* bitmap);
         [DllImport("gdiplus")] public static extern int GdipCreateHBITMAPFromBitmap(IntPtr bitmap, IntPtr* hbitmap, int background);
         [DllImport("gdiplus")] public static extern int GdipDrawImage(IntPtr graphics, IntPtr image, float x, float y);
         [DllImport("gdiplus")] public static extern int GdipDrawImageRect(IntPtr graphics, IntPtr image, float x, float y, float width, float height);

@@ -60,7 +60,9 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         "/host/gdi-drawtext.mjs": join(hostDirectory, "gdi-drawtext.mjs"),
         "/host/gdiplus-host.mjs": join(hostDirectory, "gdiplus-host.mjs"),
         "/host/gdiplus-raster.mjs": join(hostDirectory, "gdiplus-raster.mjs"),
-        "/host/gdiplus-images.mjs": join(hostDirectory, "gdiplus-images.mjs")
+        "/host/gdiplus-images.mjs": join(hostDirectory, "gdiplus-images.mjs"),
+        "/host/icon-host.mjs": join(hostDirectory, "icon-host.mjs"),
+        "/host/window-cursor.mjs": join(hostDirectory, "window-cursor.mjs")
     };
     for (const file of [...extensions.map(extension => extension.file), ...assets]) modules["/host/" + file] = join(hostDirectory, file);
     for (const name of [...Object.keys(browserExpected), ...Object.keys(tolerances)])
@@ -80,6 +82,9 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
             const native = await import("/native-imports.mjs");
             const { createGdiHost } = await import("/host/gdi-host.mjs");
             const { createGdiplusHost } = await import("/host/gdiplus-host.mjs");
+            const { createIconHost } = await import("/host/icon-host.mjs");
+            // Lane C3's system cursors (decision 0126); the window state only keys its cursor state.
+            const { createCursorRegistry } = await import("/host/window-cursor.mjs");
             const extensions = await Promise.all(extensionModules.map(async ({ file, export: name }) => (await import("/host/" + file))[name]));
             const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
             const { instance: { exports: build } } = await WebAssembly.instantiate(bytes[0]);
@@ -113,10 +118,12 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                 const module = await WebAssembly.compile(code);
                 // A fresh GDI host, memory and last-error state per kernel: one launch each.
                 const gdi = createGdiHost();
-                const gdiplus = createGdiplusHost({ gdi, extensions });
+                const icons = createIconHost({ gdi });
+                const gdiplus = createGdiplusHost({ gdi, extensions, iconImage: icons.iconImage });
                 const memory = new WebAssembly.Memory({ initial: 1 });
                 const state = { system: 0, pinvoke: 0, memory };
-                const imports = native.nativeImports(module, { ...native.windowsScalars, ...gdi.registry, ...gdiplus.registry }, state);
+                const imports = native.nativeImports(module, { ...native.windowsScalars, ...createCursorRegistry({}), ...gdi.registry, ...icons.registry,
+                    ...gdiplus.registry }, state);
                 if (WebAssembly.Module.imports(module).some(entry => entry.module === "standardwasm:resources" && entry.name === "memory"))
                     imports["standardwasm:resources"] = { memory };
                 const instance = await WebAssembly.instantiate(module, imports);
