@@ -292,7 +292,7 @@ namespace PortableCompiler
                 code[used++] = 0x03; code[used++] = 0;                                         // catch_all_ref 0
             }
             if (stackPointer >= 0 && cellCount != 0)
-                used = NativeFrameWasm.InitializeSlots(code, used, stackPointer, stackBase, stackLimit, pcLocal, arguments, frameCells, cellLocals, nativePlans);
+                used = NativeFrameWasm.InitializeSlots(code, used, stackPointer, stackBase, stackLimit, pcLocal, arguments, frameCells, cellLocals, nativePlans, objects, frame);
             if (prologue >= 0 && tracksRoots)
                 used = RootStackWasm.CallInitializerWithRoots(code, used, rootCount, rootFrame, frameRoots,
                     arguments, cellLocals, hostImports + prologue);
@@ -739,6 +739,15 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, records[slot + 3], top - 1),
                         Spill(spills, maximum, spillFlags, WritableCharacterSpan, top),
                         scratch + 3, scratch + 4, frameShape[25] != 0);
+                }
+                else if (kind == CompareCharacterSpans)
+                {
+                    // #273: both views share the CharacterSpan spill bank.
+                    used = CharacterSpanCompareWasm.Compare(code, used,
+                        Spill(spills, maximum, spillFlags, CharacterSpan, top - 1),
+                        Spill(spills, maximum, spillFlags, CharacterSpan, top),
+                        Spill(spills, maximum, spillFlags, I32, top - 1),
+                        scratch + 3, scratch + 4, frameShape[25] != 0, operand);
                 }
                 else if (kind == FindCharacterInSpan)
                 {
