@@ -772,7 +772,7 @@ namespace PortableCompiler
                     !IsNativeInteger(stack[depth - 3]) || stack[depth - 4] != I32 || !IsNativeInteger(stack[depth - 5])) return -2;
                 return Push(stack, allocated, depth - 5, extra);
             }
-            if (kind == CallIndirect)
+            if (kind == CallIndirect || kind == CallUnmanagedIndirect)
             {
                 int arity = arities[operand], shape = offsets[operand];
                 if (depth < arity + 1 || !IsNativeInteger(stack[depth - 1])) return -2;

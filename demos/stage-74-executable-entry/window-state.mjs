@@ -1,5 +1,7 @@
 import { defaultActivationMessage } from "./window-activation.mjs";
 import { getNonClientInsets } from "./window-rect.mjs";
+import { defaultControlMessage } from "./control-colors.mjs";
+import { defaultUiStateMessage } from "./ui-state.mjs";
 
 const disabledStyle = 0x08000000; // WS_DISABLED
 const childStyle = 0x40000000; // WS_CHILD
@@ -62,7 +64,7 @@ export function createWindowState() {
     // Guest memory 0 for the WINDOWPOS of activation (useMemory); a page per nested activation.
     let memory = null;
     let shownWindowInvalidator;
-    let gdi;
+    let gdi, classState;
     let displayCapabilities;
     const frames = [];
     let frameDepth = 0;
@@ -320,6 +322,14 @@ export function createWindowState() {
         // Stage 443: lane D's GDI host, which draws the browser frame (resource-host.mjs lends it).
         useGdi(gdiHost) {
             gdi = gdiHost;
+        },
+        // Lane D2, decision 0170: the launch's window-class state (win32-host's), for the class
+        // queries (GetClassNameW, GetClassLongW).
+        useClassState(state) {
+            classState = state;
+        },
+        classState() {
+            return classState;
         },
         gdi() {
             return gdi;
@@ -675,15 +685,53 @@ export function createWindowClassState(memory, isProcedure, setError) {
             if (!name) return null;
             entry = atomsByName.get(classKey(name));
         }
-        const record = entry?.modules.get(instance >>> 0);
+        // An instance's own class first, then a system class (decision 0170): Windows finds the
+        // system classes for any hInstance.
+        const record = entry?.modules.get(instance >>> 0) ?? entry?.system;
         const fields = classFields.get(record);
         if (!fields) { fail(missingError); return null; }
         return { atom: entry.atom, name, fields, record };
     }
 
+    const systemRecords = new WeakSet();
+    const recordNames = new WeakMap();
     return {
+        // A class record's name as registered, and one of its GetClassLongW fields: GCL_STYLE (-26),
+        // GCL_WNDPROC (-24), GCL_CBCLSEXTRA (-20), GCL_CBWNDEXTRA (-18), GCL_HMODULE (-16), GCL_HICON
+        // (-14), GCL_HCURSOR (-12), GCL_HBRBACKGROUND (-10), GCL_MENUNAME (-8); undefined otherwise.
+        className: record => recordNames.get(record),
+        classLong(record, index) {
+            const fields = classFields.get(record);
+            const slot = { [-26]: 0, [-24]: 1, [-20]: 2, [-18]: 3, [-16]: 4, [-14]: 5, [-12]: 6, [-10]: 7, [-8]: 8 }[index | 0];
+            return fields && slot !== undefined ? fields[slot] : undefined;
+        },
         style(record) {
             return classFields.get(record)?.[0] ?? 0;
+        },
+        // A system class (BUTTON, STATIC, ...; lane D2, decision 0170): a global class every
+        // hInstance finds after its own classes, case-insensitively by name or by its atom. Its
+        // procedure is a host WNDPROC token (dynamicLibraries), so CreateWindowExW, GetClassInfoW,
+        // GetWindowLong(GWL_WNDPROC), subclassing and CallWindowProcW treat it like any other.
+        registerSystemClass(name, { procedure, style = 0, extraBytes = 0, cursor = 0, background = 0 }) {
+            if (!isProcedure(procedure)) throw TypeError("StandardWasm: a system class needs a registered window procedure");
+            const key = classKey(name);
+            let entry = atomsByName.get(key);
+            if (entry?.system) throw TypeError("StandardWasm: system class " + name + " is already registered");
+            if (!entry) {
+                if (nextAtom > atomLimit) throw RangeError("StandardWasm: no class atom is left for system class " + name);
+                entry = { atom: nextAtom++, modules: new Map() };
+                atomsByName.set(key, entry);
+                atomsByValue.set(entry.atom, entry);
+            }
+            // WNDCLASSW's fixed fields: style, lpfnWndProc, cbClsExtra, cbWndExtra, hInstance, hIcon,
+            // hCursor, hbrBackground, lpszMenuName.
+            const fields = Int32Array.of(style, procedure, 0, extraBytes, 0, 0, cursor, background, 0);
+            const record = {};
+            classFields.set(record, fields);
+            recordNames.set(record, name);
+            systemRecords.add(record);
+            entry.system = record;
+            return entry.atom;
         },
         findClass(instance, identifier) {
             const found = findClass(new DataView(memory.buffer), instance, identifier >>> 0, cannotFindWindowClass);
@@ -697,6 +745,8 @@ export function createWindowClassState(memory, isProcedure, setError) {
         setClassProcedure(record, index, procedure) {
             const fields = classFields.get(record);
             if (!fields) return fail(invalidWindow);
+            if (systemRecords.has(record))
+                throw Error("StandardWasm user32!SetClassLongW: replacing a system class's window procedure (superclassing BUTTON, STATIC, ...) is not implemented");
             if ((index | 0) !== classProcedureIndex) return fail(invalidIndex);
             if (!isProcedure(procedure)) return fail(invalidParameter);
             // Windows snapshots its starting WNDPROC at creation. Update the
@@ -735,6 +785,7 @@ export function createWindowClassState(memory, isProcedure, setError) {
                 fields[index] = view.getInt32(address + 4 * index, true);
             const record = {};
             classFields.set(record, fields);
+            recordNames.set(record, name);
             entry.modules.set(module, record);
             return entry.atom;
         },
@@ -830,6 +881,14 @@ export function createDefaultWindowProcedure(memory, windows) {
         // Stage 441: activation and focus defaults apply to every window.
         const activation = defaultActivationMessage(windows, hwnd, message, wparam, lparam);
         if (activation !== undefined) return activation;
+        // Lane D2, decision 0170: the system classes' parent messages (control-colors.mjs) and UI state
+        // (ui-state.mjs), after the activation defaults as in user32-host's DefWindowProcW.
+        const color = defaultControlMessage(windows.gdi?.(), { memory, system: 0 }, message, wparam >>> 0, hwnd >>> 0,
+            handle => windows.classState?.()?.classLong(windows.getWindowClass(handle), -10));
+        if (color !== undefined) return color;
+        const uiState = defaultUiStateMessage(windows, hwnd, message, wparam >>> 0, lparam | 0,
+            (target, m, w, l) => windows.dispatchWindowMessage(target, m, w, l));
+        if (uiState !== undefined) return uiState;
         // The activation's z-order move: DefWindowProc(WM_WINDOWPOSCHANGED) sends WM_MOVE/WM_SIZE
         // only without SWP_NOCLIENTMOVE/SWP_NOCLIENTSIZE, which activation always sets.
         if (message === windowPosChangingMessage) return 0;

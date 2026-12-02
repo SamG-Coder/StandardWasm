@@ -11,6 +11,8 @@ import { createWindowSender } from "./window-send.mjs";
 import { createWindowPaint, paintImportNames } from "./window-paint.mjs";
 import { createThreadHandleHost } from "./thread-handle-host.mjs";
 import { createWindowStationHost } from "./window-station-host.mjs";
+import { createSystemClasses } from "./system-classes.mjs";
+import { mouseState } from "./mouse-input.mjs";
 import { createDefaultWindowProcedure, createWindowClassState, createWindowCreation, createRedrawWindow,
     createWindowRectQueries, createWindowState, windowImportNames } from "./window-state.mjs";
 
@@ -61,6 +63,8 @@ export function createNativeSymbolLookup(memory, libraries, errors) {
         return libraries.getProcAddress(handle, name);
     };
 }
+
+let nextSystemClassLibrary = 1;
 
 export function createWin32Host(memory, executablePath, assets = [], windows = createWindowState(),
     errors = { system: 0, pinvoke: 0 }, dynamicLibraries, windowCreationMetrics, win32FileSystem, desktop = false,
@@ -116,6 +120,22 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     }
     const isProcedure = token => dynamicLibraries?.hasTarget(token, windowProcedureSignature);
     const classes = createWindowClassState(memory, isProcedure, setError);
+    windows.useClassState?.(classes);
+    // Lane D2, decision 0170: the BUTTON and STATIC system classes. Their window procedures are host
+    // functions registered as ordinary WNDPROC tokens, so creation, subclassing and CallWindowProcW
+    // treat them like any other procedure.
+    let systemClasses;
+    if (dynamicLibraries) {
+        // Each win32 host binds its own procedures (its windows and memory) under its own name.
+        const libraryName = "standardwasm-system-classes-" + nextSystemClassLibrary++ + ".dll";
+        systemClasses = createSystemClasses({ memory, windows, mouse: mouseState(windows),
+            defWindowProc: createDefaultWindowProcedure(memory, windows) });
+        dynamicLibraries.registerLibrary(libraryName, new Map(systemClasses.map(({ name, procedure }) =>
+            [name + "WindowProcedure", { signature: windowProcedureSignature, invoke: procedure }])), true);
+        const library = dynamicLibraries.getModuleHandle(libraryName);
+        for (const { name, procedure, ...fields } of systemClasses)
+            classes.registerSystemClass(name, { ...fields, procedure: dynamicLibraries.getProcAddress(library, name + "WindowProcedure") });
+    }
     const bindProcedure = token => isProcedure(token)
         ? (handle, message, wparam, lparam) => dynamicLibraries.invoke(token, windowProcedureSignature, handle, message, wparam, lparam)
         : undefined;
@@ -209,6 +229,11 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
     }
 
     return {
+        // Lane D2 (decision 0170): connects the launch's native registry (gdi32, user32 DrawTextW,
+        // uxtheme) for the system classes' painting. Not a Wasm import.
+        useNativeRegistry(registry) {
+            systemClasses?.useNativeRegistry(registry);
+        },
         // Lane D2 (#417, decision 0139): the PE file image behind a module handle this host
         // returned, for resource lookups such as LoadIconW(hInstance, ...). Covers the executable
         // (when its file is an asset) and the manifested DLLs GetModuleHandleW resolves. Any other
