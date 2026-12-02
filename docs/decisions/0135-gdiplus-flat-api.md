@@ -235,4 +235,5 @@ items), `ImageAttributes` and texture brushes are part 2 of item 4.
 lists the first time a drawing uses it: "antialiased strokes", "Bezier flattening" and "linear
 gradient interpolation". A launch can then say its pixels are not Windows-exact. The default reports
 through `console.warn`, as `text-host.mjs` does for fonts outside its snapshot, so a launch that
-passes nothing, such as `resource-host.mjs`, still warns.
+passes nothing, such as `resource-host.mjs`, still warns. `strictApproximations: true` instead makes each approximated drawing
+throw a host error naming the approximation, for launches that must be Windows-exact.

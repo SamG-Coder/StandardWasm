@@ -34,12 +34,14 @@ const aliasedFlatness = 1 / 4, antialiasedFlatness = 1 / 2;
 // 0135's documented approximations ("antialiased strokes", "Bezier flattening",
 // "linear gradient interpolation"), so a launch reports that its pixels are not Windows-exact.
 // By default it is a console warning, as text-host.mjs warns about fonts outside its snapshot.
+// strictApproximations: true makes every such drawing throw a host Error naming the
+// approximation instead, for launches that must be Windows-exact.
 //
 // extensions: functions that receive the host context below and return more entries
 // ({ GdipName: (state, ...args) => status }). Lane D's GDI+ text module plugs in this way, so it
 // shares the handles, graphics state and pixel pipeline without editing this file. An extension
 // may not replace an entry this host defines.
-export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximation = kind =>
+export function createGdiplusHost({ gdi, windowDC, extensions = [], strictApproximations = false, onApproximation = kind =>
     console.warn("StandardWasm GDI+: " + kind + " is approximate, not Windows-exact (decision 0135 tolerances).") } = {}) {
     if (!gdi || typeof gdi.drawingTarget !== "function")
         throw Error("StandardWasm GDI+ needs lane D's GDI host with drawingTarget (decision 0116).");
@@ -50,6 +52,8 @@ export function createGdiplusHost({ gdi, windowDC, extensions = [], onApproximat
 
     const reported = new Set();
     const approximate = kind => {
+        if (strictApproximations)
+            throw Error("StandardWasm GDI+: " + kind + " is approximate, not Windows-exact, and strictApproximations is set");
         if (reported.has(kind)) return;
         reported.add(kind);
         onApproximation?.(kind);
