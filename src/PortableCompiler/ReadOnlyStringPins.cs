@@ -46,7 +46,7 @@ namespace PortableCompiler
                     int store = Next(records, slot);
                     if (store >= 0 && records[store] == Store && records[store + 1] == local) pins[count++] = slot;
                 }
-                if (count == 0 || !ProveReadOnly(records, local, pins, count)) continue;
+                if (count == 0 || !ProveReadOnly(image, heaps, layout, counts, records, local, pins, count)) continue;
                 for (int k = 0; k < count; k++)
                 {
                     int pin = pins[k];
@@ -67,7 +67,8 @@ namespace PortableCompiler
             }
         }
 
-        private static bool ProveReadOnly(int[] records, int local, int[] pins, int count)
+        private static bool ProveReadOnly(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records,
+            int local, int[] pins, int count)
         {
             int pointers = 0;
             for (int slot = 0; slot < records.Length; slot += Width)
@@ -100,7 +101,10 @@ namespace PortableCompiler
                     if (records[other + 1] != pointer || !NamesLocal(use)) continue;
                     // An address of p (ldloca, or an earlier pass's frame location) could write it.
                     if (use == FrameAddress || use == LoadFrameLocation || use == Store && other != save) return false;
-                    if (use == Load && !ReadsThrough(records, other)) return false;
+                    // Each read either loads through p or (decision 0112, ICU inputs) passes p directly to
+                    // an allowlisted `const UChar*` parameter of a System.Globalization.Native entry.
+                    if (use == Load && !ReadsThrough(records, other) &&
+                        !NativeInputPins.PassesToInput(image, heaps, layout, counts, records, other)) return false;
                 }
                 pointers++;
             }
