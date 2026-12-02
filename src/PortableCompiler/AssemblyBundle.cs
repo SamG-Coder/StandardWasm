@@ -86,7 +86,9 @@ namespace PortableCompiler
                     if (friend < 0) return friend;
                     local = friend != 0;
                 }
-                bool familyAccess = !isStatic && (access == 4 || access == 5);
+                // FamANDAssem (`private protected`, 2) is family access restricted to the declaring
+                // assembly, e.g. CoreLib's SearchValues<T>() base constructor.
+                bool familyAccess = !isStatic && (access == 4 || access == 5 || access == 2 && matched == owner);
                 bool family = false;
                 if (access != 6 && !local)
                 {
