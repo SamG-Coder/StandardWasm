@@ -14,7 +14,7 @@ export function launchAssets(compiler, route) {
         ...["launch", "launch-worker", "companions", "resource-host", "fatal-host", "com-host",
             "dynamic-library-host", "icu-sidecar", "mono-locale-host", "temp-path-host", "full-path-host", "long-path-host", "win32-path-input", "win32-upcase",
             "frameworks", "win32-host", "activation-context", "dpi-awareness", "display-context", "windows-version",
-            "window-state", "window-rect", "window-messages", "window-events", "window-send", "window-paint",
+            "window-state", "window-adapter", "window-rect", "window-messages", "window-events", "window-send", "window-paint",
             "thread-handle-host", "window-station-host", "user32-host", "window-geometry", "keyboard-layout", "keyboard-input",
             "window-surfaces", "platform-services", "kernel32-host", "ole-host", "advapi-host", "file-host", "comctl-host", "imm-host", "system-messages", "wtsapi-host"].map(name => [
             route + "/" + name + ".mjs", ["text/javascript", join(stage, name + ".mjs")]
