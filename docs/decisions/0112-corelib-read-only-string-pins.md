@@ -17,9 +17,30 @@ call to decision 0077's `PinString` copy only when the records prove the pin rea
 - P is read once, as `ldloc P; conv.u; stloc p`, and otherwise only cleared (`ldc.i4.0; conv.u; stloc P`);
 - p has exactly that one store (Roslyn's null branch reaches the same store with address 0), and is never
   address-taken;
-- every read of p feeds an indirect load: `ldloc p; ldind`, `ldloc p; ldc k; add; ldind`, or
-  `ldloc p; ldloc i; [conv.i]; [ldc k; mul]; add; ldind`;
+- every read of p feeds an indirect load through a value-only offset. A stack simulation allows loads
+  of other locals, constants, conversions, add, subtract, multiply, `dup` and stores to other locals
+  (an index post-increment, `p[i++]`), and proves that p itself is consumed only by the final `add`
+  before the `ldind`;
 - the method has no exception clauses.
+
+Roslyn reuses one pinned slot for consecutive `fixed` blocks of the same type, so P may have several pin
+sites. Each needs its own pointer local, and they are proved and lowered together.
+
+## Span pins
+
+The same proof applies to `fixed (char* p = &MemoryMarshal.GetReference(span))` over a char span, in any
+library. `Number.NumberToStringFormat` pins its format this way. The pin becomes `PinCharacterSpan`
+(record 474), [span] -> [address]:
+
+- a default view gives 0;
+- a native view (a null owner over linear memory) gives its own address, as NativeSpanPins
+  does;
+- a managed view's characters are copied into a fresh shadow-stack block, starting at the view's offset,
+  plus one zero unit, so an empty view gets a non-null address. The copy is never written back.
+
+A pin whose pointer is written through, compared, advanced or passed on keeps its located -2. Stage 463
+covers string, slice, `stackalloc`, shared-slot, default and empty views against the CLR, and a write
+through the pin as the negative case.
 
 So the pointer is never written through, stored elsewhere, advanced, or passed to a call. A copy taken
 at the pin then gives the same values as the CLR's direct reads, because the source string is not

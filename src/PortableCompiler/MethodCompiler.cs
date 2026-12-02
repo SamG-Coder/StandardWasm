@@ -1023,7 +1023,7 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, literals);
                         // #273: CoreLib read-only fixed strings, proved before decision 0077's copy applies.
                         if (pinned != null)
-                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion);
+                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments);
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
                         if (status < 0) return status;
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
@@ -1034,6 +1034,7 @@ namespace PortableCompiler
                     }
                     // #273: remaining CoreLib FastAllocateString calls, after every pass that matches them.
                     CoreStringAllocation.Lower(image, layout, heaps, records);
+                    CopyBlockToNative.Lower(image, layout, heaps, records);
                     virtualUsed[0] = 0;
                     var inlineLocations = new int[parameters + locals];
                     var frameCells = new int[parameters + locals];
@@ -1498,6 +1499,7 @@ namespace PortableCompiler
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
+                        if (kind == BranchIl.CopyBlockUnaligned && depths[pc] != 0) linearMemory = true;
                         if ((kind == BranchIl.LoadIndirect || kind == BranchIl.StoreIndirect) && depths[pc] != 0)
                         {
                             int address = pc * maximum + depths[pc] - (kind == BranchIl.LoadIndirect ? 2 : 3);
@@ -1527,7 +1529,8 @@ namespace PortableCompiler
                             capacity += Utf16MemoryWasm.ConstructionCapacity;
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
-                            kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.PinScopedValue) && depths[pc] != 0)
+                            kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.PinScopedValue ||
+                            kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1551,7 +1554,8 @@ namespace PortableCompiler
                                 }
                             }
                             int allocationBytes = kind == BranchIl.PinString ? Utf16MemoryWasm.PinCapacity :
-                                kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity : StackAllocationWasm.Capacity;
+                                kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
+                                kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
                             if (kind == BranchIl.PinScopedValue)
                             {
                                 // Both directions walk the verified native aggregate.
@@ -1787,7 +1791,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.InvalidCast;
                             else if (kind == BranchIl.CombineHandler || kind == BranchIl.RemoveHandler)
                                 tags = ExceptionTypes.Argument; // decision 0092: mismatched nominal types
-                            else if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.SpanSlice ||
+                            else if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan ||
+                                kind == BranchIl.NativeInt32Span || kind == BranchIl.SpanSlice ||
                                 kind == BranchIl.WritableByteArraySpan || kind == BranchIl.ReadOnlyByteArraySpan ||
                                 kind == BranchIl.StringAsSpan && operation != 0)
                                 tags = ExceptionTypes.ArgumentOutOfRange;
@@ -1884,6 +1889,7 @@ namespace PortableCompiler
                                 kind == BranchIl.ThrowNull || kind == BranchIl.ReadReflection || kind == BranchIl.GetObjectType ||
                                 (kind == BranchIl.EqualRuntimeDescriptors && operation == RuntimeTypeMetadata.Assembly) ||
                                 kind == BranchIl.LoadIndirect || kind == BranchIl.ReadStaticUInt16 || kind == BranchIl.StoreIndirect || kind == BranchIl.TakeValueFieldAddress ||
+                                kind == BranchIl.CopyBlockUnaligned ||
                                 kind == BranchIl.LoadManagedCell || kind == BranchIl.StoreManagedCell || kind == BranchIl.ClearManagedCell ||
                                 kind == BranchIl.SetCurrentThreadHandle ||
                                 kind == BranchIl.LoadObjectIndirect || kind == BranchIl.StoreObjectIndirect ||
@@ -1955,7 +1961,7 @@ namespace PortableCompiler
                             kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString ||
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
-                            kind == BranchIl.CompareCharacterSpans) frameShape[5] |= 1;
+                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
@@ -3646,7 +3652,7 @@ namespace PortableCompiler
                     records[slot + 1] = empty;
                     continue;
                 }
-                if (kind == BranchIl.NativeCharacterSpan)
+                if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan || kind == BranchIl.NativeInt32Span)
                 {
                     hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                     continue;
@@ -3927,7 +3933,8 @@ namespace PortableCompiler
                         }
                         int span = SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps,
                             owner, member, context, methodArguments, objects, opcode == 0x73);
-                        if (span == BranchIl.NativeCharacterSpan && opcode == 0x73)
+                        if ((span == BranchIl.NativeCharacterSpan || span == BranchIl.NativeByteSpan ||
+                            span == BranchIl.NativeInt32Span) && opcode == 0x73)
                         {
                             // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (CoreLib's Kernel32.GetMessage).
                             bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
@@ -3945,7 +3952,8 @@ namespace PortableCompiler
                             records[slot + 3] = 0;
                             continue;
                         }
-                        if (span == BranchIl.CharacterArrayAsSpan ||
+                        if (span == BranchIl.CharacterArrayAsSpan || span == BranchIl.ReadOnlyCharacterArraySpan ||
+                            span == BranchIl.Int32ArrayAsSpan ||
                             (span == BranchIl.SpanAsReadOnly || span == BranchIl.ByteSpanAsReadOnly) && opcode == 0x28 ||
                             span == BranchIl.ByteArrayAsSpan)
                         {
