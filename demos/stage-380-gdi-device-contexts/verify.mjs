@@ -19,6 +19,29 @@ import { runGdiStage } from "./gdi-stage.mjs";
     assert.equal(gdi.releaseWindowDC(hdc), 0);
 }
 
+// HBITMAP pixel access for lane D2's GDI+ (decision 0135): live surfaces of 32-bpp bitmaps,
+// copies in, undefined for other handles and a named error for other depths.
+{
+    const gdi = createGdiHost();
+    const state = { system: 0 };
+    const pixels = Uint32Array.from({ length: 12 }, (_, i) => 0x10203 * (i + 1));
+    const bitmap = gdi.createBitmapFromPixels(4, 3, pixels);
+    pixels[0] = 0;                                           // the bitmap holds a copy
+    const { width, height, surface } = gdi.bitmapPixels(bitmap);
+    assert.deepEqual([width, height, surface.read(0, 0, 1, 1)[0]], [4, 3, 0x10203]);
+    assert.equal(gdi.registry["gdi32!GetObjectType"](state, bitmap), 7); // OBJ_BITMAP
+    const dc = gdi.registry["gdi32!CreateCompatibleDC"](state, 0);
+    gdi.registry["gdi32!SelectObject"](state, dc, bitmap);
+    assert.equal(gdi.registry["gdi32!GetPixel"](state, dc, 1, 0), 0x060402);      // COLORREF of 0x020406
+    assert.equal(gdi.registry["gdi32!SetPixel"](state, dc, 2, 2, 0x0000ff), 0x0000ff);
+    assert.equal(gdi.bitmapPixels(bitmap).surface.read(2, 2, 1, 1)[0], 0xff0000); // live while selected
+    assert.equal(gdi.bitmapPixels(dc), undefined);
+    assert.equal(gdi.bitmapPixels(0x12345678), undefined);
+    assert.throws(() => gdi.bitmapPixels(gdi.registry["gdi32!GetCurrentObject"](state, gdi.registry["gdi32!CreateCompatibleDC"](state, 0), 7)),
+        /1-bpp bitmap are not implemented/);
+    assert.throws(() => gdi.createBitmapFromPixels(2, 2, new Uint32Array(3)), RangeError);
+}
+
 
 // Stage 380 (issue #330, lane D of #329, decision 0116): the GDI device context model and object
 // lifetime, compared between the x86 CLR on Windows and the browser host in Edge.
