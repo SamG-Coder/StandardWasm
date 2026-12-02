@@ -1748,6 +1748,14 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - CharacterSpanCopyWasm.Capacity) return -3;
                                 capacity += CharacterSpanCopyWasm.Capacity;
                             }
+                            else if (kind == BranchIl.CompareCharacterSpans)
+                            {
+                                // The narrowing Slice is in range by construction but keeps its checks.
+                                tags = ExceptionTypes.ArgumentOutOfRange;
+                                if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags |= ExceptionTypes.NullReference;
+                                if (capacity > int.MaxValue - CharacterSpanCompareWasm.Capacity) return -3;
+                                capacity += CharacterSpanCompareWasm.Capacity;
+                            }
                             else if (kind == BranchIl.FindCharacterInSpan)
                             {
                                 if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags = ExceptionTypes.NullReference;
@@ -1896,7 +1904,8 @@ namespace PortableCompiler
                             kind == BranchIl.StringContainsCodeUnit || kind == BranchIl.StringFromSpan || kind == BranchIl.ConsoleWrite ||
                             kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString ||
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
-                            kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString) frameShape[5] |= 1;
+                            kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
+                            kind == BranchIl.CompareCharacterSpans) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
@@ -2995,6 +3004,22 @@ namespace PortableCompiler
                             int alias = BooleanStorageAliases.Lower(bundle, owner, objects, elements[0], elements[1], records, slot, clauses);
                             if (alias < 0) return alias;
                             if (alias > 0) continue;
+                        }
+                        int comparison = spec[MethodSpecifications.Arity] == 1
+                            ? SpanMetadata.ReadOnlySpanComparison(image, layout, heaps, counts, spec[MethodSpecifications.Target]) : 0;
+                        if (comparison != 0)
+                        {
+                            var compared = new int[1];
+                            status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
+                                context, objects, methodArguments, spec, compared);
+                            if (status < 0) return status;
+                            if (compared[0] == GenericScalar.Key(3))
+                            {
+                                records[slot] = BranchIl.CompareCharacterSpans; // #273
+                                records[slot + 1] = comparison - 1;
+                                records[slot + 3] = 0;
+                                continue;
+                            }
                         }
                         int searchArity = spec[MethodSpecifications.Arity] == 1
                             ? SpanMetadata.ReadOnlySearchArity(image, layout, heaps, counts, spec[MethodSpecifications.Target]) : 0;
