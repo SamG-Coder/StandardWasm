@@ -121,6 +121,8 @@ namespace PortableCompiler
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||
                 target == ObjectLayouts.ObjectReference && IsObjectReference(source) ||
+                // #334: a covariant reference-array view, accepted only by the verification probe.
+                ObjectLayouts.ProbesArrayCovariance(objects) && CovariantArray(source, expected, objects) ||
                 // Decision 0110 (#315): the descriptor is the runtime Type object itself.
                 (source == RuntimeTypeMetadata.Type || source == RuntimeTypeMetadata.Module) &&
                     ObjectLayouts.WidensDescriptorTo(objects, source, expected) ||
@@ -129,6 +131,15 @@ namespace PortableCompiler
                 DelegateShapes.IsKey(source) && DelegateShapes.IsKey(expected) &&
                     DelegateVariance.Assignable(objects, source, expected) ||
                 ObjectLayouts.Inherits(objects, source, expected) || ObjectLayouts.Implements(objects, source, expected);
+        }
+
+        // T[] viewed as U[] where T is a reference type assignable to U (ECMA-335 I.8.7.1).
+        private static bool CovariantArray(int source, int target, int[] objects)
+        {
+            int from = ObjectLayouts.ArrayElementKey(objects, source), to = ObjectLayouts.ArrayElementKey(objects, target);
+            if (from == 0 || to == 0 || from == to || ObjectLayouts.IsValueType(objects, from) ||
+                !IsObjectReference(from)) return false;
+            return to == ObjectLayouts.ObjectReference || Assignable(from, to, objects);
         }
 
         internal static byte FloatWidth(int left, int right) => left == F64 || right == F64 ? F64 : F32;

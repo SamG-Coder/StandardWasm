@@ -1156,8 +1156,8 @@ namespace PortableCompiler
                         // Decision 0110 (#315): no descriptor demand applies. Verify once more with
                         // descriptors widened to the linked Type class, which shares their eqref.
                         int widening = ObjectLayouts.DescriptorWidening(objects);
-                        if (status != -1 || (widening & (ObjectLayouts.WideningAllowed | ObjectLayouts.RepresentationProbe)) != 0 ||
-                            !ObjectLayouts.HasTypeReferenceClass(objects))
+                        if (status != -1 || (widening & (ObjectLayouts.WideningAllowed | ObjectLayouts.RepresentationProbe |
+                            ObjectLayouts.ArrayCovarianceProbe)) != 0)
                             return resourceOpen && status == -1 ? -2 : status;
                         int failedAt = location.Length != 0 ? location[2] : -1;
                         if (ObjectLayouts.HasDescriptorReference(objects))
@@ -1170,10 +1170,11 @@ namespace PortableCompiler
                         }
                         if (status == -1)
                         {
-                            // The body may be valid IL that needs a descriptor as a Type class with its
-                            // own struct (Mono's Type stores _impl). That conversion is unsupported, so
-                            // report it at the original failure.
-                            ObjectLayouts.SetDescriptorWidening(objects, widening | ObjectLayouts.RepresentationProbe);
+                            // The body may be valid IL that needs an unsupported conversion: a descriptor as
+                            // a Type class with its own struct (Mono's Type stores _impl), or a covariant
+                            // reference-array view (#334). Report it at the original failure.
+                            ObjectLayouts.SetDescriptorWidening(objects, widening | ObjectLayouts.ArrayCovarianceProbe |
+                                (ObjectLayouts.HasTypeReferenceClass(objects) ? ObjectLayouts.RepresentationProbe : 0));
                             status = AnalyzeAgain(records, depths, states, maximum, frame, result, signatures, offsets, arities,
                                 location, catchRegion, outgoingNulls, outgoingReferences, objects, virtualTypes, allocatedStates,
                                 descriptorMismatch, contexts);

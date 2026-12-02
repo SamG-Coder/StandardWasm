@@ -28,7 +28,9 @@ namespace PeLibrary
         private const int DescriptorWideningSlot = 5;
         // Bit 2 is a verification-only probe for a Type class that cannot share the descriptor's
         // representation (Mono): a method that verifies under it fails only on that representation.
-        internal const int WideningAllowed = 1, DescriptorsWidened = 2, RepresentationProbe = 4;
+        // Bit 3 (#334) is a verification-only probe for a covariant view of a reference array, such
+        // as T[] as object[]. Reference arrays are invariant Wasm array types, so it is unsupported.
+        internal const int WideningAllowed = 1, DescriptorsWidened = 2, RepresentationProbe = 4, ArrayCovarianceProbe = 8;
         internal const int FieldMapStart = Header + MaxClasses * Width;
 
         // The header stores the type count, occupied field and auxiliary slots,
@@ -581,6 +583,9 @@ namespace PeLibrary
                 (registry[DescriptorWideningSlot] & RepresentationProbe) != 0);
 
         // The descriptor kind of CoreLib Type, MemberInfo (Type) or Module (Module), else 0.
+        internal static bool ProbesArrayCovariance(int[] registry) =>
+            (registry[DescriptorWideningSlot] & ArrayCovarianceProbe) != 0;
+
         internal static int DescriptorKind(int[] registry, int type) =>
             type >= FirstClass && type - FirstClass < registry[0] ? registry[Slot(type) + DescriptorKindSlot] : 0;
 
