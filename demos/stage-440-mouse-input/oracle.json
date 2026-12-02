@@ -1,0 +1,2587 @@
+{
+ "fixtureSources": "0caebd1d1124d4ce5b5036fcf21651948747981a19087a6cc6c14004f7958bef",
+ "clr": "10.0.10",
+ "initial": {
+  "A": {
+   "outer": [
+    -32000,
+    -32000,
+    -31800,
+    -31850
+   ],
+   "client": [
+    -32000,
+    -32000,
+    -31800,
+    -31850
+   ],
+   "style": -2080374784,
+   "extendedStyle": 0
+  },
+  "C": {
+   "outer": [
+    -31980,
+    -31970,
+    -31880,
+    -31920
+   ],
+   "client": [
+    -31980,
+    -31970,
+    -31880,
+    -31920
+   ],
+   "style": 1073741824,
+   "extendedStyle": 0
+  },
+  "D": {
+   "outer": [
+    -31870,
+    -31990,
+    -31820,
+    -31950
+   ],
+   "client": [
+    -31870,
+    -31990,
+    -31820,
+    -31950
+   ],
+   "style": 1207959552,
+   "extendedStyle": 0
+  },
+  "F": {
+   "outer": [
+    -32000,
+    -32000,
+    -31700,
+    -31800
+   ],
+   "client": [
+    -31992,
+    -31969,
+    -31708,
+    -31808
+   ],
+   "style": 80674816,
+   "extendedStyle": 256
+  }
+ },
+ "operations": [
+  {
+   "kind": "to-screen",
+   "target": "A",
+   "other": null,
+   "x": 5,
+   "y": 7,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": -31995,
+    "y": -31993
+   }
+  },
+  {
+   "kind": "to-client",
+   "target": "A",
+   "other": null,
+   "x": -31975,
+   "y": -31960,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": 25,
+    "y": 40
+   }
+  },
+  {
+   "kind": "to-screen",
+   "target": "C",
+   "other": null,
+   "x": 5,
+   "y": 7,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": -31975,
+    "y": -31963
+   }
+  },
+  {
+   "kind": "to-client",
+   "target": "C",
+   "other": null,
+   "x": -31975,
+   "y": -31960,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": 5,
+    "y": 10
+   }
+  },
+  {
+   "kind": "to-screen",
+   "target": "F",
+   "other": null,
+   "x": 5,
+   "y": 7,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": -31987,
+    "y": -31962
+   }
+  },
+  {
+   "kind": "to-client",
+   "target": "F",
+   "other": null,
+   "x": -31975,
+   "y": -31960,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "x": 17,
+    "y": 9
+   }
+  },
+  {
+   "kind": "to-screen",
+   "target": "invalid",
+   "other": null,
+   "x": 5,
+   "y": 7,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "x": 5,
+    "y": 7
+   }
+  },
+  {
+   "kind": "to-client",
+   "target": "invalid",
+   "other": null,
+   "x": -31975,
+   "y": -31960,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "x": -31975,
+    "y": -31960
+   }
+  },
+  {
+   "kind": "to-screen",
+   "target": "zero",
+   "other": null,
+   "x": 5,
+   "y": 7,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "x": 5,
+    "y": 7
+   }
+  },
+  {
+   "kind": "to-client",
+   "target": "zero",
+   "other": null,
+   "x": -31975,
+   "y": -31960,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "x": -31975,
+    "y": -31960
+   }
+  },
+  {
+   "kind": "map",
+   "target": "C",
+   "other": "A",
+   "x": 5,
+   "y": 7,
+   "expected": {
+    "result": 1966100,
+    "error": 0,
+    "x": 25,
+    "y": 37
+   }
+  },
+  {
+   "kind": "map",
+   "target": "A",
+   "other": "C",
+   "x": 5,
+   "y": 7,
+   "expected": {
+    "result": -1900564,
+    "error": 0,
+    "x": -15,
+    "y": -23
+   }
+  },
+  {
+   "kind": "map",
+   "target": "C",
+   "other": "zero",
+   "x": 5,
+   "y": 7,
+   "expected": {
+    "result": -2095152364,
+    "error": 0,
+    "x": -31975,
+    "y": -31963
+   }
+  },
+  {
+   "kind": "map",
+   "target": "zero",
+   "other": "F",
+   "x": -31950,
+   "y": -31940,
+   "expected": {
+    "result": 2095152376,
+    "error": 0,
+    "x": 42,
+    "y": 29
+   }
+  },
+  {
+   "kind": "map",
+   "target": "C",
+   "other": "invalid",
+   "x": 5,
+   "y": 7,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "x": 5,
+    "y": 7
+   }
+  },
+  {
+   "kind": "map",
+   "target": "F",
+   "other": "C",
+   "x": 0,
+   "y": 0,
+   "expected": {
+    "result": 131060,
+    "error": 0,
+    "x": -12,
+    "y": 1
+   }
+  },
+  {
+   "kind": "capture-query",
+   "target": null,
+   "expected": {
+    "result": "zero",
+    "error": 789,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-set",
+   "target": "A",
+   "expected": {
+    "result": "zero",
+    "error": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-query",
+   "target": null,
+   "expected": {
+    "result": "A",
+    "error": 789,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-set",
+   "target": "C",
+   "expected": {
+    "result": "A",
+    "error": 0,
+    "log": [
+     {
+      "window": "A",
+      "msg": 533,
+      "detail": [
+       0,
+       "C"
+      ]
+     }
+    ],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-set",
+   "target": "C",
+   "expected": {
+    "result": "C",
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 533,
+      "detail": [
+       0,
+       "C"
+      ]
+     }
+    ],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-query",
+   "target": null,
+   "expected": {
+    "result": "C",
+    "error": 789,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-release",
+   "target": null,
+   "expected": {
+    "result": "1",
+    "error": 0,
+    "log": [
+     {
+      "window": "C",
+      "msg": 533,
+      "detail": [
+       0,
+       "zero"
+      ]
+     }
+    ],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-query",
+   "target": null,
+   "expected": {
+    "result": "zero",
+    "error": 789,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-release",
+   "target": null,
+   "expected": {
+    "result": "1",
+    "error": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-set",
+   "target": "D",
+   "expected": {
+    "result": "zero",
+    "error": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-set",
+   "target": "invalid",
+   "expected": {
+    "result": "zero",
+    "error": 1400,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-query",
+   "target": null,
+   "expected": {
+    "result": "D",
+    "error": 789,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-set",
+   "target": "zero",
+   "expected": {
+    "result": "D",
+    "error": 0,
+    "log": [
+     {
+      "window": "D",
+      "msg": 533,
+      "detail": [
+       0,
+       "zero"
+      ]
+     }
+    ],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-query",
+   "target": null,
+   "expected": {
+    "result": "zero",
+    "error": 789,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "capture-release",
+   "target": null,
+   "expected": {
+    "result": "1",
+    "error": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 1073741824,
+   "target": "zero",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 0,
+    "window": "zero",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 2,
+   "target": "A",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 2,
+    "window": "A",
+    "hover": 0,
+    "log": [],
+    "posted": [
+     {
+      "window": "A",
+      "msg": 675,
+      "wParam": 0,
+      "lParam": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 1073741824,
+   "target": "zero",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 0,
+    "window": "zero",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 1,
+   "target": "A",
+   "hoverTime": 4294967295,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 1,
+    "window": "A",
+    "hover": 4294967295,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 1073741824,
+   "target": "zero",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 0,
+    "window": "zero",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 3,
+   "target": "C",
+   "hoverTime": 100,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 3,
+    "window": "C",
+    "hover": 100,
+    "log": [],
+    "posted": [
+     {
+      "window": "C",
+      "msg": 675,
+      "wParam": 0,
+      "lParam": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 1073741824,
+   "target": "zero",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 0,
+    "window": "zero",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 2147483649,
+   "target": "C",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 2147483649,
+    "window": "C",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 1073741824,
+   "target": "zero",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 0,
+    "window": "zero",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 18,
+   "target": "F",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 18,
+    "window": "F",
+    "hover": 0,
+    "log": [],
+    "posted": [
+     {
+      "window": "F",
+      "msg": 674,
+      "wParam": 0,
+      "lParam": 0
+     }
+    ]
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 1073741824,
+   "target": "zero",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 0,
+    "window": "zero",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 12,
+   "flags": 2,
+   "target": "A",
+   "hoverTime": 0,
+   "expected": {
+    "result": 0,
+    "error": 87,
+    "size": 12,
+    "flags": 2,
+    "window": "A",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 2,
+   "target": "invalid",
+   "hoverTime": 0,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "size": 16,
+    "flags": 2,
+    "window": "unknown:-99",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 2,
+   "target": "zero",
+   "hoverTime": 0,
+   "expected": {
+    "result": 0,
+    "error": 1400,
+    "size": 16,
+    "flags": 2,
+    "window": "zero",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 0,
+   "target": "A",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 0,
+    "window": "A",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "track",
+   "size": 16,
+   "flags": 1073741824,
+   "target": "zero",
+   "hoverTime": 0,
+   "expected": {
+    "result": 1,
+    "error": 0,
+    "size": 16,
+    "flags": 0,
+    "window": "zero",
+    "hover": 0,
+    "log": [],
+    "posted": []
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32512,
+   "expected": {
+    "cursor": "idc-32512",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32513,
+   "expected": {
+    "cursor": "idc-32513",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32514,
+   "expected": {
+    "cursor": "idc-32514",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32515,
+   "expected": {
+    "cursor": "idc-32515",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32516,
+   "expected": {
+    "cursor": "idc-32516",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32640,
+   "expected": {
+    "cursor": "none",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32641,
+   "expected": {
+    "cursor": "none",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32642,
+   "expected": {
+    "cursor": "idc-32642",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32643,
+   "expected": {
+    "cursor": "idc-32643",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32644,
+   "expected": {
+    "cursor": "idc-32644",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32645,
+   "expected": {
+    "cursor": "idc-32645",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32646,
+   "expected": {
+    "cursor": "idc-32646",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32648,
+   "expected": {
+    "cursor": "idc-32648",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32649,
+   "expected": {
+    "cursor": "idc-32649",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32650,
+   "expected": {
+    "cursor": "idc-32650",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32651,
+   "expected": {
+    "cursor": "idc-32651",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32671,
+   "expected": {
+    "cursor": "idc-32671",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32672,
+   "expected": {
+    "cursor": "idc-32672",
+    "error": 0,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 0,
+   "expected": {
+    "cursor": "none",
+    "error": 1814,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 1,
+   "expected": {
+    "cursor": "none",
+    "error": 1814,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 32517,
+   "expected": {
+    "cursor": "none",
+    "error": 1814,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "load-cursor",
+   "id": 12345,
+   "expected": {
+    "cursor": "none",
+    "error": 1814,
+    "repeat": true
+   }
+  },
+  {
+   "kind": "cursor-set",
+   "value": 32514,
+   "expected": {
+    "result": "idc-32512",
+    "error": 0
+   }
+  },
+  {
+   "kind": "cursor-query",
+   "value": 0,
+   "expected": {
+    "result": "idc-32514",
+    "error": 789
+   }
+  },
+  {
+   "kind": "cursor-set",
+   "value": 32513,
+   "expected": {
+    "result": "idc-32514",
+    "error": 0
+   }
+  },
+  {
+   "kind": "cursor-set",
+   "value": 0,
+   "expected": {
+    "result": "idc-32513",
+    "error": 0
+   }
+  },
+  {
+   "kind": "cursor-query",
+   "value": 0,
+   "expected": {
+    "result": "none",
+    "error": 789
+   }
+  },
+  {
+   "kind": "cursor-set-raw",
+   "value": 4660,
+   "expected": {
+    "result": "none",
+    "error": 1402
+   }
+  },
+  {
+   "kind": "cursor-query",
+   "value": 0,
+   "expected": {
+    "result": "none",
+    "error": 789
+   }
+  },
+  {
+   "kind": "cursor-set",
+   "value": 32512,
+   "expected": {
+    "result": "none",
+    "error": 0
+   }
+  },
+  {
+   "kind": "metric",
+   "index": 13,
+   "expected": 32
+  },
+  {
+   "kind": "metric",
+   "index": 14,
+   "expected": 32
+  },
+  {
+   "kind": "metric",
+   "index": 19,
+   "expected": 1
+  },
+  {
+   "kind": "metric",
+   "index": 23,
+   "expected": 0
+  },
+  {
+   "kind": "metric",
+   "index": 36,
+   "expected": 4
+  },
+  {
+   "kind": "metric",
+   "index": 37,
+   "expected": 4
+  },
+  {
+   "kind": "metric",
+   "index": 43,
+   "expected": 32
+  },
+  {
+   "kind": "metric",
+   "index": 68,
+   "expected": 4
+  },
+  {
+   "kind": "metric",
+   "index": 69,
+   "expected": 4
+  },
+  {
+   "kind": "metric",
+   "index": 75,
+   "expected": 1
+  },
+  {
+   "kind": "metric",
+   "index": 91,
+   "expected": 0
+  },
+  {
+   "kind": "double-click-time",
+   "expected": 500
+  },
+  {
+   "kind": "parameter",
+   "action": 98,
+   "expected": 4
+  },
+  {
+   "kind": "parameter",
+   "action": 100,
+   "expected": 4
+  },
+  {
+   "kind": "parameter",
+   "action": 102,
+   "expected": 400
+  },
+  {
+   "kind": "parameter",
+   "action": 104,
+   "expected": 3
+  },
+  {
+   "kind": "parameter",
+   "action": 108,
+   "expected": 3
+  },
+  {
+   "kind": "parameter",
+   "action": 8220,
+   "expected": 2
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2097052927,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2087353401,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2096462904,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2097118465,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2094824679,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2094824685,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "D",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2095807604,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "F",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2094431470,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [
+     {
+      "window": "F",
+      "msg": 127,
+      "detail": [
+       2,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 127,
+      "detail": [
+       0,
+       0
+      ]
+     },
+     {
+      "window": "F",
+      "msg": 127,
+      "detail": [
+       1,
+       0
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "F",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2084600797,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "F",
+   "msg": 132,
+   "wParam": 0,
+   "lParam": -2096462704,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554433,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554433
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32513"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554432,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554432
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554434,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554434
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554435,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554435
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554440,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554440
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554441,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554441
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554452,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554452
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554442,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32644"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554443,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32644"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554444,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32645"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554445,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32642"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554446,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32643"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554447,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32645"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554448,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32643"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554449,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32642"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554450,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554450
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554437,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554437
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554438,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554438
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33554439,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33554439
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554433,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32514"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554432,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554434,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554435,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554440,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554441,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554452,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554442,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32644"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554443,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32644"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554444,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32645"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554445,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32642"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554446,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32643"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554447,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32645"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554448,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32643"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554449,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32642"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554450,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554437,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554438,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 32,
+   "wParam": "A",
+   "lParam": 33554439,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33619966,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33619966
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32512"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 32,
+   "wParam": "C",
+   "lParam": 33619969,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "C",
+       33619969
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32513"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "D",
+   "msg": 32,
+   "wParam": "D",
+   "lParam": 33554433,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 32,
+      "detail": [
+       "D",
+       33554433
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": "idc-32513"
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 522,
+   "wParam": 7864320,
+   "lParam": -2094824679,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 522,
+      "detail": [
+       7864320,
+       -2094824679
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 526,
+   "wParam": -7864320,
+   "lParam": -2094824679,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 526,
+      "detail": [
+       -7864320,
+       -2094824679
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 517,
+   "wParam": 0,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "C",
+      "msg": 123,
+      "detail": [
+       "C",
+       -2094759143
+      ]
+     },
+     {
+      "window": "A",
+      "msg": 123,
+      "detail": [
+       "C",
+       -2094759143
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 123,
+   "wParam": "C",
+   "lParam": -2094824679,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 123,
+      "detail": [
+       "C",
+       -2094824679
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 123,
+   "wParam": "C",
+   "lParam": -1,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 123,
+      "detail": [
+       "C",
+       -1
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 33,
+   "wParam": "A",
+   "lParam": 33619969,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 33,
+      "detail": [
+       "A",
+       33619969
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 33,
+   "wParam": "A",
+   "lParam": 33619970,
+   "expected": {
+    "result": 3,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 33,
+      "detail": [
+       "A",
+       33619970
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 512,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 513,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 514,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 515,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 516,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 518,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 519,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 520,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 521,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 673,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 675,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "C",
+   "msg": 533,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 522,
+   "wParam": 7864320,
+   "lParam": -2094824679,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 526,
+   "wParam": -7864320,
+   "lParam": -2094824679,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 517,
+   "wParam": 0,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [
+     {
+      "window": "A",
+      "msg": 123,
+      "detail": [
+       "A",
+       -2096725243
+      ]
+     }
+    ],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 123,
+   "wParam": "A",
+   "lParam": -2094824679,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 123,
+   "wParam": "A",
+   "lParam": -1,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 33,
+   "wParam": "A",
+   "lParam": 33619969,
+   "expected": {
+    "result": 1,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 33,
+   "wParam": "A",
+   "lParam": 33619970,
+   "expected": {
+    "result": 3,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 512,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 513,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 514,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 515,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 516,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 518,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 519,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 520,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 521,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 673,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 675,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  },
+  {
+   "kind": "default",
+   "target": "A",
+   "msg": 533,
+   "wParam": 1,
+   "lParam": 393221,
+   "expected": {
+    "result": 0,
+    "error": 789,
+    "log": [],
+    "posted": [],
+    "cursor": null
+   }
+  }
+ ]
+}

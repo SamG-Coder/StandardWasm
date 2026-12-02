@@ -164,6 +164,14 @@ export function createWindowState() {
         hasWindow(handle) {
             return windows.has(handle >>> 0);
         },
+        // Stage 440: top-level windows in creation order, without message-only windows and the
+        // HWND_MESSAGE root. They carry no z-order; mouse hit testing diagnoses overlaps.
+        topLevelWindows() {
+            const handles = [];
+            for (const [handle, window] of windows)
+                if (handle !== messageRoot && !window.attributes.messageOnly && (window.style & childStyle) === 0) handles.push(handle);
+            return handles;
+        },
         isWindowVisible(handle) {
             // The query follows WS_CHILD ancestry and reads only WS_VISIBLE.
             return topLevel(handle >>> 0)?.visible === true;
@@ -379,8 +387,11 @@ export function createWindowClassState(memory, isProcedure, setError) {
         findClass(instance, identifier) {
             const found = findClass(new DataView(memory.buffer), instance, identifier >>> 0, cannotFindWindowClass);
             if (!found) return null;
+            // style and cursor (WNDCLASSW style and hCursor) feed Stage 440's double clicks and
+            // WM_SETCURSOR. A window keeps the values its class had at creation; SetClassLong for
+            // them fails with ERROR_INVALID_INDEX in this host, so they cannot change later.
             return { name: found.name, procedure: found.fields[procedureOffset / 4],
-                extraBytes: found.fields[3], record: found.record };
+                extraBytes: found.fields[3], record: found.record, style: found.fields[0], cursor: found.fields[6] };
         },
         setClassProcedure(record, index, procedure) {
             const fields = classFields.get(record);
@@ -637,7 +648,8 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
                 actualParent = messageOnly ? windows.getMessageRoot() : 0;
                 handle = windows.register(liveStyle, (message, wparam, lparam) => dispatch(handle, message, wparam, lparam), {
                     procedure: windowClass.procedure, instance, extendedStyle: liveExStyle, parent: actualParent, messageOnly, framed,
-                    extraBytes: windowClass.extraBytes, classRecord: windowClass.record
+                    extraBytes: windowClass.extraBytes, classRecord: windowClass.record,
+                    classStyle: windowClass.style, classCursor: windowClass.cursor
                 });
             } catch (error) {
                 if (!(error instanceof RangeError)) throw error;
