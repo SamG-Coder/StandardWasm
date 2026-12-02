@@ -1,4 +1,7 @@
 import { keyboardState, mapVirtualKey, translateKey } from "./keyboard-layout.mjs";
+import { createMouseRegistry, mouseState } from "./mouse-input.mjs";
+import { createSystemMetricsRegistry } from "./system-metrics.mjs";
+import { createCursorRegistry } from "./window-cursor.mjs";
 import { createWindowGeometry } from "./window-geometry.mjs";
 import { threadMessageQueue, writeMessage } from "./window-messages.mjs";
 import { createDefaultWindowProcedure } from "./window-state.mjs";
@@ -111,8 +114,13 @@ export function createUser32Registry(windows) {
     const geometry = createWindowGeometry(windows);
     let creationDefaults;
     const setError = state => error => { state.system = error; };
+    const mouse = mouseState(windows);
     return {
         ...geometry.entries,
+        // Stage 440: mouse capture and tracking, coordinates, cursors and the mouse metrics.
+        ...createMouseRegistry(windows),
+        ...createCursorRegistry(windows),
+        ...createSystemMetricsRegistry(),
         // The window-queue handle entries also have dedicated Stage 74 bindings. WinForms' own
         // CsWin32 declarations (for example SetActiveWindow without SetLastError capture) reach
         // them through the typed table instead, with the same window-state semantics.
@@ -134,6 +142,10 @@ export function createUser32Registry(windows) {
         "user32!DefWindowProcW"(state, hwnd, message, wParam, lParam) {
             const handled = geometry.defaultGeometryMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
             if (handled !== undefined) return handled;
+            if (windows.hasWindow(hwnd)) {
+                const mouseResult = mouse.defaultMessage(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
+                if (mouseResult !== undefined) return mouseResult;
+            }
             creationDefaults ??= createDefaultWindowProcedure(state.memory, windows);
             return creationDefaults(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
         },

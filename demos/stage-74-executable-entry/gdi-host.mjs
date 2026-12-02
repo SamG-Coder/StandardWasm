@@ -1202,6 +1202,26 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             if (!dc || dc.memory) return 0;
             return gdi.DeleteDC({}, hdc);
         },
+        // HBITMAP pixel access for lane D2's GDI+ images (decision 0135): a bitmap handle's
+        // surface (32-bpp 0x00RRGGBB, live, also while selected into a DC), or undefined for a
+        // handle that is not a bitmap. Other depths, including the 1x1 monochrome default bitmap,
+        // are a named error.
+        bitmapPixels(hbitmap) {
+            const bitmap = objectOf(hbitmap);
+            if (!bitmap || bitmap.kind !== "bitmap") return undefined;
+            if (bitmap.bitsPerPixel !== 32)
+                throw Error("StandardWasm GDI: pixels of a " + bitmap.bitsPerPixel + "-bpp bitmap are not implemented");
+            return { width: bitmap.width, height: bitmap.height, surface: bitmap.surface };
+        },
+        // A new 32-bpp HBITMAP holding a copy of pixels (width * height 0x00RRGGBB words, rows
+        // top-down), as CreateBitmap(width, height, 1, 32, bits) makes. 0 at the GDI handle quota.
+        createBitmapFromPixels(width, height, pixels) {
+            if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || pixels.length !== width * height)
+                throw RangeError("StandardWasm GDI: createBitmapFromPixels needs positive integer sizes and width * height pixels");
+            const handle = createBitmapObject("createBitmapFromPixels", width, height, 32);
+            if (handle) objectOf(handle).surface.write(0, 0, width, height, Uint32Array.from(pixels));
+            return handle;
+        },
         // Lane D2's GDI+ host (decision 0135) draws onto a DC's pixels itself. Returns the surface,
         // the DC origin on it, the visible clip in DC device coordinates and the logical-to-device
         // offset, or undefined for an invalid HDC. GDI+ snapshots these at GdipCreateFromHDC.
