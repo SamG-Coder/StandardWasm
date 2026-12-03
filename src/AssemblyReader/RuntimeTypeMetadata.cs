@@ -60,7 +60,8 @@ namespace PeLibrary
             TypeCodeKind = 7, // #315: static Type.GetTypeCode(Type)
             EnumUnderlyingKind = 8, // Decision 0188: Type.GetEnumUnderlyingType()
             AssignableFromKind = 9, // Decision 0188: Type.IsAssignableFrom(Type)
-            SubclassOfKind = 10; // Decision 0188: Type.IsSubclassOf(Type)
+            SubclassOfKind = 10, // Decision 0188: Type.IsSubclassOf(Type)
+            MemberTypeKind = 11; // Decision 0188: MemberInfo.MemberType on a Type descriptor (lane C2, #329)
 
         internal static bool IsValueKindCandidate(int flags) => (flags & 0x2857) == 0x0806;
 
@@ -81,7 +82,8 @@ namespace PeLibrary
             else if ((flags & 0x0800) != 0)
                 operation = MatchesAscii(image, heaps, name, "get_IsGenericType") ? GenericKind :
                     MatchesAscii(image, heaps, name, "get_IsGenericTypeDefinition") ? GenericDefinitionKind :
-                    MatchesAscii(image, heaps, name, "get_IsEnum") ? EnumKind : 0;
+                    MatchesAscii(image, heaps, name, "get_IsEnum") ? EnumKind :
+                    MatchesAscii(image, heaps, name, "get_MemberType") ? MemberTypeKind : 0;
             else operation = MatchesAscii(image, heaps, name, "GetGenericTypeDefinition") ? GenericDefinition :
                 MatchesAscii(image, heaps, name, "GetEnumUnderlyingType") ? EnumUnderlyingKind :
                 MatchesAscii(image, heaps, name, "IsAssignableFrom") ? AssignableFromKind :
@@ -92,9 +94,22 @@ namespace PeLibrary
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
             if (first < 0 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return 0;
             int declaring = ObjectLayouts.Owner(image, heaps, layout, row, false);
-            if (!ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "Type")) return 0;
             var cursor = new int[1];
             int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            if (operation == MemberTypeKind)
+            {
+                // instance valuetype System.Reflection.MemberTypes get_MemberType(), declared abstract on MemberInfo
+                // and overridden by Type. A call names either declaration.
+                if (!ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, declaring, "System.Reflection", "MemberInfo") &&
+                    !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "Type")) return 0;
+                int memberEnd = SignatureReader.ReadInstance(image, heaps, blob, 0, cursor);
+                if (memberEnd < 0 || !SignatureReader.TakeElement(image, cursor, memberEnd, 0x11)) return 0;
+                int kinds = CompressedUnsigned(image, cursor[0], memberEnd, cursor);
+                return kinds >= 0 && (kinds & 3) == 0 && cursor[0] == memberEnd &&
+                    ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, kinds >> 2, "System.Reflection", "MemberTypes")
+                    ? operation : 0;
+            }
+            if (!ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "Type")) return 0;
             if (operation == TypeCodeKind)
             {
                 // static valuetype TypeCode GetTypeCode(class Type)

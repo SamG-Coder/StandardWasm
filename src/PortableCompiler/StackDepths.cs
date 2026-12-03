@@ -152,13 +152,15 @@ namespace PortableCompiler
                         next = Push(stack, allocated, depth - 2, I32);
                     else if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
                         operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
-                        operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode) && depth >= 1 &&
+                        operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ||
+                        operation == RuntimeTypeMemberType) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
                             MethodCompiler.TypeClassDescriptor(objects, stack[depth - 1], operation) ||
                             operation == RuntimeTypeCode && stack[depth - 1] == NullValue))
                         next = Push(stack, allocated, depth - 1,
                             operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
-                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
+                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ||
+                            operation == RuntimeTypeMemberType ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
                     else if (operation == PeLibrary.MonoAssemblyNameMetadata.GetNameSlot && depth >= arity &&
                         stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
@@ -408,9 +410,14 @@ namespace PortableCompiler
         // does after `structureType is RuntimeType` (`callvirt RuntimeType::GetUnderlyingNativeHandle`).
         // Descriptors are compiler-owned values, not instances of those class layouts, so this valid IL
         // is unsupported, not malformed. A descriptor parameter that accepts it is unaffected.
+        // Lane C2 (#329): neither is a class that holds this descriptor kind under decision 0110 (System.Type or
+        // MemberInfo for a Type descriptor, Module for a Module descriptor), as in a private helper taking
+        // `MemberInfo member` called with typeof(T). That call is a -1 here, so the widening retry verifies it
+        // with the descriptor assignable to the class, as for a store to a MemberInfo[] element.
         private static bool DescriptorAsClass(int argument, int parameter, int[] objects) =>
             PeLibrary.RuntimeTypeMetadata.IsStorage(argument) && parameter >= FirstClass && !IsValueType(objects, parameter) &&
-            !Assignable(argument, parameter, objects);
+            !Assignable(argument, parameter, objects) &&
+            !(DescriptorKind(objects, parameter) == argument && PeLibrary.ObjectLayouts.IsDescriptorReference(objects, parameter));
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
             int[] signatures, int[] offsets, int[] arities, int[] objects)

@@ -498,7 +498,7 @@ namespace PortableCompiler
                 }
                 else if (kind == RuntimeTypeIsGeneric || kind == RuntimeTypeGenericDefinition || kind == RuntimeTypeEnumUnderlying ||
                     kind == RuntimeTypeGenericArguments || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
-                    kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode)
+                    kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode || kind == RuntimeTypeMemberType)
                 {
                     int receiver = Spill(spills, maximum, spillFlags, states[state + top], top);
                     // Type.GetTypeCode(null) is TypeCode.Empty; the generated table returns 0 for null.
@@ -506,7 +506,7 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, receiver);
                     code[used++] = 0x10;
                     bool predicate = kind == RuntimeTypeIsGeneric || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
-                        kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode;
+                        kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode || kind == RuntimeTypeMemberType;
                     int[] fixups = predicate ? reflection.TypePredicateFixups(kind) :
                         kind == RuntimeTypeGenericDefinition ? reflection.GenericDefinitions.Fixups :
                         kind == RuntimeTypeEnumUnderlying ? reflection.EnumUnderlyingTypes.Fixups : reflection.GenericArguments.Fixups;

@@ -51,11 +51,16 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
     })
 }));
 
+// The linker's exact diagnostic in the first reachable comparer method it cannot compile.
+// - Strings: GenericEqualityComparer<string>.Equals IL 19 is `constrained. T callvirt IEquatable<T>.Equals` with
+//   T = String, a reference type, so the call dispatches on a String receiver through an interface slot. Since #548
+//   (Stage 578) that is a located -2 (StackDepths.StringAsInterface: no interface-dispatch String arm yet) rather than
+//   the earlier -1. It stays unsupported, now with the precise status.
 object ExpectedDiagnostic(string fixture)
 {
     var target = fixture switch
     {
-        nameof(Probe.Strings) => ("GenericEqualityComparer", "Equals", -1, 19),
+        nameof(Probe.Strings) => ("GenericEqualityComparer", "Equals", -2, 19),
         nameof(Probe.NullableValues) => ("ObjectEqualityComparer", "Equals", -2, 1),
         nameof(Probe.EnumValues) => ("ObjectEqualityComparer", "Equals", -2, 24),
         nameof(Probe.ObjectFallback) => ("ObjectEqualityComparer", "GetHashCode", -2, 37),

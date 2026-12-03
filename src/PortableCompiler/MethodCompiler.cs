@@ -2081,7 +2081,7 @@ namespace PortableCompiler
                                 kind == BranchIl.ObjectElementAddress)
                                 tags = ExceptionTypes.IndexOutOfRange | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
-                                kind == BranchIl.RuntimeTypeIsGenericDefinition ||
+                                kind == BranchIl.RuntimeTypeIsGenericDefinition || kind == BranchIl.RuntimeTypeMemberType ||
                                 kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeEnumUnderlying ||
                                 kind == BranchIl.RuntimeTypeAssignableFrom || kind == BranchIl.RuntimeTypeSubclassOf ||
                                 kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
@@ -2381,7 +2381,7 @@ namespace PortableCompiler
                 functions++;
             }
             var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue,
-                BranchIl.RuntimeTypeIsGenericDefinition, BranchIl.RuntimeTypeCode };
+                BranchIl.RuntimeTypeIsGenericDefinition, BranchIl.RuntimeTypeCode, BranchIl.RuntimeTypeMemberType };
             for (int index = 0; index < predicates.Length; index++)
             {
                 int predicate = predicates[index];
@@ -5329,6 +5329,8 @@ namespace PortableCompiler
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsEnum;
             if (operation == RuntimeTypeMetadata.GenericDefinitionKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsGenericDefinition;
+            if (operation == RuntimeTypeMetadata.MemberTypeKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeMemberType;
             if (operation == RuntimeTypeMetadata.TypeCodeKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeCode;
             else if (staticMethod) return -2;
@@ -5376,7 +5378,8 @@ namespace PortableCompiler
                     operation == BranchIl.RuntimeTypeEnumUnderlying || operation == BranchIl.RuntimeTypeAssignableFrom ||
                     operation == BranchIl.RuntimeTypeSubclassOf ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
-                    operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
+                    operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode ||
+                    operation == BranchIl.RuntimeTypeMemberType) &&
                     (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
                         operation == BranchIl.RuntimeTypeCode && actual == NullValue))
                 {
