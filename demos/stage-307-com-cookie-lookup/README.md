@@ -6,4 +6,4 @@ The fixture calls a stdcall vtable slot with the receiver, an unsigned cookie, a
 npm run demo -- stage-307-com-cookie-lookup
 ```
 
-The outcomes preserve the HRESULT, unsigned cookie value, and pointer written through the last argument. The route rejects an incompatible output signature and a receiver registered for another dispatch signature. The browser fixture supplies callbacks for this test. Browser COM creation and full interface-table lifecycle are separate from this compiler and dispatch stage.
+The outcomes preserve the HRESULT, unsigned cookie value, and pointer written through the last argument. The route rejects a receiver registered for another dispatch signature. Since [decision 0148](../../docs/decisions/0148-unmanaged-vtable-calls.md), the call reaches the COM registry through the word-ABI `standardwasm:native-call` import, so a `uint*` output (one pointer word, like `void**`) compiles as the CLR accepts it. The browser fixture supplies callbacks for this test. Browser COM creation and full interface-table lifecycle are separate from this compiler and dispatch stage.

@@ -22,6 +22,10 @@ const supportedFlags = noSize | noMove | noZOrder | noRedraw | noActivate | 0x01
 const childStyle = 0x40000000, visibleStyle = 0x10000000;
 const borderStyles = 0x00cf0000; // WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
 const borderExtendedStyles = 0x00020201; // WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE
+const dialogModalFrame = 0x1;
+// Stage 494 oracle: a child's non-client edge on each side.
+export const edgeInset = (windowStyle, extended) => ((windowStyle & 0x00800000) !== 0 ? 1 : 0) +
+    ((extended & 0x200) !== 0 ? 2 : 0) + ((extended & 0x20000) !== 0 ? 1 : 0);
 const noParentNotify = 0x4; // WS_EX_NOPARENTNOTIFY
 const invalidWindow = 1400;
 const pageBytes = 65536;
@@ -67,8 +71,10 @@ export function createWindowGeometry(windows) {
     // Stage 445: visible and framed top-level windows move and size (the frame's WM_NCCALCSIZE is
     // window-frame.mjs's); a visible or framed child still needs sibling clipping and stays a
     // diagnostic.
+    // Stage 494: hidden children with WS_BORDER, WS_EX_CLIENTEDGE or WS_EX_STATICEDGE (edgeInset).
     function requireSupported(entry, hwnd) {
-        if (isChild(hwnd) && ((style(hwnd) & (visibleStyle | borderStyles)) !== 0 || (extendedStyle(hwnd) & borderExtendedStyles) !== 0))
+        if (isChild(hwnd) && (windows.isWindowVisible(hwnd) || (style(hwnd) & borderStyles & ~0x00800000) !== 0 ||
+            (extendedStyle(hwnd) & dialogModalFrame) !== 0))
             throw diagnostic(entry, "on a visible or framed child window");
         if (!windows.getWindowGeometry(hwnd)) throw diagnostic(entry, "on a window without geometry");
     }
@@ -89,7 +95,15 @@ export function createWindowGeometry(windows) {
         }
         requireSupported("SetWindowPos", hwnd);
         if ((flags & ~supportedFlags) !== 0) throw diagnostic("SetWindowPos", "with flags 0x" + flags.toString(16));
-        if ((flags & noZOrder) === 0) throw diagnostic("SetWindowPos", "z-order change");
+        // Stage 494: a child restacks among its siblings: HWND_TOP, HWND_BOTTOM or after a sibling.
+        // A top-level z-order change through SetWindowPos stays a diagnostic.
+        if ((flags & noZOrder) === 0) {
+            if (!isChild(hwnd)) throw diagnostic("SetWindowPos", "z-order change of a top-level window");
+            const target = after >>> 0;
+            if (target !== 0 && target !== 1 &&
+                (!windows.hasWindow(target) || !isChild(target) || parentOf(target) !== parentOf(hwnd) || target === hwnd))
+                throw diagnostic("SetWindowPos", "insert-after 0x" + target.toString(16) + " for a child");
+        }
         if ((flags & noActivate) === 0 && !isChild(hwnd)) throw diagnostic("SetWindowPos", "activation");
         const memory = state.memory;
         const frame = frames[depth] ??= memory.grow(1) * pageBytes;
@@ -109,7 +123,8 @@ export function createWindowGeometry(windows) {
             const newHeight = requestFlags & noSize ? outer[3] - outer[1] : Math.max(0, requestHeight);
             const moved = left !== outer[0] || top !== outer[1];
             const sized = newWidth !== outer[2] - outer[0] || newHeight !== outer[3] - outer[1];
-            if (!moved && !sized) return 1;
+            const restacked = (requestFlags & noZOrder) === 0 && windows.restackChild(hwnd, after >>> 0);
+            if (!moved && !sized && !restacked) return 1;
             const newOuter = [left, top, left + newWidth, top + newHeight];
             let newClient = [client[0] + left - outer[0], client[1] + top - outer[1],
                 client[2] + left - outer[0], client[3] + top - outer[1]];
@@ -221,11 +236,18 @@ export function createWindowGeometry(windows) {
                 case windowPosChanged:
                     windowPositionChanged(state, hwnd, lParam);
                     return 0;
-                case ncCalcSize:
-                    // A borderless window's client is its whole window rectangle.
+                case ncCalcSize: {
+                    // A borderless window's client is its whole window rectangle; a child's edges
+                    // (Stage 494) come off each side of rgrc[0].
                     if (wParam === 0) return undefined;
                     requireSupported("DefWindowProcW(WM_NCCALCSIZE)", hwnd);
+                    const inset = isChild(hwnd) ? edgeInset(style(hwnd), extendedStyle(hwnd)) : 0;
+                    if (inset !== 0) {
+                        const [l, t, r, b] = readInts(state.memory, lParam >>> 0, 4);
+                        writeInts(state.memory, lParam >>> 0, [l + inset, t + inset, Math.max(l + inset, r - inset), Math.max(t + inset, b - inset)]);
+                    }
                     return 0;
+                }
             }
             return undefined;
         }
