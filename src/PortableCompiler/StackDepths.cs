@@ -493,6 +493,9 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - 2, ElementLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
+            if (kind == SpanFill)
+                return SpanFillWasm.Supports(extra) && depth >= 2 && stack[depth - 1] == I32 && Match(stack, depth - 1, extra)
+                    ? depth - 2 : -2;
             if (kind == SpanClear)
                 return SpanClearWasm.Supports(extra) && Match(stack, depth, extra) ? depth - 1 : -2;
             if (kind == ArrayClear)
