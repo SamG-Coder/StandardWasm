@@ -20,7 +20,8 @@ npm run demo -- stage-214-scoped-native-receiver
 The fixture checks normal and exceptional finally handling, independent
 owners, a previously borrowed pointer, and the release side effect. A
 method that returns the interior pointer is diagnosed when called on a
-native-backed frame owner. Results are written to
+native-backed frame owner. The owner is lent to the call (decision 0158), so the diagnostic names
+`Scope<T>.Borrow`, where it takes the address of the lent value's field (`ldflda`, IL 0x01). Results are written to
 `artifacts/stage-214-scoped-native-receiver/results.json`.
 
 A declaring type initializer on the static borrow helper also produces a located diagnostic so the compiler preserves initialization semantics.

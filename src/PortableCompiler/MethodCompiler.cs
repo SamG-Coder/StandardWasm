@@ -1202,6 +1202,14 @@ namespace PortableCompiler
                                 { methodFailure = -2; goto MethodFailed; }
                             }
                         }
+                        // Decision 0158: a borrow whose consuming call does not link is diagnosed at the
+                        // ldloca, as for a consumer that links to anything but a direct call. (For example,
+                        // a native-frame struct's address as the receiver of a constructor with side effects.)
+                        if (functions == -2 && location.Length != 0)
+                        {
+                            int borrowed = NativeFrameWasm.BorrowConsumedAt(records, location[2]);
+                            if (borrowed >= 0) location[2] = borrowed;
+                        }
                         if (functions == Reemit)
                         {
                             // Allocation can precede the first reachable suppression call.
