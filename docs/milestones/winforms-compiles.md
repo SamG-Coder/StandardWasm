@@ -24,4 +24,5 @@ The coordinator checks the branch head about every 30 minutes (build, Verify, ke
 
 | Commit | Lane | Stop or sites cleared |
 |---|---|---|
+| da7c60fc | A | Stage 627: identity-compare coverage for #606 (no new stop). The head then built in 138 s with 429 traps and stopped at -1 at [System.Private.CoreLib, MethodDef 2598, IL 0x35], value-type newobj |
 | 1666e9e4 | G (Claude) | `ProbabilisticWithAsciiCharSearchValues<T>::.ctor` @0x2B `stfld _map` plus the 3 `ldflda _map` sites: a `ReadOnlySpan<char>*` field now has a null-only layout. MemoryStream, UnmanagedMemoryStream and SearchValues move on to `Ordinal.EqualsIgnoreCase_Scalar` @0x0E (`Unsafe.AddByteOffset`, lane A). Stage 557; 470 and 641 updated. |
