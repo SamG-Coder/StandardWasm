@@ -1,0 +1,8 @@
+{
+  "runner": "demos/stage-597-descriptor-receivers/verify.mjs",
+  "index": {
+    "title": "Type descriptors as RuntimeType receivers",
+    "command": "npm run demo -- stage-597-descriptor-receivers",
+    "expected": "A Type descriptor used as a CoreLib `RuntimeType` receiver (`Marshal.DestroyStructure`, reached by WinForms) is a located unsupported -2 instead of a malformed -1; ordinary code matches the x86 CLR in Edge"
+  }
+}
