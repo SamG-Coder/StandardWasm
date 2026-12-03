@@ -241,6 +241,10 @@ namespace PortableCompiler
         internal const int DelegateEquality = 401; // [Delegate, Delegate] -> [Boolean]
         // #256 ldvirtftn (Claude): pops the dup'd object, null-checks it, pushes the thunk pointer.
         internal const int LoadVirtualFunction = 402; // [object] -> [method pointer]
+        // Stage 621 (#329 lane A, record ids 600-619): ReadOnlySpan<char>.TryCopyTo(Span<char>) as in CoreLib's
+        // CultureData.NormalizeCultureName. Copies when the source fits and pushes 1, else copies nothing and
+        // pushes 0; never throws. records[slot + 3] is the source span type.
+        internal const int TryCopyCharacterSpan = 600; // [source span, writable span] -> [Boolean]
 
         // Records are keyed by IL byte offset. Operand bytes retain kind zero.
         // Record fields are kind, operand, next IL offset and auxiliary operand (such as a comparison or high literal word).

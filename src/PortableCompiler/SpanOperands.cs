@@ -74,7 +74,13 @@ namespace PortableCompiler
                     int index = RecordWalk.Following(records, call, clauses);
                     int slice = SliceWithSpanLength(bundle, image, layout, heaps, owner, context, methodArguments,
                         records, index, frame, objects, clauses);
+                    // Stage 621: destination.Slice(i) with a local or constant i, as in CoreLib's
+                    // CultureData.NormalizeCultureName (extension.TryCopyTo(buffer.Slice(bufferIndex))), or the
+                    // frame span itself. The destination's Slice is lowered when its own address is visited.
+                    if (slice < 0 && !ints) slice = SliceWithIndex(bundle, image, layout, heaps, owner, context, methodArguments,
+                        records, index, objects, clauses);
                     if (slice >= 0) copy = RecordWalk.Following(records, slice, clauses);
+                    else if (!ints && index >= 0 && IsDirectMemberCall(records, index)) copy = index;
                 }
                 if (copy >= 0 && IsDirectMemberCall(records, copy) &&
                     SpanMetadata.IsCharacterCopyTo(bundle, image, layout, heaps, owner, records[copy + 1],
@@ -82,6 +88,16 @@ namespace PortableCompiler
                 {
                     records[address] = field ? GetField : Load;
                     records[copy] = CopyCharacterSpan;
+                    records[copy + 3] = spanType;
+                    return 1;
+                }
+                // Stage 621: bool TryCopyTo(Span<char>) copies only when the source fits, and never throws.
+                if (!ints && copy >= 0 && IsDirectMemberCall(records, copy) &&
+                    SpanMetadata.IsCharacterCopyTo(bundle, image, layout, heaps, owner, records[copy + 1],
+                        context, methodArguments, spanType, objects, tryCopy: true))
+                {
+                    records[address] = field ? GetField : Load;
+                    records[copy] = TryCopyCharacterSpan;
                     records[copy + 3] = spanType;
                     return 1;
                 }
@@ -363,6 +379,18 @@ namespace PortableCompiler
 
         private static bool IsIntegerBinary(int operation) =>
             operation >= 0x6a && operation <= 0x6c || operation >= 0x71 && operation <= 0x76;
+
+        // Stage 621: an index local or constant, then Span<char>.Slice(int) on the writable frame span whose
+        // address precedes it. Returns the Slice slot, or -1. The index is a value, so it cannot replace the span.
+        private static int SliceWithIndex(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] records, int index, int[] objects, int[] clauses)
+        {
+            if (index < 0 || records[index] != Load && records[index] != Constant) return -1;
+            int slice = RecordWalk.Following(records, index, clauses);
+            return slice >= 0 && IsDirectMemberCall(records, slice) &&
+                SpanMetadata.IsSlice(bundle, image, layout, heaps, owner, records[slice + 1],
+                    context, methodArguments, SignatureTypes.WritableCharacterSpan, objects, 1) ? slice : -1;
+        }
 
         private static int SliceWithSpanLength(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int context, int[] methodArguments, int[] records, int index, int[] frame, int[] objects, int[] clauses)
