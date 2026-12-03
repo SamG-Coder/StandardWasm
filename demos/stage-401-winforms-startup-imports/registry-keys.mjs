@@ -14,7 +14,9 @@ import { createMemoryStreams } from "../stage-74-executable-entry/memory-streams
 import { monoLocaleEntry, monoLocaleModule } from "../stage-74-executable-entry/mono-locale-host.mjs";
 import { createPlatformServices } from "../stage-74-executable-entry/platform-services.mjs";
 import { createUser32Registry } from "../stage-74-executable-entry/user32-host.mjs";
+import { createStreamHelpers } from "../stage-74-executable-entry/stream-helpers.mjs";
 import { createUxThemeHost } from "../stage-74-executable-entry/uxtheme-host.mjs";
+import { createWindowClassQueries } from "../stage-74-executable-entry/window-class-queries.mjs";
 import { createWindowState } from "../stage-74-executable-entry/window-state.mjs";
 import { win32ImportNames } from "../stage-74-executable-entry/win32-host.mjs";
 import { createWindowsVersionHost } from "../stage-74-executable-entry/windows-version.mjs";
@@ -40,7 +42,7 @@ export function createServedBy() {
 // registry entries. checkMirror() fails when resource-host.mjs gains one that is in neither list.
 export const mirrored = {
     factories: ["createPlatformServices", "createUser32Registry", "createGdiHost", "createGdiPalettes", "createIconHost",
-        "createMemoryStreams", "createGdiplusHost", "createGdiplusCodecs", "createGdiplusFonts", "createUxThemeHost"],
+        "createMemoryStreams", "createStreamHelpers", "createGdiplusHost", "createGdiplusCodecs", "createGdiplusFonts", "createUxThemeHost", "createWindowClassQueries"],
     keys: ["qcall!NativeLibrary_GetSymbol", "kernel32!FreeLibrary"],
     unrelated: ["createWindowState", "createNativeSymbolLookup", "createPresenterSource", "createWindowManagerAdapter"]
 };
@@ -70,11 +72,15 @@ export function registryKeys() {
     const registry = { ...windowsScalars, ...windowsClock, ...createPlatformServices({ windows }),
         "qcall!NativeLibrary_GetSymbol": null, "kernel32!FreeLibrary": null };
     Object.assign(registry, createUser32Registry(windows));
+    // Decision 0170: the class queries read win32-host's class state only when called.
+    Object.assign(registry, createWindowClassQueries(windows));
     const gdi = createGdiHost({ extensions: [createGdiPalettes] });
     Object.assign(registry, gdi.registry);
     const icons = createIconHost({ gdi });
     Object.assign(registry, icons.registry);
     Object.assign(registry, createMemoryStreams().registry);
+    // The stream helpers call back into the guest only when called, so no callbacks are needed here.
+    Object.assign(registry, createStreamHelpers(undefined));
     Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, extensions: [createGdiplusCodecs, createGdiplusFonts] }).registry);
     Object.assign(registry, createUxThemeHost({ gdi, appThemed: true, dpi: 96, windows }).registry);
     registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = null;

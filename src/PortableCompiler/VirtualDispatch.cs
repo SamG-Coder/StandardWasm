@@ -213,10 +213,22 @@ namespace PortableCompiler
                     if (receiver != ObjectReference && ArrayElementKey(objects, type) != 0 &&
                         !IsExactArrayEnumerable(objects, type, sites[site + Declared]) &&
                         !IsExactArrayList(objects, type, sites[site + Declared])) continue;
-                    if (!SignatureTypes.Assignable(type, receiver, objects)) continue;
+                    int slotType = sites[site + Declared];
+                    if (!SignatureTypes.Assignable(type, receiver, objects))
+                    {
+                        // Decision 0159: a class that implements the receiver interface only by generic
+                        // variance (DogProducer : IProducer<Dog> reached as IProducer<Animal>) runs its
+                        // implementation of the one variant-compatible instance it does implement.
+                        CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                        int variantSlot = VariantInterfaceSlot(bundle, objects, type, receiver, slotType);
+                        if (variantSlot == -2 && TrapSite(bundle, site)) continue;
+                        if (variantSlot < 0) return variantSlot;
+                        if (variantSlot == 0) continue;
+                        slotType = variantSlot;
+                    }
                     CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
                     int shape = offsets[dispatcher];
-                    int target = MethodCompiler.BindVirtualBody(bundle, objects, type, true, sites[site + Declared],
+                    int target = MethodCompiler.BindVirtualBody(bundle, objects, type, true, slotType,
                         sites[site + Owner], sites[site + Row], owners, rows, contexts, bases, indices,
                         arities, offsets, signatures, functions, instantiations);
                     // Decision 0196: in trapping mode this receiver type falls through to the site's trap.
@@ -228,8 +240,10 @@ namespace PortableCompiler
                         owners, rows, contexts, target);
                     if (signatureStatus == -2 && TrapSite(bundle, site)) continue;
                     if (signatureStatus < 0) return signatureStatus;
-                    if (!MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target,
-                        signatures, shape, arities[dispatcher], type, objects))
+                    if (slotType == sites[site + Declared]
+                        ? !MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target,
+                            signatures, shape, arities[dispatcher], type, objects)
+                        : VariantSignaturesMatch(bundle, arities, offsets, signatures, target, shape, arities[dispatcher], type, objects) <= 0)
                     {
                         if (TrapSite(bundle, site)) continue;
                         return -2;
@@ -255,6 +269,60 @@ namespace PortableCompiler
                 if (sites[site + RootTarget] != 0) demand.Require(sites[site + RootTarget] - 1, contexts);
             for (int entry = CaseWidth; entry < casesUsed; entry += CaseWidth)
                 demand.Require(cases[entry + Target], contexts);
+        }
+
+        // Decision 0159: the interface layout through which `type` implements `receiver` by variance, 0 when
+        // it does not, -2 when it does but not through exactly one instance of the slot's own interface.
+        private static int VariantInterfaceSlot(BundleImages bundle, int[] objects, int type, int receiver, int declared)
+        {
+            if (!IsInterface(objects, receiver) || !HasArguments(objects, receiver) || IsValueType(objects, type) ||
+                ArrayElementKey(objects, type) != 0) return 0;
+            int[] wanted = BundleConstraints.LayoutIdentity(objects, receiver);
+            int found = 0;
+            for (int candidate = FirstClass; candidate - FirstClass < objects[0]; candidate++)
+            {
+                if (candidate == receiver || !IsInterface(objects, candidate) ||
+                    AssemblyOf(objects, candidate) != wanted[0] || TypeDef(objects, candidate) != wanted[1] ||
+                    !Implements(objects, type, candidate)) continue;
+                int converts = BundleConstraints.VariantSame(bundle, objects, BundleConstraints.LayoutIdentity(objects, candidate), wanted, 0);
+                if (converts < 0) return converts;
+                if (converts == 0) continue;
+                if (found != 0) return -2; // the CLR's choice among several variant matches is not modelled
+                found = candidate;
+            }
+            // A slot declared on a base interface of the receiver would need its own variant instance.
+            return found != 0 && declared != receiver ? -2 : found;
+        }
+
+        // Decision 0159: a variant implementation's signature may differ from the slot's only by reference
+        // types the variance makes compatible. Results of the body flow out (body result assignable to the
+        // slot's), arguments flow in (slot argument assignable to the body's); Wasm reference subtyping
+        // accepts the call unchanged. Everything else must match exactly. 1 matches, 0 or -2 does not.
+        private static int VariantSignaturesMatch(BundleImages bundle, int[] arities, int[] offsets, int[] signatures,
+            int function, int shape, int arity, int actual, int[] objects)
+        {
+            int bound = offsets[function];
+            if (arities[function] != arity || !SignatureTypes.Assignable(actual, signatures[bound + 1], objects)) return 0;
+            int status = VariantPosition(bundle, signatures[bound], signatures[shape], objects);
+            for (int arg = 2; arg <= arity && status > 0; arg++)
+                status = VariantPosition(bundle, signatures[shape + arg], signatures[bound + arg], objects);
+            return status;
+        }
+
+        // The same reference conversion the variance-aware cast proves (String to the CoreLib
+        // interfaces it implements included), limited to types Wasm represents as references.
+        private static int VariantPosition(BundleImages bundle, int from, int to, int[] objects)
+        {
+            if (from == to) return 1;
+            if (!IsVariantReference(from, objects) || !IsVariantReference(to, objects)) return 0;
+            return BundleConstraints.ReferenceConverts(bundle, objects, from, to, 0);
+        }
+
+        private static bool IsVariantReference(int key, int[] objects)
+        {
+            if (key == ObjectReference || key == SignatureTypes.String) return true;
+            return key >= FirstClass && key - FirstClass < objects[0] && !IsValueType(objects, key) &&
+                ArrayElementKey(objects, key) == 0 && !DelegateShapes.IsKey(key);
         }
 
         private int ExpandBoxes(BundleImages bundle, int[] objects, int[] owners, int[] rows, int[] contexts,
