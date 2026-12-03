@@ -38,23 +38,30 @@ internal static class ValueConstraintCases
 
         if (Kernels.RejectStandaloneConstructor(null) != 1 || Kernels.RejectNominal(null) != 1)
             throw new InvalidOperationException("CLR did not accept the valid constraint declarations.");
-        Reject(consumer, nameof(Kernels.RejectStandaloneConstructor), "standalone constructor constraint");
 
         // Decision 0137 proves a class constraint through the linked base chain, so the CLR's
         // accepted NominalDerived : NominalBase argument now compiles and runs (it was -2 before).
-        string nominal = nameof(Kernels.RejectNominal);
-        byte[] nominalEntries = Manifest(nominal);
-        int nominalLength = CompilerExports.CompileBundleDetailed(bundle, nominalEntries, output, location);
-        if (nominalLength < 1)
-            throw new InvalidOperationException($"{nominal} returned {nominalLength} at [{string.Join(", ", location)}].");
-        cases.Add(new
+        Accept(nameof(Kernels.RejectNominal), "nominal class constraint", Kernels.RejectNominal(null));
+        // Stage 543 proves `new()` on a generic class instantiation (Int32 satisfies it), so
+        // ConstructorOnly<int> now compiles and runs (it was -2 before).
+        Accept(nameof(Kernels.RejectStandaloneConstructor), "standalone constructor constraint",
+            Kernels.RejectStandaloneConstructor(null));
+
+        void Accept(string name, string label, int expected)
         {
-            module = "BootstrapLibrary", method = "CompileBundle", fixture = "nonnullable constraint nominal class constraint",
-            inputs = new[] { Encode(bundle), Encode(nominalEntries) },
-            generated = new { capacity, bundle = true, arguments = new object[] { null },
-                hex = Convert.ToHexString(output.AsSpan(0, nominalLength)).ToLowerInvariant() },
-            expected = Kernels.RejectNominal(null)
-        });
+            byte[] entries = Manifest(name);
+            int length = CompilerExports.CompileBundleDetailed(bundle, entries, output, location);
+            if (length < 1)
+                throw new InvalidOperationException($"{name} returned {length} at [{string.Join(", ", location)}].");
+            cases.Add(new
+            {
+                module = "BootstrapLibrary", method = "CompileBundle", fixture = "nonnullable constraint " + label,
+                inputs = new[] { Encode(bundle), Encode(entries) },
+                generated = new { capacity, bundle = true, arguments = new object[] { null },
+                    hex = Convert.ToHexString(output.AsSpan(0, length)).ToLowerInvariant() },
+                expected
+            });
+        }
 
         void Reject(byte[] image, string name, string label)
         {
