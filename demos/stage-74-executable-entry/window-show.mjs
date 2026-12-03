@@ -226,7 +226,8 @@ export function createWindowShow(windows) {
     }
 
     // SetWindowPos with SWP_SHOWWINDOW or SWP_HIDEWINDOW and no move, size or z-order change.
-    function setWindowPosVisibility(state, hwnd, flags) {
+    // destroying: DestroyWindow's own hide, which releases the activation afterwards (Stage 633).
+    function setWindowPosVisibility(state, hwnd, flags, destroying = false) {
         if (!windows.hasWindow(hwnd)) {
             state.system = invalidWindow;
             return 0;
@@ -237,7 +238,7 @@ export function createWindowShow(windows) {
             throw diagnostic(`user32!SetWindowPos showing or hiding with flags 0x${flags.toString(16)}`);
         const show = (flags & showFlag) !== 0;
         const wasVisible = (style(hwnd) & visibleStyle) !== 0;
-        if (!show && wasVisible && hideContainsFocusOrActivation(hwnd))
+        if (!show && wasVisible && !destroying && hideContainsFocusOrActivation(hwnd))
             throw diagnostic("user32!SetWindowPos(SWP_HIDEWINDOW) on a window that holds the focus or activation");
         positionChange(state, hwnd, flags, { change: show !== wasVisible, extra: parentChainVisible(hwnd) ? 0 : noRedraw });
         return 1;
@@ -253,7 +254,7 @@ export function createWindowShow(windows) {
     function hideForDestroy(state, hwnd) {
         if (!windows.isWindowVisible(hwnd)) return;
         if (isChild(hwnd)) showWindow(state, hwnd, 0);
-        else setWindowPosVisibility(state, hwnd, hideFlags);
+        else setWindowPosVisibility(state, hwnd, hideFlags, true);
     }
 
     return {

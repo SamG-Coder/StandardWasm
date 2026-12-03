@@ -14,7 +14,7 @@ npm run demo -- stage-632-reference-interaction
   - `WM_CHAR` 'A' 'd' 'a' to the TextBox, confirmed when its text reads "Ada";
   - `WM_LBUTTONDOWN` and `WM_LBUTTONUP` at the Apply button's centre, confirmed when the preview reads "Hello, Ada".
 
-The hook records the form's client pixels and window tree at the first frame and after each step. Three runs must agree before [recorded/reference-interaction.win-x86.json](recorded/reference-interaction.win-x86.json) is written.
+The hook records the form's client pixels and window tree at the first frame and after each step. Three runs must agree before [recorded/reference-interaction.win-x86.json](recorded/reference-interaction.win-x86.json) is written. The x64 app is recorded as well: its frames, pixels and window tree, must equal the win-x86 ones. They did on 2026-12-04, so one recording serves both architectures, Stage 631's first frame included.
 
 ## The fixture
 
