@@ -2,7 +2,7 @@
 
 Run `npm run demo -- stage-520-child-painting` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge, after building the compiler (or set `STANDARDWASM_COMPILER_PATH`).
 
-Part of #329 lane C3. Before this stage, a WinForms form with controls couldn't be shown. A `WS_VISIBLE` child inside a shown window, `WS_CLIPCHILDREN` with visible children, and `InvalidateRect` on a window with children were all located diagnostics. Now a shown form paints itself and its BUTTON, STATIC and guest children, and the pixels match Windows exactly.
+Part of #329 lane C3, [decision 0166](../../docs/decisions/0166-child-window-painting.md). Before this stage, a WinForms form with controls couldn't be shown. A `WS_VISIBLE` child inside a shown window, `WS_CLIPCHILDREN` with visible children, and `InvalidateRect` on a window with children were all located diagnostics. Now a shown form paints itself and its BUTTON, STATIC and guest children, and the pixels match Windows exactly.
 
 ## Recorded on a private desktop
 
