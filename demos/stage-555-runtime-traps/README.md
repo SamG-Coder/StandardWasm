@@ -5,7 +5,7 @@ runtime and Microsoft Edge. The runner reads `artifacts/StandardWasm.Compiler.wa
 `npm test`, or `STANDARDWASM_COMPILER_PATH`.
 
 The owner decided on 2026-12-03 (#329, decision 0180) that methods the compiler cannot handle
-become located run-time traps. The fixture is an ordinary netstandard2.0 library built as C# 7.3.
+become located run-time traps. The fixture is an ordinary net10.0 library.
 `Probe.Unsupported` uses a TypedReference (`__makeref`/`__refvalue`), which StandardWasm does not
 lower. The other entries are supported.
 
@@ -23,6 +23,11 @@ The runner checks:
   untaken branch calls the trapped method, and a trap fires only when called.
   `CallsUnsupported(4)` throws a managed exception where the CLR returns 9. `TrapKind()` sees an
   InvalidProgramException.
+- **Unsafe placeholder:** `SameLocation` calls `Unsafe.AreSame<int>`, a JIT intrinsic that
+  StandardWasm does not lower. In trapping mode CoreLib's placeholder body
+  (`throw new PlatformNotSupportedException()`) becomes a located trap in
+  `System.Runtime.CompilerServices.Unsafe::AreSame` at IL_0000. In Edge the call throws, and the
+  trap global names that trap, where the CLR returns 1.
 - **Trap global:** the module's exported `\0trapMethod` global then reads 1, naming trap 1 as the
   one that fired. It reads 0 after `SupportedBeside(0)`, and a module without traps has no such
   global.

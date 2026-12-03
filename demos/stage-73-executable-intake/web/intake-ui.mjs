@@ -38,7 +38,8 @@ run.addEventListener("click", async () => {
         run.disabled = false;
     }
     const frameworkFiles = [...framework.files];
-    const timeout = frameworkFiles.length ? 600 : 15;
+    // A trapping build (decision 0180) compiles everything it reaches; give it up to an hour.
+    const timeout = new URLSearchParams(location.search).has("traps") ? 3600 : frameworkFiles.length ? 600 : 15;
     const deadline = setTimeout(() => finish("error", `The local entry did not finish within ${timeout} seconds.`), timeout * 1000);
     const cancel = () => {
         clearTimeout(deadline);
@@ -62,8 +63,10 @@ run.addEventListener("click", async () => {
             path: file.name, bytes: new Uint8Array(await file.arrayBuffer())
         })));
         const { browserDisplayCapabilities } = await import("/launch/display-context.mjs");
+        // Decision 0180: ?traps builds with located run-time traps instead of failing on a -2.
+        const traps = new URLSearchParams(location.search).has("traps");
         if (current === revision && active === cancel)
-            worker.postMessage({ ...selection, framework, displayCapabilities: browserDisplayCapabilities() });
+            worker.postMessage({ ...selection, framework, displayCapabilities: browserDisplayCapabilities(), traps });
     } catch (error) {
         finish("error", error.message);
     }
