@@ -1,0 +1,1 @@
+{"runner": "demos/stage-562-float-frame-slots/verify.mjs", "index": {"expected": "`&local` of a `float` or `double` local or parameter (System.Drawing's `Font.GetHeight` shape) is a bit-exact native frame slot shared with every pointer to it, matching the x86 CLR in Edge"}}
