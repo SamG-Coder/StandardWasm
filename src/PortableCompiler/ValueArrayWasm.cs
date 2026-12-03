@@ -20,6 +20,28 @@ namespace PortableCompiler
             return Cell(code, used, array, reference, index);
         }
 
+        // Decision 0211: the element cell at view.start + index of a value span whose owner is the cell
+        // vector `array`. The caller has checked index < view.length, so a nonempty view has a non-null
+        // owner. The same cell as ldelema at that index, created on first use.
+        internal static int TakeFromSpan(byte[] code, int used, int array, int view, int index, bool tracksRoots)
+        {
+            used = SpanCell(code, used, array, view, index);
+            code[used++] = 0xd1; // ref.is_null
+            code[used++] = 0x04; code[used++] = 0x40; // if
+            used = SpanOperands(code, used, array, view, index);
+            code[used++] = 0xd0; code[used++] = 0x6d; // ref.null eq: the default snapshot
+            used = ManagedValueLocationWasm.CreateSpanElementCell(code, used, tracksRoots, view);
+            used = Gc(code, used, 0x0e, array); // array.set
+            code[used++] = 0x0b;
+            return SpanCell(code, used, array, view, index);
+        }
+
+        private static int SpanOperands(byte[] code, int used, int array, int view, int index) =>
+            SpanWasm.CheckedArrayAddress(code, used, array, view, index);
+
+        private static int SpanCell(byte[] code, int used, int array, int view, int index) =>
+            Gc(code, SpanOperands(code, used, array, view, index), 0x0b, array); // array.get
+
         private static int Read(byte[] code, int used, int array, int type, int reference, int index)
         {
             used = Cell(code, used, array, reference, index);

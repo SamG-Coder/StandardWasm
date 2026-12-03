@@ -150,6 +150,9 @@ namespace PortableCompiler
                     }
                 }
             }
+            // #593: span[range] (C#'s Range indexer lowering), as in FrameworkName..ctor.
+            if (!field && HeldRangeSlice(bundle, image, layout, heaps, owner, context, methodArguments, records, address,
+                spanType, objects, clauses)) return 1;
             int argument = call, lengthCall = -1;
             bool indexed = records[call] == Load || records[call] == Constant;
             if (records[call] == Dup)
@@ -208,7 +211,7 @@ namespace PortableCompiler
 
             int accessor = SpanMetadata.Accessor(bundle, image, layout, heaps, owner,
                 records[call + 1], context, methodArguments, spanType, objects);
-            int element = SignatureTypes.IsWritableSpan(spanType) ? SpanAddress : SpanRead;
+            int element = SignatureTypes.IsWritableSpan(spanType) || SignatureTypes.IsValueSpan(spanType) ? SpanAddress : SpanRead;
             // Swarm G1 (#329): Fill(value) takes its one argument where an indexed accessor takes the index.
             if (indexed ? accessor != element && accessor != SpanFill :
                 accessor != SpanLength && accessor != SpanIsEmpty && accessor != SpanClear) return 0;
@@ -254,6 +257,65 @@ namespace PortableCompiler
                 records[lengthCall + 3] = spanType;
             }
             return 1;
+        }
+
+        // #593: C# lowers `span[range]` on a span local to
+        //
+        //     ldloca span; <range expression>; stloc rangeTemp; dup; call get_Length; <offsets>; call Slice(int, int)
+        //
+        // The address only names the descriptor that get_Length and Slice read. When the code from the address
+        // to Slice is straight-line (no branch target, handler boundary or branch), never stores to the local,
+        // never takes its address again, and never stores indirectly, the descriptor cannot change before
+        // Slice, so the address becomes a load of it: `dup` copies the descriptor, get_Length reads one copy
+        // and Slice the other. The verifier still checks every record's types: if any other record consumed
+        // the value, it fails as a located -2 instead of reading something else.
+        private const int MaxHeldRecords = 64;
+
+        private static bool HeldRangeSlice(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] records, int address, int spanType, int[] objects, int[] clauses)
+        {
+            if (records[address] != FrameAddress) return false;
+            int local = records[address + 1];
+            int at = RecordWalk.Following(records, address, clauses), previous = address;
+            int steps = 0;
+            while (at >= 0 && records[at] != Dup)
+            {
+                if (++steps > MaxHeldRecords || !Neutral(records, at, local)) return false;
+                previous = at;
+                at = RecordWalk.Following(records, at, clauses);
+            }
+            // The range is evaluated into a temporary just before the descriptor is duplicated.
+            if (at < 0 || previous == address || records[previous] != Store) return false;
+            int duplicate = at;
+            int lengthCall = RecordWalk.Following(records, duplicate, clauses);
+            if (lengthCall < 0 || !IsDirectMemberCall(records, lengthCall) ||
+                SpanMetadata.Accessor(bundle, image, layout, heaps, owner, records[lengthCall + 1],
+                    context, methodArguments, spanType, objects) != SpanLength) return false;
+            at = RecordWalk.Following(records, lengthCall, clauses);
+            while (at >= 0 && !(IsDirectMemberCall(records, at) && SpanMetadata.IsSlice(bundle, image, layout, heaps, owner,
+                records[at + 1], context, methodArguments, spanType, objects, 2)))
+            {
+                if (++steps > MaxHeldRecords || records[at] == Dup || !Neutral(records, at, local)) return false;
+                at = RecordWalk.Following(records, at, clauses);
+            }
+            if (at < 0) return false;
+            records[address] = Load;
+            records[lengthCall] = SpanLength;
+            records[lengthCall + 3] = spanType;
+            records[at] = SpanSlice;
+            records[at + 1] = 2;
+            records[at + 3] = spanType;
+            return true;
+        }
+
+        // A straight-line record that cannot change or alias the span local `local`.
+        private static bool Neutral(int[] records, int at, int local)
+        {
+            int kind = records[at];
+            if (kind == Branch || kind == Conditional || kind == Switch || kind == Leave || kind == Return || kind == ThrowNull ||
+                kind == Rethrow || kind == EndFinally) return false;
+            if ((kind == Store || kind == FrameAddress) && records[at + 1] == local) return false;
+            return kind != StoreIndirect && kind != StoreObjectIndirect && kind != StoreObject;
         }
 
         // An ldobj TypeSpec token that names the read-only span's own primitive element type.

@@ -938,7 +938,9 @@ namespace PortableCompiler
                     localBlob = StandaloneSignatures.BlobIndex(image, heaps, layout, count, body[3]);
                     if (localBlob < 0)
                         { methodFailure = -1; goto MethodFailed; }
-                    unresolvedLocals = new bool[frame.Length];
+                    // Sized by the signature's own local count: a frame-sized array per method cost
+                    // most of a large build (allocating and scanning millions of flags each time).
+                    unresolvedLocals = new bool[SignatureTypes.LocalCount(image, heaps, localBlob)];
                     locals = SignatureTypes.Read(bundle, image, heaps, localBlob, frame, parameters, -1, layout, objects, owner, context, methodArguments, pinned, filters, localElements,
                         unresolvedLocals);
                     if (locals < 0)
@@ -1201,6 +1203,14 @@ namespace PortableCompiler
                                 if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = borrow / BranchIl.Width; }
                                 { methodFailure = -2; goto MethodFailed; }
                             }
+                        }
+                        // Decision 0158: a borrow whose consuming call does not link is diagnosed at the
+                        // ldloca, as for a consumer that links to anything but a direct call. (For example,
+                        // a native-frame struct's address as the receiver of a constructor with side effects.)
+                        if (functions == -2 && location.Length != 0)
+                        {
+                            int borrowed = NativeFrameWasm.BorrowConsumedAt(records, location[2]);
+                            if (borrowed >= 0) location[2] = borrowed;
                         }
                         if (functions == Reemit)
                         {
@@ -2203,7 +2213,8 @@ namespace PortableCompiler
                 // Decision 0180 amendment: the census's discovery mode (CollectStops) also records any other
                 // failure but workspace exhaustion as a trap, so one pass reports every stop. Never set for
                 // a real build, where -1 stays a build failure.
-                bool trappable = methodFailure == -2 || stubs.CollectStops && methodFailure != -3;
+                // A demand re-emit (Reemit) is never a stop: it restarts the pass in every mode.
+                bool trappable = methodFailure == -2 || stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
                 if (!trappable || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location, methodFailure)) return methodFailure;
                 // The attempt may have registered callees and then lost the count (`functions = Link...`
                 // returned the status). Registration appends and always writes a nonzero signature
@@ -2576,8 +2587,9 @@ namespace PortableCompiler
             int written = WasmBinary.WriteModule(output, arities, offsets, signatures, sizes, bodyOffsets, functions,
                 moduleCode, entries, entryOffsets, exports, objects, thunks, literals, literalSize[0], globals, remainderFixup[0], exceptionTags, hostFeatures, reflection.HeapFixups[0], pointers, rootCount, rootWalker, rootProbe, natives,
                 primitiveArrays, delegateTypeFixups);
-            // Opt-in profiling names; off by default so modules stay byte-identical.
-            if (written > 0 && FunctionNames.EmitNames && bundle.Length != 0)
+            // Opt-in profiling names; off by default so modules stay byte-identical. A single-module
+            // compile (the self-hosted compiler itself) gets them too.
+            if (written > 0 && FunctionNames.EmitNames && bundle.Count != 0)
                 written = FunctionNames.Append(output, written, bundle, owners, rows, functions, WasmImports.FunctionCount(hostFeatures, natives));
             return written;
         }
@@ -4345,6 +4357,19 @@ namespace PortableCompiler
                             records[slot + 1] = readOnlyView ? 1 : 0;
                             records[slot + 3] = 0;
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                            continue;
+                        }
+                        if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan)
+                        {
+                            // Decision 0211: Span<T> of a value type, over T[] or this frame's stackalloc.
+                            int valueSpan = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
+                                owner, member, context, methodArguments, objects);
+                            if (!SignatureTypes.IsValueSpan(valueSpan)) return -2;
+                            if (span == BranchIl.StackValueSpan && (opcode != 0x73 || !StackValueSpans.Prove(records, clauses, slot)))
+                                return -2;
+                            records[slot] = span;
+                            records[slot + 1] = valueSpan;
+                            records[slot + 3] = 0;
                             continue;
                         }
                         if ((span == BranchIl.WritableByteArraySpan || span == BranchIl.ReadOnlyByteArraySpan) && opcode == 0x73)

@@ -539,6 +539,17 @@ namespace PortableCompiler
                     bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
                     kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan) : depth - 1;
             }
+            if (kind == ValueArrayAsSpan)
+            {
+                // Decision 0211: [T[] or null] -> [Span<T>]; the array is T's cell vector.
+                if (!IsValueSpan(operand) || depth < 1) return -2;
+                int vector = FindArray(objects, SpanElement(operand));
+                if (vector == 0 || stack[depth - 1] != vector && stack[depth - 1] != NullValue) return -2;
+                return Push(stack, allocated, depth - 1, operand);
+            }
+            if (kind == StackValueSpan)
+                return IsValueSpan(operand) && FindArray(objects, SpanElement(operand)) != 0 && Match(stack, depth, I32)
+                    ? Push(stack, allocated, depth - 1, operand) : -2;
             if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32
                     ? extra == 0 ? Push(stack, allocated, depth - 2,
@@ -556,8 +567,8 @@ namespace PortableCompiler
             if (kind == ByteSpanAsReadOnly)
                 return Match(stack, depth, WritableByteSpan) ? Push(stack, allocated, depth - 1, ReadOnlyByteSpan) : -2;
             if (kind == SpanAddress)
-                return IsWritableSpan(extra) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
-                    ? Push(stack, allocated, depth - 2, ElementLocationType(extra)) : -2;
+                return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
+                    ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == SpanFill)

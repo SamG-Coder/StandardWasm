@@ -289,7 +289,17 @@ evidence = new MethodLevelEvidence(set, results, tags, verdicts.IsUnjudgedExport
 
 if (trapEntry != null)
 {
-    TrapBuild trapped = verdicts.CompileTrapping(entry, collectStops);
+    // A previous run's traps.json records the output size it reached; start there.
+    string trapsPath = Path.Combine(trapEntry, "traps.json");
+    int startCapacity = 0;
+    if (File.Exists(trapsPath))
+        try
+        {
+            using var previous = System.Text.Json.JsonDocument.Parse(File.ReadAllText(trapsPath));
+            if (previous.RootElement.TryGetProperty("capacity", out var reached)) startCapacity = reached.GetInt32();
+        }
+        catch (System.Text.Json.JsonException) { }
+    TrapBuild trapped = verdicts.CompileTrapping(entry, collectStops, startCapacity);
     Directory.CreateDirectory(trapEntry);
     if (trapped.Module != null) File.WriteAllBytes(Path.Combine(trapEntry, "WinFormsReference.wasm"), trapped.Module);
     var trapReport = new
@@ -299,6 +309,7 @@ if (trapEntry != null)
         stop = trapped.Status > 0 ? null : new { site = Location(trapped.Stop), category = trapped.Stop.Site is { } ts ? ClassifySite(ts, trapped.Stop.Offset, entry).Category : null,
             detail = trapped.Stop.Site is { } td ? ClassifySite(td, trapped.Stop.Offset, entry).Detail : null },
         milliseconds = trapped.Milliseconds,
+        capacity = trapped.Capacity,
         collectStops,
         // A GetType() table trap (decision 0196) names a type, not a method: method row 0, no site.
         traps = trapped.Traps.Select(t => new { method = t.Method.Row == 0 ? "(GetType table)" : set.Display(t.Method),

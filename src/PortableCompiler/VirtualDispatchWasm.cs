@@ -26,6 +26,25 @@ namespace PortableCompiler
             return used;
         }
 
+        // Lane C2 (#329): if the receiver is a primitive box whose tag names an enum (BoxedEnums), record the
+        // site's trap ordinal in "\0trapMethod" and trap. Every other receiver continues to the arms.
+        internal static int EnumGuard(byte[] code, int used, int boxLayout, int ordinal, int trapGlobal)
+        {
+            used = PrimitiveBoxing.TestType(code, used, 0, boxLayout);
+            code[used++] = 0x04; // if: a primitive box
+            code[used++] = 0x40;
+            used = PrimitiveBoxing.TestEnum(code, used, 0, boxLayout);
+            code[used++] = 0x04; // if: its tag names an enum
+            code[used++] = 0x40;
+            used = BranchWasm.Const(code, used, ordinal);
+            code[used++] = 0x24; // global.set "\0trapMethod"
+            used = WasmBinary.Unsigned(code, used, trapGlobal);
+            code[used++] = 0x00; // unreachable
+            code[used++] = 0x0b;
+            code[used++] = 0x0b;
+            return used;
+        }
+
         internal static int DescriptorArm(byte[] code, int used, RuntimeReflectionPlan reflection)
         {
             used = BranchWasm.Local(code, used, 0x20, 0);

@@ -67,7 +67,17 @@ namespace PortableCompiler
         internal static bool IsSpan(int type) => type == ObjectSpan || type == CharacterSpan || type == WritableCharacterSpan ||
             type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == WritableInt32Span ||
             type == ReadOnlyInt16Span ||
-            type == ReadOnlyInt64Span; // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
+            type == ReadOnlyInt64Span || // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
+            IsValueSpan(type);
+
+        // Decision 0211: Span<T> of a value type T keeps T's layout id in the verifier. The range sits
+        // between class layouts (FirstClass + MaxClasses) and reference locations (32768). Its Wasm
+        // descriptor is every span's (owner, start, length); the owner is T[]'s cell vector (0067).
+        private const int ValueSpanBase = 16384;
+        internal static int ValueSpan(int element) => ValueSpanBase + element;
+        internal static bool IsValueSpan(int type) =>
+            type >= ValueSpanBase + ObjectLayouts.FirstClass && type < ValueSpanBase + ObjectLayouts.FirstClass + ObjectLayouts.MaxClasses;
+        internal static int SpanElement(int valueSpan) => valueSpan - ValueSpanBase;
 
         internal static bool IsWritableSpan(int type) =>
             type == WritableCharacterSpan || type == WritableByteSpan || type == WritableInt32Span;
@@ -210,6 +220,21 @@ namespace PortableCompiler
             if (element == Signed8 || element == Unsigned8) return Bytes;
             if (element == Signed16 || element == Unsigned16) return Chars;
             return element == I64 ? Longs : Ints;
+        }
+
+        // The number of locals a LOCAL_SIG blob declares (its header, read as Read reads it), or 0 when the
+        // header is malformed (Read then fails on the same check). Read marks unresolvedLocals only below
+        // this count, so it sizes that array.
+        internal static int LocalCount(byte[] image, int[] heap, int index)
+        {
+            if (index <= 0 || index >= heap[1]) return 0;
+            int limit = heap[0] + heap[1];
+            var next = new int[1];
+            int size = CompressedUnsigned(image, heap[0] + index, limit, next);
+            int cursor = next[0];
+            if (size < 2 || size > limit - cursor || image[cursor] != 7) return 0;
+            int count = CompressedUnsigned(image, cursor + 1, cursor + size, next);
+            return count < 0 || count > cursor + size - next[0] ? 0 : count;
         }
 
         // Destination for a method is [result, parameters...]. Local signatures
