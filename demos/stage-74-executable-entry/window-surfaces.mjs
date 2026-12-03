@@ -1,5 +1,5 @@
 import { createCanvasBackend } from "./gdi-backend-canvas.mjs";
-import { intersectRegions, offsetRegion } from "./gdi-region.mjs";
+import { intersectRegions, offsetRegion, subtractRegions } from "./gdi-region.mjs";
 import { createWindowClipping } from "./window-clipping.mjs";
 
 // Lane C's half of the decision 0116 window-DC handoff (#329). Lane D's gdi-host owns every HDC;
@@ -96,6 +96,23 @@ export function createWindowSurfaces(windows, backend = createCanvasBackend()) {
             const visible = [[0, 0, width, ct], [0, ct, cl, cb], [cr, ct, width, cb], [0, cb, width, height]]
                 .filter(([x0, y0, x1, y1]) => x0 < x1 && y0 < y1);
             return { surface, origin: [0, 0], visible };
+        },
+        // Stage 521: a DC over a child window's non-client area (its window rectangle less its client
+        // area, clipped as window-clipping.mjs clips the window) in window coordinates, for WM_NCPAINT
+        // (EDIT's themed border). Empty for a window that is not visible.
+        childFrameDC(hwnd) {
+            hwnd >>>= 0;
+            if ((style(hwnd) & childStyle) === 0) throw Error("StandardWasm: childFrameDC is for child windows");
+            const top = topLevel(hwnd);
+            const topGeometry = windows.getWindowGeometry(top), geometry = windows.getWindowGeometry(hwnd);
+            if (!topGeometry || !geometry) throw Error("StandardWasm: a window DC for a window without geometry is not implemented");
+            const [outerLeft, outerTop, outerRight, outerBottom] = topGeometry.outer;
+            const surface = surfaceOf(top, outerRight - outerLeft, outerBottom - outerTop);
+            const [left, topEdge] = geometry.outer;
+            const origin = [left - outerLeft, topEdge - outerTop];
+            if (!windows.isWindowVisible(hwnd)) return { surface, origin, visible: [] };
+            const frame = subtractRegions(clipping.windowRegion(hwnd), [geometry.client]);
+            return { surface, origin, visible: offsetRegion(frame, -left, -topEdge) };
         },
         // The backing surface of a top-level window, for lane D's presenter.
         windowSurface(hwnd) {

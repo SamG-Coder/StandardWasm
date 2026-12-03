@@ -30,6 +30,7 @@
 // layout styles on check boxes and radio buttons) is a named error.
 
 import { systemCursorHandle } from "./window-cursor.mjs";
+import { createEditClass } from "./edit-class.mjs";
 
 const WM_CREATE = 0x0001, WM_NOTIFYFORMAT_MESSAGE = 0x0055, WM_CHANGEUISTATE = 0x0127, WM_QUERYUISTATE = 0x0129,
     UIS_INITIALIZE = 3;
@@ -77,9 +78,10 @@ const typeNames = ["BS_PUSHBUTTON", "BS_DEFPUSHBUTTON", "BS_CHECKBOX", "BS_AUTOC
 
 // context: { memory, windows, defWindowProc(hwnd, message, wparam, lparam), mouse (mouse-input's
 // mouseState: setCapture, releaseCapture, getCapture), windowPaint() (window-paint.mjs's imports:
-// beginPaint and endPaint, for WM_PAINT; Stage 520) }.
+// beginPaint and endPaint, for WM_PAINT; Stage 520), windowDC() (display-context.mjs's DCs, for EDIT's
+// redraw and border; Stage 521) }.
 // Returns [{ name, style, extraBytes, cursor, procedure(hwnd, message, wparam, lparam) }].
-export function createSystemClasses({ memory, windows, defWindowProc: basicDefault, mouse, windowPaint }) {
+export function createSystemClasses({ memory, windows, defWindowProc: basicDefault, mouse, windowPaint, windowDC }) {
     // The launch's native registry (gdi32, user32 DrawTextW, uxtheme), connected by resource-host
     // once it exists; painting uses it.
     let native = null;
@@ -636,7 +638,10 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
     const arrow = systemCursorHandle(32512);
     const classes = [
         { name: "Button", style: 0x4000 | 0x0080 | 0x0008 | 0x0002 | 0x0001, extraBytes: 4, cursor: arrow, procedure: buttonProcedure },
-        { name: "Static", style: 0x4000 | 0x0080 | 0x0008, extraBytes: 4, cursor: arrow, procedure: staticProcedure }
+        { name: "Static", style: 0x4000 | 0x0080 | 0x0008, extraBytes: 4, cursor: arrow, procedure: staticProcedure },
+        // Lane C3, decision 0167 (Stage 521).
+        createEditClass({ windows, call, send, withFrame, view, writeString, writeRect, fail, defWindowProc, paintWindow,
+            parentOf, idOf, style, clientSize, windowDC, cursor: systemCursorHandle(32513) })
     ];
     // Connects the launch's native registry for painting.
     classes.useNativeRegistry = registry => { native = registry; };

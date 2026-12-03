@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { withEdgePage } from "./edge-page.mjs";
 import { createMonitorHost } from "../demos/stage-74-executable-entry/resource-host.mjs";
 import { runOn32BitClr, wasm32Runtime } from "./runtime-packs.mjs";
 import { root } from "./toolchain.mjs";
@@ -88,16 +88,7 @@ export async function verifyManagedDemo(stageName) {
     // A release (STANDARDWASM_RELEASE=1 or --release) also compiles and runs every case in Node
     // and requires the two engines to agree.
     const node = isRelease() ? await verify(compiler, bundle, oracle.cases, createMonitorHost) : undefined;
-    const browser = await chromium.launch({ channel: "msedge" });
-    try {
-        const page = await browser.newPage();
-        const assets = { "/compiler": compiler, "/bundle": bundle };
-        await page.route("http://127.0.0.1/**", route => {
-            const asset = assets[new URL(route.request().url()).pathname];
-            return asset ? route.fulfill({ body: asset, contentType: "application/octet-stream" }) :
-                route.fulfill({ body: "<!doctype html>", contentType: "text/html" });
-        });
-        await page.goto("http://127.0.0.1/");
+    await withEdgePage({ "/compiler": compiler, "/bundle": bundle }, async (page, browser) => {
         const edge = await page.evaluate(async ({ source, cases, monitorSource }) => {
             const inputs = await Promise.all(["/compiler", "/bundle"].map(async path =>
                 (await fetch(path)).arrayBuffer()));
@@ -121,7 +112,5 @@ export async function verifyManagedDemo(stageName) {
             }
         }
         console.log(JSON.stringify(result));
-    } finally {
-        await browser.close();
-    }
+    });
 }
