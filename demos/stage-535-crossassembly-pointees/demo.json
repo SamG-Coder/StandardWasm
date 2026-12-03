@@ -1,0 +1,1 @@
+{"runner":"demos/stage-535-crossassembly-pointees/verify.mjs","index":{"expected":"Pass P/Invoke pointers to value types defined in another assembly (WinForms' RECT from System.Private.Windows.Core, CoreLib's Guid), measured through the bundle, matching the x86 CLR against the real ole32, user32 and kernel32."}}

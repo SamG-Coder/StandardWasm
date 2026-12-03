@@ -1023,9 +1023,8 @@ namespace PortableCompiler
                         if (location.Length != 0) { location[0] = owner; location[1] = source; }
                         { methodFailure = status; goto MethodFailed; }
                     }
+                    // Decision 0105 and #528: the Array helpers, Array.Resize, Array.Copy, then pointer span fills.
                     CoreLibCallLowering.LowerArrayCalls(coreLibCalls);
-                    ArrayCopyElements.Lower(bundle, image, layout, heaps, records, catchRegion);
-                    CoreLibCallLowering.LowerPointerSpans(coreLibCalls);
                     // Decision 0111: 1 + the record of a fresh-string pin whose evaluation stack was rewritten.
                     int freshStringPin = 0;
                     // Decision 0105: proved alias-free pins of primitive arrays.
@@ -1217,8 +1216,9 @@ namespace PortableCompiler
                             contexts, arities, offsets, signatures, objects, functions, pointers, location, natives, nativeBase);
                         if (functions < 0)
                             { methodFailure = functions; goto MethodFailed; }
-                        // Decision 0105: a resized field must be a plain class field of the array type.
-                        int resized = ArrayResizeField.Validate(records, objects, frameCells, inlineLocations);
+                        // Decisions 0105 and 0191: a resized location must be a plain class field,
+                        // static global or Wasm local of a supported array type.
+                        int resized = ArrayResizeField.Validate(records, objects, frame, frameCells, inlineLocations);
                         if (resized >= 0)
                         {
                             if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = resized; }
@@ -1694,7 +1694,7 @@ namespace PortableCompiler
                             capacity += Utf16MemoryWasm.ConstructionCapacity;
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
-                            kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.PinScopedValue ||
+                            kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
                             kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
@@ -1720,6 +1720,7 @@ namespace PortableCompiler
                             }
                             int allocationBytes = kind == BranchIl.PinString ? Utf16MemoryWasm.PinCapacity :
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
+                                kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
                             if (kind == BranchIl.PinScopedValue)
                             {
@@ -2150,7 +2151,8 @@ namespace PortableCompiler
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
                             kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
-                        if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
+                        if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
+                            kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||

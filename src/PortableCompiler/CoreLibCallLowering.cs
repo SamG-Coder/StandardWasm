@@ -21,7 +21,7 @@ namespace PortableCompiler
         internal const int IsaFold = 1, WideMultiplyDivide = 2, PlatformThrows = 3, UnsafeCall = 4, VolatileCall = 5,
             Simd = 6, ArrayCloneCall = 7, Tuples = 8, ArraySort = 9, ArrayBinarySearchCall = 10, ArrayFill = 11,
             ArrayResize = 12, PointerFill = 13, FreshMoves = 14, ByteViews = 15, StringAllocation = 16,
-            CopyBlock = 17, AsciiCase = 18;
+            CopyBlock = 17, AsciiCase = 18, ArrayCopyCall = 19;
 
         // Right after decoding: feature-query folding first, then the call-shape rewrites.
         private static readonly int[] Decoded =
@@ -30,11 +30,10 @@ namespace PortableCompiler
             VolatileCall, Simd, ArrayCloneCall, 0, Tuples, 0,
         };
 
-        // After FlatInlineArrays: the generic Array helpers, then Array.Resize over a field.
-        private static readonly int[] ArrayCalls = { ArraySort, ArrayBinarySearchCall, ArrayFill, 0, ArrayResize, 0 };
-
-        // After ArrayCopyElements.
-        private static readonly int[] PointerSpans = { PointerFill, 0 };
+        // After FlatInlineArrays: the generic Array helpers, Array.Resize over a field, static or local,
+        // Array.Copy between proven primitive arrays, then the Span<T>(void*, int) fills.
+        private static readonly int[] ArrayCalls =
+            { ArraySort, ArrayBinarySearchCall, ArrayFill, 0, ArrayResize, 0, ArrayCopyCall, 0, PointerFill, 0 };
 
         // After the CoreLib string-body lowerings.
         private static readonly int[] FreshStrings = { FreshMoves, 0, ByteViews, 0 };
@@ -44,7 +43,6 @@ namespace PortableCompiler
 
         internal static void LowerDecoded(CoreLibCallScan scan) => Run(scan, Decoded);
         internal static void LowerArrayCalls(CoreLibCallScan scan) => Run(scan, ArrayCalls);
-        internal static void LowerPointerSpans(CoreLibCallScan scan) => Run(scan, PointerSpans);
         internal static void LowerFreshStrings(CoreLibCallScan scan) => Run(scan, FreshStrings);
         internal static void LowerRemainingCalls(CoreLibCallScan scan) => Run(scan, RemainingCalls);
 
@@ -100,6 +98,7 @@ namespace PortableCompiler
                 case ArrayBinarySearchCall: ArrayBinarySearch.Visit(scan, slot); break;
                 case ArrayFill: ArrayFillPrimitive.Visit(scan, slot); break;
                 case ArrayResize: ArrayResizeField.Visit(scan, slot); break;
+                case ArrayCopyCall: ArrayCopyElements.Visit(scan, slot); break;
                 case PointerFill: PointerSpanFill.Visit(scan, slot); break;
                 case FreshMoves: FreshStringMoves.Visit(scan, slot); break;
                 case ByteViews: StringByteViews.Visit(scan, slot); break;

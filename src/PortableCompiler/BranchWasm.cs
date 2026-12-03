@@ -20,6 +20,9 @@ namespace PortableCompiler
             int classes = frameShape[4];
             bool stringScratch = (frameShape[5] & 1) != 0;
             bool scopedPinScratch = (frameShape[5] & 2) != 0;
+            // Decision 0186: a call with several pinned scalar arguments needs one lend per argument.
+            int scalarPins = scopedPinScratch ? ScopedScalarPinWasm.MaxPins(records) : 0;
+            int scopedPinWidth = scopedPinScratch ? 8 + ScopedScalarPinWasm.ExtraLocalsPerPin * (scalarPins > 1 ? scalarPins - 1 : 0) : 0;
             bool enumScratch = (frameShape[5] & 4) != 0;
             int scopedValuePin = -1;
             if ((frameShape[5] & ScopedValuePins.FrameFlag) != 0)
@@ -79,7 +82,7 @@ namespace PortableCompiler
             }
             int spills = arguments + locals + (hasNull ? 1 : 0);
             int fixedLocals = spills + classes + (stringScratch ? 5 : 0) + (enumScratch ? 2 : 0) +
-                (eventScratch ? 6 : 0) + (scopedPinScratch ? 8 : 0) + (resourceFunction >= 0 ? 7 : 0) + 1 + 2 * exceptionLocals + continuations +
+                (eventScratch ? 6 : 0) + scopedPinWidth + (resourceFunction >= 0 ? 7 : 0) + 1 + 2 * exceptionLocals + continuations +
                 (stackPointer >= 0 ? 1 : 0) + (pins >= 0 ? 1 : 0) + (staticRegion >= 0 ? 1 : 0) + cellCount + (tracksRoots ? 1 : 0) + (failure != null ? 1 : 0);
             if (fixedLocals > MaxLocals || maximum > (MaxLocals - fixedLocals) / spillKinds) return -2;
             int temporaries = spills + spillKinds * maximum;
@@ -93,7 +96,7 @@ namespace PortableCompiler
             var pinScratch = new int[NativeHeapWasm.ScratchCount];
             for (int i = 0; i < 5; i++) pinScratch[i] = eventLocals + i;
             pinScratch[5] = scratch + 3;
-            int resourceLocals = scopedPinLocals + (scopedPinScratch ? 8 : 0);
+            int resourceLocals = scopedPinLocals + scopedPinWidth;
             int pcLocal = resourceLocals + (resourceFunction >= 0 ? 7 : 0);
             int continuationBase = pcLocal + 1 + exceptionLocals;
             // Thrown managed objects (decision 0054) mirror the exnref locals: a scratch
@@ -165,7 +168,8 @@ namespace PortableCompiler
             {
                 code[used++] = 1;
                 used = WasmBinary.ValueType(code, used, Chars);
-                code[used++] = 7; // array offset, extent, native address, and copy/stack scratch
+                // array offset, extent, native address, and copy/stack scratch (plus extra lends)
+                used = WasmBinary.Unsigned(code, used, scopedPinWidth - 1);
                 code[used++] = 0x7f;
             }
             if (resourceFunction >= 0)
@@ -354,7 +358,7 @@ namespace PortableCompiler
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
-                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallUnmanagedIndirect ||
+                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallUnmanagedIndirect ||
                     // #273: the overlap check may call ThrowHelper, which allocates the exception.
                     kind == AsciiChangeCase && (operand & AsciiCaseConversions.InPlace) == 0 ||
                     // Decision 0104: Collect marks from the root stack; finalizers can allocate and collect.
@@ -1350,6 +1354,54 @@ namespace PortableCompiler
                         used = ManagedLocationWasm.TestCharacterAddress(code, used, address);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
+                else if (kind == CallPinnedScalarNative)
+                {
+                    // Decision 0186: each argument whose bit is set in records[slot + 3] is a pinned
+                    // scalar location; the thunk gets a shadow-stack copy of its value (or of its array
+                    // suffix) per argument, published back in reverse order before the result is
+                    // stored. The result waits on the operand stack.
+                    int arity = arities[operand], shape = offsets[operand], first = depth - arity;
+                    int mask = records[slot + 3];
+                    int index = scopedPinLocals + 4, size = scopedPinLocals + 5, pinScratchLocal = scopedPinLocals + 7;
+                    var lend = new int[ScopedScalarPinWasm.ExtraLocalsPerPin];
+                    int pin = 0;
+                    for (int i = 0; i < arity; i++)
+                    {
+                        if ((mask >> i & 1) == 0) continue;
+                        int cell = states[state + first + i];
+                        ScopedScalarPinWasm.PinLocals(scopedPinLocals, pin++, lend);
+                        used = ScopedScalarPinWasm.Prepare(code, used, Spill(spills, maximum, spillFlags, cell, first + i), cell,
+                            Spill(spills, maximum, spillFlags, CellValue(cell), first + i), lend[0], lend[1], lend[2],
+                            index, size, lend[3], pinScratchLocal, stackPointer, stackBase, stackLimit, frameShape[7], projections);
+                    }
+                    pin = 0;
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        if ((mask >> i & 1) != 0)
+                        {
+                            ScopedScalarPinWasm.PinLocals(scopedPinLocals, pin++, lend);
+                            used = Local(code, used, 0x20, lend[2]);
+                            continue;
+                        }
+                        int source = states[state + argument];
+                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
+                    }
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, hostImports + operand);
+                    for (int i = arity - 1; i >= 0; i--)
+                    {
+                        if ((mask >> i & 1) == 0) continue;
+                        int cell = states[state + first + i];
+                        ScopedScalarPinWasm.PinLocals(scopedPinLocals, --pin, lend);
+                        used = ScopedScalarPinWasm.Finish(code, used, Spill(spills, maximum, spillFlags, cell, first + i), cell,
+                            Spill(spills, maximum, spillFlags, CellValue(cell), first + i), lend[0], lend[1], lend[2],
+                            index, lend[3], stackPointer, stackLimit, frameShape[7], projections);
+                    }
+                    int returned = signatures[shape];
+                    if (returned != Void)
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
+                }
                 else if (kind == CallPinnedCharacterNative && records[slot + 3] != 0)
                 {
                     // Decision 0145 thunk mode: an ordinary P/Invoke thunk call. Argument
@@ -1596,11 +1648,15 @@ namespace PortableCompiler
                 }
                 else if (kind == ResizeArrayField)
                 {
-                    int field = operand * Width, aux = records[slot + 3];
-                    int vector = ArrayResizeField.Vector(aux);
-                    used = ArrayResizeField.Emit(code, used, vector, Spill(spills, maximum, spillFlags, vector, top - 1),
-                        Spill(spills, maximum, spillFlags, I32, top), ArrayResizeField.Receiver(aux),
-                        FieldAccess.Owner(records[field + 3]), records[field + 1], Spill(spills, maximum, spillFlags, vector, top));
+                    // Decisions 0105 and 0191: [old T[], size] -> [], storing into the original location.
+                    int address = operand * Width, aux = records[slot + 3];
+                    int shape = ArrayResizeField.Shape(aux), element = ArrayResizeField.Element(aux);
+                    int vector = element != 0 ? PinnedArrays.Vector(element) : states[state + top - 1];
+                    int target = shape == ArrayResizeField.StaticField ? records[address + 1] : ArrayResizeField.Location(aux);
+                    used = ArrayResizeField.Emit(code, used, vector, element, primitiveArrays, frameShape[7],
+                        Spill(spills, maximum, spillFlags, vector, top - 1), Spill(spills, maximum, spillFlags, I32, top),
+                        shape, target, FieldAccess.Owner(records[address + 3]), records[address + 1],
+                        Spill(spills, maximum, spillFlags, vector, top));
                 }
                 else if (kind == FillPrimitiveArray)
                 {

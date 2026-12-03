@@ -226,6 +226,21 @@ export function createWindowPaint(memory, windows, contexts, setError) {
         }
     });
 
+    // Stage 522: UpdateWindow sends WM_PAINT at once, without the queue, to the window and to each of its
+    // visible descendants that needs painting, a window before its children and children top of the
+    // z-order first (recorded: invalidating only a child, UpdateWindow on its parent paints the child and
+    // its own children; on the child, only that subtree).
+    function updateWindow(hwnd) {
+        const visit = window => {
+            const state = states.get(window);
+            if (state && needsPaint(window, state)) windows.dispatchWindowMessage(window, paintMessage, 0, 0);
+            if (!windows.hasWindow(window)) return;
+            for (const child of windows.childWindows(window)) if (windows.isWindowVisible(child)) visit(child);
+        };
+        visit(hwnd);
+    }
+    windows.setWindowUpdater?.(updateWindow);
+
     function invalidateRect(hwnd, rectangle, eraseRequest) {
         hwnd >>>= 0;
         // A null HWND invalidates every desktop window on Windows.

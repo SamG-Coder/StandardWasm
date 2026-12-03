@@ -343,9 +343,9 @@ Bindings after the first idle, while the hook types `Ada`, clicks Apply and clos
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (322, 310, 420 ms). App SHA-256 `4396f631001e4bd5…`.
 
-32 bindings of 32 distinct entries: 24 answered by a browser host, **8 missing**, of which **4** come from the app's type, click and close steps.
+32 bindings of 32 distinct entries: 28 answered by a browser host, **4 missing**, of which **0** come from the app's type, click and close steps.
 
-Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup), `user32!GetDlgItem` (click), `user32!UpdateWindow` (click), `user32!WindowFromPoint` (click), `user32!SetClassLongPtrW` (close).
+Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup).
 
 | # | Entry | Found on Windows | Browser host | Step |
 | ---: | --- | --- | --- | --- |
@@ -364,11 +364,11 @@ Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `ker
 | 13 | `uiautomationcore!UiaRaiseAutomationPropertyChangedEvent` | yes | registry | type |
 | 14 | `user32!IsWindowVisible` | yes | registry | click |
 | 15 | `user32!IsWindowEnabled` | yes | registry | click |
-| 16 | `user32!GetDlgItem` | yes | **missing** | click |
+| 16 | `user32!GetDlgItem` | yes | registry | click |
 | 17 | `user32!GetCapture` | yes | registry | click |
 | 18 | `user32!SetCapture` | yes | registry | click |
-| 19 | `user32!UpdateWindow` | yes | **missing** | click |
-| 20 | `user32!WindowFromPoint` | yes | **missing** | click |
+| 19 | `user32!UpdateWindow` | yes | registry | click |
+| 20 | `user32!WindowFromPoint` | yes | registry | click |
 | 21 | `user32!ReleaseCapture` | yes | registry | click |
 | 22 | `user32!DestroyIcon` | yes | registry | close |
 | 23 | `user32!DestroyWindow` | yes | registry | close |
@@ -380,7 +380,7 @@ Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `ker
 | 29 | `ole32!OleUninitialize` | yes | registry | close |
 | 30 | `kernel32!CloseHandle` | yes | registry | close |
 | 31 | `advapi32!EventUnregister` | yes | registry | close |
-| 32 | `user32!SetClassLongPtrW` | yes | **missing** | close |
+| 32 | `user32!SetClassLongPtrW` | yes | win32 | close |
 
 ## Interaction · win-x86
 
@@ -388,9 +388,9 @@ Bindings after the first idle, while the hook types `Ada`, clicks Apply and clos
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (403, 353, 370 ms). App SHA-256 `8b538358a8e17849…`.
 
-31 bindings of 31 distinct entries: 24 answered by a browser host, **7 missing**, of which **3** come from the app's type, click and close steps.
+31 bindings of 31 distinct entries: 27 answered by a browser host, **4 missing**, of which **0** come from the app's type, click and close steps.
 
-Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup), `user32!GetDlgItem` (click), `user32!UpdateWindow` (click), `user32!WindowFromPoint` (click).
+Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup).
 
 | # | Entry | Found on Windows | Browser host | Step |
 | ---: | --- | --- | --- | --- |
@@ -408,11 +408,11 @@ Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `ker
 | 12 | `uiautomationcore!UiaRaiseAutomationPropertyChangedEvent` | yes | registry | type |
 | 13 | `user32!IsWindowVisible` | yes | registry | click |
 | 14 | `user32!IsWindowEnabled` | yes | registry | click |
-| 15 | `user32!GetDlgItem` | yes | **missing** | click |
+| 15 | `user32!GetDlgItem` | yes | registry | click |
 | 16 | `user32!GetCapture` | yes | registry | click |
 | 17 | `user32!SetCapture` | yes | registry | click |
-| 18 | `user32!UpdateWindow` | yes | **missing** | click |
-| 19 | `user32!WindowFromPoint` | yes | **missing** | click |
+| 18 | `user32!UpdateWindow` | yes | registry | click |
+| 19 | `user32!WindowFromPoint` | yes | registry | click |
 | 20 | `user32!ReleaseCapture` | yes | registry | click |
 | 21 | `user32!DestroyIcon` | yes | registry | close |
 | 22 | `user32!DestroyWindow` | yes | registry | close |

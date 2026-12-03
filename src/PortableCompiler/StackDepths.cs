@@ -851,6 +851,20 @@ namespace PortableCompiler
                 stack[position] = Native;
                 return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
             }
+            if (kind == CallPinnedScalarNative)
+            {
+                // Decision 0186: each argument whose bit is set in extra is a pinned scalar cell; the
+                // thunk receives a native address of its value (int*, long* or nint*).
+                int count = arities[operand], first = depth - count;
+                if (extra == 0 || first < 0 || count > 31 || extra >> count != 0) return -2;
+                for (int i = 0; i < count; i++)
+                {
+                    if ((extra >> i & 1) == 0) continue;
+                    if (!ScopedCharacterPins.IsScalarCell(stack[first + i])) return -2;
+                    stack[first + i] = Native;
+                }
+                return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
+            }
             if (kind == CallDynamicNative || kind == CallPinnedCharacterNative)
             {
                 if (depth < 3 || !IsNativeInteger(stack[depth - 1]) || stack[depth - 3] != I32) return -2;
@@ -1079,7 +1093,9 @@ namespace PortableCompiler
                 return arity == 2 || Match(stack, depth, PointerSpanFill.ValueType(operand)) ? depth - arity : -2;
             }
             if (kind == ResizeArrayField)
-                return Match(stack, depth, I32) && Match(stack, depth - 1, ArrayResizeField.Vector(extra)) ? depth - 2 : -2;
+                return depth >= 2 && Match(stack, depth, I32) &&
+                    (ArrayResizeField.Element(extra) != 0 ? Match(stack, depth - 1, PinnedArrays.Vector(ArrayResizeField.Element(extra))) :
+                        ArrayResizeField.Vector(objects, extra, stack[depth - 2]) != 0) ? depth - 2 : -2;
             if (kind == FillPrimitiveArray)
             {
                 int arity = ArrayFillPrimitive.Arity(operand);
