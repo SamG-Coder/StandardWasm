@@ -2928,7 +2928,7 @@ namespace PortableCompiler
                     }
                     else if (type != String && type != Ints && type != Longs && type != Singles && type != Doubles &&
                         (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
-                        ObjectLayouts.ArrayElement(objects, type) != 0)) return -2;
+                        ObjectLayouts.ArrayElement(objects, type) != 0 && !IsSealedReferenceVector(objects, type))) return -2;
                     records[slot + 1] = type;
                     continue;
                 }
@@ -5352,6 +5352,22 @@ namespace PortableCompiler
                 type = element;
             }
             return type;
+        }
+
+        // Decision 0195: castclass/isinst T[] for a sealed reference class T (string included). Array
+        // covariance (ECMA-335 I.8.7.1) admits U[] only for U assignable to T, and a sealed class has no
+        // subclass, so T[] itself is the only non-null match. Every T[] in the module is the one registered
+        // T[] vector, so an exact heap test is the CLR's answer. Delegates, interfaces, value types and
+        // nested arrays have other representations or covariance rules and stay diagnosed.
+        private static bool IsSealedReferenceVector(int[] objects, int type)
+        {
+            int element = ObjectLayouts.ArrayElementKey(objects, type);
+            if (element == String) return true;
+            return element >= ObjectLayouts.FirstClass && element - ObjectLayouts.FirstClass < objects[0] &&
+                ObjectLayouts.IsSealed(objects, element) && !ObjectLayouts.IsInterface(objects, element) &&
+                !ObjectLayouts.IsValueType(objects, element) && !ObjectLayouts.IsEnumKey(element) &&
+                ObjectLayouts.ArrayElement(objects, element) == 0 && !DelegateShapes.IsKey(element) &&
+                element != ObjectLayouts.EventHandlerReference && element != ObjectLayouts.DelegateReference;
         }
 
         // A managed address consumed by ldobj or stobj (for example `this = new S(...)`, #271)
