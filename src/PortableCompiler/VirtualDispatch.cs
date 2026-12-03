@@ -9,7 +9,7 @@ namespace PortableCompiler
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
             Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
-            DescriptorText = 12, SiteWidth = 13;
+            DescriptorText = 12, EnumGuard = 13, SiteWidth = 14;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
 
         private readonly byte[] known = new byte[MaxClasses];
@@ -178,16 +178,20 @@ namespace PortableCompiler
                 if (receiver == ObjectReference)
                 {
                     CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
-                    // Decision 0196: with a boxed enum in reach the whole site traps (an enum box must not
-                    // reach a primitive box arm). With only a host-object receiver (EventArgs, a delegate,
-                    // Module, Assembly) the root Object fallback is dropped: allocated classes still bind
-                    // their cases, and any other receiver reaches the site's trap.
+                    // Decision 0196: a boxed enum in reach is a located trap. Lane C2 (#329): the trap is
+                    // limited to enum receivers. An enum box must reach neither a primitive box arm (those
+                    // compare the box's element tag exactly, and an enum tag is never a primitive element)
+                    // nor the root Object arm, which would print the integer instead of the CLR's enum name.
+                    // EnumGuard puts a test for enum boxes ahead of the root arm; every other receiver keeps
+                    // its own case. With a host-object receiver (EventArgs, a delegate, Module, Assembly)
+                    // the root Object fallback is dropped: allocated classes still bind their cases, and
+                    // any other receiver reaches the site's trap.
                     bool rootTrapped = false;
                     if (unsupportedRootReceiver || enumBoxes)
                     {
                         if (!TrapSite(bundle, site)) return -2;
-                        if (enumBoxes) continue;
-                        rootTrapped = true;
+                        if (enumBoxes) sites[site + EnumGuard] = 1;
+                        rootTrapped = unsupportedRootReceiver;
                     }
                     if (!rootTrapped && sites[site + RootTarget] == 0)
                     {
@@ -209,15 +213,18 @@ namespace PortableCompiler
                 }
                 if (enumBoxes)
                 {
-                    // A boxed enum is not a boxed copy of its backing integer.
-                    // An unsupported slot gets a located diagnostic before any
-                    // primitive or root Object fallback can be selected.
+                    // A boxed enum is not a boxed copy of its backing integer, and an interface slot that
+                    // enums implement (IConvertible, IFormattable, ISpanFormattable, IComparable) has no
+                    // enum body here: it is a located -2. In trapping mode only enum receivers trap. No arm
+                    // of an interface site accepts an enum box: box arms compare the element tag exactly,
+                    // and class arms test class layouts. So an enum box falls through to the site's trap,
+                    // while primitives, strings and classes keep their cases.
                     int implements = BoxedEnums.Implements(bundle, objects, sites[site + Declared]);
-                    if (implements != 0)
+                    if (implements < 0) return implements;
+                    if (implements > 0)
                     {
                         CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
-                        if (implements > 0 && TrapSite(bundle, site)) continue;
-                        return implements < 0 ? implements : -2;
+                        if (!TrapSite(bundle, site)) return -2;
                     }
                 }
                 for (int index = sites[site + Scanned]; index < allocationsCount; index++)
@@ -337,6 +344,10 @@ namespace PortableCompiler
         private static int VariantPosition(BundleImages bundle, int from, int to, int[] objects)
         {
             if (from == to) return 1;
+            // Lane C2 (#329): an array argument flows into an Object parameter (IdentityComparer, an
+            // IEqualityComparer<object>, serving an IEqualityComparer<int[]> receiver). Every array is a Wasm GC
+            // array, a subtype of eqref, which is how Object is represented, so the call is accepted unchanged.
+            if (to == ObjectReference && BundleConstraints.IsArray(objects, from)) return 1;
             if (!IsVariantReference(from, objects) || !IsVariantReference(to, objects)) return 0;
             return BundleConstraints.ReferenceConverts(bundle, objects, from, to, 0);
         }
@@ -463,6 +474,16 @@ namespace PortableCompiler
                 bodyOffsets[function] = length;
                 if (code.Length - length < 3) return -3;
                 code[length++] = 0; // no additional locals
+                // Lane C2 (#329): an enum box reaches the site's trap before any arm, the root arm included.
+                // Only a trapped site sets EnumGuard, so its ordinal is never 0.
+                if (sites[site + EnumGuard] != 0)
+                {
+                    int enumLayout = PrimitiveBoxing.FindLayout(objects);
+                    if (enumLayout == 0) return -1; // an enum box always registers the primitive box layout
+                    if (code.Length - length < 48) return -3;
+                    length = VirtualDispatchWasm.EnumGuard(code, length, enumLayout,
+                        trapOrdinals[site / SiteWidth], trapGlobal);
+                }
                 if (sites[site + DescriptorText] != 0)
                 {
                     // A descriptor is never a class instance, so this arm and the class arms are disjoint.

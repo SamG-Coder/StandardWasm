@@ -16,7 +16,7 @@ internal sealed record Verdict(int Status, MethodId? Site, int Offset, double Mi
 internal sealed record TrapSite(MethodId Method, MethodId? Site, int Offset, string Message);
 
 /// <summary>Decision 0180: a trapping whole-program build: the module (or the stop), and its traps.</summary>
-internal sealed record TrapBuild(int Status, byte[]? Module, Verdict Stop, List<TrapSite> Traps, double Milliseconds);
+internal sealed record TrapBuild(int Status, byte[]? Module, Verdict Stop, List<TrapSite> Traps, double Milliseconds, int Capacity);
 
 /// <summary>
 /// Runs the same portable compiler sources that the self-hosted Wasm module is
@@ -94,7 +94,7 @@ internal sealed class CompilerVerdicts
     }
 
     /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>
-    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false)
+    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false, int startCapacity = 0)
     {
         var entries = new byte[8 + RunName.Length];
         BitConverter.GetBytes(method.Row).CopyTo(entries, 0);
@@ -105,7 +105,14 @@ internal sealed class CompilerVerdicts
         int[] warnings = CompilerExports.CreateTrapWarnings(65536);
         var messages = new byte[64 << 20];
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        int capacity = 4 << 20, status;
+        // The compiler's workspaces scale with the output buffer (about 40 bytes per output byte:
+        // int[output.Length] signature, frame and virtual-type tables, the globals table, dispatch),
+        // so a 256 MB retry asks for over 10 GB. A -3 retry also repeats every demand pass. Discovery
+        // mode reaches far more methods than a plain trapping build (its last pass outgrew 64 MB on
+        // WinForms), so it starts at 128 MB, about 5 GB of workspace, and stops there.
+        // startCapacity: the output size a previous run of this entry reached (traps.json "capacity"), so a
+        // rerun does not repeat every demand pass in -3 retries.
+        int capacity = collectStops ? 128 << 20 : Math.Min(Math.Max(4 << 20, startCapacity), 256 << 20), status;
         byte[] output;
         while (true)
         {
@@ -113,7 +120,7 @@ internal sealed class CompilerVerdicts
             status = collectStops
                 ? CompilerExports.CompileBundleCollectingStops(bundle, entries, output, location, warnings, messages)
                 : CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
-            if (status != -3 || capacity >= 256 << 20) break;
+            if (status != -3 || capacity >= (collectStops ? 128 << 20 : 256 << 20)) break;
             capacity *= 4;
         }
         clock.Stop();
@@ -133,7 +140,7 @@ internal sealed class CompilerVerdicts
                 warnings[b + 4], message));
         }
         var stop = new Verdict(status, status > 0 ? null : Map(location[0], Math.Max(location[1], 0)), location[2], clock.Elapsed.TotalMilliseconds);
-        return new TrapBuild(status, status > 0 ? output[..status] : null, stop, traps, clock.Elapsed.TotalMilliseconds);
+        return new TrapBuild(status, status > 0 ? output[..status] : null, stop, traps, clock.Elapsed.TotalMilliseconds, capacity);
     }
 
     /// <summary>

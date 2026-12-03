@@ -130,6 +130,15 @@ namespace PortableCompiler
             return 0;
         }
 
+        // Decision 0158: the pc of the BorrowNativeValue (ldloca) whose consuming call is at `pc`; -1 when none.
+        internal static int BorrowConsumedAt(int[] records, int pc)
+        {
+            for (int at = 0; at + BranchIl.Width < records.Length; at += BranchIl.Width)
+                if (records[at] == BranchIl.BorrowNativeValue && records[at + BranchIl.Width + 1] - 1 == pc)
+                    return at / BranchIl.Width;
+            return -1;
+        }
+
         internal static bool ScopedCall(int[] records, int at, int[] calls)
         {
             int next = records[at + 2];

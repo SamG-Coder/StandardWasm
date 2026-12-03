@@ -188,6 +188,12 @@ namespace PortableCompiler
         internal const int SpanClear = 700;
         // Span<T>.Fill(T) on a writable primitive span, [view, I32 value] -> []; operand 3 is the span type (SpanFillWasm).
         internal const int SpanFill = 702;
+        // Decision 0211: Span<T> of a value type over T[] (.ctor(!0[]) or op_Implicit), [array] -> [span];
+        // operand 1 is the ValueSpan type, operand 3 the destination local + 1 (or 0 to push).
+        internal const int ValueArrayAsSpan = 703;
+        // Decision 0211: `stackalloc T[n]` consumed only by Span<T>(void*, int), [I32 n] -> [span]: a fresh cell
+        // vector of n elements; operand 1 is the ValueSpan type.
+        internal const int StackValueSpan = 704;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
