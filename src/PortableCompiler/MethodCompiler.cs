@@ -3561,7 +3561,10 @@ namespace PortableCompiler
                             type = BundleLayouts.RegisterValue(bundle, image, layout, heaps, owner, fieldOwner, objects);
                         if (type < 0) return type;
                         int fieldIndex = ObjectLayouts.FieldOrdinal(objects, type, field);
-                        if (fieldIndex < 0) return fieldIndex == -2 ? -2 : -1; // -2: an unrepresented explicit member
+                        // The field's own row names fieldOwner, so the IL is valid: a field the layout does
+                        // not represent (FieldOrdinal -1, as for ProbabilisticMapState._slowContainsValuesPtr)
+                        // or an unrepresented explicit member (-2) is unsupported, not malformed (#401).
+                        if (fieldIndex < 0) return -2;
                         if (initializesField && !ValueOperands.IsWritableInteriorField(image, layout, heaps, field,
                             initializesConstructorField && frame[0] == type)) return -2;
                         records[slot + 1] = fieldIndex;
