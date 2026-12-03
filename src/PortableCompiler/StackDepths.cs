@@ -201,6 +201,13 @@ namespace PortableCompiler
                 if (next < 0)
                 {
                     int field = records[slot + 3];
+                    // CoreLib's own String fields (`stfld String::_firstChar` after FastAllocateString in
+                    // String.CreateFromChar) are valid IL on a string receiver. System.String is not a class
+                    // layout, so an access that no string lowering claimed is unsupported (-2), not malformed.
+                    // Writable _firstChar support itself is #502 (lane B).
+                    int fieldReceiver = kind == SetField ? depth - 2 : depth - 1;
+                    if ((kind == GetField || kind == SetField || kind == FieldAddress) && fieldReceiver >= 0 &&
+                        stack[fieldReceiver] == String) return -2;
                     if (depth > 0 && stack[depth - 1] == PeLibrary.RuntimeTypeMetadata.Type &&
                         FieldAccess.Storage(field) >= FirstClass &&
                         (kind == UpdateValue || kind == UpdateConstructorField ||
