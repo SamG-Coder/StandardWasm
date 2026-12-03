@@ -15,9 +15,9 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
     {
         string name = run.Method.Name;
         int row = run.Method.MetadataToken & 0xffffff;
-        int offset = name == nameof(Probe.MixedAddress) ? 6 :
-            name == nameof(Probe.BooleanAddress) ? 4 :
-            name == nameof(Probe.ShortAddress) ? 2 : -1;
+        // BooleanAddress and ShortAddress compile since #418 (exact-width frame slots for narrow
+        // locals) and are compared with the CLR; BooleanAddress was expected to be -1 before.
+        int offset = name == nameof(Probe.MixedAddress) ? 6 : -1;
         return new
         {
             name,
@@ -26,7 +26,7 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
             memory = offset < 0,
             rejection = offset < 0 ? null : new
             {
-                status = name == nameof(Probe.BooleanAddress) ? -1 : -2,
+                status = -2,
                 location = new[] { 0, row, offset }
             }
         };
