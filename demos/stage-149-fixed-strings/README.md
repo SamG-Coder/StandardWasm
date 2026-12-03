@@ -37,7 +37,7 @@ The strings are:
 - a leading NUL
 - 300 code units built at run time
 
-Fixing `&array[0]` remains a located diagnostic. Fixing a `char[]` compiles since decision 0105's
+Fixing `&array[0]` remains a located diagnostic, at the pinned `stloc` since decision 0194 gave `ldelema char` a managed cell. Fixing a `char[]` compiles since decision 0105's
 copy-based array pins, so `PinnedArray` now runs against the CLR for every selection: a null array, an
 empty one (both pin to null), and arrays whose elements it reads and writes through the pointer and
 reads back after the fixed block (#374). The design and its

@@ -1,0 +1,8 @@
+{
+  "runner": "demos/stage-598-pointer-returns/verify.mjs",
+  "index": {
+    "title": "Pointers returned as byrefs",
+    "command": "npm run demo -- stage-598-pointer-returns",
+    "expected": "A method that returns a native address as a managed byref (`ref *p`, CoreLib's `Overlapped.GCHandleRef`) is a located unsupported -2 instead of a malformed -1; a byref to a managed location matches the x86 CLR in Edge"
+  }
+}

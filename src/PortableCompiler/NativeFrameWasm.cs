@@ -10,24 +10,27 @@ namespace PortableCompiler
     {
         internal const int Capacity = StackAllocationWasm.Capacity + 32;
 
-        // Positive Native marks a four-byte word slot and I64 an eight-byte one (#342). A narrow
+        // Positive Native marks a four-byte word slot and I64 an eight-byte one (#342). F32 and F64
+        // (swarm G1, #329) mark four- and eight-byte IEEE slots, as `GdipGetFontHeight(font, g, &height)`
+        // needs for a float local; a NaN payload round-trips because f32/f64 load and store are bit-exact. A narrow
         // storage code (NarrowStorage, 256..260) marks a one- or two-byte slot for a bool, char,
         // (s)byte or (u)short local (#401). A negative value is the negated blittable layout plan
         // index. Managed cells use vector IDs (below 256), so no marker collides with them.
-        internal static bool IsCell(int storage) => storage == Native || storage == I64 || IsNarrow(storage) || storage < 0;
+        internal static bool IsCell(int storage) => IsWord(storage) || storage < 0;
 
         // A scalar slot read or written as one memory word.
-        internal static bool IsWord(int storage) => storage == Native || storage == I64 || IsNarrow(storage);
+        internal static bool IsWord(int storage) => storage == Native || storage == I64 || storage == F32 || storage == F64 ||
+            IsNarrow(storage);
 
-        internal static int WordSize(int storage) => storage == I64 ? 8 :
+        internal static int WordSize(int storage) => storage == I64 || storage == F64 ? 8 :
             storage == Signed8 || storage == Unsigned8 ? 1 : IsNarrow(storage) ? 2 : 4;
 
         // ldind for the slot: narrow slots extend as the CLI does when it loads the local.
-        private static int LoadOpcode(int cell) => cell == I64 ? 0x4c : cell == Signed8 ? 0x46 : cell == Unsigned8 ? 0x47 :
+        private static int LoadOpcode(int cell) => cell == I64 ? 0x4c : cell == F32 ? 0x4e : cell == F64 ? 0x4f : cell == Signed8 ? 0x46 : cell == Unsigned8 ? 0x47 :
             cell == Signed16 ? 0x48 : cell == Unsigned16 || cell == Character ? 0x49 : 0x4d;
 
         // stind for the slot: a narrow store keeps only the low bytes, as stloc truncates.
-        private static int StoreOpcode(int cell) => cell == I64 ? 0x55 : cell == Signed8 || cell == Unsigned8 ? 0x52 :
+        private static int StoreOpcode(int cell) => cell == I64 ? 0x55 : cell == F32 ? 0x56 : cell == F64 ? 0x57 : cell == Signed8 || cell == Unsigned8 ? 0x52 :
             IsNarrow(cell) ? 0x53 : 0xdf;
 
         internal static int BindAddresses(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int methodCount,
@@ -43,6 +46,10 @@ namespace PortableCompiler
                 int local = records[at + 1], type = frame[local];
                 if (cells[local] != 0) continue;
                 int element = local >= parameters ? localElements[local - parameters] : 0;
+                // Decision 0165 (#448): an enum local has its underlying integer's frame type. Declared as a value type
+                // (0x11), an I32 one is an int32/uint32 enum, never a Boolean, so `&imageType` passed to
+                // GDI+'s GdipGetImageType gets the same four-byte cell as an int.
+                if (type == I32 && element == 0x11) element = 8;
                 // Native and explicit int32/uint32 use the same four-byte cell.
                 // An I32 evaluation value alone could also come from a Boolean.
                 // #317: an I32 parameter is int32, uint32 or bool (narrow types keep their own
@@ -51,6 +58,9 @@ namespace PortableCompiler
                 if (type == Native || type == I32 && (local < parameters || element == 8 || element == 9)) cells[local] = Native;
                 // #342: int64/uint64 (an I64 value is never a Boolean) use an eight-byte word.
                 else if (type == I64) cells[local] = I64;
+                // Swarm G1 (#329): a float or double local or parameter is a four- or eight-byte IEEE slot.
+                // InitializeSlots copies a parameter's value in, as it does for integer words.
+                else if (type == F32 || type == F64) cells[local] = type;
                 // #401: a char, (s)byte or (u)short local or parameter has a narrow frame type, the
                 // slot's exact width and signedness (InitializeSlots copies a parameter in). A bool
                 // local has an I32 frame type; its declared element gives the one-byte width.
@@ -69,7 +79,7 @@ namespace PortableCompiler
                     if (local < parameters && !NativeAggregates.IsFlat(plans.Plans, plan)) return At(location, at, -2);
                     cells[local] = -plan;
                 }
-                // #317: any other `&param` (a float, or a reference) has no native cell yet.
+                // #317: any other `&param` (a reference) has no native cell yet.
                 else if (local < parameters && !scopedCall) return At(location, at, -2);
             }
             for (int at = 0; at < records.Length; at += BranchIl.Width)
@@ -98,7 +108,8 @@ namespace PortableCompiler
                     if (cells[records[at + 1]] < 0 && at + BranchIl.Width < records.Length)
                     {
                         int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
-                        if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1]))
+                        if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1],
+                            ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1])))
                         {
                             records[at] = BranchIl.BorrowNativeValue;
                             records[at + 3] = frame[records[at + 1]];
@@ -267,8 +278,10 @@ namespace PortableCompiler
         // - the call is in no handler, and every clause protecting it either never resumes this frame
         //   with the local in use: all records naming the local lie in that try range, the handler
         //   never names it, and nothing re-enters the try from after it.
+        // readsOnly: the callee provably never writes the lent value (ScopedNativeReceivers.ReadsOnly), so
+        // a throw from it leaves no partial write and the exception-region rule below does not apply.
         private static bool BorrowIsExact(byte[] image, int[] layout, int[] heaps, int methodCount,
-            int[] records, int[] clauses, int at, int call, int local)
+            int[] records, int[] clauses, int at, int call, int local, bool readsOnly)
         {
             int callPc = call / BranchIl.Width;
             for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
@@ -284,6 +297,7 @@ namespace PortableCompiler
                 if (kind == BranchIl.LoadFrameLocation && records[slot + 3] == Native && records[slot + 1] == local &&
                     slot < call && !StoresField(image, layout, heaps, methodCount, records, slot, clauses)) return false;
             }
+            if (readsOnly) return true;
             for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
             {
                 if (ExceptionClauses.InHandler(clauses, clause, callPc)) return false;
@@ -352,7 +366,7 @@ namespace PortableCompiler
             return initialized ? Local(code, Const(code, used, 0), 0x21, scratch) : used;
         }
 
-        // ldind.i for a four-byte word, ldind.i8 for an eight-byte one.
+        // ldind.i for a four-byte word, ldind.i8 for an eight-byte one, ldind.r4/r8 for a float slot.
         internal static int LoadWord(byte[] code, int used, int address, int cell) =>
             LinearMemoryWasm.Load(code, Local(code, used, 0x20, address), LoadOpcode(cell));
 
@@ -365,11 +379,15 @@ namespace PortableCompiler
             return NativeAggregates.Store(code, used, plans, objects, plan, address, 0, spilled, spills, maximum, spillFlags, depth);
         }
 
-        // stind.i for a four-byte word, stind.i8 for an eight-byte one.
+        // stind.i for a four-byte word, stind.i8 for an eight-byte one, stind.r4/r8 for a float slot.
         internal static int StoreWord(byte[] code, int used, int address, int source, int sourceType, int cell)
         {
             used = Local(code, used, 0x20, address);
             used = LoadOperand(code, used, source, sourceType, cell == I64 ? I64 : Native);
+            // The CLI's F type stores into either float width; the ordinary local path keeps exact widths,
+            // so these conversions only guard a mixed source.
+            if (cell == F32 && sourceType == F64) code[used++] = 0xb6; // f32.demote_f64
+            else if (cell == F64 && sourceType == F32) code[used++] = 0xbb; // f64.promote_f32
             return LinearMemoryWasm.Store(code, used, StoreOpcode(cell));
         }
     }

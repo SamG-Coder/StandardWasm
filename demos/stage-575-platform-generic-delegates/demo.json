@@ -1,0 +1,1 @@
+{"runner": "demos/stage-575-platform-generic-delegates/verify.mjs", "index": {"expected": "Bind and invoke `Predicate<T>`, `Comparison<T>`, `EventHandler<T>` (field-like events too) and `Action<object, EventArgs>`, with contravariant and covariant targets, matching the x86 CLR in Edge"}}

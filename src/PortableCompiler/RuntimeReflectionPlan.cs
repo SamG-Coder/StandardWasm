@@ -33,6 +33,7 @@ namespace PortableCompiler
             operation == BranchIl.RuntimeTypeCode ? TypeCodeFixups : TypeValueKindFixups;
         internal readonly RuntimeGenericArguments GenericArguments = new RuntimeGenericArguments();
         internal readonly RuntimeGenericDefinitions GenericDefinitions = new RuntimeGenericDefinitions();
+        internal readonly RuntimeEnumUnderlyingTypes EnumUnderlyingTypes = new RuntimeEnumUnderlyingTypes();
         internal readonly int[] HeapFixups = new int[1];
         internal readonly int[] RuntimeTypeCastFixups = new int[1];
         internal readonly RuntimeGenericTypes GenericTypes = new RuntimeGenericTypes();
