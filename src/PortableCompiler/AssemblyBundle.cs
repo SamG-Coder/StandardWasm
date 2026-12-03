@@ -152,6 +152,19 @@ namespace PortableCompiler
             return 0;
         }
 
+        // The caller's own closed class layout (its generic context, or its non-generic TypeDef) must be
+        // the field's declaring layout (a generic class reading its own protected field through a
+        // TypeSpec MemberRef) or inherit it. A nested class of a derived type, an unregistered caller,
+        // or a value-type caller is not proved, so family access stays -2 there.
+        private static bool CallerDerivesFrom(int[] objects, int owner, int callerType, int context, int declaring)
+        {
+            int callerLayout = context >= ObjectLayouts.FirstClass && ObjectLayouts.AssemblyOf(objects, context) == owner &&
+                ObjectLayouts.TypeDef(objects, context) == callerType ? context :
+                ObjectLayouts.Find(objects, owner, callerType, new int[0]);
+            return callerLayout >= ObjectLayouts.FirstClass && !ObjectLayouts.IsValueType(objects, callerLayout) &&
+                (callerLayout == declaring || ObjectLayouts.Inherits(objects, callerLayout, declaring));
+        }
+
         internal static int ResolveField(BundleImages bundle, byte[] caller,
             int[] layout, int[] heaps, int owner, int member, bool write, bool staticField, int[] objects, int[] globals, int[] field, int context, int callerType, int[] methodArguments = null, bool constructorFieldWrite = false,
             bool callerInitializer = false)
@@ -191,6 +204,8 @@ namespace PortableCompiler
             if (table < 0) return table;
             var definition = new int[3];
             int row = 0, flags = 0;
+            int byRefField = 0;
+            bool requiresFamily = false;
             for (int candidate = range[0]; candidate < range[1]; candidate++)
             {
                 AssemblyReferences.ReadField(target, targetLayout, table, candidate, definition);
@@ -199,6 +214,9 @@ namespace PortableCompiler
                 int match = BundleSignatures.Match(bundle, caller, layout, heaps, owner, reference[5],
                     target, targetLayout, targetHeaps, matched, definition[2], true, objects, type);
                 if (match < 0) return match;
+                // A `ref T` field (ReadOnlySpan<T>._reference, a C# 11 ref field) exists but has no
+                // representation, so signatures cannot be compared: that is unsupported, not missing.
+                if (match == 0 && BundleSignatures.IsByRefField(target, targetHeaps, definition[2])) byRefField = candidate;
                 if (match == 0) continue;
                 // Closed parents in the caller's assembly follow the same rule
                 // as methods: assembly members and private members of the
@@ -219,11 +237,28 @@ namespace PortableCompiler
                     matched == owner && declaringType == callerType;
                 bool initializesStatic = staticField && callerInitializer && type == context &&
                     matched == owner && declaringType == callerType;
-                if (((flags & 0x10) != 0) != staticField || (access != 6 && !local) ||
+                // Family (`protected`, 4), FamORAssem (`protected internal`, 5) and, within its own
+                // assembly, FamANDAssem (`private protected`, 2) instance fields are accessible to a
+                // class derived from the declaring type (ECMA-335 II.10.4.6, e.g. SafeHandle.handle
+                // read by a SafeHandle subclass). Derivation is checked once the declaring layout is
+                // known, below.
+                bool familyField = !staticField && !local &&
+                    (access == 4 || access == 5 || access == 2 && matched == owner);
+                if (((flags & 0x10) != 0) != staticField || (access != 6 && !local && !familyField) ||
                     (write && (flags & 0x20) != 0 && !initializesReceiver && !initializesStatic)) return -2;
                 if (initializesStatic) write = false;
                 if (row != 0) return -5;
                 row = candidate;
+                requiresFamily = familyField;
+            }
+            if (row == 0 && byRefField != 0)
+            {
+                bundle.ByRefFieldCaller = owner;
+                bundle.ByRefFieldMember = member;
+                bundle.ByRefFieldOwner = matched;
+                bundle.ByRefFieldType = declaringType;
+                bundle.ByRefFieldRow = byRefField;
+                return -2;
             }
             if (row == 0) return -6;
             if (staticField)
@@ -236,6 +271,7 @@ namespace PortableCompiler
             if (type == -2)
                 type = BundleLayouts.RegisterValue(bundle, target, targetLayout, targetHeaps, matched, declaringType, objects);
             if (type < 0) return type;
+            if (requiresFamily && !CallerDerivesFrom(objects, owner, callerType, context, type)) return -2;
             int index = ObjectLayouts.FieldOrdinal(objects, type, row);
             // #401: the field matched by name and signature in its declaring type, so the IL is valid.
             // A field the closed layout does not represent (FieldOrdinal -1, as for

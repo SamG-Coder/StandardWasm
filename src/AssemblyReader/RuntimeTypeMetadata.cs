@@ -58,7 +58,8 @@ namespace PeLibrary
         internal const int GenericKind = 1, GenericDefinition = 2, GenericArguments = 3, EnumKind = 4, ValueKind = 5,
             GenericDefinitionKind = 6, // #315: Type.IsGenericTypeDefinition
             TypeCodeKind = 7, // #315: static Type.GetTypeCode(Type)
-            EnumUnderlyingKind = 8; // Decision 0188: Type.GetEnumUnderlyingType()
+            EnumUnderlyingKind = 8, // Decision 0188: Type.GetEnumUnderlyingType()
+            AssignableFromKind = 9; // Decision 0188: Type.IsAssignableFrom(Type)
 
         internal static bool IsValueKindCandidate(int flags) => (flags & 0x2857) == 0x0806;
 
@@ -82,6 +83,7 @@ namespace PeLibrary
                     MatchesAscii(image, heaps, name, "get_IsEnum") ? EnumKind : 0;
             else operation = MatchesAscii(image, heaps, name, "GetGenericTypeDefinition") ? GenericDefinition :
                 MatchesAscii(image, heaps, name, "GetEnumUnderlyingType") ? EnumUnderlyingKind :
+                MatchesAscii(image, heaps, name, "IsAssignableFrom") ? AssignableFromKind :
                 MatchesAscii(image, heaps, name, "GetGenericArguments") ? GenericArguments : 0;
             if (operation == 0) return 0;
             var counts = new int[45];
@@ -101,6 +103,13 @@ namespace PeLibrary
                     !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, code >> 2, "System", "TypeCode")) return 0;
                 return SignatureReader.ReadClass(image, cursor, staticEnd) == declaring << 2 && cursor[0] == staticEnd
                     ? operation : 0;
+            }
+            if (operation == AssignableFromKind)
+            {
+                // instance bool IsAssignableFrom(class System.Type)
+                int relationEnd = SignatureReader.ReadInstance(image, heaps, blob, 1, cursor);
+                return relationEnd >= 0 && SignatureReader.TakeElement(image, cursor, relationEnd, SignatureReader.Boolean) &&
+                    SignatureReader.ReadClass(image, cursor, relationEnd) == declaring << 2 && cursor[0] == relationEnd ? operation : 0;
             }
             int end = SignatureReader.ReadInstance(image, heaps, blob, 0, cursor);
             if (end < 0) return 0;

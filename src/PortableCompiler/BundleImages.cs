@@ -18,6 +18,10 @@ namespace PortableCompiler
         internal int SelfBaseOwner = -1, SelfBaseRow, SelfBaseArity, SelfPlaceholder, SelfPlaceholders;
         internal int[] SelfBaseIdentity; // Base definition (owner, row) and arguments, placeholder included.
         internal readonly RuntimeTypeFields TypeFields = new RuntimeTypeFields();
+        // Stage 620: the latest field reference refused because its field is a byref field (`ref T`):
+        // the referencing bundle index and MemberRef row, and the field's assembly, declaring TypeDef
+        // and Field row. A trap message names the field only when its site is exactly that access.
+        internal int ByRefFieldCaller = -1, ByRefFieldMember, ByRefFieldOwner, ByRefFieldType, ByRefFieldRow;
         internal int ArrayCopyProfile; // Lazily bound to the linked CoreLib.
         internal int Vector128Layout; // Lazily proved against the chosen CoreLib image.
         // Issue #299 (deferred missing assemblies): a reference-typed field whose class lives in
