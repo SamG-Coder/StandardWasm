@@ -178,6 +178,28 @@ namespace PortableCompiler
             return used;
         }
 
+        // Four adjacent little-endian bytes (Unsafe.ReadUnaligned<uint>(ref byte)).
+        internal static int ReadStaticUInt32(byte[] code, int used, int location)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                used = AccessElement(code, used, location, Bytes);
+                if (i != 0)
+                {
+                    used = Const(code, used, i);
+                    code[used++] = 0x6a;
+                }
+                used = Gc(code, used, 0x0d, Bytes); // array.get_u
+                if (i != 0)
+                {
+                    used = Const(code, used, 8 * i);
+                    code[used++] = 0x74; // i32.shl
+                    code[used++] = 0x72; // i32.or
+                }
+            }
+            return used;
+        }
+
         internal static int ReadStaticUInt16(byte[] code, int used, int location)
         {
             // Wasm is little-endian. Read two adjacent bytes at any alignment

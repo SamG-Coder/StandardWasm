@@ -368,10 +368,14 @@ namespace PortableCompiler
                     return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && ArrayIndex(stack, depth)
                         ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
-                return source == location && IsNativeInteger(stack[depth - 1]) ? depth - 1 : -2;
+                // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32.
+                return source == location && (IsNativeInteger(stack[depth - 1]) ||
+                    kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
             if (kind == ReadStaticUInt16)
                 return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, I32) : -2;
+            if (kind == StringByteView)
+                return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
             if (kind == LoadString || kind == LoadNativeMessage) return Push(stack, allocated, depth, String);
             if (kind == LoadTypeToken) return Push(stack, allocated, depth, PeLibrary.RuntimeTypeMetadata.Handle);
             if (kind == LoadMonoCurrentThread) return Push(stack, allocated, depth, operand);
