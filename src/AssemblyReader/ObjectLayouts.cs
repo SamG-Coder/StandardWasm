@@ -21,6 +21,8 @@ namespace PeLibrary
         private const int ValueShape = 0x40000000, NullableShape = 0x20000000, InlineArrayShape = 0x10000000, ByRefLikeShape = 0x08000000;
         private const int ArrayEnumerableShape = 0x04000000;
         private const int ArrayListShape = 0x02000000;
+        // CoreLib's System.EventArgs class layout (#329, swarm G4). ECMA-335 reserves this TypeDef flag bit.
+        private const int EventArgsBaseShape = 0x01000000;
         internal const int ExplicitSlotWidth = 8;
         private const int FieldStorageBits = 16, FieldStorageMask = (1 << FieldStorageBits) - 1;
         private const int EnumHead = 3, EnumKeyBase = 0x100000;
@@ -681,6 +683,22 @@ namespace PeLibrary
             for (int depth = 0; type >= FirstClass && type - FirstClass < registry[0] && depth < MaxTypeDepth; depth++)
             {
                 if (DescriptorKind(registry, type) == kind) return true;
+                type = Parent(registry, type);
+            }
+            return false;
+        }
+
+        internal static void MarkEventArgsBase(int[] registry, int type) =>
+            registry[Slot(type) + ShapeFlags] |= EventArgsBaseShape;
+
+        // Whether `type` is a class layout deriving from CoreLib's System.EventArgs. Such a class is an ordinary
+        // layout: a value typed EventArgs is the compiler-owned EventArgsReference (its own final Wasm heap,
+        // decision 0092), so the subclass can't stand in for it (#329, swarm G4).
+        internal static bool DerivesFromEventArgs(int[] registry, int type)
+        {
+            for (int depth = 0; type >= FirstClass && type - FirstClass < registry[0] && depth < MaxTypeDepth; depth++)
+            {
+                if ((registry[Slot(type) + ShapeFlags] & EventArgsBaseShape) != 0) return true;
                 type = Parent(registry, type);
             }
             return false;

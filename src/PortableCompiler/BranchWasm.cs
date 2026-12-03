@@ -1323,8 +1323,11 @@ namespace PortableCompiler
                     // With the same result type, the callee already normalizes its return value.
                     // An initializer must observe its callee's failure, so it never tail-calls.
                     // Decision 0106: pins copied back or released at ret also keep the frame (a tail call
-                    // would skip that cleanup).
+                    // would skip that cleanup). A value constructor's Wasm result is its receiver, not its IL
+                    // void, so a trailing void call there (WinForms' SuspendLayoutScope..ctor ending in
+                    // `_control?.SuspendLayout()`) is an ordinary call: return_call would not validate.
                     if (kind == Call && tracked == 0 && catchRegion.Length == 0 && guard < 0 && stackPointer < 0 && first == 0 && returned == result &&
+                        !valueConstructor &&
                         arrayPins == null && scopedValuePin < 0 && pins < 0 && !borrows &&
                         next < depths.Length && records[next * Width] == Return)
                     {

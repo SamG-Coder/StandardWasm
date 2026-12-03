@@ -12,7 +12,7 @@ foreach (string name in new[] { "netstandard", "System.Runtime", "System.Runtime
     files.Add(Path.Combine(runtimeDirectory, name + ".dll"));
 Type rows = Assembly.LoadFrom(fixture).GetType("CrossAssemblyPointeesFixture.Cases", throwOnError: true)!;
 var cases = new List<object>();
-foreach (string name in new[] { "GuidPointer", "RectPointer", "CounterPointer" })
+foreach (string name in new[] { "GuidPointer", "RectPointer", "CounterPointer", "LocalPointeeWithForeignField", "FunctionPointerFieldFrame" })
 {
     MethodInfo local = typeof(Cases).GetMethod(name)!;
     cases.Add(new { name, row = rows.GetMethod(name)!.MetadataToken & 0xffffff, expected = local.Invoke(null, null)!.ToString() });
