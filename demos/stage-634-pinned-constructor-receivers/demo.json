@@ -1,0 +1,1 @@
+{"runner":"demos/stage-634-pinned-constructor-receivers/verify.mjs","index":{"expected":"A value constructor pinning its own receiver, as CoreLib's TIME_ZONE_INFORMATION..ctor does, is a located -2 that traps instead of ending the build as malformed; a field-by-field copy matches the x86 CLR"}}

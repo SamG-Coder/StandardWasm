@@ -1005,6 +1005,10 @@ namespace PortableCompiler
                 // `fixed (T* p = &byrefParameter)` stores a managed byref into a pinned local; pinning
                 // a general managed location needs native-backed byrefs, like the call case.
                 if (Assignable(source, frame[operand], objects)) return depth - 1;
+                // A value constructor's own receiver (ldarg.0, ConstructorAddress) stored to a byref local, as
+                // CoreLib's TIME_ZONE_INFORMATION..ctor pins it (`fixed (TIME_ZONE_INFORMATION* to = &this)`): valid
+                // IL, but the receiver has no addressable representation, so it is a located -2, not malformed.
+                if (source == ConstructorAddress) return -2;
                 return PointerByrefMix(source, frame[operand]) ? -2 : -1;
             }
             if (kind == CheckedConversion)
