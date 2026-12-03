@@ -1,0 +1,1 @@
+{"runner": "demos/stage-576-descriptor-tostring/verify.mjs", "index": {"expected": "Dispatch `Object.ToString` on widened `System.Type` values (`Exception.GetClassName`) to the descriptor display text, matching the x86 CLR in Edge"}}
