@@ -160,6 +160,10 @@ namespace PortableCompiler
                     // compiler descriptor cannot be sent to an upstream body.
                     if (next < 0 && depth >= arity && PeLibrary.RuntimeTypeMetadata.IsReference(stack[depth - arity]))
                         return -2;
+                    // A string receiver of an interface method it implements (`constrained. T callvirt
+                    // IEquatable<T>::Equals` with T = string, as in GenericEqualityComparer<string>) is valid
+                    // IL. System.String is not a class layout, so interface dispatch on it is unsupported (-2), not malformed.
+                    if (next < 0 && depth >= arity && stack[depth - arity] == String) return -2;
                     if (next < 0 && depth >= arity)
                     {
                         for (int argument = 1; argument < arity; argument++)

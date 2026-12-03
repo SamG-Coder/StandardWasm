@@ -61,7 +61,9 @@ namespace PortableCompiler
         }
 
         // constrained. int32|uint32 callvirt IComparable<T>::CompareTo(T), e.g. CoreLib's
-        // ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)length).
+        // ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)length), or
+        // IEquatable<T>::Equals(T), e.g. GenericEqualityComparer<int>.Equals behind Dictionary<int, V> (#329).
+        // Both bind to the primitive's own direct method on the receiver address (ECMA-335 III.2.1).
         internal static int ResolveConstrainedScalar32Compare(BundleImages bundle, int[] objects, int declared,
             int owner, int declaration, int[] target, int element)
         {
@@ -77,16 +79,19 @@ namespace PortableCompiler
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
             if (first < 0) return -1;
             int declaring = TypeDef(objects, declared);
-            if (!PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ||
-                !NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "IComparable`1") ||
-                Owner(image, heaps, layout, declaration, false) != declaring ||
-                !MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, declaration, 3), "CompareTo"))
+            uint name = (uint)MethodDefinitions.ReadColumn(image, layout, declaration, 3);
+            bool compare = NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "IComparable`1") &&
+                MatchesAscii(image, heaps, name, "CompareTo");
+            bool equals = !compare && NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "IEquatable`1") &&
+                MatchesAscii(image, heaps, name, "Equals");
+            if (!PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) || !compare && !equals ||
+                Owner(image, heaps, layout, declaration, false) != declaring)
                 return -2;
 
             var cursor = new int[1];
             int end = SignatureReader.ReadInstance(image, heaps,
                 MethodDefinitions.ReadColumn(image, layout, declaration, 4), 1, cursor);
-            if (end < 0 || !SignatureReader.TakeElement(image, cursor, end, SignatureReader.Int32) ||
+            if (end < 0 || !SignatureReader.TakeElement(image, cursor, end, compare ? SignatureReader.Int32 : SignatureReader.Boolean) ||
                 !SignatureReader.TakeElement(image, cursor, end, 0x13) || // VAR 0
                 CompressedUnsigned(image, cursor[0], end, cursor) != 0 || cursor[0] != end) return -2;
 
