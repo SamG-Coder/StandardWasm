@@ -72,7 +72,9 @@ const native = moduleIndex > 0 ? dirname(resolve(process.argv[moduleIndex + 1]))
 if (moduleIndex < 0) {
     run("dotnet", ["build", join(root, "demos/stage-117-winforms-census/Census"), "-c", "Release"]);
     run("dotnet", [join(root, "demos/stage-117-winforms-census/Census/bin/Release/net10.0/Census.dll"),
-        join(publish, appName + ".dll"), desktop.desktop, desktop.shared, join(output, "census"), "--trap-entry", native]);
+        join(publish, appName + ".dll"), desktop.desktop, desktop.shared, join(output, "census"), "--trap-entry", native,
+        // --names: a Wasm name section, so a stack trace in the report names the generated functions.
+        ...(process.argv.includes("--names") ? ["--function-names"] : [])]);
 }
 const nativeReport = JSON.parse(readFileSync(join(native, "traps.json"), "utf8"));
 const nativeTraps = nativeReport.traps.map((trap, index) => ({ ordinal: index + 1, method: trap.method, site: trap.site,

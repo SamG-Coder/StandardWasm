@@ -33,6 +33,9 @@ self.addEventListener("message", async ({ data }) => {
             { displayCapabilities, onWinEvent, present, traps, prebuilt, progress }) });
     } catch (error) {
         // A thrown non-Error (a WebAssembly.Exception) has no message; always send text.
-        self.postMessage({ error: error?.message || String(error) });
+        // A host error (a RangeError stack overflow, for example) keeps its stack's first lines, which
+        // name the generated functions when the module has a name section.
+        const stack = error?.stack ? "\n" + error.stack.split("\n").slice(1, 41).join("\n") : "";
+        self.postMessage({ error: (error?.message || String(error)) + stack });
     }
 });
