@@ -200,6 +200,35 @@ namespace PortableCompiler
             return Count;
         }
 
+        // Decision 0196: records a trap for a runtime type descriptor whose Type.FullName the type-name table
+        // cannot format (a closed generic type, decision 0110). literals[start, end) holds its UTF-16 display
+        // name. Reported with method row 0 and site (owner, -1 - descriptor, -1). Returns the trap's ordinal, or 0
+        // when not trapping.
+        internal int AddNameTrap(int owner, int descriptor, byte[] literals, int start, int end)
+        {
+            if (!Trapping) return 0;
+            Reserve();
+            int begin = UnitCount;
+            Text("StandardWasm cannot format the FullName of the closed generic type '");
+            for (int at = start; at + 1 < end; at += 2)
+            {
+                int unit = literals[at] | literals[at + 1] << 8;
+                Append(unit < 0x20 || unit >= 0x7f ? '?' : unit);
+            }
+            Text("' (StandardWasm status -2). Type.FullName on it fails.");
+            Owners[Count] = owner;
+            Rows[Count] = 0;
+            NameStart[Count] = begin;
+            NameLength[Count] = UnitCount - begin;
+            Traps[Count] = true;
+            SiteTraps[Count] = true;
+            Sites[3 * Count] = owner;
+            Sites[3 * Count + 1] = -1 - descriptor;
+            Sites[3 * Count + 2] = -1;
+            Count++;
+            return Count;
+        }
+
         // Appends `'Namespace.Type' (Assembly, TypeDef 0x02xxxxxx)`.
         private bool TypeName(BundleImages bundle, int owner, int typeRow)
         {

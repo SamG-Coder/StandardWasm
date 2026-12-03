@@ -12,9 +12,12 @@ namespace PortableCompiler
         internal const int Display = 0, Simple = 1, Namespace = 2, FullName = 3;
         private const int CacheOwner = int.MaxValue - 1;
 
+        // traps (decision 0196, trapping mode): a closed generic type's FullName gets its own trapping case
+        // instead of ending the build. Null in strict mode, where it stays -2.
         internal static int Write(BundleImages bundle, byte[] code, int used, int[] objects,
-            int[] globals, byte[] literals, int[] literalSize, int form)
+            int[] globals, byte[] literals, int[] literalSize, int form, MissingAssemblyStubs traps = null)
         {
+            int trapGlobal = -1;
             if (code.Length - used < 3) return -3;
             code[used++] = 0; // no locals besides the descriptor parameter
             int descriptors = globals[0];
@@ -28,7 +31,29 @@ namespace PortableCompiler
                 int end = form == Namespace ? AppendNamespace(bundle, objects, module, row, literals, start, 0) :
                     AppendIdentity(bundle, objects, module, row, literals, start, 0, form == Simple);
                 if (end < 0) return end;
-                if (form == FullName && HasGenericArguments(literals, start, end)) return -2;
+                if (form == FullName && HasGenericArguments(literals, start, end))
+                {
+                    int ordinal = traps == null ? 0 : traps.AddNameTrap(module, index, literals, start, end);
+                    if (ordinal == 0) return -2;
+                    // Decision 0196: this descriptor's case names its trap in "\0trapMethod" and traps. The other
+                    // descriptors keep their names. The display text is not kept as a literal.
+                    if (trapGlobal < 0)
+                    {
+                        trapGlobal = StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, SignatureTypes.I32);
+                        if (trapGlobal < 0) return trapGlobal;
+                    }
+                    if (code.Length - used < 40) return -3;
+                    used = Local(code, used, 0x20, 0);
+                    used = Global(code, used, 0x23, index);
+                    code[used++] = 0xd3; // ref.eq with the canonical descriptor
+                    code[used++] = 0x04;
+                    code[used++] = 0x40;
+                    used = Const(code, used, ordinal);
+                    used = Global(code, used, 0x24, trapGlobal);
+                    code[used++] = 0x00; // unreachable
+                    code[used++] = 0x0b;
+                    continue;
+                }
                 if (code.Length - used < 76) return -3;
                 used = Local(code, used, 0x20, 0);
                 used = Global(code, used, 0x23, index);

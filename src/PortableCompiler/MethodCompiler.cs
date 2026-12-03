@@ -2352,7 +2352,8 @@ namespace PortableCompiler
                 arities[functions] = 1;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
-                length = RuntimeTypeNames.Write(bundle, moduleCode, length, objects, globals, literals, literalSize, nameForm);
+                length = RuntimeTypeNames.Write(bundle, moduleCode, length, objects, globals, literals, literalSize, nameForm,
+                    stubs.Trapping ? stubs : null);
                 if (length == -2 && nameForm == RuntimeTypeNames.FullName)
                     CompileLocation.Set(location, reflection.FullNameRead[0], reflection.FullNameRead[1], reflection.FullNameRead[2]);
                 if (length < 0) return length;
