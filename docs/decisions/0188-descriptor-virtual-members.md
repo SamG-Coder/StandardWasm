@@ -1,6 +1,6 @@
 # 0188 · Reflection virtual members on runtime descriptors
 
-Status: proposed in #329 by Claude (swarm G4). Builds on decisions 0053, 0059 and 0110, and on #315's descriptor predicates (`IsGenericTypeDefinition`, `GetTypeCode`). Lane B owns 0110 and is asked to review.
+Status: proposed in #329 by Claude (swarm G4). The first member, `GetEnumUnderlyingType`, is implemented in Stage 577 (record kind 760, `RuntimeEnumUnderlyingTypes`). Its non-enum path calls CoreLib's own `RuntimeType.ThrowMustBeEnum`, so the exception is the CLR's own, not synthesized. Builds on decisions 0053, 0059 and 0110, and on #315's descriptor predicates (`IsGenericTypeDefinition`, `GetTypeCode`). Lane B owns 0110 and is asked to review.
 
 ## Problem
 

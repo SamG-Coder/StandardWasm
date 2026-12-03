@@ -57,7 +57,8 @@ namespace PeLibrary
 
         internal const int GenericKind = 1, GenericDefinition = 2, GenericArguments = 3, EnumKind = 4, ValueKind = 5,
             GenericDefinitionKind = 6, // #315: Type.IsGenericTypeDefinition
-            TypeCodeKind = 7; // #315: static Type.GetTypeCode(Type)
+            TypeCodeKind = 7, // #315: static Type.GetTypeCode(Type)
+            EnumUnderlyingKind = 8; // Decision 0188: Type.GetEnumUnderlyingType()
 
         internal static bool IsValueKindCandidate(int flags) => (flags & 0x2857) == 0x0806;
 
@@ -80,6 +81,7 @@ namespace PeLibrary
                     MatchesAscii(image, heaps, name, "get_IsGenericTypeDefinition") ? GenericDefinitionKind :
                     MatchesAscii(image, heaps, name, "get_IsEnum") ? EnumKind : 0;
             else operation = MatchesAscii(image, heaps, name, "GetGenericTypeDefinition") ? GenericDefinition :
+                MatchesAscii(image, heaps, name, "GetEnumUnderlyingType") ? EnumUnderlyingKind :
                 MatchesAscii(image, heaps, name, "GetGenericArguments") ? GenericArguments : 0;
             if (operation == 0) return 0;
             var counts = new int[45];
