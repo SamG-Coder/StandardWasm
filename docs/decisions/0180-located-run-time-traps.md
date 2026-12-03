@@ -39,6 +39,12 @@ When the located site is in another method, for example a callee whose layout or
 
 **Granularity.** Traps are keyed by method definition. Every instantiation of a trapped generic method traps, including one that might compile on its own. That still fails explicitly, never silently.
 
+## CoreLib Unsafe placeholders
+
+CoreLib's `System.Runtime.CompilerServices.Unsafe` members are JIT intrinsics. Their IL bodies are placeholders the JIT never runs: `newobj PlatformNotSupportedException::.ctor(); throw`, in some cases after an `ldtoken; call; callvirt; pop` prelude. `UnsafeCalls` lowers the calls it understands. In trapping mode, any other call that reaches a placeholder compiles it as a located -2 at its `newobj` (`UnsafePlaceholders`), so it becomes a trap. It no longer throws a PlatformNotSupportedException that callers might catch as a feature probe.
+
+Strict mode keeps compiling the placeholder. A call under a dead `sizeof(T)` guard, such as in `SpanHelpers.Reverse<T>`, must not fail the build.
+
 ## Recovery inside one pass
 
 A whole-program pass over the WinForms reference app takes minutes natively (205 s to its first stop). So the trap is not found by restarting the pass per trap, as decision 0080 does for missing assemblies. Instead, `CompileProgramPass` handles it in place:

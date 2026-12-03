@@ -14,12 +14,13 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 // parent's message log and printed pixels (<stage>/oracle.json; STANDARDWASM_RECORD_ORACLE=1
 // re-records). Edge compiles the same DLL and replays each stage's operations through the Stage 74
 // host, whose system classes are host window procedures.
-export async function runControlStage(stageName, summary) {
+// fixtureName is the fixture assembly's name (Stage 520 runs its own ChildPainting fixture).
+export async function runControlStage(stageName, summary, { fixtureName = "Controls" } = {}) {
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });
 const runtime = wasm32Runtime();
-const { oracle, fixture } = recordedOracle(stage, "Controls", runtime, [join(stage, "operations.json")]);
+const { oracle, fixture } = recordedOracle(stage, fixtureName, runtime, [join(stage, "operations.json")]);
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts/StandardWasm.Compiler.wasm");
 const compiler = readFileSync(compilerPath);
 const companions = ["System.Private.CoreLib", "System.Runtime", "System.Runtime.InteropServices", "netstandard"]

@@ -237,7 +237,10 @@ namespace PortableCompiler
                 type = BundleLayouts.RegisterValue(bundle, target, targetLayout, targetHeaps, matched, declaringType, objects);
             if (type < 0) return type;
             int index = ObjectLayouts.FieldOrdinal(objects, type, row);
-            if (index < 0) return index;
+            // #401: the field matched by name and signature in its declaring type, so the IL is valid.
+            // A field the closed layout does not represent (FieldOrdinal -1, as for
+            // ProbabilisticWithAsciiCharSearchValues<T>._map) is unsupported (-2), not malformed.
+            if (index < 0) return index == -1 ? -2 : index;
             field[0] = index;
             // The receiver layout and value type come from the same owning DLL.
             field[1] = FieldAccess.Encode(type, ObjectLayouts.FieldType(objects, type, row));

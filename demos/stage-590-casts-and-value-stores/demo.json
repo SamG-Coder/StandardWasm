@@ -1,1 +1,1 @@
-{"runner":"demos/stage-590-casts-and-value-stores/verify.mjs"}
+{"runner":"demos/stage-590-casts-and-value-stores/verify.mjs","index":{"expected":"Replace a struct constructor's receiver with `this = value`, write and read `char`/`ushort` array elements through `ref`, and cast to a closed generic class, matching the x86 CLR in Edge, with a located -2 for a cast to `System.Array` (decision 0194)"}}
