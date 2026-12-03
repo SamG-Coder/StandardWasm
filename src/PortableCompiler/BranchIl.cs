@@ -202,6 +202,11 @@ namespace PortableCompiler
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
         internal const int CallPinnedScalarNative = 740;
+        // Lane C2 records are 780-799 (#329).
+        // Decision 0186 (struct amendment): a P/Invoke thunk call (operand: function) whose argument
+        // records[slot + 3] & 31 is a pinned value cell of a blittable struct; records[slot + 3] >> 5 is
+        // the struct's native aggregate plan. The thunk receives the address of a shadow-stack copy.
+        internal const int CallPinnedValueNative = 780;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

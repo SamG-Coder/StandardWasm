@@ -24,12 +24,14 @@ namespace PortableCompiler
 
         internal static int Emit(byte[] code, int used, int vector, int source, int sourceIndex,
             int destination, int destinationIndex, int length, bool aggregate, bool indicesFirst, bool tracksRoots,
-            int cursor, int direction, int snapshot)
+            int cursor, int direction, int snapshot, bool argumentsFirst = false)
         {
             used = CheckNull(code, used, source);
             used = CheckNull(code, used, destination);
             used = CheckNonNegative(code, used, length);
-            bool precheck = aggregate && indicesFirst;
+            // Buffer.BlockCopy (argumentsFirst) rejects every negative argument with
+            // ArgumentOutOfRangeException before it checks either range (ArgumentException).
+            bool precheck = argumentsFirst || aggregate && indicesFirst;
             if (precheck)
             {
                 used = CheckNonNegative(code, used, sourceIndex);

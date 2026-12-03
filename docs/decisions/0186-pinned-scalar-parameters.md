@@ -84,6 +84,67 @@ before the result is stored and before any managed IL resumes:
 -2. Pinned `bool&`, `byte&`, `char&` (lane B, #502), enum and struct byrefs, and pins of
 `ldloca`/`ldflda` sources are separate shapes.
 
+## Amendment: blittable struct cells (lane C2, #329, Stage 660)
+
+LibraryImport stubs and CsWin32's friendly overloads pin `ref`, `in` and `out` struct parameters the
+same way: `fixed (MSG* p = &msg) return __PInvoke(p, ...)` (`Interop.User32.GetMessageW`,
+`PInvokeCore.GetClientRect`, `PInvoke.GetCursorPos`). The locals signature holds `valuetype T& pinned`
+for a blittable `T` (decision 0073's native layout). It was already typed as a native pointer, so
+storing a managed value cell into it was a located -2. The WinForms discovery list (#232) shows 24
+such stops in C2's sites alone.
+
+**Rule.** The pin is lowered by the thunk-mode match above, unchanged, with three differences:
+
+- **The location:** the pinned local is stored from a value cell (`ValueLocation(T)`), and `T` has a
+  native aggregate plan (Stage 145). Otherwise the store keeps its -2.
+- **One value pin per call:** it never joins a call that another pin already rewrote. A second pin of
+  the same call keeps its -2.
+- **The call becomes `CallPinnedValueNative`** (record 780, lane C2's block 780-799). Its extra slot
+  holds the pinned position (bits 0-4) and the plan (bits 5 and up).
+
+`ScopedValuePinWasm.Lend` reads the cell's snapshot, through `ValueFieldProjections` for a projected
+field. It stores the snapshot into a shadow-stack block of `sizeof(T)` bytes with `NativeAggregates`.
+After the host call returns, `Publish` loads the block back into a new snapshot and writes it to the
+cell. That happens before the thunk's result is stored and before any managed IL resumes, even when
+the result reports failure. A null cell passes the null address and lends nothing.
+
+**Why exactly one `T` is exact.** A `ref T` parameter names one variable of type `T` (ECMA-334,
+reference parameters). C# defines pointer access only inside the variable that a `fixed` statement pins, so the
+stub's `T*` reaches exactly `sizeof(T)` bytes. Unlike the scalar case, a value cell records no
+owner and index (decision 0067 stores a cell per element), so a suffix can't be lent. The stub could
+not rely on one either: it receives one variable, not an array. CsWin32 gives array parameters
+`Span<T>` overloads, as in `MapWindowPoints(HWND, HWND, Span<POINT>)`, never `ref T`. Exception exits,
+managed writes between the pin and the call, and the shadow-stack bound behave as for scalars.
+
+**CsWin32's `SetLastError = true` wrapper.** CsWin32 routes such a function through a managed wrapper
+around a local extern function, and the friendly overload's pin calls that wrapper, not the P/Invoke:
+
+```csharp
+Marshal.SetLastSystemError(0);
+BOOL __retVal = LocalExternFunction(hWnd, lpRect);
+Marshal.SetLastPInvokeError(Marshal.GetLastSystemError());
+return __retVal;
+```
+
+Thunk mode accepts this wrapper as the call (`ScopedValuePins.ForwardingLeaf`, which Stage 295's
+`AdjustWindowRectEx` match already used). Its body must be exactly this sequence. It must pass every
+argument once, in order, to a static PreserveSig PinvokeImpl method of the same declaring type and
+signature. The wrapper touches only the thread's last-error state, so a lend around the wrapper's
+call is a lend around exactly the leaf's host call. This applies to all three pin kinds (character,
+scalar and struct).
+
+Still -2:
+
+- the pointer kept on the evaluation stack across other statements. Roslyn does this when the pointer
+  is the call's first argument and statements come between the pin and the call;
+- pins of `ldloca`/`ldflda` sources.
+
+**Closed generic pins (Stage 661).** A `!!N& pinned` local of a closed generic method takes the kind of
+its primitive argument. `char` is the decision 0145 character pin, so the decision 0112 read-only span
+pin applies (`Number.TryStringToNumber`). `int`, `uint`, `long`, `ulong` and `nint` are the scalar pin
+above (`SystemParametersInfo<T>`). Any other argument, including `byte` and value types, keeps the
+method-level -2.
+
 ## Evidence
 
 Stage 570 is an ordinary net10.0 library with `[LibraryImport]` declarations of the x86 kernel32

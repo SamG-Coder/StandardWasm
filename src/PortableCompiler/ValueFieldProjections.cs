@@ -23,11 +23,13 @@ namespace PortableCompiler
         }
 
         internal const int Scalar = 1, Reference = 2, Aggregate = 4, ClassScalar = 8, BooleanScalar = 16,
-            WideScalar = 32, ClassWideScalar = 64, ClassBooleanScalar = 128, NativeScalar = 256, ClassNativeScalar = 512;
+            WideScalar = 32, ClassWideScalar = 64, ClassBooleanScalar = 128, NativeScalar = 256, ClassNativeScalar = 512,
+            SingleScalar = 1024, DoubleScalar = 2048; // value-type fields only: class float fields are not projected
 
         internal static int Kind(int location) => location == Int32Location ? Scalar :
             location == BooleanLocation ? BooleanScalar : location == Int64Location ? WideScalar :
             location == NativeIntLocation ? NativeScalar :
+            location == SingleLocation ? SingleScalar : location == DoubleLocation ? DoubleScalar :
             IsReferenceLocation(location) ? Reference : IsValueLocation(location) ? Aggregate : 0;
 
         internal static int DecodeLocation(int[] objects, int encoded) =>

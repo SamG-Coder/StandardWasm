@@ -250,6 +250,16 @@ namespace PortableCompiler
                     if (i < arguments) used = Local(code, used, 0x20, i);
                     else if (vector == Longs) used = WideConst(code, used, 0, 0);
                     else if (vector == Bytes || vector == Chars || vector == Ints || vector == NativeVector) used = Const(code, used, 0);
+                    else if (vector == Singles)
+                    {
+                        code[used++] = 0x43; // f32.const +0
+                        code[used++] = 0; code[used++] = 0; code[used++] = 0; code[used++] = 0;
+                    }
+                    else if (vector == Doubles)
+                    {
+                        code[used++] = 0x44; // f64.const +0
+                        for (int zero = 0; zero < 8; zero++) code[used++] = 0;
+                    }
                     else
                     {
                         code[used++] = 0xd0; // ref.null eq
@@ -358,7 +368,8 @@ namespace PortableCompiler
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
-                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallUnmanagedIndirect ||
+                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallPinnedValueNative ||
+                    kind == CallUnmanagedIndirect ||
                     // #273: the overlap check may call ThrowHelper, which allocates the exception.
                     kind == AsciiChangeCase && (operand & AsciiCaseConversions.InPlace) == 0 ||
                     // Decision 0104: Collect marks from the root stack; finalizers can allocate and collect.
@@ -1411,6 +1422,39 @@ namespace PortableCompiler
                     if (returned != Void)
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
                 }
+                else if (kind == CallPinnedValueNative)
+                {
+                    // Decision 0186 (struct amendment): argument records[slot + 3] & 31 is a pinned value
+                    // cell. The thunk gets a shadow-stack copy of exactly one T, published back to the
+                    // cell before the result (still on the Wasm stack) is stored and before managed IL
+                    // resumes.
+                    int arity = arities[operand], shape = offsets[operand], first = depth - arity;
+                    int position = records[slot + 3] & 31, plan = records[slot + 3] >> 5, pinnedAt = first + position;
+                    int cell = states[state + pinnedAt], value = LocatedValue(cell);
+                    int location = Spill(spills, maximum, spillFlags, cell, pinnedAt);
+                    int address = scopedPinLocals + 3, saved = scopedPinLocals + 6, pinScratchLocal = scopedPinLocals + 7;
+                    used = ScopedValuePinWasm.Lend(code, used, objects, nativePlans, plan, value, location, address, saved,
+                        pinScratchLocal, temporaries, stackPointer, stackBase, stackLimit, spills, maximum, spillFlags, pinnedAt,
+                        projections, frameShape[7]);
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        if (i == position)
+                        {
+                            used = Local(code, used, 0x20, address);
+                            continue;
+                        }
+                        int source = states[state + argument];
+                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
+                    }
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, hostImports + operand);
+                    used = ScopedValuePinWasm.Publish(code, used, nativePlans, plan, value, location, address, saved,
+                        stackPointer, stackLimit, projections, frameShape[7]);
+                    int returned = signatures[shape];
+                    if (returned != Void)
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
+                }
                 else if (kind == CallPinnedCharacterNative && records[slot + 3] != 0)
                 {
                     // Decision 0145 thunk mode: an ordinary P/Invoke thunk call. Argument
@@ -2236,13 +2280,16 @@ namespace PortableCompiler
                     int destination = Spill(spills, maximum, spillFlags, targetType, target);
                     int sourceIndex = operand == 3 ? -1 : Spill(spills, maximum, spillFlags, I32, first + 1);
                     int destinationIndex = operand == 3 ? -1 : Spill(spills, maximum, spillFlags, I32, target + 1);
-                    int vector = ArrayCopyWasm.Vector(objects, sourceType, targetType, (records[slot + 3] & ArrayCopyElements.Exact) != 0);
+                    bool blockCopy = (records[slot + 3] & ArrayCopyMetadata.BlockCopy) != 0;
+                    int vector = blockCopy ? Bytes :
+                        ArrayCopyWasm.Vector(objects, sourceType, targetType, (records[slot + 3] & ArrayCopyElements.Exact) != 0);
                     // The array operands do not use their i32 positions, and the length
                     // does not use its eqref position. These slots are dead after Copy.
                     used = ArrayCopyWasm.Emit(code, used, vector, source, sourceIndex, destination, destinationIndex,
                         Spill(spills, maximum, spillFlags, I32, top), IsValueType(objects, ArrayElement(objects, vector)),
                         (records[slot + 3] & 1) != 0, rootLayout, Spill(spills, maximum, spillFlags, I32, first),
-                        Spill(spills, maximum, spillFlags, I32, target), Spill(spills, maximum, spillFlags, ObjectReference, top));
+                        Spill(spills, maximum, spillFlags, I32, target), Spill(spills, maximum, spillFlags, ObjectReference, top),
+                        argumentsFirst: blockCopy);
                 }
                 else if (kind == SpanRead)
                 {
@@ -2263,7 +2310,7 @@ namespace PortableCompiler
                     int array = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
                     int index = Spill(spills, maximum, spillFlags, states[state + top], top);
                     int resultSpill = Spill(spills, maximum, spillFlags, records[slot + 3] >= FirstClass ? ValueLocation(records[slot + 3]) :
-                        operand == Ints ? Int32Location : operand == Longs ? Int64Location :
+                        operand == Ints ? Int32Location : operand == Longs ? Int64Location : operand == NativeVector ? NativeIntLocation :
                         operand == Bytes ? WritableByteLocation : operand == Chars ? CharacterLocation : ObjectLocation, top - 1);
                     if (records[slot + 3] >= FirstClass)
                     {
@@ -2349,9 +2396,11 @@ namespace PortableCompiler
                         code[used++] = 0x0b;
                     }
                     else if (packed || type == BooleanLocation || type == StaticByteLocation || type == WritableByteLocation ||
-                        type == Int32Location || type == Int64Location || type == NativeIntLocation)
+                        type == Int32Location || type == Int64Location || type == NativeIntLocation ||
+                        type == SingleLocation || type == DoubleLocation)
                     {
-                        int vector = type == NativeIntLocation ? NativeVector :
+                        int vector = type == NativeIntLocation ? NativeVector : type == SingleLocation ? Singles :
+                            type == DoubleLocation ? Doubles :
                             type == Int32Location ? Ints : type == Int64Location ? Longs : packed ? Chars : Bytes;
                         if (packed) used = GuardNull(code, used, address);
                         used = ValueFieldProjectionWasm.Read(code, used, frameShape[7], address, vector, type, projections);
@@ -2385,10 +2434,24 @@ namespace PortableCompiler
                         code[used++] = 0x0b;
                     }
                     else if (IsPacked16Location(type) || type == BooleanLocation || type == WritableByteLocation ||
-                        type == Int32Location || type == Int64Location || type == NativeIntLocation)
+                        type == Int32Location || type == Int64Location || type == NativeIntLocation ||
+                        type == SingleLocation || type == DoubleLocation)
                     {
-                        int vector = type == NativeIntLocation ? NativeVector :
+                        int vector = type == NativeIntLocation ? NativeVector : type == SingleLocation ? Singles :
+                            type == DoubleLocation ? Doubles :
                             type == Int32Location ? Ints : type == Int64Location ? Longs : IsPacked16Location(type) ? Chars : Bytes;
+                        // The CLI's F stack type holds either width; stind.r4 rounds to float32 and stind.r8
+                        // widens exactly, as the linear-memory path below does. The converted value uses this
+                        // depth's slot of the cell's own width, which nothing else holds here.
+                        int width = type == SingleLocation ? F32 : type == DoubleLocation ? F64 : value;
+                        if (width != value)
+                        {
+                            int converted = Spill(spills, maximum, spillFlags, width, top);
+                            used = Local(code, used, 0x20, source);
+                            code[used++] = width == F32 ? (byte)0xb6 : (byte)0xbb; // f32.demote_f64 or f64.promote_f32
+                            used = Local(code, used, 0x21, converted);
+                            source = converted;
+                        }
                         if (IsPacked16Location(type)) used = GuardNull(code, used, address);
                         used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, vector, type, projections);
                     }
