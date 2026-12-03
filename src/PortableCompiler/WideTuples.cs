@@ -25,7 +25,7 @@ namespace PortableCompiler
     //     ArgumentOutOfRangeException; array.Length - index < length -> ArgumentException.
     internal static class WideTuples
     {
-        internal const int Value = 46400, Tuple = 46401, TupleArray = 46402;
+        internal const int Value = 59800, Tuple = 59801, TupleArray = 59802; // decision 0214
         internal const int FromUInt64 = 1, AddValues = 2, MultiplyValues = 3, NewTuple = 4, NewTupleArray = 5,
             StoreElement = 6, ElementItem2 = 7, SortRange = 8;
         internal static int Capacity(int op) => op == SortRange ? 1400 : op == MultiplyValues ? 420 : 160;

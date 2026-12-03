@@ -108,6 +108,20 @@ namespace StringSpans
             return all.Length * 100 + some.Length * 10 + all[3];
         }
 
+        // String.Join's edge cases: nulls count as empty, one value is returned itself, an empty total is
+        // String.Empty, and a char separator.
+        public static int JoinEdges()
+        {
+            string single = "solo";
+            int result = string.Join(", ", new[] { single }) == (object)single ? 1 : 0;
+            result += string.Join(", ", new string[0]) == (object)string.Empty ? 10 : 0;
+            result += string.Join("", new[] { "", null, "" }) == (object)string.Empty ? 100 : 0;
+            string nulls = string.Join("/", new[] { null, "x", null });
+            string chars = string.Join(';', new[] { "ab", "", "c" });
+            string wide = string.Join("é😀", new[] { "1", "2" });
+            return result + nulls.Length * 1000 + chars.Length * 10000 + wide.Length * 100000 + nulls[1] + chars[2] + wide[2];
+        }
+
         // CoreLib's caller: the char overload passes a default ReadOnlySpan<string> to SplitCore.
         public static int SplitRanges()
         {
@@ -120,6 +134,15 @@ namespace StringSpans
                 (int offset, int size) = ranges[i].GetOffsetAndLength(text.Length);
                 hash = unchecked(hash * 31 + offset * 7 + size);
             }
+            return hash;
+        }
+
+        // String.Split(char): SplitInternal collects separator positions in a ValueListBuilder<int> over stackalloc.
+        public static int SplitChar()
+        {
+            string[] parts = "a,bb,,ccc".Split(',');
+            int hash = parts.Length;
+            foreach (string part in parts) hash = unchecked(hash * 31 + part.Length);
             return hash;
         }
 

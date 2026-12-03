@@ -39,6 +39,19 @@ namespace PortableCompiler
                 if (shape < 0) return shape;
                 int count = shape == 0 ? 0 : ArgumentCount(objects, shape);
                 if (code.Length - used < 44 || count > (code.Length - used - 44) / 7) return -3;
+                // Bind every argument before emitting this descriptor's branch. An argument with no runtime
+                // descriptor (a generic over System.Reflection.Assembly in the WinForms build, decision 0214's
+                // milestone) leaves the descriptor without a branch: its GetGenericArguments reaches the
+                // unreachable below, a run-time trap, instead of failing the whole module with -2 at [module].
+                var descriptors = new int[count];
+                bool bound = true;
+                for (int i = 0; i < count && bound; i++)
+                {
+                    descriptors[i] = RuntimeTypeTokens.BindLayout(bundle, objects, Argument(objects, shape, i), globals);
+                    if (descriptors[i] == -2) bound = false;
+                    else if (descriptors[i] < 0) return descriptors[i];
+                }
+                if (!bound) continue;
 
                 used = Local(code, used, 0x20, 0);
                 used = Global(code, used, 0x23, global);
@@ -52,11 +65,7 @@ namespace PortableCompiler
                     // CLR returns a fresh mutable Type[] for every nonempty
                     // result. Its elements remain canonical Type references.
                     for (int i = 0; i < count; i++)
-                    {
-                        int descriptor = RuntimeTypeTokens.BindLayout(bundle, objects, Argument(objects, shape, i), globals);
-                        if (descriptor < 0) return descriptor;
-                        used = Global(code, used, 0x23, descriptor);
-                    }
+                        used = Global(code, used, 0x23, descriptors[i]);
                     used = Gc(code, used, 8, Vector); // array.new_fixed
                     used = WasmBinary.Unsigned(code, used, count);
                 }

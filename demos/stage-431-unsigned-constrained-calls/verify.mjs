@@ -15,4 +15,4 @@ assert.deepEqual(edge, node);
 writeOracleResults(evidence, oracle, version, node, true);
 console.log("Node " + process.version + " and Edge " + version + " matched " + node.length +
     " constrained scalar results from the x86 CLR " + oracle.runtime +
-    " (UInt32 and Int32 CompareTo/Equals through constrained calls; Int64 diagnosed).");
+    " (UInt32, Int32 and Int64 CompareTo/Equals through constrained calls).");

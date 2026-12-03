@@ -649,6 +649,30 @@ namespace PortableCompiler
                         continue;
                     }
                 }
+                if (stub < 0 && IdentityHashWasm.IsIdentityHash(image, layout, heaps, source))
+                {
+                    // Decision 0162: the identity hash comes from the host's table, not the object.
+                    if (arities[current] != 1 || signatures[offsets[current]] != I32) return -2;
+                    hostUse[0] = hostUse[0] | WasmImports.IdentityHash;
+                    if (moduleCode.Length - length < IdentityHashWasm.BodyCapacity) return -3;
+                    bodyOffsets[current] = length;
+                    length = IdentityHashWasm.WriteBody(moduleCode, length, WasmImports.IdentityHashSlot(hostFeatures),
+                        hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
+                if (stub < 0 && StringHashWasm.IsStringHash(image, layout, heaps, source))
+                {
+                    // Decision 0163: Marvin-32 over the packed character array with the host's seed.
+                    if (arities[current] != 1 || signatures[offsets[current]] != I32) return -2;
+                    hostUse[0] = hostUse[0] | WasmImports.StringHashSeed;
+                    if (moduleCode.Length - length < StringHashWasm.BodyCapacity) return -3;
+                    bodyOffsets[current] = length;
+                    length = StringHashWasm.WriteBody(moduleCode, length, WasmImports.StringHashSeedSlot(hostFeatures),
+                        hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
                 int handleOperation = stub < 0 && initializerPrologue < 0 ? GcHandleBinding.Identify(image, layout, heaps, source) : 0;
                 if (handleOperation != 0)
                 {
@@ -1945,7 +1969,7 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - 480) return -3;
                                 capacity += 480;
                             }
-                            if (kind == BranchIl.FormatPrimitive || kind == BranchIl.JoinStringArray)
+                            if (kind == BranchIl.FormatPrimitive || kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans)
                             {
                                 if (capacity > int.MaxValue - EnumFormattingWasm.Capacity) return -3;
                                 capacity += EnumFormattingWasm.Capacity;
@@ -2175,7 +2199,7 @@ namespace PortableCompiler
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
-                            kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
+                            kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
                             kind == BranchIl.NativeMemoryCall || kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) frameShape[5] |= 5;
                         if (kind == BranchIl.NativeSpanFill || kind == BranchIl.FailFast) frameShape[5] |= 1; // string scratch
@@ -3122,6 +3146,14 @@ namespace PortableCompiler
                         return ManagedObjectCopy(records, slot, location, lowered);
                     continue;
                 }
+                if (kind == BranchIl.JoinStringSpans)
+                {
+                    // #232: CoreStringJoin's record takes the String.Empty literal it may return.
+                    int empty = StringLiterals.Empty(globals);
+                    if (empty < 0) return empty;
+                    records[slot + 1] = empty;
+                    continue;
+                }
                 if (kind == BranchIl.FrameAddress)
                 {
                     // The value-type this argument is already a managed address.
@@ -3130,6 +3162,14 @@ namespace PortableCompiler
                     int local = records[slot + 1];
                     int type = frame[local];
                     int next = records[slot + 2] * BranchIl.Width;
+                    // #232: ldloca x; initobj T on a primitive local is `x = default(T)` (generic CoreLib code).
+                    int scalarDefault = ScalarDefaults.Fold(bundle, image, layout, heaps, owner, records, slot, type, objects,
+                        clauses, context, methodArguments);
+                    if (scalarDefault != 0)
+                    {
+                        if (scalarDefault < 0) return scalarDefault;
+                        continue;
+                    }
                     if (type == I32 && PrimitiveHashCalls.LowerFrame(bundle, image, layout, heaps, owner,
                         context, methodArguments, objects, records, clauses, slot)) continue;
                     // #326: ldloca x; call {Int32,UInt32,Int64,UInt64}::ToString() formats the loaded value.
@@ -3655,6 +3695,17 @@ namespace PortableCompiler
                             bool load = kind == BranchIl.LoadObject;
                             records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
                             records[slot + 1] = load ? 0x47 : 0x52;
+                            continue;
+                        }
+                        if (locationType == Int32Location && kind != BranchIl.InitializeValue)
+                        {
+                            // #232 (swarm G1): a closed Int32/UInt32 ldobj/stobj is ldind.i4/stind.i4. Those test for a
+                            // native view's null owner (a stackalloc'd Span<int>, as String.SplitInternal hands
+                            // ValueListBuilder<int>.Append's generic `span[pos] = item`); the managed-cell form below
+                            // would cast that owner to the Int32 vector and trap.
+                            bool load = kind == BranchIl.LoadObject;
+                            records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
+                            records[slot + 1] = load ? 0x4a : 0x54;
                             continue;
                         }
                         // Closed Int32 and UInt32 operations share the same
@@ -5522,17 +5573,20 @@ namespace PortableCompiler
                 {
                     if (ObjectLayouts.IsValueType(objects, bound) ||
                         !Assignable(bound, declared, objects)) return -2;
+                    int rootSlot = RootObjectSlots.None;
                     if (bound < ObjectLayouts.FirstClass)
                     {
-                        if (bound != ObjectReference || declared != ObjectReference || arity != 1 || types[shape] != String)
-                            return -2;
+                        // Decision 0163: an Object-typed receiver dispatches CoreLib's ToString, Equals
+                        // or GetHashCode slot. Any other root slot stays a located diagnostic.
+                        if (bound != ObjectReference || declared != ObjectReference) return -2;
                         byte[] source = bundle.Get(owner);
                         var layout = new int[4];
                         var heaps = new int[8];
                         if (CompressedTables.FindWithHeaps(source, layout, heaps) < 0) return -1;
-                        if (!RuntimeTypeMetadata.IsCoreObjectToString(source, heaps, layout, row)) return -2;
+                        rootSlot = RootObjectSlots.Identify(source, heaps, layout, row);
+                        if (rootSlot == RootObjectSlots.None) return -2;
                     }
-                    function = dispatch.Add(functions, owner, row, bound, declared, callerOwner, callerRow, pc);
+                    function = dispatch.Add(functions, owner, row, bound, declared, callerOwner, callerRow, pc, rootSlot);
                     if (function < 0) return function;
                     if (function == functions)
                     {
