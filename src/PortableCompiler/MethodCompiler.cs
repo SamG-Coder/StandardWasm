@@ -442,6 +442,7 @@ namespace PortableCompiler
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
+            if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);

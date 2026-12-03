@@ -47,3 +47,22 @@ G4 owns making specific dispatches supported, for example a descriptor receiver 
 CoreLib's root `Object.ToString` (`Exception.GetClassName` IL 6). G4 adds a site field at index 12
 (`SiteWidth` 13) for that exemption. Site traps live in their own table (`trapOrdinals`), so they
 add no site field.
+
+## Amendment: GetType() table traps (Stage 599)
+
+The module's GetType() table (`RuntimeObjectTypes.Write`, written after the methods) binds a
+runtime type identity for every class layout in reach. A layout that can't be bound (status -2)
+used to end even a trapping build. Its location was the last method compiled, so the failure
+looked like an untrapped -2 at an unrelated call site. For example, TaiwanCalendar's constructor
+reported `GregorianCalendarHelper::.ctor` IL 0x46 or `RuntimeType.GetMethodBase` IL 2.
+
+- **Trapping mode.** That layout gets no table case. `AddTypeTrap` records a trap with method
+  row 0, and the site is (owner, TypeDef row, -1). A compiler-made layout has no TypeDef, so its
+  site row is minus the layout number. One example is an object array. The table's fallthrough
+  stores the first such trap's ordinal in `\0trapMethod`, then runs `unreachable`. GetType() on
+  such an object stops the run there. Nothing approximates its type.
+- **Messages.** A layout with a TypeDef reads
+  `StandardWasm cannot give 'Ns.Type' (Assembly, TypeDef 0x02xxxxxx) a runtime type identity (StandardWasm status -2). GetType() on such an object fails.`
+  A compiler-made layout is named as `an object array (compiler layout N)` or
+  `a compiler-made layout (N)`.
+- **Strict mode** still returns the -2.

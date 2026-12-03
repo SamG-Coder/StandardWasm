@@ -127,7 +127,9 @@ internal sealed class CompilerVerdicts
             int b = 1 + 6 * i;
             string message = Encoding.ASCII.GetString(messages, at, warnings[b + 5]);
             at += warnings[b + 5];
-            traps.Add(new TrapSite(Map(warnings[b], warnings[b + 1])!.Value, warnings[b + 3] > 0 ? Map(warnings[b + 2], warnings[b + 3]) : null,
+            // A GetType() table trap has method row 0, and its site row is a TypeDef, not a method.
+            traps.Add(new TrapSite(Map(warnings[b], warnings[b + 1])!.Value,
+                warnings[b + 1] > 0 && warnings[b + 3] > 0 ? Map(warnings[b + 2], warnings[b + 3]) : null,
                 warnings[b + 4], message));
         }
         var stop = new Verdict(status, status > 0 ? null : Map(location[0], Math.Max(location[1], 0)), location[2], clock.Elapsed.TotalMilliseconds);

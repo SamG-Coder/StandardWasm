@@ -43,9 +43,13 @@ namespace PortableCompiler
         }
         internal void IncludePrimitiveArray(int element) => primitiveArrays |= 1 << element;
 
+        // Decision 0196 (trapping mode): set when the build traps unsupported cases instead of failing.
+        internal MissingAssemblyStubs Traps;
+
         internal int Write(BundleImages bundle, byte[] code, int position, int[] objects, int[] globals,
             PrimitiveArrayWasm arrayHeaps, AggregateBoxPlan aggregateBoxes)
         {
+            int trapOrdinal = 0;
             if (code.Length - position < 3) return -3;
             code[position++] = 0; // no locals besides the receiver
             // Parents precede children in the nominal GC group. Test the most
@@ -56,6 +60,18 @@ namespace PortableCompiler
                 if (IsValueType(objects, type) || IsInterface(objects, type) || PrimitiveBoxing.IsLayout(objects, type) ||
                     AggregateBoxing.IsLayout(objects, type) || !Includes(objects, type)) continue;
                 int descriptor = RuntimeTypeTokens.BindLayout(bundle, objects, type, globals);
+                // Decision 0196: in trapping mode a class whose runtime type identity cannot be bound gets no
+                // case; GetType() on one reaches the fallthrough below, which names this trap.
+                if (descriptor == -2 && Traps != null)
+                {
+                    int ordinal = Traps.AddTypeTrap(bundle, AssemblyOf(objects, type), TypeDef(objects, type), type,
+                        ArrayElementKey(objects, type) != 0);
+                    if (ordinal > 0)
+                    {
+                        if (trapOrdinal == 0) trapOrdinal = ordinal;
+                        continue;
+                    }
+                }
                 if (descriptor < 0) return descriptor;
                 position = HeapCase(code, position, WasmBinary.HeapType(type), descriptor);
                 if (position < 0) return position;
@@ -107,6 +123,17 @@ namespace PortableCompiler
             }
             // Representations without exact runtime type identity must fail
             // rather than substituting the static Object type.
+            if (trapOrdinal != 0)
+            {
+                // Decision 0196: name the GetType trap in "\0trapMethod" before trapping.
+                int trapGlobal = StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, SignatureTypes.I32);
+                if (trapGlobal < 0) return trapGlobal;
+                if (code.Length - position < 16) return -3;
+                position = BranchWasm.Const(code, position, trapOrdinal);
+                code[position++] = 0x24; // global.set
+                position = WasmBinary.Unsigned(code, position, trapGlobal);
+            }
+            if (code.Length - position < 2) return -3;
             code[position++] = 0x00;
             code[position++] = 0x0b;
             return position;

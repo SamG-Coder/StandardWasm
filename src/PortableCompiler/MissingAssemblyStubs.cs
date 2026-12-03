@@ -153,6 +153,66 @@ namespace PortableCompiler
             return Count;
         }
 
+        // Decision 0196: records a trap for a class layout (owner, typeRow) that the module's GetType() table
+        // cannot give a runtime type identity. Returns the trap's ordinal, the existing one for the same
+        // type, or 0 when not trapping. Reported with method row 0 and site (owner, typeRow, -1).
+        // A layout with no TypeDef behind it (typeRow < 1: an object array or another compiler-made
+        // layout) is named by its layout number and kind, and its site row is -layout.
+        internal int AddTypeTrap(BundleImages bundle, int owner, int typeRow, int layout = 0, bool objectArray = false)
+        {
+            if (!Trapping) return 0;
+            int key = typeRow > 0 ? typeRow : -layout;
+            for (int i = 0; i < Count; i++)
+                if (SiteTraps[i] && Rows[i] == 0 && Sites[3 * i + 1] == key && (typeRow < 1 || Owners[i] == owner)) return i + 1;
+            Reserve();
+            int start = UnitCount;
+            Text("StandardWasm cannot give ");
+            if (typeRow < 1)
+            {
+                Text(objectArray ? "an object array (compiler layout " : "a compiler-made layout (");
+                Number(layout);
+                Append(')');
+            }
+            else if (!TypeName(bundle, owner, typeRow)) { UnitCount = start; return 0; }
+            Text(" a runtime type identity (StandardWasm status -2). GetType() on such an object fails.");
+            Owners[Count] = owner;
+            Rows[Count] = 0;
+            NameStart[Count] = start;
+            NameLength[Count] = UnitCount - start;
+            Traps[Count] = true;
+            SiteTraps[Count] = true;
+            Sites[3 * Count] = owner;
+            Sites[3 * Count + 1] = key;
+            Sites[3 * Count + 2] = -1;
+            Count++;
+            return Count;
+        }
+
+        // Appends `'Namespace.Type' (Assembly, TypeDef 0x02xxxxxx)`.
+        private bool TypeName(BundleImages bundle, int owner, int typeRow)
+        {
+            if (owner < 0 || owner >= bundle.Count) return false;
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            var names = new int[2];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0 || typeRow < 1 ||
+                ObjectLayouts.TypeDefinitionNames(image, heaps, layout, typeRow, names) < 0) return false;
+            Append('\'');
+            int before = UnitCount;
+            if (!AppendName(image, heaps, names[1])) return false;
+            if (UnitCount != before) Append('.');
+            if (!AppendName(image, heaps, names[0])) return false;
+            Text("' (");
+            int assembly = AssemblyDefinitionRecord.Find(image, heaps, layout, new int[45]);
+            if (assembly < 0 || !AppendName(image, heaps, AssemblyDefinitionRecord.NameIndex(image, layout, (uint)assembly)))
+                return false;
+            Text(", TypeDef 0x");
+            Hex(0x02000000 | typeRow, 8);
+            Append(')');
+            return true;
+        }
+
         // Appends `'Namespace.Type::Method' (Assembly, MethodDef 0x06xxxxxx)`.
         private bool MethodName(BundleImages bundle, int owner, int row)
         {

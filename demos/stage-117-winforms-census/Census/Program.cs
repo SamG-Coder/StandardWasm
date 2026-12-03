@@ -295,7 +295,9 @@ if (trapEntry != null)
             detail = trapped.Stop.Site is { } td ? ClassifySite(td, trapped.Stop.Offset, entry).Detail : null },
         milliseconds = trapped.Milliseconds,
         collectStops,
-        traps = trapped.Traps.Select(t => new { method = set.Display(t.Method), site = t.Site is { } site ? set.Display(site) : null, offset = t.Offset,
+        // A GetType() table trap (decision 0196) names a type, not a method: method row 0, no site.
+        traps = trapped.Traps.Select(t => new { method = t.Method.Row == 0 ? "(GetType table)" : set.Display(t.Method),
+            site = t.Site is { } site ? set.Display(site) : null, offset = t.Offset,
             status = t.Message.Contains("(StandardWasm status -") ? int.Parse(t.Message.Split("(StandardWasm status ")[1].Split(')')[0]) : -2,
             category = t.Site is { } cs ? ClassifySite(cs, t.Offset, t.Method).Category : null,
             detail = t.Site is { } cd ? ClassifySite(cd, t.Offset, t.Method).Detail : null, message = t.Message })

@@ -1,0 +1,8 @@
+{
+  "runner": "demos/stage-599-type-identity-traps/verify.mjs",
+  "index": {
+    "title": "Type identity traps",
+    "command": "npm run demo -- stage-599-type-identity-traps",
+    "expected": "A GetType() table layout without a runtime type identity becomes a located trap in trapping mode: TaiwanCalendar entries that strict mode stops at -2 build and match the x86 CLR in Edge"
+  }
+}
