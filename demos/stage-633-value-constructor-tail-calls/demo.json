@@ -1,0 +1,1 @@
+{"runner":"demos/stage-633-value-constructor-tail-calls/verify.mjs","index":{"expected":"Value-type constructors ending in a void call, as WinForms' SuspendLayoutScope does, keep their receiver and validate instead of emitting a mistyped return_call; they match the x86 CLR in Node and Edge"}}

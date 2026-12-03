@@ -89,6 +89,23 @@ if (moduleIndex < 0 && nativeReport.status <= 0 || !existsSync(modulePath)) {
     process.exit(0);
 }
 
+// A module that does not validate cannot load in any engine, and Edge only reports a closed page. Report the engine's
+// own error (the failing function and offset) without opening Edge.
+const moduleBytes = readFileSync(modulePath);
+if (!WebAssembly.validate(moduleBytes)) {
+    let error = "invalid module";
+    try { new WebAssembly.Module(moduleBytes); } catch (failure) { error = String(failure.message ?? failure); }
+    const report = { native: true, seconds: Math.round(nativeReport.milliseconds / 1000), framework: framework.map(file => file.name),
+        state: "invalid", moduleBytes: moduleBytes.length,
+        result: { state: "invalid", compilerStatus: nativeReport.status, error, traps: nativeTraps } };
+    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
+    writeFileSync(join(output, "report.html"), html(report));
+    console.log(`WinForms reference app, native trapping build (${report.seconds} s): a ${moduleBytes.length}-byte module with ` +
+        `${nativeTraps.length} trapped methods that does not validate: ${error}`);
+    console.log("Report: " + join(output, "report.html"));
+    process.exit(0);
+}
+
 // The natively built module and its traps, for the launcher's ?prebuilt run, served as files.
 const trapsPath = join(output, "prebuilt-traps.json");
 writeFileSync(trapsPath, JSON.stringify(nativeTraps));
@@ -146,6 +163,7 @@ function html(report) {
     const rows = (result.traps ?? []).map(trap =>
         `<tr${trap.ordinal === fired ? ' class="fired"' : ""}><td>${trap.ordinal}</td><td>${escape(trap.message)}</td></tr>`).join("\n");
     const summary = result.trap ? `First trap hit: #${fired}, ${escape(result.trap.message)}` :
+        result.error ? `The native build produced a module that does not validate: ${escape(result.error)}` :
         result.stop ? `The native build stops at status ${result.compilerStatus}, at ${escape(result.stop.site)} (${escape(result.stop.category ?? "")}).` :
         result.diagnostic ? `The build stops at status ${result.compilerStatus}, located at [${result.diagnostic.join(", ")}].` :
         result.exitCode !== undefined ? `Startup finished with exit code ${result.exitCode}.` : escape(result.message ?? report.state);

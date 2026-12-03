@@ -11,11 +11,11 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ContainsString, Probe.ContainsEmpty, Probe.ContainsSlice, Probe.ContainsArray, Probe.ContainsWide,
     Probe.ContainsAnyTwo, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
-// FrameworkName..ctor gets past Contains and stops where MemoryExtensions.Split does (Stage 647): the located -2 at
-// ProbabilisticMap..ctor's `ref uint map = ref _e0` (CoreLib MethodDef 15178, IL 0x3b), lane G1b's site.
+// FrameworkName..ctor gets past Contains and, with the separator ProbabilisticMap removed (Stage 655), stops at the
+// located -2 in Ordinal.EqualsIgnoreCase_Scalar (CoreLib MethodDef 14333, IL 0x0E), lane A's Unsafe.AddByteOffset site.
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    ["FrameworkNameParse"] = (-2, [4, 15178, 59]), ["FrameworkNameProfile"] = (-2, [4, 15178, 59]),
+    ["FrameworkNameParse"] = (-2, [4, 14333, 14]), ["FrameworkNameProfile"] = (-2, [4, 14333, 14]),
 };
 var cases = checks.Select(run => new
 {

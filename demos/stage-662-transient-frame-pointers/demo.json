@@ -1,0 +1,1 @@
+{"runner": "demos/stage-662-transient-frame-pointers/verify.mjs", "index": {"expected": "A WinForms-style message loop over a native-frame MSG: `&msg` to P/Invokes and a pointer-testing managed callee, `ref msg` to managed methods inside the loop (decision 0215 transient pointers), matching the x86 CLR in Edge; a callee that keeps the pointer stays diagnosed"}}

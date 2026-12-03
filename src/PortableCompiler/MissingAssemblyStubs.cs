@@ -204,18 +204,22 @@ namespace PortableCompiler
         // cannot format (a generic type, decision 0110). literals[start, end) holds its UTF-16 display
         // name. Reported with method row 0 and site (owner, -1 - descriptor, -1). Returns the trap's ordinal, or 0
         // when not trapping.
-        internal int AddNameTrap(int owner, int descriptor, byte[] literals, int start, int end)
+        internal int AddNameTrap(int owner, int descriptor, byte[] literals, int start, int end, string member = "FullName")
         {
             if (!Trapping) return 0;
             Reserve();
             int begin = UnitCount;
-            Text("StandardWasm cannot format the FullName of the generic type '");
+            Text("StandardWasm cannot format the ");
+            Text(member);
+            Text(" of the generic type '");
             for (int at = start; at + 1 < end; at += 2)
             {
                 int unit = literals[at] | literals[at + 1] << 8;
                 Append(unit < 0x20 || unit >= 0x7f ? '?' : unit);
             }
-            Text("' (StandardWasm status -2). Type.FullName on it fails.");
+            Text("' (StandardWasm status -2). Type.");
+            Text(member);
+            Text(" on it fails.");
             Owners[Count] = owner;
             Rows[Count] = 0;
             NameStart[Count] = begin;
