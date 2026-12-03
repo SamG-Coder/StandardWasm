@@ -27,14 +27,13 @@ The fixture is an ordinary net10.0 library:
 
 All four match the x86 CLR in Edge.
 
-Two cases still stop at a located -2 that isn't about value spans. The runner checks both locations:
+The other cases still stop at one located -2 that isn't about value spans, and the runner checks it:
 
 - **SplitArray, SplitStack, SplitOverflow:** `MemoryExtensions.Split(ReadOnlySpan<char>, Span<Range>,
   char, StringSplitOptions)` [CoreLib, MethodDef 6685, IL_000f] initializes a default
   `ReadOnlySpan<string>` for `SplitCore`. Spans of strings have no representation yet.
-- **FrameworkNameParse, FrameworkNameProfile:** `FrameworkName..ctor` now passes its `Span<Range>`
-  (IL_0029) and the element read, and stops at [CoreLib, MethodDef 19845, IL_006c]. C# lowers
-  `span[ranges[0]]` there: the `ReadOnlySpan<char>`'s address stays on the stack while the range is
-  read, then `dup; get_Length; Index.GetOffset; Slice`.
+- **FrameworkNameParse, FrameworkNameProfile:** `FrameworkName..ctor` now compiles its whole body:
+  its `Span<Range>` (IL_0029), the element reads and, with Stage 644, `span[ranges[i]]` (IL_006c).
+  It stops at the same `Split` site.
 
-Both remain on #593.
+That stop remains on #593.
