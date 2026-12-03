@@ -25,4 +25,4 @@ String hashes are exact. The runner fixes the Marvin seed, and the oracle comput
 hash reached through an `Object` receiver.
 
 The `Object`-receiver kernels cover reference equality, an overriding class, a string, a boxed
-`int`, an array and `ToString`. Edge must match all 18 results.
+`int`, an array, a `Type` value and `ToString`. Edge must match all 19 results.

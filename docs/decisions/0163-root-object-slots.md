@@ -26,9 +26,18 @@ process-random `Marvin.DefaultSeed`. The compiler doesn't lower that byref reint
   - the `Object` body as the fallback: `Equals` is `ceq`, and `GetHashCode` is
     `RuntimeHelpers.GetHashCode` (decision 0162)
   - any other root slot stays -2
-- **Type descriptors.** Only `ToString` has a descriptor arm, the display name from decision 0053.
-  When a program holds `Type` descriptors, a root `Equals` or `GetHashCode` site is a located -2.
-  A descriptor never falls through to the dispatcher's trap unannounced.
+- **Type descriptors** (amended by Claude, swarm G4, 2026-12-04, on the WinForms-compiles milestone).
+  `ToString` keeps its descriptor arm, the display name from decision 0053. At a root `Equals` or
+  `GetHashCode` site, a descriptor runs the root `Object` body. `RuntimeType` overrides `Equals` with
+  `obj == this` and `GetHashCode` with `RuntimeHelpers.GetHashCode(this)`, which are exactly `Object`'s
+  bodies, and each type has one canonical descriptor (decision 0110). Lane H's original rule (a
+  located -2 whenever the program holds descriptors) was raised during module emission without a
+  location. WinForms always holds descriptors, so that rule would have ended every WinForms build.
+- **Host objects in reach** (swarm G4, same amendment). In a trapping build, a root site in a program
+  that holds delegates, `EventArgs`, `Module` or `Assembly` values is trapped, as before. It now keeps
+  the root and `String` arms. The root arm tests the final, zero-field `new object()` heap in its own
+  recursion group, and the `String` arm tests the string layout, so no host object can enter either
+  one. A host object still reaches the site's trap, but strings and plain objects no longer do.
 - **String.GetHashCode** (`StringHashWasm`) replaces CoreLib's body with CoreLib's algorithm,
   emitted over the packed UTF-16 array:
   - every pair of code units is one little-endian 4-byte block, added to `p0` and mixed by
@@ -48,16 +57,17 @@ process-random `Marvin.DefaultSeed`. The compiler doesn't lower that byref reint
 - `object.Equals`/`GetHashCode` on `Object` receivers, and the collections built on them, compile.
   String hashes equal CoreLib's for the same seed.
 - `Equals`/`GetHashCode` on root receivers mixed with delegates, `EventArgs`, `Module` or
-  `Assembly` values stay -2, as for `ToString`.
+  `Assembly` values stay -2 in an ordinary build, as for `ToString`. A trapping build traps only the
+  host-object receivers.
 - Collections through generic types whose locals aren't resolved yet (`HashSet<int>`,
   `Dictionary<object, int>` as fixture locals, decision 0104) remain separate blockers.
 
 ## Verification
 
 `npm run demo -- stage-680-root-object-slots --no-rebuild` with `STANDARDWASM_COMPILER_PATH` set to a native
-build. It runs 18 kernels against the x86 CLR 10.0.10 in Edge:
+build. It runs 19 kernels against the x86 CLR 10.0.10 in Edge:
 - identity-hash properties (decision 0162)
 - `Equals`, `GetHashCode` and `ToString` through `Object` receivers on plain, overriding, string,
-  boxed `int` and array values
+  boxed `int`, array and `Type` values
 - exact `String.GetHashCode` values for empty, odd, even and non-ASCII strings, compared with
   CoreLib's `Marvin.ComputeHash32` under the runner's fixed seed

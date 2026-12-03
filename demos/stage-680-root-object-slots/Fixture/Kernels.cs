@@ -95,6 +95,16 @@ namespace RootObjectSlotsFixture
                 (Hash(array) == RuntimeHelpers.GetHashCode(array) ? 100 : 0);
         }
 
+        // A Type value at the root Equals / GetHashCode slots (swarm G4, #453). RuntimeType's overrides are
+        // reference equality and RuntimeHelpers.GetHashCode(this); the descriptor arm runs the root bodies.
+        public static int TypeThroughRoot()
+        {
+            object type = typeof(Plain);
+            return (Same(type, typeof(Plain)) ? 1 : 0) + (Same(type, typeof(Point)) ? 10 : 0) +
+                (Hash(type) == RuntimeHelpers.GetHashCode(type) ? 100 : 0) + (Hash(type) == Hash(typeof(Plain)) ? 1000 : 0) +
+                (Same(type, new Plain()) ? 10000 : 0);
+        }
+
         public static int ToStringThroughRoot() => Text(new Point(7, 8)).Length * 10 + Text(new Plain()).Length;
 
         // Exact Marvin values (fixed seed): empty, one unit (odd tail), even and odd lengths,
