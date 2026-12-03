@@ -20,6 +20,14 @@
 //     without separators stays as it is.
 //   * DT_TABSTOP turns bits 8..15 into the tab size (in average character widths), so those
 //     bits are not flags.
+//   * DT_EDITCONTROL (WinForms' TextFormatFlags.TextBoxControl; Stage 631's probes, Windows 11 x86):
+//     - a line after the first whose bottom passes the rectangle's bottom is not drawn, and drawing
+//       stops before it: the return value is the last drawn line's bottom and uiLengthDrawn is where
+//       the skipped line starts. DT_CALCRECT and DT_NOCLIP lay out every line as without it.
+//     - a word that does not fit on a line of its own breaks after its last character that fits
+//       (at least one); breaks at spaces are unchanged. Single lines are unchanged.
+//     - expanded tabs (the edit control's tab width) and ellipses with it were not modelled and
+//       raise an error.
 // Combinations the probes have not pinned down raise an error naming DrawText and the flags.
 
 export const DT = Object.freeze({
@@ -42,7 +50,7 @@ export function layoutDrawText({ entry, units, format, rect, params, metric, mea
         tabStop = params ? params.tabLength : (flags >>> 8) & 0xff;
         flags &= ~0xff00;
     } else if (params && params.tabLength) tabStop = params.tabLength;
-    const unsupported = DT.RTLREADING | DT.INTERNAL | DT.EDITCONTROL | DT.NOFULLWIDTHCHARBREAK;
+    const unsupported = DT.RTLREADING | DT.INTERNAL | DT.NOFULLWIDTHCHARBREAK;
     if (flags & unsupported)
         throw Error("StandardWasm " + entry + ": format 0x" + (flags & unsupported).toString(16) + " is not implemented");
     if ((flags & DT.WORD_ELLIPSIS) && (flags & (DT.END_ELLIPSIS | DT.PATH_ELLIPSIS)))
@@ -50,6 +58,11 @@ export function layoutDrawText({ entry, units, format, rect, params, metric, mea
     const ellipsis = flags & (DT.END_ELLIPSIS | DT.PATH_ELLIPSIS | DT.WORD_ELLIPSIS);
     if (ellipsis && !(flags & DT.SINGLELINE))
         throw Error("StandardWasm " + entry + ": ellipses on multi-line text are not implemented");
+    const edit = (flags & DT.EDITCONTROL) !== 0;
+    if (edit && (flags & DT.EXPANDTABS) && units.includes(TAB))
+        throw Error("StandardWasm " + entry + ": DT_EDITCONTROL with expanded tabs (the edit control's tab width) is not implemented");
+    if (edit && ellipsis)
+        throw Error("StandardWasm " + entry + ": DT_EDITCONTROL with an ellipsis is not implemented");
     if (ellipsis && (flags & DT.EXPANDTABS) && units.includes(TAB))
         throw Error("StandardWasm " + entry + ": ellipses on text with expanded tabs are not implemented");
 
@@ -78,6 +91,8 @@ export function layoutDrawText({ entry, units, format, rect, params, metric, mea
     let at = 0, maxWidth = 0;
     for (;;) {
         const lastLine = !noClip && y + lineHeight > bottom;
+        // DT_EDITCONTROL: a partly visible line after the first is not drawn.
+        if (edit && lastLine && result.lines.length > 0) break;
         const line = nextLine();
         let x = left + leftMargin;
         if (flags & DT.CENTER) x = Math.floor((left + leftMargin + right - rightMargin - line.width) / 2);
@@ -138,7 +153,15 @@ export function layoutDrawText({ entry, units, format, rect, params, metric, mea
             rewind(display.length - b);
             return display.slice(0, length);
         }
-        // No space before the overflow: the word continues to the next space, overflowing.
+        // No space before the overflow. DT_EDITCONTROL breaks the word after its last unit that fits
+        // (keeping at least one); otherwise the word continues to the next space, overflowing.
+        if (edit) {
+            if (fit === 0) return display.slice();
+            if (prefixes && units.includes(PREFIX))
+                throw Error("StandardWasm " + entry + ": DT_EDITCONTROL breaking a word in text with '&' is not implemented");
+            rewind(1);
+            return display.slice(0, fit);
+        }
         while (at < units.length && units[at] !== SPACE && units[at] !== CR && units[at] !== LF) {
             if (prefixes && units[at] === PREFIX)
                 throw Error("StandardWasm " + entry + ": a mnemonic inside an overflowing word is not implemented");

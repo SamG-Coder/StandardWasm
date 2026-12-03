@@ -1303,8 +1303,10 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         if (pattern === null) return 1;
         const [dl, dt] = toDevice(dc, x, y);
         const [sl, st] = toDevice(source, sx, sy);
-        const sourceBounds = Region.intersectRegions(Region.rectRegion(sl, st, sl + sourceWidth, st + sourceHeight),
-            Region.rectRegion(...deviceBounds(source)));
+        // A blit reads a memory DC's whole bitmap, and a window DC's readable area when the window host
+        // gave one (else its visible region's bounds), never clipped by the source's clip region.
+        const readable = source.memory || !source.readable ? Region.rectRegion(...deviceBounds(source)) : source.readable;
+        const sourceBounds = Region.intersectRegions(Region.rectRegion(sl, st, sl + sourceWidth, st + sourceHeight), readable);
         const sourceSurface = monochromeSource(source, dc, entry) ?? surfaceOf(source, entry);
         const [sox, soy] = source.origin ?? [0, 0];
         const scaleX = width / (sourceWidth || 1), scaleY = height / (sourceHeight || 1);
@@ -1408,8 +1410,11 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
         fillRectWithBrush,
         // Decision 0116 handoff. Lane C supplies the window's surface, the DC origin within it and
         // the visible region in DC device coordinates (client area minus clipped children).
-        acquireWindowDC({ surface, origin = [0, 0], visible }) {
-            return createDc(false, { surface, origin: [...origin], visible: visible.map(rect => [...rect]) });
+        // readable (optional) is what a blit may read from the DC, when that is more than the visible
+        // region: Windows reads a window DC's source pixels from the screen, unclipped.
+        acquireWindowDC({ surface, origin = [0, 0], visible, readable }) {
+            return createDc(false, { surface, origin: [...origin], visible: visible.map(rect => [...rect]),
+                readable: readable?.map(rect => [...rect]) });
         },
         releaseWindowDC(hdc) {
             const dc = dcOf(hdc);

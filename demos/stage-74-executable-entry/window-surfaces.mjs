@@ -80,7 +80,12 @@ export function createWindowSurfaces(windows, backend = createCanvasBackend()) {
             if (!shown) return { surface, origin, visible: [] };
             let visible = offsetRegion(clipping.clientRegion(hwnd), -left, -topEdge);
             if (clip) visible = intersectRegions(visible, clip);
-            return { surface, origin, visible };
+            // What a blit reads from this DC (Stage 631): Windows reads the screen, unclipped by the DC's
+            // visible region, so pixels under clipped children are the children's. Children paint into
+            // their top-level's surface, so that is the whole client rectangle on this surface.
+            const [, , right, bottom] = geometry.client;
+            const readable = [[0, 0, right - left, bottom - topEdge]];
+            return { surface, origin, visible, readable };
         },
         // Stage 443: a DC over a top-level window's non-client area (the window rectangle minus the
         // client) in window coordinates, or null for a window that is not visible.

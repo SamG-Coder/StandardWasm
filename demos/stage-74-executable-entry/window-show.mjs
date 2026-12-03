@@ -129,6 +129,10 @@ export function createWindowShow(windows) {
             // Stage 520: what a child about to disappear covers, for its parent to repaint.
             const covered = !showing && painter && treeOnScreen(hwnd) ? painter.hiding(hwnd) : null;
             setVisible(hwnd, showing);
+            // Stage 631: an activating show's window already has its update region when WM_ACTIVATE
+            // arrives; the erase follows the activation.
+            const invalidated = showing && activate !== undefined && !!painter && treeOnScreen(hwnd);
+            if (invalidated) painter.invalidateShown(hwnd);
             activate?.();
             if (!windows.hasWindow(hwnd)) return;
             // Stage 520 (Stage 443 documented the frame): the paint happens before
@@ -143,7 +147,7 @@ export function createWindowShow(windows) {
                     attributes.nonClientRenderingPosted = true;
                     threadMessageQueue(windows).post(hwnd, nonClientRenderingChanged, 1, 0);
                 }
-                if (painter) painter.shown(hwnd);
+                if (painter) painter.shown(hwnd, invalidated);
                 else if (!isChild(hwnd)) windows.dispatchWindowMessage(hwnd, 0x0085, 1, 0); // WM_NCPAINT, whole window
                 if (!windows.hasWindow(hwnd)) return;
             } else if (covered) {
