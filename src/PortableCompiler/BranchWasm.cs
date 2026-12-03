@@ -355,6 +355,8 @@ namespace PortableCompiler
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
                     kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallUnmanagedIndirect ||
+                    // #273: the overlap check may call ThrowHelper, which allocates the exception.
+                    kind == AsciiChangeCase && (operand & AsciiCaseConversions.InPlace) == 0 ||
                     // Decision 0104: Collect marks from the root stack; finalizers can allocate and collect.
                     kind == GarbageCollectorCall && operand != GarbageCollectorMembers.KeepAlive ||
                     TypeInitializerWasm.HasFieldTrigger(kind, operand, fieldInitializers));
@@ -775,6 +777,21 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, records[slot + 3], top - 1),
                         Spill(spills, maximum, spillFlags, ints ? WritableInt32Span : WritableCharacterSpan, top),
                         scratch + 3, scratch + 4, frameShape[25] != 0, ints ? 2 : 1);
+                }
+                else if (kind == AsciiChangeCase)
+                {
+                    // #273: the String scratch bank supplies two i32 locals; both views share the CharacterSpan bank.
+                    bool inPlace = (operand & AsciiCaseConversions.InPlace) != 0;
+                    int first = top - (inPlace ? 1 : 2);
+                    int helper = records[slot + Width + 1];
+                    if (!inPlace && helper == 0) return -2; // linking binds the overlap failure helper first
+                    used = AsciiSpanCaseWasm.Convert(code, used,
+                        inPlace ? -1 : Spill(spills, maximum, spillFlags, CharacterSpan, first),
+                        Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1),
+                        Spill(spills, maximum, spillFlags, Int32Location, top),
+                        Spill(spills, maximum, spillFlags, I32, first),
+                        scratch + 3, scratch + 4, frameShape[25] != 0, operand,
+                        hostImports + helper - 1, records[slot + Width + 2], frameShape[7], projections);
                 }
                 else if (kind == CompareCharacterSpans)
                 {

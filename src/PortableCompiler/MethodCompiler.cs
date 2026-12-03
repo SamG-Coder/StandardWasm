@@ -1137,6 +1137,8 @@ namespace PortableCompiler
                     // #273: remaining CoreLib FastAllocateString calls, after every pass that matches them.
                     CoreStringAllocation.Lower(image, layout, heaps, records);
                     CopyBlockToNative.Lower(image, layout, heaps, records);
+                    // #273: Ascii UTF-16 case conversions, before calls are linked.
+                    AsciiCaseConversions.Lower(image, layout, heaps, records);
                     virtualUsed[0] = 0;
                     var inlineLocations = new int[parameters + locals];
                     var frameCells = new int[parameters + locals];
@@ -1439,6 +1441,10 @@ namespace PortableCompiler
                     }
                     functions = NativeReceiverCalls.Bind(bundle, records, depths, states, maximum, owners, rows,
                         contexts, bases, indices, arities, offsets, signatures, objects, functions, location, instantiations, scopedCalls);
+                    if (functions < 0) { methodFailure = functions; goto MethodFailed; }
+                    // #273: each reached Ascii conversion with two spans binds the overlap failure helper.
+                    functions = AsciiCaseConversions.BindOverlapFailures(bundle, records, depths, owners, rows, contexts, bases,
+                        indices, arities, offsets, signatures, objects, functions, location);
                     if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     if (virtualUsed[0] != 0)
                     {
@@ -1947,6 +1953,15 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - CharacterSpanCopyWasm.Capacity) return -3;
                                 capacity += CharacterSpanCopyWasm.Capacity;
                             }
+                            else if (kind == BranchIl.AsciiChangeCase)
+                            {
+                                // The overlap helper raises a managed InvalidOperationException; a native view with a
+                                // null base raises NullReferenceException, as its element accesses do.
+                                tags = ExceptionTypes.Object;
+                                if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags |= ExceptionTypes.NullReference;
+                                if (capacity > int.MaxValue - AsciiSpanCaseWasm.Capacity) return -3;
+                                capacity += AsciiSpanCaseWasm.Capacity;
+                            }
                             else if (kind == BranchIl.CompareCharacterSpans)
                             {
                                 // The narrowing Slice is in range by construction but keeps its checks.
@@ -2107,7 +2122,8 @@ namespace PortableCompiler
                             kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString ||
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
-                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans) frameShape[5] |= 1;
+                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
+                            kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||

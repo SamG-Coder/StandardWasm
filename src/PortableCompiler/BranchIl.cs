@@ -190,6 +190,10 @@ namespace PortableCompiler
         // A stackalloc initializer's RVA bytes: [native destination, I32 count] -> [] (memory.init from the
         // static data segment at operand). StackallocInitializers proves the count is within the field's data.
         internal const int StaticDataCopy = 621;
+        // System.Text.Ascii.ToUpper/ToLower(ReadOnlySpan<char>, Span<char>, out int) and their InPlace forms,
+        // [source, destination, Int32Location] or [value, Int32Location] -> [OperationStatus]; the operand holds
+        // AsciiCaseConversions' Upper and InPlace bits.
+        internal const int AsciiChangeCase = 622;
         // [string] -> [StaticByteLocation]: Unsafe.As<char, byte>(ref s._firstChar) as a read-only byte view
         // over a fresh little-endian copy of the characters (String.GetHashCode's Marvin input). Lane A's
         // records continue at 600-619 (#329).
