@@ -13,12 +13,33 @@ namespace PortableCompiler
         // Decision 0159: targets whose membership test also accepts variance conversions.
         private bool[] variantTargets;
 
+        // Bind's answer per interface layout in this pass (the plan is per pass). It depends only on the
+        // layout's identity, which never changes once reserved, and on the images: the first call's layout
+        // reservations and variance mark are already made, so a later cast to the same interface (every
+        // isinst/castclass site) gets the same answer without the primitive and reference matchers.
+        private bool[] bound;
+        private int[] boundResults;
+
         internal int Bind(BundleImages bundle, int[] objects, int type)
         {
             int owner = AssemblyOf(objects, type);
             if (owner < 0 || owner >= bundle.Count) return -2;
             int index = type - FirstClass;
             if (interfaceMatches != null && interfaceMatches[index] != 0) return 0;
+            if (bound != null && bound[index]) return boundResults[index];
+            int result = BindFirst(bundle, objects, type, owner, index);
+            if (bound == null)
+            {
+                bound = new bool[MaxClasses];
+                boundResults = new int[MaxClasses];
+            }
+            bound[index] = true;
+            boundResults[index] = result;
+            return result;
+        }
+
+        private int BindFirst(BundleImages bundle, int[] objects, int type, int owner, int index)
+        {
             byte[] image = bundle.Get(owner);
             var layout = new int[4];
             var heaps = new int[8];

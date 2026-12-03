@@ -409,12 +409,57 @@ namespace PeLibrary
                 U32(image, s + 24) == 0x69767265 && U32(image, s + 28) == 0x00736563;
         }
 
+        // Owner's TypeDef list column (FieldList or MethodList) per image, read and validated once: Starts
+        // holds each TypeDef's first member, or is null when the column is not ascending within 1..limit+1,
+        // in which case Owner answers -1 for every member, as its scan does. Immutable entries in lazily
+        // allocated slots (no static constructor), so parallel compiles share them safely.
+        private sealed class OwnerColumn
+        {
+            internal readonly byte[] Image;
+            internal readonly int Streams;
+            internal readonly bool Field;
+            internal readonly uint[] Starts;
+            internal OwnerColumn(byte[] image, int streams, bool field, uint[] starts) { Image = image; Streams = streams; Field = field; Starts = starts; }
+        }
+        private static OwnerColumn[] ownerColumns;
+        private static int nextOwnerColumn;
+
         internal static int Owner(byte[] image, int[] streams, int[] methods, int member, bool field)
         {
             var counts = new int[45];
             int start = MetadataTableRows.ReadCounts(image, streams[4], streams[5], counts);
             int limit = field ? counts[4] : counts[6];
             if (start < 0 || member < 1 || member > limit) return -1;
+            OwnerColumn[] slots = ownerColumns;
+            if (slots == null) ownerColumns = slots = new OwnerColumn[8];
+            OwnerColumn column = null;
+            for (int slot = 0; slot < slots.Length && column == null; slot++)
+                if (slots[slot] != null && slots[slot].Image == image && slots[slot].Streams == streams[4] && slots[slot].Field == field)
+                    column = slots[slot];
+            if (column == null)
+            {
+                column = new OwnerColumn(image, streams[4], field, ReadOwnerColumn(image, streams, methods, counts, start, field));
+                int index = nextOwnerColumn & 7;
+                nextOwnerColumn = index + 1;
+                slots[index] = column;
+            }
+            uint[] starts = column.Starts;
+            if (starts == null) return -1;
+            // The last TypeDef whose list starts at or before member (the column ascends), or -1 for none.
+            int low = 0, high = starts.Length;
+            while (low < high)
+            {
+                int middle = low + (high - low) / 2;
+                if (starts[middle] <= (uint)member) low = middle + 1;
+                else high = middle;
+            }
+            return low == 0 ? -1 : low;
+        }
+
+        // Each TypeDef's first field or method, or null if the column is not ascending within 1..limit+1.
+        private static uint[] ReadOwnerColumn(byte[] image, int[] streams, int[] methods, int[] counts, int start, bool field)
+        {
+            int limit = field ? counts[4] : counts[6];
             int strings = methods[2];
             int refs = TypeRefStart(image, streams, counts, start, strings);
             int defs = refs + counts[1] * (ResolutionWidth(counts) + 2 * strings);
@@ -424,16 +469,16 @@ namespace PeLibrary
             if (!field) column += fieldIndex;
             int indexWidth = field ? fieldIndex : methodIndex;
 
-            int owner = -1;
+            var starts = new uint[counts[2]];
             uint previous = 1;
             for (int i = 0; i < counts[2]; i++)
             {
                 uint index = ReadIndex(image, (uint)(defs + i * width + column), indexWidth);
-                if (index < previous || index > (uint)(limit + 1)) return -1;
-                if (index <= (uint)member) owner = i + 1;
+                if (index < previous || index > (uint)(limit + 1)) return null;
+                starts[i] = index;
                 previous = index;
             }
-            return owner;
+            return starts;
         }
 
         internal static bool NamedDefinition(byte[] image, int[] heaps, int[] methods, int[] counts,

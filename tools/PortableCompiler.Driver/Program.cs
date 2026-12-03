@@ -5,6 +5,18 @@ using System.Reflection.PortableExecutable;
 using System.Text;
 using BootstrapLibrary;
 
+// --manifest <assembly.dll> <export type>: writes the export manifest CompileModule takes to stdout
+// (scripts/self-compile-check.mjs hands it to the compiler in Edge).
+if (args.Length == 3 && args[0] == "--manifest")
+{
+    using var manifestStream = new MemoryStream(File.ReadAllBytes(args[1]), writable: false);
+    using var manifestPe = new PEReader(manifestStream);
+    byte[] bytes = CreateManifest(manifestPe.GetMetadataReader(), args[2]);
+    using var stdout = Console.OpenStandardOutput();
+    stdout.Write(bytes, 0, bytes.Length);
+    return 0;
+}
+
 if (args.Length != 3)
 {
     Console.Error.WriteLine("Usage: PortableCompiler.Driver <assembly.dll> <full export type name> <module.wasm>");
@@ -13,6 +25,11 @@ if (args.Length != 3)
 
 try
 {
+    // STANDARDWASM_FUNCTION_NAMES=1 adds decision 0106's opt-in "name" section (Type::Method), for profiles.
+    // It changes no code; default builds stay byte-identical.
+    if (Environment.GetEnvironmentVariable("STANDARDWASM_FUNCTION_NAMES") == "1")
+        typeof(CompilerExports).Assembly.GetType("PortableCompiler.FunctionNames", true)!
+            .GetField("EmitNames", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, true);
     byte[] image = File.ReadAllBytes(args[0]);
     using var stream = new MemoryStream(image, writable: false);
     using var pe = new PEReader(stream);

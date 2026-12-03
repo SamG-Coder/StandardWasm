@@ -65,11 +65,42 @@ namespace PeLibrary
             return 0;
         }
 
+        // The TypeSpec table's start and row count, per image (streams and methods are read from the image,
+        // so the image and its tables stream identify them): the interface and constraint checks look up
+        // TypeSpec blobs constantly, and finding the table walks every table before it. Immutable entries in
+        // lazily allocated slots, as MetadataTableRows' counts cache, so parallel compiles share them safely.
+        private sealed class TypeSpecTable
+        {
+            internal readonly byte[] Image;
+            internal readonly int Streams, Start, Count;
+            internal TypeSpecTable(byte[] image, int streams, int start, int count) { Image = image; Streams = streams; Start = start; Count = count; }
+        }
+        private static TypeSpecTable[] typeSpecTables;
+        private static int nextTypeSpecTable;
+
         internal static int TypeSpecBlob(byte[] image, int[] streams, int[] methods, int row)
         {
-            var counts = new int[45];
-            if (MetadataTableRows.ReadCounts(image, streams[4], streams[5], counts) < 0) return -1;
-            return TypeSpecBlob(image, streams, methods, counts, row);
+            TypeSpecTable[] slots = typeSpecTables;
+            if (slots == null) typeSpecTables = slots = new TypeSpecTable[8];
+            TypeSpecTable found = null;
+            for (int slot = 0; slot < slots.Length && found == null; slot++)
+                if (slots[slot] != null && slots[slot].Image == image && slots[slot].Streams == streams[4]) found = slots[slot];
+            if (found == null)
+            {
+                var counts = new int[45];
+                if (MetadataTableRows.ReadCounts(image, streams[4], streams[5], counts) < 0) return -1;
+                int table = MetadataTableRows.TableStart(streams, methods, counts, 27);
+                if (table < 0) return -1;
+                found = new TypeSpecTable(image, streams[4], table, counts[27]);
+                int index = nextTypeSpecTable & 7;
+                nextTypeSpecTable = index + 1;
+                slots[index] = found;
+            }
+            // As the private overload below.
+            if (row < 1 || row > found.Count) return -1;
+            int width = methods[3];
+            int index2 = (int)Index(image, (uint)(found.Start + (row - 1) * width), width);
+            return index2 > 0 && index2 < streams[1] ? index2 : -1;
         }
 
         private static int TypeSpecBlob(byte[] image, int[] streams, int[] methods, int[] counts, int row)

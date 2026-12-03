@@ -152,13 +152,15 @@ namespace PortableCompiler
                         next = Push(stack, allocated, depth - 2, I32);
                     else if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
                         operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
-                        operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode) && depth >= 1 &&
+                        operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ||
+                        operation == RuntimeTypeMemberType) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
                             MethodCompiler.TypeClassDescriptor(objects, stack[depth - 1], operation) ||
                             operation == RuntimeTypeCode && stack[depth - 1] == NullValue))
                         next = Push(stack, allocated, depth - 1,
                             operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
-                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
+                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ||
+                            operation == RuntimeTypeMemberType ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
                     else if (operation == PeLibrary.MonoAssemblyNameMetadata.GetNameSlot && depth >= arity &&
                         stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
@@ -408,9 +410,14 @@ namespace PortableCompiler
         // does after `structureType is RuntimeType` (`callvirt RuntimeType::GetUnderlyingNativeHandle`).
         // Descriptors are compiler-owned values, not instances of those class layouts, so this valid IL
         // is unsupported, not malformed. A descriptor parameter that accepts it is unaffected.
+        // Lane C2 (#329): neither is a class that holds this descriptor kind under decision 0110 (System.Type or
+        // MemberInfo for a Type descriptor, Module for a Module descriptor), as in a private helper taking
+        // `MemberInfo member` called with typeof(T). That call is a -1 here, so the widening retry verifies it
+        // with the descriptor assignable to the class, as for a store to a MemberInfo[] element.
         private static bool DescriptorAsClass(int argument, int parameter, int[] objects) =>
             PeLibrary.RuntimeTypeMetadata.IsStorage(argument) && parameter >= FirstClass && !IsValueType(objects, parameter) &&
-            !Assignable(argument, parameter, objects);
+            !Assignable(argument, parameter, objects) &&
+            !(DescriptorKind(objects, parameter) == argument && PeLibrary.ObjectLayouts.IsDescriptorReference(objects, parameter));
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
             int[] signatures, int[] offsets, int[] arities, int[] objects)
@@ -542,7 +549,8 @@ namespace PortableCompiler
             if (kind == ValueArrayAsSpan)
             {
                 // Decision 0211: [T[] or null] -> [Span<T>]; the array is T's cell vector.
-                if (!IsValueSpan(operand) || depth < 1) return -2;
+                // Decision 0213: [string[] or null] -> [ReadOnlySpan<string>].
+                if (!IsVectorSpan(operand) || depth < 1) return -2;
                 int vector = FindArray(objects, SpanElement(operand));
                 if (vector == 0 || stack[depth - 1] != vector && stack[depth - 1] != NullValue) return -2;
                 return Push(stack, allocated, depth - 1, operand);
@@ -561,6 +569,9 @@ namespace PortableCompiler
             if (kind == SpanAsReadOnly)
             {
                 bool signed = extra == ReadOnlyInt16Span;
+                // #593: Span<int> -> ReadOnlySpan<int> (ValueListBuilder<int>.AsSpan). The descriptor is unchanged;
+                // ReadOnlyInt32Span reads and slices accept the native owner a stackalloc'd Span<int> may have.
+                if (!signed && Match(stack, depth, WritableInt32Span)) return Push(stack, allocated, depth - 1, ReadOnlyInt32Span);
                 return Match(stack, depth, signed ? CharacterSpan : WritableCharacterSpan)
                     ? Push(stack, allocated, depth - 1, signed ? ReadOnlyInt16Span : CharacterSpan) : -2;
             }
@@ -597,7 +608,8 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - operand - 1, extra) : -2;
             if (kind == SpanRead)
                 return Match(stack, depth - 1, extra) && Match(stack, depth, I32)
-                    ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : extra == ReadOnlyInt64Span ? I64 : I32) : -2;
+                    ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : IsReferenceSpan(extra) ? SpanElement(extra) :
+                        extra == ReadOnlyInt64Span ? I64 : I32) : -2;
             if (kind == ObjectElementAddress)
             {
                 if (depth < 2 || !ArrayIndex(stack, depth)) return -1;
@@ -1222,6 +1234,12 @@ namespace PortableCompiler
             }
             if (kind == LoadConstructorAddress)
                 return Push(stack, allocated, depth, ConstructorAddress);
+            // A field address that no lowering claimed. Only Stage 143's p->F through a native receiver keeps the raw
+            // kind, and the caller handles it before Transition. Anything else, such as `ref uint m = ref _e0;` on a
+            // value-type constructor's own receiver (ConstructorAddress, CoreLib's ProbabilisticMap..ctor), has no
+            // representation. Falling through would leave the receiver's type on the stack as if it were the field's
+            // address, so it is a located -2.
+            if (kind == FieldAddress) return -2;
             if (kind == PlatformUnsupported)
                 return depth < operand ? -1 : extra == Void ? depth - operand : Push(stack, allocated, depth - operand, extra);
             if (kind == WideOp)
@@ -1270,7 +1288,10 @@ namespace PortableCompiler
                 if (depth == 0) return -1;
                 int receiver = stack[depth - 1];
                 if (receiver == ConstructorAddress) receiver = frame[0];
-                if (IsValueLocation(receiver) && !IsExplicitValue(objects, LocatedValue(receiver)))
+                // A read through a managed location loads the location's current snapshot first; an
+                // explicit-layout value then reads its overlapping slot (ExplicitValueWasm.LoadSlot).
+                // WinForms reads VARIANT's `ref data` this way (ActiveXImpl.get_AmbientBackColor, Stage 645).
+                if (IsValueLocation(receiver))
                     receiver = LocatedValue(receiver);
                 if (!Assignable(receiver, FieldAccess.Owner(extra), objects)) return -1;
                 return Push(stack, allocated, depth - 1, StackType(FieldAccess.Storage(extra)));
@@ -1287,10 +1308,12 @@ namespace PortableCompiler
                 int owner = FieldAccess.Owner(extra), receiver = stack[depth - 2];
                 // Aggregate stores replace the snapshot at an actual managed
                 // location. A value on the stack is only a copy.
-                bool valid = IsValueType(objects, owner)
-                    ? !IsExplicitValue(objects, owner) && receiver == ValueLocation(owner)
-                    : Assignable(receiver, owner, objects);
-                return valid ? depth - 2 : -1;
+                if (!IsValueType(objects, owner)) return Assignable(receiver, owner, objects) ? depth - 2 : -1;
+                if (receiver != ValueLocation(owner)) return -1;
+                // Valid IL, but a store into an explicit-layout value through a managed location is
+                // not lowered: it would have to rewrite the overlapping slot inside the location's
+                // snapshot (ExplicitValueWasm.UpdateSlot works on frame locals only). Stage 645.
+                return IsExplicitValue(objects, owner) ? -2 : depth - 2;
             }
             if (kind == UpdateConstructorField)
                 return depth >= 2 && stack[depth - 2] == ConstructorAddress &&

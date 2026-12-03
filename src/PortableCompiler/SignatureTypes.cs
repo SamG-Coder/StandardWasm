@@ -68,7 +68,7 @@ namespace PortableCompiler
             type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == WritableInt32Span ||
             type == ReadOnlyInt16Span ||
             type == ReadOnlyInt64Span || // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
-            IsValueSpan(type);
+            IsValueSpan(type) || IsReferenceSpan(type);
 
         // Decision 0211: Span<T> of a value type T keeps T's layout id in the verifier. The range sits
         // between class layouts (FirstClass + MaxClasses) and reference locations (32768). Its Wasm
@@ -77,7 +77,18 @@ namespace PortableCompiler
         internal static int ValueSpan(int element) => ValueSpanBase + element;
         internal static bool IsValueSpan(int type) =>
             type >= ValueSpanBase + ObjectLayouts.FirstClass && type < ValueSpanBase + ObjectLayouts.FirstClass + ObjectLayouts.MaxClasses;
-        internal static int SpanElement(int valueSpan) => valueSpan - ValueSpanBase;
+
+        // Decision 0213: ReadOnlySpan<string> (MemoryExtensions.Split's separators) keeps its element type
+        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 21504) and
+        // below reference locations. The owner is string[]'s vector, so element reads give strings.
+        private const int ReferenceSpanBase = 24576;
+        internal static int ReferenceSpan(int element) => ReferenceSpanBase + element;
+        internal static bool IsReferenceSpan(int type) => type == ReferenceSpanBase + String;
+
+        // A span whose owner is the registered T[] vector of its element: value (0211) or reference (0213).
+        internal static bool IsVectorSpan(int type) => IsValueSpan(type) || IsReferenceSpan(type);
+        internal static int SpanElement(int vectorSpan) =>
+            IsReferenceSpan(vectorSpan) ? vectorSpan - ReferenceSpanBase : vectorSpan - ValueSpanBase;
 
         internal static bool IsWritableSpan(int type) =>
             type == WritableCharacterSpan || type == WritableByteSpan || type == WritableInt32Span;
@@ -130,11 +141,14 @@ namespace PortableCompiler
         internal static bool IsReference(int type) =>
             type == Delegate || IsObjectReference(type);
 
+        // ECMA-335 III.1.5 (Table III.4): ceq, beq and bne.un accept any two object references, and
+        // equality is identity. Neither static type has to be assignable to the other: WinForms'
+        // Form.AfterControlRemoved compares a Control with an IButtonControl (Stage 645). Every object
+        // reference lowers to a GC struct or array reference (or eqref), so ref.eq validates for any pair.
         internal static bool ReferenceComparison(int left, int right, int[] objects) =>
             (left == NullValue && (right == NullValue || IsReference(right))) ||
             (right == NullValue && IsReference(left)) ||
-            (IsObjectReference(left) && IsObjectReference(right) &&
-                (Assignable(left, right, objects) || Assignable(right, left, objects)));
+            (IsObjectReference(left) && IsObjectReference(right));
 
         internal static bool Assignable(int source, int target, int[] objects)
         {
@@ -220,6 +234,21 @@ namespace PortableCompiler
             if (element == Signed8 || element == Unsigned8) return Bytes;
             if (element == Signed16 || element == Unsigned16) return Chars;
             return element == I64 ? Longs : Ints;
+        }
+
+        // The number of locals a LOCAL_SIG blob declares (its header, read as Read reads it), or 0 when the
+        // header is malformed (Read then fails on the same check). Read marks unresolvedLocals only below
+        // this count, so it sizes that array.
+        internal static int LocalCount(byte[] image, int[] heap, int index)
+        {
+            if (index <= 0 || index >= heap[1]) return 0;
+            int limit = heap[0] + heap[1];
+            var next = new int[1];
+            int size = CompressedUnsigned(image, heap[0] + index, limit, next);
+            int cursor = next[0];
+            if (size < 2 || size > limit - cursor || image[cursor] != 7) return 0;
+            int count = CompressedUnsigned(image, cursor + 1, cursor + size, next);
+            return count < 0 || count > cursor + size - next[0] ? 0 : count;
         }
 
         // Destination for a method is [result, parameters...]. Local signatures

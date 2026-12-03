@@ -137,7 +137,9 @@ namespace PortableCompiler
             int count = InterfaceImplementations.ReadTable(image, heaps, layout, table);
             if (count < 0) return count;
             int name = MethodDefinitions.ReadColumn(declared, declaredLayout, slot, 3);
-            for (int index = 0; index < count; index++)
+            var rows = new int[2];
+            InterfaceImplementations.Range(image, heaps, table, count, type, rows);
+            for (int index = rows[0]; index < rows[1]; index++)
             {
                 int coded = InterfaceImplementations.Read(image, table, index, type);
                 if (coded == 0) continue;

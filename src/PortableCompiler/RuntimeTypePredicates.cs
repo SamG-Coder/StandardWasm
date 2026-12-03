@@ -14,13 +14,14 @@ namespace PortableCompiler
             var valueIdentity = new int[2];
             bool generic = operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeIsGenericDefinition;
             bool typeCode = operation == BranchIl.RuntimeTypeCode;
+            bool memberType = operation == BranchIl.RuntimeTypeMemberType;
             int[] codes = null;
             if (typeCode)
             {
                 codes = RuntimeTypeCodes.Identities(bundle);
                 if (codes == null) return -1;
             }
-            if (!generic)
+            if (!generic && !memberType)
             {
                 int status = RuntimeTypeTokens.FindCoreType(bundle, "Enum", enumIdentity);
                 if (status < 0) return status;
@@ -40,7 +41,8 @@ namespace PortableCompiler
                 int module = RuntimeTypeTokens.ModuleSlot(owner) - 1;
                 // #315: IsGenericTypeDefinition holds only for a TypeDef descriptor that owns generic parameters
                 // (typeof(Nullable<>)); a closed instantiation's descriptor (ClosedTypeKey) is not a definition.
-                int result = typeCode ? RuntimeTypeCodes.Of(bundle, objects, module, row, layout, heaps, codes, enumIdentity, parent) :
+                int result = memberType ? MemberKind(bundle, objects, module, row, layout, heaps) :
+                    typeCode ? RuntimeTypeCodes.Of(bundle, objects, module, row, layout, heaps, codes, enumIdentity, parent) :
                     operation == BranchIl.RuntimeTypeIsGenericDefinition ?
                     (row >= RuntimeTypeTokens.ClosedTypeKey ? 0 : RuntimeTypeGenericKind.Definition(bundle, objects, module, row, layout, heaps)) :
                     operation == BranchIl.RuntimeTypeIsGeneric ?
@@ -55,7 +57,7 @@ namespace PortableCompiler
                 code[used++] = 0xd3; // ref.eq
                 code[used++] = 0x04;
                 code[used++] = 0x40;
-                used = Const(code, used, typeCode ? result : result > 0 ? 1 : 0);
+                used = Const(code, used, typeCode || memberType ? result : result > 0 ? 1 : 0);
                 code[used++] = 0x0f;
                 code[used++] = 0x0b;
             }
@@ -77,6 +79,39 @@ namespace PortableCompiler
             code[used++] = 0x00; // An unrepresented descriptor cannot establish a result.
             code[used++] = 0x0b;
             return used;
+        }
+
+        // MemberTypes.TypeInfo and MemberTypes.NestedType.
+        private const int TypeInfo = 0x20, NestedType = 0x80;
+
+        // Decision 0188 (lane C2, #329): MemberInfo.MemberType on a Type descriptor. RuntimeType answers TypeInfo
+        // when IsPublic or IsNotPublic holds, that is when the TypeDef's visibility (TypeAttributes & 7) is
+        // NotPublic or Public, and NestedType for the six nested visibilities. A closed generic has its
+        // definition's flags. Arrays have no TypeDef: the CLR gives an array the Public visibility whatever its
+        // element (checked by Stage 646's oracle), so an array is TypeInfo. A descriptor not handled here
+        // (a synthesized row) gets no entry, and the helper traps rather than answer a default.
+        internal static int MemberKind(BundleImages bundle, int[] objects, int owner, int row, int[] layout, int[] heaps)
+        {
+            if (row >= RuntimeTypeTokens.PrimitiveVectorKey)
+                return owner == AssemblyBundle.ObjectOwner &&
+                    ArrayTypeRefs.Storage(row - RuntimeTypeTokens.PrimitiveVectorKey) != 0 ? TypeInfo : -2;
+            if (row >= RuntimeTypeTokens.ClosedTypeKey)
+            {
+                int type = row - RuntimeTypeTokens.ClosedTypeKey;
+                if (type < FirstClass || type - FirstClass >= objects[0]) return -2;
+                if (ArrayElementKey(objects, type) != 0) return TypeInfo;
+                if (AssemblyOf(objects, type) != owner) return -2;
+                row = TypeDef(objects, type);
+            }
+            if (owner == AssemblyBundle.ObjectOwner) return row == 0 ? TypeInfo : -2;
+            if (owner < 0 || owner >= bundle.Count) return -2;
+            byte[] image = bundle.Get(owner);
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            // TypeDef row 1 is the module pseudo-type, which has no runtime Type.
+            if (row < 2) return -2;
+            int flags = TypeDefinitionFlags(image, heaps, layout, row);
+            if (flags < 0) return -2;
+            return (flags & 7) <= 1 ? TypeInfo : NestedType;
         }
 
         internal static int ValueKind(BundleImages bundle, int[] objects, int owner, int row, int[] layout, int[] heaps,

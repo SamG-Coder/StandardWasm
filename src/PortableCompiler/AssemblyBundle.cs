@@ -90,6 +90,7 @@ namespace PortableCompiler
                 // assembly, e.g. CoreLib's SearchValues<T>() base constructor.
                 bool familyAccess = !isStatic && (access == 4 || access == 5 || access == 2 && matched == owner);
                 bool family = false;
+                int familyReceiver = callerReceiver;
                 if (access != 6 && !local)
                 {
                     if (!familyAccess) continue;
@@ -124,6 +125,26 @@ namespace PortableCompiler
                                 ObjectLayouts.IsCoreObjectType(target, targetHeaps, targetLayout, declaring << 2);
                         }
                     }
+                    // A nested class has its enclosing classes' access (ECMA-335 II.10.4.6), so it may use a family
+                    // member on a receiver of an enclosing class derived from the declaring type, as WinForms'
+                    // Form.ControlCollection.Add reads _owner.DesignMode (Component::get_DesignMode, declared in
+                    // System.ComponentModel.Primitives). That enclosing class becomes the receiver type the call
+                    // record requires on the stack, exactly as the caller's own class does above.
+                    if (!family && !baseCall && (opcode == 0x28 || opcode == 0x6f) &&
+                        (opcode == 0x28 || (flags & 0x40) == 0 || allowVirtual))
+                    {
+                        int declaringLayout = closed;
+                        if (declaringLayout == 0)
+                            declaringLayout = ObjectLayouts.Find(objects, matched, declaring, new int[0]);
+                        int enclosingReceiver = EnclosingFamilyReceiver(caller, heaps, layout, objects, owner, callerType,
+                            callerReceiver, declaringLayout);
+                        if (enclosingReceiver < 0) return enclosingReceiver;
+                        if (enclosingReceiver != 0)
+                        {
+                            family = true;
+                            familyReceiver = enclosingReceiver;
+                        }
+                    }
                     if (!family && !(baseCall && opcode == 0x28)) continue;
                 }
                 int signature = MethodDefinitions.ReadColumn(target, targetLayout, candidate, 4);
@@ -152,13 +173,39 @@ namespace PortableCompiler
                 if (symbol.Length > 7 && opcode == 0x28 && !valueAddress && closed == 0 && !constructor)
                     symbol[7] = PrimitiveReceivers.DirectInt32(target, targetLayout, targetHeaps, declaring, candidate);
                 if (allowVirtual) symbol[4] = flags; // Declaration attributes for deferred call binding.
-                if (family && !constructor) symbol[5] = callerReceiver;
+                if (family && !constructor) symbol[5] = familyReceiver;
             }
             if (row == 0) return -6;
             symbol[0] = matched;
             symbol[1] = row;
             symbol[3] = closed;
             return 0;
+        }
+
+        // The layout of the innermost class enclosing the caller (a class layout in the caller's own bundle
+        // assembly) that inherits the family member's declaring layout, or 0. Only a caller whose own receiver
+        // layout is its non-generic TypeDef qualifies, and only non-generic enclosing classes are found, so a
+        // generic nesting stays unresolved rather than guessed. -1 reports malformed nesting metadata.
+        private static int EnclosingFamilyReceiver(byte[] caller, int[] heaps, int[] layout, int[] objects, int owner,
+            int callerType, int callerReceiver, int declaringLayout)
+        {
+            if (declaringLayout < ObjectLayouts.FirstClass || callerReceiver < ObjectLayouts.FirstClass ||
+                ObjectLayouts.AssemblyOf(objects, callerReceiver) != owner ||
+                ObjectLayouts.TypeDef(objects, callerReceiver) != callerType) return 0;
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(caller, heaps[4], heaps[5], counts) < 0) return -1;
+            int type = callerType;
+            for (int depth = 0; depth <= counts[41]; depth++)
+            {
+                type = NestedTypes.Enclosing(caller, heaps, layout, counts, type);
+                if (type <= 0) return type;
+                int enclosing = ObjectLayouts.Find(objects, owner, type, new int[0]);
+                if (enclosing >= ObjectLayouts.FirstClass && !ObjectLayouts.IsValueType(objects, enclosing) &&
+                    !ObjectLayouts.IsInterface(objects, enclosing) &&
+                    (enclosing == declaringLayout || ObjectLayouts.Inherits(objects, enclosing, declaringLayout)))
+                    return enclosing;
+            }
+            return -1;
         }
 
         // The caller's own closed class layout (its generic context, or its non-generic TypeDef) must be
@@ -396,6 +443,45 @@ namespace PortableCompiler
         }
 
         private static int FindOwner(BundleImages bundle, byte[] caller, int[] heaps, int[] layout, int[] reference)
+        {
+            int[] known = bundle.KnownOwners(caller);
+            int row = reference[AssemblyReferences.AssemblyRow];
+            int at = OwnerWidth * row;
+            if (row > 0 && at + OwnerWidth <= known.Length && known[at] == reference[0] + 1 && SameOwnerKey(known, at, reference))
+                return known[at + 6];
+            int matched = FindOwnerByMatch(bundle, caller, heaps, layout, reference);
+            if (matched >= 0 && row > 0)
+            {
+                if (at + OwnerWidth > known.Length)
+                {
+                    var grown = new int[System.Math.Max(at + OwnerWidth, 2 * known.Length)];
+                    for (int i = 0; i < known.Length; i++) grown[i] = known[i];
+                    known = grown;
+                    bundle.SetKnownOwners(caller, known);
+                }
+                known[at] = reference[0] + 1;
+                known[at + 1] = reference[1];
+                known[at + 2] = reference[AssemblyReferences.FullKey];
+                known[at + 3] = reference[AssemblyReferences.KeyStart];
+                known[at + 4] = reference[AssemblyReferences.KeyLength];
+                known[at + 5] = 1;
+                known[at + 6] = matched;
+            }
+            return matched;
+        }
+
+        // FindOwner's memo, per caller image and AssemblyRef row: [version offset + 1, name, full-key flag, key
+        // start, key length, 1, owner]. The match reads only those reference fields and the images, which never
+        // change, so a successful match holds for the whole compile; every demand pass asks again. Failures
+        // (-1, -4, -5) are not kept: -4 also records the missing reference.
+        private const int OwnerWidth = 7;
+
+        private static bool SameOwnerKey(int[] known, int at, int[] reference) =>
+            known[at + 1] == reference[1] && known[at + 2] == reference[AssemblyReferences.FullKey] &&
+            known[at + 3] == reference[AssemblyReferences.KeyStart] && known[at + 4] == reference[AssemblyReferences.KeyLength] &&
+            known[at + 5] == 1;
+
+        private static int FindOwnerByMatch(BundleImages bundle, byte[] caller, int[] heaps, int[] layout, int[] reference)
         {
             int matched = -1;
             var candidateLayout = new int[4];

@@ -45,7 +45,7 @@ namespace PortableCompiler
                 image[heaps[0] + signature + 4] == 0x1c; // instance bool (object)
             if (!equals && !RuntimeTypeMetadata.IsCoreObjectToString(image, heaps, layout, declaration)) return -2;
 
-            int definition = ArrayTypeRefs.CoreDefinition(image, heaps, layout, element);
+            int definition = CoreDefinitions.Find(bundle, image, heaps, layout, element);
             if (definition <= 0) return definition < 0 ? definition : -2;
             // The nominal layout is used only to resolve the real Object slot.
             // The original override executes on the live scalar location.
@@ -99,7 +99,7 @@ namespace PortableCompiler
             // Its nominal layout selects the real slot while the call uses an Int32 cell.
             int implements = BundleConstraints.Implements(bundle, objects, int32, new[] { owner, declaring, int32 }, 0);
             if (implements <= 0) return implements < 0 ? implements : -2;
-            int definition = ArrayTypeRefs.CoreDefinition(image, heaps, layout, element);
+            int definition = CoreDefinitions.Find(bundle, image, heaps, layout, element);
             if (definition <= 0) return definition < 0 ? definition : -2;
             int nominal = BundleLayouts.RegisterValue(bundle, image, layout, heaps, owner, definition, objects);
             if (nominal < 0) return nominal;

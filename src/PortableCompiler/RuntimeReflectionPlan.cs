@@ -26,11 +26,13 @@ namespace PortableCompiler
         internal readonly int[] TypeValueKindFixups = new int[1];
         internal readonly int[] TypeGenericDefinitionKindFixups = new int[1];
         internal readonly int[] TypeCodeFixups = new int[1];
+        internal readonly int[] TypeMemberKindFixups = new int[1];
 
         internal int[] TypePredicateFixups(int operation) => operation == BranchIl.RuntimeTypeIsGeneric ? TypeGenericKindFixups :
             operation == BranchIl.RuntimeTypeIsEnum ? TypeEnumKindFixups :
             operation == BranchIl.RuntimeTypeIsGenericDefinition ? TypeGenericDefinitionKindFixups :
-            operation == BranchIl.RuntimeTypeCode ? TypeCodeFixups : TypeValueKindFixups;
+            operation == BranchIl.RuntimeTypeCode ? TypeCodeFixups :
+            operation == BranchIl.RuntimeTypeMemberType ? TypeMemberKindFixups : TypeValueKindFixups;
         internal readonly RuntimeGenericArguments GenericArguments = new RuntimeGenericArguments();
         internal readonly RuntimeGenericDefinitions GenericDefinitions = new RuntimeGenericDefinitions();
         internal readonly RuntimeEnumUnderlyingTypes EnumUnderlyingTypes = new RuntimeEnumUnderlyingTypes();

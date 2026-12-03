@@ -66,7 +66,18 @@ namespace PeLibrary
             int typeWidth = counts[2] < 16384 && counts[1] < 16384 && counts[27] < 16384 ? 2 : 4;
             int constraintWidth = indexWidth + typeWidth;
             bool hasDeferred = false;
-            for (int i = 0; i < counts[44]; i++)
+            // GenericParamConstraint is sorted by its owner (a GenericParam row). When the tables stream's
+            // Sorted vector says so (bit 44), only the rows owned by parameters first+1..low can match, and
+            // they are one run, found by binary search as the CLR's metadata reader finds them. Rows outside
+            // it are skipped below and by every ReadDeferred loop, so visiting only the run (deferred[0] moved
+            // to its start, deferred[3] its length) is the same walk. An unsorted table is scanned whole.
+            int from = 0, to = counts[44];
+            if ((image[heaps[4] + 21] & 0x10) != 0)
+            {
+                from = ConstraintBound(image, constraints, constraintWidth, indexWidth, counts[44], first + 1);
+                to = ConstraintBound(image, constraints, constraintWidth, indexWidth, counts[44], low + 1);
+            }
+            for (int i = from; i < to; i++)
             {
                 uint at = (uint)(constraints + i * constraintWidth);
                 int parameter = Index(image, at, indexWidth);
@@ -81,15 +92,28 @@ namespace PeLibrary
                 hasDeferred = true;
             }
             if (!hasDeferred) return 0;
-            deferred[0] = constraints;
+            deferred[0] = constraints + from * constraintWidth;
             deferred[1] = indexWidth;
             deferred[2] = typeWidth;
-            deferred[3] = counts[44];
+            deferred[3] = to - from;
             deferred[4] = first;
             deferred[5] = low;
             deferred[6] = table;
             deferred[7] = width;
             return 1;
+        }
+
+        // The first GenericParamConstraint row (of a table sorted by owner) whose owner is at least parameter.
+        private static int ConstraintBound(byte[] image, int table, int width, int indexWidth, int count, int parameter)
+        {
+            int low = 0, high = count;
+            while (low < high)
+            {
+                int middle = low + (high - low) / 2;
+                if (Index(image, (uint)(table + middle * width), indexWidth) < parameter) low = middle + 1;
+                else high = middle;
+            }
+            return low;
         }
 
         internal static int[] TypeParameterNames(byte[] image, int[] heaps, int[] methods, int[] counts, int typeRow,

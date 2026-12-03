@@ -59,6 +59,15 @@ Each member is its own PR with its own stage (576 onwards), compared with the x8
 - A closed generic's `FullName` stays -2 under decision 0110 until assembly-qualified argument text is implemented. That's a separate member.
 - `MemberInfo.Name` on `MethodInfo`, `PropertyInfo` or `FieldInfo` (StackDepths:188) needs member descriptors, which don't exist (decision 0059 covers types, modules and assemblies). It stays -2, and is out of scope for this decision.
 
+## Amendment: MemberType (lane C2, #329, Stage 646)
+
+`MemberInfo.MemberType`, called through `MemberInfo::get_MemberType` or `Type::get_MemberType`, is the next member. It has record kind 763, taken from G4's 760–779 block for this 0188 member.
+- **Answer:** the link-time table returns what `RuntimeType.MemberType` returns. That is `TypeInfo` (32) when the TypeDef's visibility is `NotPublic` or `Public`, and `NestedType` (128) for the nested visibilities.
+- **Closed generics and arrays:** a closed generic uses its definition's flags. An array is always `TypeInfo`, because the CLR gives arrays `Public` visibility; Stage 646's oracle checks this.
+- **Other descriptors:** a descriptor with no entry traps, per point 3.
+
+The WinForms site, `Type.FilterNameImpl`, receives the descriptor as a `MemberInfo` parameter. So decision 0110's widening retry now also covers a descriptor argument passed to a class that holds that descriptor kind. `StackDepths.DescriptorAsClass` no longer rejects such a call as -2 before the retry. A descriptor passed to `RuntimeType`, or to another class with stored fields, stays -2.
+
 ## Verification
 
 Each member's stage is an ordinary net10.0 library run as the x86 CLR oracle. Edge must return the same values for:
