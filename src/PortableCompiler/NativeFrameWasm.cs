@@ -43,14 +43,10 @@ namespace PortableCompiler
                 int local = records[at + 1], type = frame[local];
                 if (cells[local] != 0) continue;
                 int element = local >= parameters ? localElements[local - parameters] : 0;
-                // #448: an enum is its underlying integer in memory (`&imageType` passed to GDI+'s
-                // GdipGetImageType), so it takes that integer's cell. Its I32 storage is an exact
-                // int32/uint32, never a Boolean.
-                if (ObjectLayouts.IsEnumKey(type))
-                {
-                    type = ObjectLayouts.SignatureStorage(objects, type);
-                    if (type == I32) element = 8;
-                }
+                // #448: an enum local has its underlying integer's frame type. Declared as a value type
+                // (0x11), an I32 one is an int32/uint32 enum, never a Boolean, so `&imageType` passed to
+                // GDI+'s GdipGetImageType gets the same four-byte cell as an int.
+                if (type == I32 && element == 0x11) element = 8;
                 // Native and explicit int32/uint32 use the same four-byte cell.
                 // An I32 evaluation value alone could also come from a Boolean.
                 // #317: an I32 parameter is int32, uint32 or bool (narrow types keep their own
