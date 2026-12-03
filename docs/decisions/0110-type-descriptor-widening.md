@@ -61,9 +61,13 @@ therefore records the first such read and reports it as -2 if the program alloca
 those classes (`VirtualDispatch.AllocatesTypeSubclass`).
 
 `Type.FullName` uses the display text, which is identical for a type without generic arguments:
-nested types use `+` and arrays use `[]`. A closed generic `FullName` lists assembly-qualified
-arguments, which is not implemented. If any closed generic descriptor exists, the first
-`FullName` read is reported as -2.
+nested types use `+` and arrays use `[]`. Amended by #580 (Stage 622): a generic type definition's
+FullName has no parameter list (``System.Collections.Generic.List`1``), and a closed generic lists
+each argument as `[ArgFullName, AssemblyDisplayName]`, as the CLR does. The display name comes from
+the defining assembly's AssemblyDef: name, version and culture (`neutral` when empty). Its
+`PublicKeyToken` is the reversed last eight bytes of the public key's SHA-1, or `null` without a
+key. Arrays take their element's assembly. A FullName that still cannot be formatted is reported
+as before: -2, or a per-type trap in trapping mode (decision 0196).
 
 ## Covariant reference-array views (#334)
 
