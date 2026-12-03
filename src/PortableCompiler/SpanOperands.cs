@@ -46,6 +46,14 @@ namespace PortableCompiler
             if (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan || ints)
             {
                 int copy = records[call] == Load ? Next(records, call, clauses) : -1;
+                // Swarm G1 (#329): the destination array is a field of the loaded object, as in
+                // StringBuilder(string, ...)'s value.AsSpan(...).CopyTo(m_ChunkChars). ldfld reads a
+                // reference, so it cannot replace the source span before the copy.
+                if (copy >= 0 && !ints && records[copy] == GetField && !field)
+                {
+                    int converted = Next(records, copy, clauses);
+                    if (converted >= 0 && IsDirectMemberCall(records, converted)) copy = converted;
+                }
                 if (copy >= 0 && records[copy] == FieldAddress && !ints)
                 {
                     // The destination's descriptor lives in a field. Its
@@ -185,7 +193,7 @@ namespace PortableCompiler
             int accessor = SpanMetadata.Accessor(bundle, image, layout, heaps, owner,
                 records[call + 1], context, methodArguments, spanType, objects);
             int element = SignatureTypes.IsWritableSpan(spanType) ? SpanAddress : SpanRead;
-            if (indexed ? accessor != element : accessor != SpanLength && accessor != SpanIsEmpty) return 0;
+            if (indexed ? accessor != element : accessor != SpanLength && accessor != SpanIsEmpty && accessor != SpanClear) return 0;
 
             if (accessor == SpanRead)
             {
@@ -470,6 +478,12 @@ namespace PortableCompiler
             else if (next >= 0 && (records[read] == Load || records[read] == Constant) &&
                 (records[next] == Call && records[next + 3] == 0 && IsStaticValueCall(image, layout, heaps, records[next + 1]) ||
                     IsDirectMemberCall(records, next) && IsStaticValueMember(image, layout, heaps, records[next + 1])))
+                next = Next(records, next, clauses);
+            // Swarm G1 (#329): an index read through a `ref int` (span[i] with `ref int i` in CoreLib's
+            // ParseNumbers.GrabInts). ldind.i4/u4 reads an Int32 cell and yields a value; the cell is not the
+            // span's own local or argument, so the read cannot replace the span before the call.
+            else if (next >= 0 && records[read] == Load && records[read + 1] != span && records[next] == LoadIndirect &&
+                (records[next + 1] == 0x4a || records[next + 1] == 0x4b))
                 next = Next(records, next, clauses);
             // #273: an index plus or minus a constant (span[i + 1] in CoreLib's InvariantModeCasing.ToLower).
             // Both operands are values, so the arithmetic cannot reach the span's address.

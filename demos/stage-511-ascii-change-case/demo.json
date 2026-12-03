@@ -1,1 +1,1 @@
-{"runner":"demos/stage-511-ascii-change-case/verify.mjs"}
+{"runner":"demos/stage-511-ascii-change-case/verify.mjs","index":{"expected":"`Ascii.ToUpper`/`ToLower` over char spans (and in place): ASCII-only conversion, InvalidData, DestinationTooSmall and the overlap exception, matching the x86 CLR in Edge"}}

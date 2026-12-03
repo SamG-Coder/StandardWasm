@@ -71,14 +71,20 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     const row = entryToken & 0xffffff;
     const result = { entry: selection.entry.path, entryToken, target, runtimeTarget };
     const origins = compiler.BundleModuleOrigins?.() === 1;
-    let compile, location;
+    let compile, location, trapWarnings, trapMessages;
     if (companions.length === 0 && !origins) {
         const source = upload(selection.entry.bytes);
         compile = output => compiler.Compile(source, row, output);
     } else {
         const [bundle, entries] = packEntry(selection.entry, companions, row, origins);
         const source = upload(bundle), manifest = upload(entries);
-        if (typeof compiler.CompileBundleDetailed === "function") {
+        if (platform?.traps && typeof compiler.CompileBundleTrapping === "function") {
+            // Decision 0180 (opt in): a method whose compile is a located -2 becomes a run-time trap.
+            location = compiler.CreateDiagnostic();
+            trapWarnings = compiler.CreateTrapWarnings(1 << 16);
+            trapMessages = compiler.CreateBytes(1 << 24);
+            compile = output => compiler.CompileBundleTrapping(source, manifest, output, location, trapWarnings, trapMessages);
+        } else if (typeof compiler.CompileBundleDetailed === "function") {
             location = compiler.CreateDiagnostic();
             compile = output => compiler.CompileBundleDetailed(source, manifest, output, location);
         } else if (typeof compiler.CompileBundle === "function") {
@@ -88,7 +94,8 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
 
     // The compiler sizes several working tables from this capacity. Retry
     // workspace exhaustion with the same uploaded inputs and cap browser memory use.
-    const maximumCapacity = 8 * 1024 * 1024;
+    // A trapping build (decision 0180) compiles everything it reaches, so it may need more room.
+    const maximumCapacity = (trapWarnings ? 128 : 8) * 1024 * 1024;
     let capacity = 1024 * 1024;
     let output = compiler.CreateBytes(capacity);
     let length = compile(output);
@@ -97,6 +104,8 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         output = compiler.CreateBytes(capacity);
         length = compile(output);
     }
+    // Decision 0180: each trap's method, located site and message, in bundle order.
+    if (trapWarnings) result.traps = readTraps(compiler, trapWarnings, trapMessages);
     if (length < 0) {
         if (location) result.diagnostic = [0, 1, 2].map(index => compiler.ReadDiagnostic(location, index));
         return { ...result, state: "unsupported", compilerStatus: length };
@@ -116,9 +125,35 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         {}, selection.executablePath, undefined, undefined, services);
     if (typeof exports.run !== "function" || exports.run.length !== 0)
         throw Error("This entry host supports a parameterless managed entry point.");
-    const exitCode = exports.run();
+    let exitCode;
+    try {
+        exitCode = exports.run();
+    } catch (error) {
+        // Decision 0180: "\0trapMethod" holds the ordinal + 1 of the trap that fired last.
+        const fired = trapWarnings ? exports["\0trapMethod"]?.value ?? 0 : 0;
+        if (!fired) throw error;
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
+        return { ...result, state: "trapped", trap: result.traps[fired - 1] ?? { ordinal: fired },
+            moduleBytes: length, moduleSha256: Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") };
+    }
     if (!Number.isInteger(exitCode)) throw Error("This entry host expects a scalar integer exit result.");
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
     const moduleSha256 = Array.from(digest, value => value.toString(16).padStart(2, "0")).join("");
     return { ...result, state: "finished", exitCode, moduleBytes: length, moduleSha256 };
+}
+
+// Decision 0180: the trapping build's summary. warnings: [count, then (assembly, MethodDef row, site
+// assembly, site MethodDef row, site IL offset, message length) per trap]; messages: ASCII, concatenated.
+function readTraps(compiler, warnings, messages) {
+    const count = compiler.ReadWarning(warnings, 0), traps = [];
+    let at = 0;
+    for (let i = 0; i < count; i++) {
+        const field = j => compiler.ReadWarning(warnings, 1 + 6 * i + j);
+        const size = field(5);
+        let message = "";
+        for (let k = 0; k < size; k++) message += String.fromCharCode(compiler.ReadByte(messages, at + k));
+        at += size;
+        traps.push({ ordinal: i + 1, assembly: field(0), methodDef: field(1), site: [field(2), field(3), field(4)], message });
+    }
+    return traps;
 }

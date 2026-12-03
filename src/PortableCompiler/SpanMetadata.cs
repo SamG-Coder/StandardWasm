@@ -433,10 +433,20 @@ namespace PortableCompiler
             uint name = (uint)reference[4];
             bool length = MatchesAscii(image, heaps, name, "get_Length");
             bool empty = MatchesAscii(image, heaps, name, "get_IsEmpty");
-            if (!length && !empty && !MatchesAscii(image, heaps, name, "get_Item")) return 0;
+            bool clear = MatchesAscii(image, heaps, name, "Clear");
+            if (!length && !empty && !clear && !MatchesAscii(image, heaps, name, "get_Item")) return 0;
             if (ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps,
                 owner, parent, objects, context, methodArguments) != spanType) return 0;
             int blob = reference[5];
+            if (clear)
+            {
+                // Decision 0182: instance void Clear(), only on the writable spans SpanClearWasm emits.
+                var clearCursor = new int[1];
+                int clearEnd = SignatureReader.ReadInstance(image, heaps, blob, 0, clearCursor);
+                return SpanClearWasm.Supports(spanType) && clearEnd >= 0 &&
+                    SignatureReader.TakeElement(image, clearCursor, clearEnd, SignatureReader.Void) && clearCursor[0] == clearEnd
+                    ? BranchIl.SpanClear : 0;
+            }
             if (length || empty)
             {
                 var cursor = new int[1];
