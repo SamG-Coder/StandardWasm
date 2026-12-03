@@ -34,17 +34,35 @@ internal static class ValueConstraintCases
         string constrained = nameof(Kernels.ReadConstraint);
         byte[] badReference = EncodeReference(consumer, constrained);
         AssertClrReferenceFailure(badReference, dependency, constrained);
-        Reject(BundleCases.Pack(badReference, dependency), constrained, "reference argument");
+        Reject(badReference, constrained, "reference argument");
 
         if (Kernels.RejectStandaloneConstructor(null) != 1 || Kernels.RejectNominal(null) != 1)
             throw new InvalidOperationException("CLR did not accept the valid constraint declarations.");
-        Reject(bundle, nameof(Kernels.RejectStandaloneConstructor), "standalone constructor constraint");
-        Reject(bundle, nameof(Kernels.RejectNominal), "nominal class constraint");
+        Reject(consumer, nameof(Kernels.RejectStandaloneConstructor), "standalone constructor constraint");
 
-        void Reject(byte[] bytes, string name, string label)
+        // Decision 0137 proves a class constraint through the linked base chain, so the CLR's
+        // accepted NominalDerived : NominalBase argument now compiles and runs (it was -2 before).
+        string nominal = nameof(Kernels.RejectNominal);
+        byte[] nominalEntries = Manifest(nominal);
+        int nominalLength = CompilerExports.CompileBundleDetailed(bundle, nominalEntries, output, location);
+        if (nominalLength < 1)
+            throw new InvalidOperationException($"{nominal} returned {nominalLength} at [{string.Join(", ", location)}].");
+        cases.Add(new
         {
-            byte[] manifest = Manifest(name);
-            int[] diagnostic = [0, Row(name), -1];
+            module = "BootstrapLibrary", method = "CompileBundle", fixture = "nonnullable constraint nominal class constraint",
+            inputs = new[] { Encode(bundle), Encode(nominalEntries) },
+            generated = new { capacity, bundle = true, arguments = new object[] { null },
+                hex = Convert.ToHexString(output.AsSpan(0, nominalLength)).ToLowerInvariant() },
+            expected = Kernels.RejectNominal(null)
+        });
+
+        void Reject(byte[] image, string name, string label)
+        {
+            // A Cecil rewrite may renumber MethodDefs (ImageRows), so the row comes from the image.
+            byte[] bytes = BundleCases.Pack(image, dependency);
+            int row = ImageRows.Find(image, typeof(Kernels), name);
+            byte[] manifest = Manifest(row);
+            int[] diagnostic = [0, row, -1];
             Array.Fill(output, (byte)0xa5);
             int status = CompilerExports.CompileBundleDetailed(bytes, manifest, output, location);
             if (status != -2 || !location.SequenceEqual(diagnostic) || output.Any(value => value != 0xa5))
@@ -88,10 +106,12 @@ internal static class ValueConstraintCases
 
     private static int Row(string name) => typeof(Kernels).GetMethod(name)!.MetadataToken & 0xffffff;
 
-    private static byte[] Manifest(string name)
+    private static byte[] Manifest(string name) => Manifest(Row(name));
+
+    private static byte[] Manifest(int row)
     {
         byte[] entries = new byte[11];
-        BinaryPrimitives.WriteInt32LittleEndian(entries, Row(name));
+        BinaryPrimitives.WriteInt32LittleEndian(entries, row);
         entries[4] = 3;
         "run"u8.CopyTo(entries.AsSpan(8));
         return entries;

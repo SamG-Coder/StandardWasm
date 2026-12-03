@@ -37,10 +37,12 @@ internal static class NamedValueCases
         byte[] changed = ChangeArgument(consumer);
         AssertClrFieldMismatch(changed, dependency);
         byte[] mismatch = BundleCases.Pack(changed, dependency);
-        entries = Manifest(read);
-        int access = IlOffsets.Find(read.GetMethodBody()!.GetILAsByteArray()!, OpCodes.Ldfld);
+        // A Cecil rewrite may renumber MethodDefs (ImageRows), so the row and offset come from it.
+        int row = ImageRows.Find(changed, typeof(Kernels), read.Name);
+        entries = Manifest(row);
+        int access = IlOffsets.Find(ImageRows.Body(changed, typeof(Kernels), read.Name), OpCodes.Ldfld);
         if (access < 0) throw new InvalidOperationException("Missing linked field access.");
-        int[] diagnostic = [0, Row(read), access];
+        int[] diagnostic = [0, row, access];
         Array.Fill(output, (byte)0xa5);
         int status = CompilerExports.CompileBundleDetailed(mismatch, entries, output, location);
         if (status != -6 || !location.SequenceEqual(diagnostic) || output.Any(value => value != 0xa5))
@@ -87,10 +89,12 @@ internal static class NamedValueCases
 
     private static int Row(MethodInfo method) => method.MetadataToken & 0xffffff;
 
-    private static byte[] Manifest(MethodInfo method)
+    private static byte[] Manifest(MethodInfo method) => Manifest(Row(method));
+
+    private static byte[] Manifest(int row)
     {
         byte[] entries = new byte[11];
-        BinaryPrimitives.WriteInt32LittleEndian(entries, Row(method));
+        BinaryPrimitives.WriteInt32LittleEndian(entries, row);
         entries[4] = 3;
         "run"u8.CopyTo(entries.AsSpan(8));
         return entries;
