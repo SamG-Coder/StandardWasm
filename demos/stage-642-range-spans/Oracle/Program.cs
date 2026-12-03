@@ -12,12 +12,11 @@ string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELI
 Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, Probe.ReadElement, Probe.SplitArray, Probe.SplitStack,
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
 // Still located -2 (see the README): MemoryExtensions.Split (CoreLib MethodDef 6685) stops at IL 0x0F, a default
-// ReadOnlySpan<string>; FrameworkName..ctor (MethodDef 19845) now passes its Span<Range> and stops at IL 0x6C,
-// C#'s ReadOnlySpan<char>[Range] lowering.
+// ReadOnlySpan<string>. FrameworkName..ctor (MethodDef 19845) compiles its own body and stops in Split too.
 var rejections = new Dictionary<string, int[]>
 {
     ["SplitArray"] = [4, 6685, 15], ["SplitStack"] = [4, 6685, 15], ["SplitOverflow"] = [4, 6685, 15],
-    ["FrameworkNameParse"] = [4, 19845, 108], ["FrameworkNameProfile"] = [4, 19845, 108],
+    ["FrameworkNameParse"] = [4, 6685, 15], ["FrameworkNameProfile"] = [4, 6685, 15],
 };
 var cases = checks.Select(run => new
 {

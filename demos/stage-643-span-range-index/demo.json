@@ -1,0 +1,1 @@
+{"runner": "demos/stage-643-span-range-index/verify.mjs", "index": {"expected": "`span[range]` on a `ReadOnlySpan<char>` local (C#'s held-receiver Range lowering, as in `FrameworkName`) with local, called, from-end and `Span<Range>` element ranges, including the out-of-range exception, matches the x86 CLR in Edge"}}
