@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
@@ -31,10 +31,14 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 // { registry } (decision 0083 entries of other DLLs, such as memory-streams.mjs's shlwapi entry),
 // merged into each kernel's imports. assets lists the further host files they import.
 // framework is the fixture's target (netstandard2.0 unless a stage needs net10.0, such as Stage 518's
-// [UnmanagedCallersOnly] IStream). Every kernel gets guest callbacks (decision 0148), bound after instantiation, so
+// [UnmanagedCallersOnly] IStream, or net10.0-windows for Stage 640's System.Drawing). oracle names another oracle
+// project ({ project, dll }, relative to the repository) that writes the same oracle.json, for a fixture the
+// Stage 380 oracle can't load (Stage 640 needs the Windows Desktop runtime). expectedStops names kernels that must
+// not compile yet: { kernel: { assembly, methodDef, il } }, the located -2 the build must report (the assembly by
+// file name). A kernel that stops elsewhere, or now compiles, fails the stage, so the record moves with the compiler. Every kernel gets guest callbacks (decision 0148), bound after instantiation, so
 // the host can call a guest COM object's vtable (decision 0207).
 export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExpected = {}, tolerances = {}, summary,
-    extensions = [], registries = [], assets = [], framework = "netstandard2.0" }) {
+    extensions = [], registries = [], assets = [], framework = "netstandard2.0", oracle: oracleOption, expectedStops = {} }) {
     const stageDirectory = join(root, "demos", stage);
     const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
     if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
@@ -44,8 +48,9 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
 
     run("dotnet", ["build", "-c", "Release", join(stageDirectory, fixture)]);
     const dll = join(stageDirectory, fixture, "bin", "Release", framework, assemblyFile);
-    const oracleProject = join(root, "demos", "stage-380-gdi-device-contexts", "Oracle");
-    runOn32BitClr(wasm32Runtime(), oracleProject, join(oracleProject, "bin", "Release", "net10.0", "GdiOracle.dll"), [evidence, dll]);
+    const oracleProject = join(root, oracleOption?.project ?? "demos/stage-380-gdi-device-contexts/Oracle");
+    const oracleDll = join(root, oracleOption?.dll ?? "demos/stage-380-gdi-device-contexts/Oracle/bin/Release/net10.0/GdiOracle.dll");
+    runOn32BitClr(wasm32Runtime(), oracleProject, oracleDll, [evidence, dll]);
     const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
     assert.equal(oracle.process, "X86");
     const files = [compilerPath, ...oracle.files].map(path => readFileSync(path));
@@ -77,7 +82,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
     };
     for (const file of [...extensions.map(extension => extension.file), ...registries.map(registry => registry.file), ...assets])
         modules["/host/" + file] = join(hostDirectory, file);
-    for (const name of [...Object.keys(browserExpected), ...Object.keys(tolerances)])
+    for (const name of [...Object.keys(browserExpected), ...Object.keys(tolerances), ...Object.keys(expectedStops)])
         assert.ok(oracle.cases.some(test => test.name === name), "the stage names an unknown kernel " + name);
     const browser = await chromium.launch({ channel: "msedge" });
     try {
@@ -194,6 +199,17 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                     " (allowed " + tolerance.outliers + ")");
                 continue;
             }
+            const stop = expectedStops[test.name];
+            if (stop) {
+                const [assembly, methodDef, il] = result.diagnostic ?? [];
+                const reached = result.compileStatus === -2 && basename(oracle.files[assembly] ?? "") === stop.assembly &&
+                    methodDef === stop.methodDef && il === stop.il;
+                if (reached) { result.expectedStop = stop; continue; }
+                failures.push(test.name + ": expected the located -2 at " + stop.assembly + " MethodDef " + stop.methodDef + " IL " + stop.il +
+                    ", got " + (result.compileStatus !== undefined ? "compile status " + result.compileStatus + " at " + result.diagnostic
+                        : "a module returning " + result.value + " (CLR " + test.expected + "); update the expected stop"));
+                continue;
+            }
             if (result.value === test.expected) continue;
             let detail = result.compileStatus !== undefined ? "compile status " + result.compileStatus + " at " + result.diagnostic
                 : "returned " + result.value + ", expected " + test.expected;
@@ -220,8 +236,12 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         for (const result of results.filter(r => r.tolerance))
             console.log("  " + result.name + ": " + result.tolerance.differing + " pixels differ; " + result.tolerance.outliers +
                 " by more than " + result.tolerance.allowed.delta + " (allowed " + result.tolerance.allowed.outliers + ").");
-        console.log("Edge " + browser.version() + " matched " + cases.length + " kernels with the x86 CLR " + oracle.runtime +
-            " on Windows " + oracle.windows + ": " + summary + ".");
+        for (const result of results.filter(r => r.expectedStop))
+            console.log("  " + result.name + ": stops as recorded at " + result.expectedStop.assembly + " MethodDef " +
+                result.expectedStop.methodDef + " IL " + result.expectedStop.il + (result.expectedStop.reason ? " (" + result.expectedStop.reason + ")" : "") + ".");
+        const stopped = results.filter(r => r.expectedStop).length;
+        console.log("Edge " + browser.version() + " matched " + (cases.length - stopped) + " kernels with the x86 CLR " + oracle.runtime +
+            " on Windows " + oracle.windows + ": " + summary + "." + (stopped ? " " + stopped + " stop at their recorded sites." : ""));
         return { results, evidence };
     } finally { await browser.close(); }
 }

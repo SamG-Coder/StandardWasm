@@ -163,24 +163,27 @@ namespace PortableCompiler
             {
                 bool cleanup = ExceptionClauses.IsFinally(clauses, clause);
                 int mask = clauses[clause + ExceptionClauses.Mask];
-                int filter = filters.Length == 0 ? 0 : filters[clause / ExceptionClauses.Width * ExceptionFilters.Width];
-                bool firstObject = ManagedExceptionClauses.CatchesObjects(mask);
-                bool secondObject = ManagedExceptionClauses.CatchesObjects(filter);
-                if (!cleanup && !firstObject && !secondObject) continue;
+                // A type-test filter (ExceptionFilters.Bind) tests each alternative's class; its mask's
+                // class is only the guard's, the type a bound handler receives.
+                int[] classes = cleanup ? null : ExceptionFilters.ObjectClasses(filters, clause / ExceptionClauses.Width * ExceptionFilters.Width);
+                if (classes == null && !cleanup && ManagedExceptionClauses.CatchesObjects(mask))
+                    classes = new int[] { ManagedExceptionClauses.CaughtClass(mask) };
+                if (!cleanup && (classes == null || classes.Length == 0)) continue;
                 used = InRange(code, used, pc, clauses, clause);
                 code[used++] = 0x04; // if
                 code[used++] = 0x40;
-                int caught = cleanup ? PeLibrary.ObjectLayouts.ObjectReference : ManagedExceptionClauses.CaughtClass(firstObject ? mask : filter);
-                int other = firstObject && secondObject ? ManagedExceptionClauses.CaughtClass(filter) : 0;
-                bool tested = caught != PeLibrary.ObjectLayouts.ObjectReference && other != PeLibrary.ObjectLayouts.ObjectReference;
+                bool tested = !cleanup;
+                for (int i = 0; tested && i < classes.Length; i++) tested = classes[i] != PeLibrary.ObjectLayouts.ObjectReference;
                 if (tested)
                 {
                     // Nominal match: Wasm GC subtyping mirrors the bundle's class hierarchy, so
                     // a derived exception matches its base and same-named classes stay distinct.
-                    used = IsInstance(code, used, objects, caught);
-                    if (other != 0 && other != caught)
+                    // A filter's alternatives are OR'd: each is a side-effect-free type test.
+                    used = IsInstance(code, used, objects, classes[0]);
+                    for (int i = 1; i < classes.Length; i++)
                     {
-                        used = IsInstance(code, used, objects, other);
+                        if (TestedBefore(classes, i)) continue;
+                        used = IsInstance(code, used, objects, classes[i]);
                         code[used++] = 0x72; // i32.or
                     }
                     code[used++] = 0x04; // if
@@ -204,6 +207,13 @@ namespace PortableCompiler
                 code[used++] = 0x0b;
             }
             return ThrowObject(code, used, objects);
+        }
+
+        private static bool TestedBefore(int[] classes, int index)
+        {
+            for (int i = 0; i < index; i++)
+                if (classes[i] == classes[index]) return true;
+            return false;
         }
 
         private static int IsInstance(byte[] code, int used, int objects, int type)
