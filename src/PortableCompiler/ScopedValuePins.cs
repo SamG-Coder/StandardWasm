@@ -138,35 +138,46 @@ namespace PortableCompiler
             int parameters, int type, int[] objects)
         {
             if (parameters != 4 && parameters != 5) return false;
+            int leaf = ForwardingLeaf(image, layout, heaps, method, methods, parameters);
+            if (leaf <= 0) return false;
+            var counts = new int[45];
+            return MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) >= 0 &&
+                RectAbi(bundle, image, layout, heaps, owner, leaf, parameters, objects, type) &&
+                NativeImports.Find(image, heaps, layout, counts, "USER32.dll",
+                    parameters == 5 ? "AdjustWindowRectExForDpi" : "AdjustWindowRectEx", leaf, 0x101) == leaf;
+        }
+
+        // CsWin32's `SetLastError = true` wrapper around its local extern function:
+        //   Marshal.SetLastSystemError(0); r = Leaf(arguments); Marshal.SetLastPInvokeError(Marshal.GetLastSystemError()); return r;
+        // Returns the static PreserveSig PinvokeImpl leaf (same declaring type and signature), else 0.
+        // The wrapper passes each argument once, in order, and touches only the thread's last-error
+        // state, so a pin lent around the wrapper's call is lent around exactly the leaf's host call.
+        internal static int ForwardingLeaf(byte[] image, int[] layout, int[] heaps, int method, int methods, int parameters)
+        {
             int[] body = DecodeLeaf(image, layout, method, parameters);
-            if (body == null || !RecordWalk.At(body, 0, Constant, 0)) return false;
+            if (body == null || !RecordWalk.At(body, 0, Constant, 0)) return 0;
             int at = Next(body, 0);
-            if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetSystem)) return false;
+            if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetSystem)) return 0;
             at = Next(body, at);
             for (int argument = 0; argument < parameters; argument++)
             {
-                if (!RecordWalk.At(body, at, Load, argument)) return false;
+                if (!RecordWalk.At(body, at, Load, argument)) return 0;
                 at = Next(body, at);
             }
-            if (!RecordWalk.At(body, at, Call, -1) || body[at + 3] != 0) return false;
+            if (!RecordWalk.At(body, at, Call, -1) || body[at + 3] != 0) return 0;
             int leaf = body[at + 1];
             if (leaf < 1 || leaf > methods ||
                 ObjectLayouts.Owner(image, heaps, layout, leaf, false) != ObjectLayouts.Owner(image, heaps, layout, method, false) ||
                 (MethodDefinitions.ReadColumn(image, layout, leaf, 2) & 0x2010) != 0x2010 ||
                 MethodDefinitions.ReadColumn(image, layout, leaf, 1) != 0x80 ||
                 MethodDefinitions.ReadColumn(image, layout, leaf, 4) != MethodDefinitions.ReadColumn(image, layout, method, 4))
-                return false;
-            var counts = new int[45];
-            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0 ||
-                !RectAbi(bundle, image, layout, heaps, owner, leaf, parameters, objects, type) ||
-                NativeImports.Find(image, heaps, layout, counts, "USER32.dll",
-                    parameters == 5 ? "AdjustWindowRectExForDpi" : "AdjustWindowRectEx", leaf, 0x101) != leaf) return false;
+                return 0;
             at = Next(body, at);
-            if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.GetSystem)) return false;
+            if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.GetSystem)) return 0;
             at = Next(body, at);
-            if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetPInvoke)) return false;
+            if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetPInvoke)) return 0;
             at = Next(body, at);
-            return RecordWalk.At(body, at, Return, -1) && Next(body, at) == body.Length;
+            return RecordWalk.At(body, at, Return, -1) && Next(body, at) == body.Length ? leaf : 0;
         }
 
         private static bool RectAbi(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int row,

@@ -1237,7 +1237,7 @@ namespace PortableCompiler
                     }
 
                     if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase,
-                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures)) &&
+                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures, objects, nativePlans)) &&
                         frameRoots != null)
                     {
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
@@ -1705,7 +1705,7 @@ namespace PortableCompiler
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
-                            kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1732,10 +1732,11 @@ namespace PortableCompiler
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
                                 kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
-                            if (kind == BranchIl.PinScopedValue)
+                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative)
                             {
                                 // Both directions walk the verified native aggregate.
-                                int size = NativeAggregates.Size(nativePlans.Plans, records[slot + 3]);
+                                int size = NativeAggregates.Size(nativePlans.Plans,
+                                    kind == BranchIl.PinScopedValue ? records[slot + 3] : records[slot + 3] >> 5);
                                 if (size > (int.MaxValue - allocationBytes) / 32) return -3;
                                 allocationBytes += size * 32;
                             }
@@ -2171,7 +2172,7 @@ namespace PortableCompiler
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
                             kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
-                            kind == BranchIl.StringByteView) frameShape[5] |= 2;
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
@@ -2996,6 +2997,13 @@ namespace PortableCompiler
                             records[slot + 1] = primitive <= 9 ? Ints : Longs;
                             continue;
                         }
+                        // IntPtr[] and UIntPtr[] elements (ScreenDcCache's Interlocked.Exchange(ref s_items[i], 0)) share
+                        // the native-word vector; the location admits ldind.i/stind.i, as a native int local's cell does.
+                        if (primitive == 0x18 || primitive == 0x19)
+                        {
+                            records[slot + 1] = NativeVector;
+                            continue;
+                        }
                         // byte[] elements use the packed byte location. Decision 0105: so do bool[]
                         // elements. The location admits only ldind.u1 and stind.i1, which are the CLR's
                         // bool& accesses, and the element is the same byte either way. sbyte[] needs
@@ -3257,6 +3265,14 @@ namespace PortableCompiler
                         records[slot] = BranchIl.LoadFrameLocation;
                         records[slot + 3] = locationType;
                     }
+                    else if (lowered == -2 && (type == F32 || type == F64) && !nativeAddress)
+                    {
+                        // A float& or double& to the local (`out float`, `ref double`): every alias and
+                        // ordinary access share one cell holding the exact IEEE value.
+                        frameCells[local] = type == F32 ? Singles : Doubles;
+                        records[slot] = BranchIl.LoadFrameLocation;
+                        records[slot + 3] = type == F32 ? SingleLocation : DoubleLocation;
+                    }
                     else if (lowered < 0) return ManagedObjectCopy(records, slot, location, lowered);
                     continue;
                 }
@@ -3269,6 +3285,10 @@ namespace PortableCompiler
                         records[slot + 3] = Int32Location;
                         continue;
                     }
+                    int dereferenced = ConstrainedReferenceCalls.LowerDereference(bundle, image, layout, heaps, owner,
+                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner]);
+                    if (dereferenced < 0) return dereferenced;
+                    if (dereferenced > 0) continue;
                     var overrideSymbol = new int[3];
                     int receiver = ConstrainedValueCalls.Resolve(bundle, image, layout, heaps, owner,
                         records[slot + 1], records[slot + 3], context, methodArguments, objects, overrideSymbol);
@@ -4314,6 +4334,13 @@ namespace PortableCompiler
                         records[slot] = BranchIl.ArrayCopy;
                         records[slot + 1] = arity;
                         records[slot + 3] = arity == 5 && ArrayCopyMetadata.ChecksIndicesBeforeRanges(bundle) ? 1 : 0;
+                        continue;
+                    }
+                    if (ArrayCopyMetadata.IsBlockCopy(image, layout, heaps, records[slot + 1], kind == BranchIl.MemberCall))
+                    {
+                        records[slot] = BranchIl.ArrayCopy;
+                        records[slot + 1] = 5;
+                        records[slot + 3] = ArrayCopyMetadata.BlockCopy;
                         continue;
                     }
                 }

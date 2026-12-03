@@ -36,6 +36,10 @@ namespace PortableCompiler
                 if (closed == SignatureTypes.CharacterSpan && opcode == 0x28 && !valueAddress && methodArity == 0)
                     return CompactSpanStatics.Resolve(bundle, caller, layout, heaps, owner, reference, symbol);
                 if (closed < ObjectLayouts.FirstClass) return closed < 0 ? closed : -2;
+                // A verifier-only key above the class layouts (a value or reference span, decisions 0211 and 0213) has
+                // no TypeDef to search. A member no span lowering claimed is unsupported, not malformed: reading the
+                // key as a layout would hand MethodRange an arbitrary row (String.JoinCore's span .ctor, #232).
+                if (closed - ObjectLayouts.FirstClass >= objects[0]) return -2;
                 if (ObjectLayouts.IsInterface(objects, closed) && (opcode != 0x6f || !allowVirtual || methodArity != 0)) return -2;
                 // Direct calls to closed value types can carry a managed
                 // receiver. The linked signature proves its exact stack type.
