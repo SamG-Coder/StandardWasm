@@ -145,7 +145,7 @@ namespace PortableCompiler
                         operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
                         operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
-                            PeLibrary.ObjectLayouts.IsDescriptorReference(objects, stack[depth - 1]) ||
+                            MethodCompiler.TypeClassDescriptor(objects, stack[depth - 1], operation) ||
                             operation == RuntimeTypeCode && stack[depth - 1] == NullValue))
                         next = Push(stack, allocated, depth - 1,
                             operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
