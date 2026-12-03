@@ -277,7 +277,8 @@ namespace PortableCompiler
             element == 3 || element == 6 || element == 7 ? 2 :           // char, i2, u2
             element == 8 || element == 9 || element == 0x0c ? 4 :        // i4, u4, r4
             element == 0x0a || element == 0x0b || element == 0x0d ? 8 :  // i8, u8, r8
-            element == 0x18 || element == 0x19 || element == 0x0f ? 4 :  // I, U, pointer (wasm32)
+            element == 0x18 || element == 0x19 || element == 0x0f ||   // I, U, pointer (wasm32)
+            element == 0x1b ? 4 :                                         // function pointer: a table index (lane C2, WNDCLASSW.lpfnWndProc)
             -1;
 
         // Decision 0164: 1 when the CLR copies a by-value `type` to native code unchanged, 0 when it

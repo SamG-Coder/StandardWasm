@@ -156,6 +156,13 @@ namespace PortableCompiler
             while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
             {
                 int kind = records[next];
+                // Lane C2 (#329, Stage 535): `s.Inner.F = value` first takes the nested field's address;
+                // through the slot's native address that is decision 0071's p->Inner path (Stage 377).
+                if (kind == BranchIl.FieldAddress && depth == 0)
+                {
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
+                }
                 // A FieldDef (0) or, #380, a MemberRef (1) field of another bundle assembly such as
                 // WinForms' CsWin32 structs; linking records the native offset of either.
                 if (kind == BranchIl.SetField) return depth == 1 && (records[next + 3] == 0 || records[next + 3] == 1);
