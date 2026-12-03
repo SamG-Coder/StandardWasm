@@ -6028,8 +6028,22 @@ namespace PortableCompiler
                 // Stage 221 (decision 0092): CompareExchange<K> on a field of general delegate key K.
                 // Identity comparison of invocation lists is the CLR's reference comparison.
                 int argument = EventMetadata.ExchangeArgument(image, heaps, layout, records[call + 1]);
-                if (argument <= 0 || BundleLayouts.RegisterReference(bundle, image, layout, heaps, owner, argument, objects) != storage)
-                    return false;
+                if (argument > 0)
+                {
+                    if (BundleLayouts.RegisterReference(bundle, image, layout, heaps, owner, argument, objects) != storage)
+                        return false;
+                }
+                else
+                {
+                    // Swarm G4 (#329): CompareExchange<EventHandler<T>> names a GENERICINST. Its key must be
+                    // the field's own key; an open argument (!0 of a generic declaring class) reads as a
+                    // different storage and keeps the ordinary call's diagnostic.
+                    var range = new int[2];
+                    if (!EventMetadata.ExchangeInstantiation(image, heaps, layout, records[call + 1], range)) return false;
+                    var next = new int[] { range[0] };
+                    int key = ManagedReferenceSignatures.Read(bundle, image, layout, heaps, owner, next, range[1], 0, objects, 0);
+                    if (key != storage || next[0] != range[1]) return false;
+                }
             }
 
             // The field token's operand bytes have no IR instructions. Keep

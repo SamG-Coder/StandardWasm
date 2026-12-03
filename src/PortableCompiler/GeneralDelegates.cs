@@ -5,7 +5,8 @@ using static PortableCompiler.SignatureTypes;
 namespace PortableCompiler
 {
     // Stage 204 (issue #256, decision 0091): delegate types beyond the fixed Func<int>, EventHandler and
-    // SpanAction<char, IntPtr> shapes. A closed System.Func`1..`5 or System.Action`1..`4 instantiation
+    // SpanAction<char, IntPtr> shapes. A closed System.Func`1..`5, System.Action`1..`4, Predicate`1,
+    // Comparison`1 or EventHandler`1 instantiation
     // whose arguments have Wasm storage gets a DelegateShapes key. Its value is the shared heap-3
     // closure (eqref target, funcref method), whose method is a thunk of type
     // (eqref target, p1..pn) -> r (appended after the fixed types; WasmBinary).
@@ -37,13 +38,30 @@ namespace PortableCompiler
                 count == 3 && SpanMetadata.IsPlatformType(image, layout, heaps, coded, "System", "Action`3") ||
                 count == 4 && SpanMetadata.IsPlatformType(image, layout, heaps, coded, "System", "Action`4"))
                 kind = DelegateShapes.PlatformAction;
+            else if (count == 1 && SpanMetadata.IsPlatformType(image, layout, heaps, coded, "System", "Predicate`1"))
+                kind = DelegateShapes.PlatformPredicate;
+            else if (count == 1 && SpanMetadata.IsPlatformType(image, layout, heaps, coded, "System", "Comparison`1"))
+                kind = DelegateShapes.PlatformComparison;
+            else if (count == 1 && SpanMetadata.IsPlatformType(image, layout, heaps, coded, "System", "EventHandler`1"))
+                kind = DelegateShapes.PlatformEventHandler;
             if (kind == 0) return 0;
             var parameters = new int[count];
             for (int i = 0; i < count; i++)
             {
-                parameters[i] = CliStorage(objects, arguments[i]);
+                parameters[i] = CliStorage(objects, arguments[i], eventArguments: true);
                 if (parameters[i] == 0) return 0; // no Wasm storage: keep the generic-instance reading
             }
+            // Swarm G4 (#329): the fixed-shape single-argument delegates. The Invoke shape follows from
+            // the kind; the identity is still the kind and the nominal argument, so Predicate<string>
+            // and Func<string, bool> stay distinct types with one thunk shape.
+            if (kind == DelegateShapes.PlatformPredicate)
+                return DelegateShapes.Register(objects, kind, -1, count, I32, parameters, 1, arguments, count);
+            if (kind == DelegateShapes.PlatformComparison)
+                return DelegateShapes.Register(objects, kind, -1, count, I32, new[] { parameters[0], parameters[0] }, 2,
+                    arguments, count);
+            if (kind == DelegateShapes.PlatformEventHandler)
+                return DelegateShapes.Register(objects, kind, -1, count, Void,
+                    new[] { ObjectLayouts.ObjectReference, parameters[0] }, 2, arguments, count);
             int parameterCount = kind == DelegateShapes.PlatformFunc ? count - 1 : count;
             int result = kind == DelegateShapes.PlatformFunc ? parameters[count - 1] : Void;
             // Func<int> keeps the scalar Delegate closure of decision 0088: exactly System.Int32 (a raw
@@ -117,7 +135,10 @@ namespace PortableCompiler
         }
 
         // A generic argument's signature storage when a delegate parameter or result can carry it.
-        private static int CliStorage(int[] objects, int argument)
+        // eventArguments admits the platform EventArgs reference, only for a platform generic argument
+        // (Action<object, EventArgs>). A delegate TypeDef never takes it: CoreLib's own EventHandler is
+        // that shape and keeps its fixed EventHandlerReference representation (decision 0088).
+        private static int CliStorage(int[] objects, int argument, bool eventArguments = false)
         {
             // A generic Boolean argument is stored as one unsigned byte, but a method signature reads
             // Boolean as I32 (SignatureTypes.Read), and a delegate's thunk must match its target's
@@ -128,6 +149,8 @@ namespace PortableCompiler
                 ? ObjectLayouts.SignatureStorage(objects, argument) : argument;
             if (storage == I32 || IsNarrow(storage) || storage == I64 || storage == F32 || storage == F64 || storage == Native ||
                 storage == String || storage == ObjectLayouts.ObjectReference || DelegateShapes.IsKey(storage) ||
+                // Swarm G4 (#329): the platform EventArgs reference (ButtonBase's Action<object, EventArgs>).
+                eventArguments && storage == ObjectLayouts.EventArgsReference ||
                 storage == Delegate ||
                 // #329: reflection descriptors (Type, Module, Assembly) are object references, so the
                 // thunk transport erases them like any class (DllImportResolver's Assembly parameter).
@@ -177,6 +200,14 @@ namespace PortableCompiler
                 key[0] = type;
                 return Construct;
             }
+            // Swarm G4 (#329): Predicate`1, Comparison`1 and EventHandler`1 have fixed Invoke shapes.
+            int family = DelegateShapes.Family(objects, type);
+            if (family == DelegateShapes.PlatformPredicate)
+                return MatchesBytes(image, start, size, PredicateInvoke) ? Found(key, type) : 0;
+            if (family == DelegateShapes.PlatformComparison)
+                return MatchesBytes(image, start, size, ComparisonInvoke) ? Found(key, type) : 0;
+            if (family == DelegateShapes.PlatformEventHandler)
+                return MatchesBytes(image, start, size, EventHandlerInvoke) ? Found(key, type) : 0;
             // instance !n Invoke(!0 .. !n-1) or instance void Invoke(!0 .. !n-1): the parameters are the
             // generic parameters in order, so the shape is the instantiation's own.
             int count = DelegateShapes.InvokeParameterCount(objects, type);
@@ -195,6 +226,26 @@ namespace PortableCompiler
                 at += 2;
             }
             if (at != start + size) return 0;
+            key[0] = type;
+            return Invoke;
+        }
+
+        // MemberRef signatures of the fixed-shape Invoke members (ECMA-335 II.23.2.1, generic parameter !0):
+        // instance bool Invoke(!0), instance int32 Invoke(!0, !0), instance void Invoke(object, !0).
+        private static readonly byte[] PredicateInvoke = { 0x20, 1, 0x02, 0x13, 0 };
+        private static readonly byte[] ComparisonInvoke = { 0x20, 2, 0x08, 0x13, 0, 0x13, 0 };
+        private static readonly byte[] EventHandlerInvoke = { 0x20, 2, 0x01, 0x1c, 0x13, 0 };
+
+        private static bool MatchesBytes(byte[] image, int start, int size, byte[] expected)
+        {
+            if (size != expected.Length || start + size > image.Length) return false;
+            for (int i = 0; i < size; i++)
+                if (image[start + i] != expected[i]) return false;
+            return true;
+        }
+
+        private static int Found(int[] key, int type)
+        {
             key[0] = type;
             return Invoke;
         }
@@ -219,16 +270,33 @@ namespace PortableCompiler
 
         // Whether target (signature at `shape`, `arity` operands) can be the method of a delegate with
         // this key: an instance target takes the receiver first, an open static target does not, and
-        // every parameter and the result match the Invoke signature exactly.
+        // every parameter and the result bind to the Invoke signature.
+        //
+        // Swarm G4 (#329): binding follows ECMA-335 II.14.6.1 and C#'s method group conversion. A
+        // parameter or the result binds when it is the same type, or when both are reference types and
+        // a reference conversion exists: each Invoke parameter to the target's parameter
+        // (contravariance) and the target's result to Invoke's (covariance). DiagnosticSource binds
+        // Object.ReferenceEquals to Func<Instrument, Instrument, bool>. Value types still need the
+        // identical type. The thunk casts each argument to the target's own parameter type
+        // (WasmBinary), and a target's reference result is a subtype of the erased thunk result.
         internal static bool MatchesTarget(int[] objects, int key, int[] signatures, int shape, int arity, bool instance)
         {
             int count = DelegateShapes.InvokeParameterCount(objects, key);
             if (count < 0 || arity != count + (instance ? 1 : 0)) return false;
-            if (signatures[shape] != DelegateShapes.InvokeResult(objects, key)) return false;
+            if (!Binds(objects, signatures[shape], DelegateShapes.InvokeResult(objects, key))) return false;
             int first = shape + 1 + (instance ? 1 : 0);
             for (int i = 0; i < count; i++)
-                if (signatures[first + i] != DelegateShapes.InvokeParameter(objects, key, i)) return false;
+                if (!Binds(objects, DelegateShapes.InvokeParameter(objects, key, i), signatures[first + i])) return false;
             return true;
+        }
+
+        // A value of type `from` passes where `to` is declared without a representation change.
+        private static bool Binds(int[] objects, int from, int to)
+        {
+            if (from == to) return true;
+            if (!IsReference(from) || !IsReference(to) ||
+                ObjectLayouts.IsValueType(objects, from) || ObjectLayouts.IsValueType(objects, to)) return false;
+            return SignatureTypes.Assignable(from, to, objects);
         }
 
         // The key's invoke helper, registering it as a synthetic function (rows 0) on first use. The
