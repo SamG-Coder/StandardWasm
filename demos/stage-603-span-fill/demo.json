@@ -1,0 +1,1 @@
+{"runner": "demos/stage-603-span-fill/verify.mjs", "index": {"expected": "`Span<T>.Fill(value)` on array-backed and stackalloc'd byte, bool, char and int spans and on the default span, and CoreLib's `Array.Fill<byte>`, fill exactly the view, matching the x86 CLR in Edge"}}

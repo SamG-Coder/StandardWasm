@@ -1,0 +1,1 @@
+{"runner":"demos/stage-567-class-field-addresses/verify.mjs","index":{"title":"Init-only class field addresses in their constructor","expected":"Take readonly `bool`, `int` and `long` field addresses in their own class's constructor, as `SafeHandle`'s `Volatile.Write(ref _fullyInitialized, true)` does, matching the x86 CLR in Edge"}}

@@ -145,7 +145,12 @@ namespace PortableCompiler
                 {
                     int arity = records[slot + 3];
                     int operation = records[slot + Width + 2];
-                    if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
+                    if (operation == RuntimeTypeAssignableFrom && depth >= 2 &&
+                        (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 2]) ||
+                            MethodCompiler.TypeClassDescriptor(objects, stack[depth - 2], operation)) &&
+                        RelationArgument(objects, stack[depth - 1], operation))
+                        next = Push(stack, allocated, depth - 2, I32);
+                    else if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
                         operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
                         operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
@@ -205,6 +210,13 @@ namespace PortableCompiler
                 if (next < 0)
                 {
                     int field = records[slot + 3];
+                    // CoreLib's own String fields (`stfld String::_firstChar` after FastAllocateString in
+                    // String.CreateFromChar) are valid IL on a string receiver. System.String is not a class
+                    // layout, so an access that no string lowering claimed is unsupported (-2), not malformed.
+                    // Writable _firstChar support itself is #502 (lane B).
+                    int fieldReceiver = kind == SetField ? depth - 2 : depth - 1;
+                    if ((kind == GetField || kind == SetField || kind == FieldAddress) && fieldReceiver >= 0 &&
+                        stack[fieldReceiver] == String) return -2;
                     if (depth > 0 && stack[depth - 1] == PeLibrary.RuntimeTypeMetadata.Type &&
                         FieldAccess.Storage(field) >= FirstClass &&
                         (kind == UpdateValue || kind == UpdateConstructorField ||
@@ -328,6 +340,12 @@ namespace PortableCompiler
         // only to a straight-line consumer, so this valid IL is unsupported, not malformed.
         private static bool ConstructorReceiver(int argument, int parameter) =>
             argument == ConstructorAddress && IsValueLocation(parameter);
+
+        // Decision 0188: the argument of a descriptor IsAssignableFrom is null, a descriptor or a Type-class value. A real
+        // Type subclass instance in that position has no table entry and reaches the helper's unestablished trap.
+        internal static bool RelationArgument(int[] objects, int argument, int operation) =>
+            argument == NullValue || RuntimeTypeGenericKind.IsDescriptorReceiver(argument) ||
+            PeLibrary.ObjectLayouts.IsDescriptorReference(objects, argument);
 
         // #329 swarm G4: a String passed where an interface is expected, as in CoreLib's
         // GenericEqualityComparer<string>.Equals: `constrained. !T callvirt IEquatable<T>::Equals` with T = string
@@ -529,6 +547,9 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - 2, ElementLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
+            if (kind == SpanFill)
+                return SpanFillWasm.Supports(extra) && depth >= 2 && stack[depth - 1] == I32 && Match(stack, depth - 1, extra)
+                    ? depth - 2 : -2;
             if (kind == SpanClear)
                 return SpanClearWasm.Supports(extra) && Match(stack, depth, extra) ? depth - 1 : -2;
             if (kind == ArrayClear)
