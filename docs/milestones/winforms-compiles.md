@@ -1,0 +1,26 @@
+# Milestone: the unchanged WinForms app compiles
+
+Tracking: #329 (lanes) and #232 (build stops). Branch: `claude/329-milestone-winforms-compiles`, one PR.
+
+## Done when
+
+- The native trapping build of `WinFormsReference.Program::Main` (`npm run winforms:traps`) produces a module, with no build stop (-1 or -6).
+- That module loads in Edge.
+- Verify, the self-compile fixed point and the key stages still pass.
+
+## How lanes work
+
+Every lane commits to this one branch, each from its own worktree:
+
+1. Pull before pushing: `git pull --no-rebase origin claude/329-milestone-winforms-compiles`.
+2. Rebuild, then run your stages under the slot limiter.
+3. Push. Never force-push.
+
+Make small commits, one fix each, and add an ordinary C# library stage for every new capability.
+
+The coordinator checks the branch head about every 30 minutes (build, Verify, key stages) and reverts a commit that breaks it.
+
+## Progress
+
+| Commit | Lane | Stop or sites cleared |
+|---|---|---|
