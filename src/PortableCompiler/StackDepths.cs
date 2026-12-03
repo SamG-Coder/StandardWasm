@@ -69,6 +69,10 @@ namespace PortableCompiler
                         descriptorMismatch[RuntimeTypeCalls.RefusedResult] = 1;
                         return -2;
                     }
+                    // #401: a native address returned as a managed byref (`ref *p`, as CoreLib's
+                    // Overlapped.GCHandleRef does) is valid unverifiable IL: unsupported, not malformed.
+                    if (result != Void && depth == 1 && !Assignable(stack[0], result, objects) &&
+                        PointerByrefMix(stack[0], result)) return -2;
                     if (result == Void ? depth != 0 : depth != 1 || !Assignable(stack[0], result, objects))
                         return -1;
                     continue;
