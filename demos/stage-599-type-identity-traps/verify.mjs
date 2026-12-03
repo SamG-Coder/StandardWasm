@@ -47,8 +47,8 @@ const readModule = length => Uint8Array.from({ length }, (_, i) => compiler.Read
 // The element clause appears when the array's element class has a TypeDef.
 const identityTrap = /^StandardWasm cannot give an object array \(compiler layout \d+(, elements '[^']+' \([^)]*\))?\) a runtime type identity \(StandardWasm status -2\)\. GetType\(\) on such an object fails\.$/;
 
-const warnings = compiler.CreateTrapWarnings(512);
-const messages = compiler.CreateBytes(1 << 20);
+const warnings = compiler.CreateTrapWarnings(8192);
+const messages = compiler.CreateBytes(1 << 23);
 const builds = [];
 for (const item of oracle.entries) {
     // Strict mode: the GetType() table layout stays a build failure.
@@ -56,7 +56,10 @@ for (const item of oracle.entries) {
     assert.equal(strict, -2, item.name + " strict build stops at -2 (" + diagnostic() + ")");
     const length = compiler.CompileBundleTrapping(bundle, entry(item.row), output, location, warnings, messages);
     if (length < 1 || length > capacity) throw Error(item.name + ": trapping build returned " + length + " at " + diagnostic());
+    // warnings[0] is the total; CompileBundleTrapping writes only the records that fit. Never read past them,
+    // and never drop traps silently: a larger total fails the stage, naming the size it needs.
     const count = compiler.ReadWarning(warnings, 0);
+    assert.ok(count <= 8192, item.name + " recorded " + count + " traps; allocate at least that many warning records");
     const traps = [];
     let at = 0;
     for (let i = 0; i < count; i++) {

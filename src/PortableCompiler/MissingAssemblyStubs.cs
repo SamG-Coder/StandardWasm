@@ -201,7 +201,7 @@ namespace PortableCompiler
         }
 
         // Decision 0196: records a trap for a runtime type descriptor whose Type.FullName the type-name table
-        // cannot format (a closed generic type, decision 0110). literals[start, end) holds its UTF-16 display
+        // cannot format (a generic type, decision 0110). literals[start, end) holds its UTF-16 display
         // name. Reported with method row 0 and site (owner, -1 - descriptor, -1). Returns the trap's ordinal, or 0
         // when not trapping.
         internal int AddNameTrap(int owner, int descriptor, byte[] literals, int start, int end)
@@ -209,7 +209,7 @@ namespace PortableCompiler
             if (!Trapping) return 0;
             Reserve();
             int begin = UnitCount;
-            Text("StandardWasm cannot format the FullName of the closed generic type '");
+            Text("StandardWasm cannot format the FullName of the generic type '");
             for (int at = start; at + 1 < end; at += 2)
             {
                 int unit = literals[at] | literals[at + 1] << 8;

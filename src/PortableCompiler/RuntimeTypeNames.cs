@@ -12,7 +12,7 @@ namespace PortableCompiler
         internal const int Display = 0, Simple = 1, Namespace = 2, FullName = 3;
         private const int CacheOwner = int.MaxValue - 1;
 
-        // traps (decision 0196, trapping mode): a closed generic type's FullName gets its own trapping case
+        // traps (decision 0196, trapping mode): a generic type's FullName (closed or with open parameters) gets its own trapping case
         // instead of ending the build. Null in strict mode, where it stays -2.
         internal static int Write(BundleImages bundle, byte[] code, int used, int[] objects,
             int[] globals, byte[] literals, int[] literalSize, int form, MissingAssemblyStubs traps = null)
