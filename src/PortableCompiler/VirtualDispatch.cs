@@ -8,7 +8,8 @@ namespace PortableCompiler
     internal sealed class VirtualDispatch
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
-            Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11, SiteWidth = 12;
+            Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
+            DescriptorText = 12, SiteWidth = 13;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
 
         private readonly byte[] known = new byte[MaxClasses];
@@ -123,10 +124,21 @@ namespace PortableCompiler
             {
                 int receiver = sites[site + Receiver], dispatcher = sites[site + Function];
                 // Decision 0110: a widened descriptor has no Type subclass slot bodies to select.
-                if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver))
+                // Swarm G4 (#329): CoreLib's root Object.ToString is the exception. A descriptor answers it
+                // with its display text (decision 0053, as root ToString sites already do), so the site gets
+                // the descriptor arm (Write) ahead of the arms of any allocated Type subclass, which keeps
+                // its own override. Every other slot on a descriptor receiver stays a located -2.
+                if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver) &&
+                    sites[site + DescriptorText] == 0)
                 {
-                    CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
-                    return -2;
+                    int text = IsRootToString(bundle, sites[site + Owner], sites[site + Row]);
+                    if (text < 0) return text;
+                    if (text == 0)
+                    {
+                        CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                        return -2;
+                    }
+                    sites[site + DescriptorText] = 1;
                 }
                 if (receiver == ObjectReference)
                 {
@@ -192,6 +204,16 @@ namespace PortableCompiler
                 }
             }
             return functions;
+        }
+
+        // 1 when (owner, row) is CoreLib's Object.ToString, 0 otherwise, -1 for a malformed image.
+        private static int IsRootToString(BundleImages bundle, int owner, int row)
+        {
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            return RuntimeTypeMetadata.IsCoreObjectToString(image, heaps, layout, row) ? 1 : 0;
         }
 
         internal void ObserveReceiverDemand(ReceiverBodyDemand demand, int[] contexts)
@@ -299,6 +321,12 @@ namespace PortableCompiler
                 bodyOffsets[function] = length;
                 if (code.Length - length < 3) return -3;
                 code[length++] = 0; // no additional locals
+                if (sites[site + DescriptorText] != 0)
+                {
+                    // A descriptor is never a class instance, so this arm and the class arms are disjoint.
+                    if (code.Length - length < 32) return -3;
+                    length = VirtualDispatchWasm.DescriptorArm(code, length, reflection);
+                }
                 for (int entry = sites[site + Head]; entry != 0; entry = cases[entry + Next])
                 {
                     int type = cases[entry + Class], target = cases[entry + Target];
