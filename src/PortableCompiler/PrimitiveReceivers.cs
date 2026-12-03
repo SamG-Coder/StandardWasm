@@ -17,7 +17,10 @@ namespace PortableCompiler
         // virtual dispatch ABI. The receiver's location type is the cell's.
         // Int64Location admits ldind.i8 only, the one read Int64 and UInt64
         // bodies make of `this` (JapaneseCalendar.CompareEraRanges calls
-        // Int64.CompareTo on the address of a class field, #232 G1b).
+        // Int64.CompareTo on the address of a class field, #232 G1b). IntPtr
+        // and UIntPtr bodies read `this` only with ldind.i, which NativeIntLocation
+        // admits (Stage 672: Dictionary<nuint, ...> hashes its key through
+        // `constrained. !0 callvirt GetHashCode`, #232).
         internal static int DirectReceiver(byte[] image, int[] layout, int[] heaps, int declaring, int method)
         {
             int direct = DirectScalar32(image, layout, heaps, declaring, method, SignatureReader.Int32);
@@ -25,7 +28,8 @@ namespace PortableCompiler
             int flags = MethodDefinitions.ReadColumn(image, layout, method, 2);
             if ((flags & 0x2410) != 0 || MethodDefinitions.ReadColumn(image, layout, method, 0) == 0) return 0;
             int element = ArrayTypeRefs.PrimitiveElement(image, heaps, layout, declaring << 2);
-            return element == 0x0a || element == 0x0b ? SignatureTypes.Int64Location : 0;
+            return element == 0x0a || element == 0x0b ? SignatureTypes.Int64Location :
+                element == 0x18 || element == 0x19 ? SignatureTypes.NativeIntLocation : 0;
         }
 
         // Int32 and UInt32 bodies both read their receiver through the four-byte Int32Location cell.
@@ -38,11 +42,13 @@ namespace PortableCompiler
         }
 
         // The managed cell a constrained call on primitive `element` passes as `this`: the four-byte
-        // Int32Location for int32 and uint32, and Stage 650's Int64Location for int64 and uint64 (#232).
-        // 0 for any other primitive, which keeps the caller's diagnostic.
+        // Int32Location for int32 and uint32, Stage 650's Int64Location for int64 and uint64, and
+        // NativeIntLocation for nint and nuint (#232). 0 for any other primitive, which keeps the
+        // caller's diagnostic.
         internal static int ConstrainedCell(int element) =>
             element == SignatureReader.Int32 || element == 0x09 ? Int32Location :
-            element == 0x0a || element == 0x0b ? Int64Location : 0;
+            element == 0x0a || element == 0x0b ? Int64Location :
+            element == 0x18 || element == 0x19 ? NativeIntLocation : 0;
 
         // Whether `method`, an instance body of the primitive TypeDef `declaring`, takes its receiver
         // as `cell`: DirectScalar32 for the four-byte cell, Stage 650's DirectReceiver for the others.
@@ -69,7 +75,7 @@ namespace PortableCompiler
                 Fits((uint)signature, 5, (uint)heaps[1]) &&
                 U32(image, (uint)(heaps[0] + signature)) == 0x02012004 &&
                 image[heaps[0] + signature + 4] == 0x1c; // instance bool (object)
-            // #232: Dictionary<long, …>.TryInsert hashes its key through `constrained. !0 callvirt GetHashCode`.
+            // #232: Dictionary<long, â€¦>.TryInsert hashes its key through `constrained. !0 callvirt GetHashCode`.
             bool hash = MatchesAscii(image, heaps, (uint)name, "GetHashCode") && signature > 0 &&
                 Fits((uint)signature, 4, (uint)heaps[1]) &&
                 U32(image, (uint)(heaps[0] + signature)) == 0x08002003; // instance int32 (); length prefix 3
