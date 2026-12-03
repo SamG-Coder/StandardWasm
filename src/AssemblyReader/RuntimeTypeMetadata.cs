@@ -59,7 +59,8 @@ namespace PeLibrary
             GenericDefinitionKind = 6, // #315: Type.IsGenericTypeDefinition
             TypeCodeKind = 7, // #315: static Type.GetTypeCode(Type)
             EnumUnderlyingKind = 8, // Decision 0188: Type.GetEnumUnderlyingType()
-            AssignableFromKind = 9; // Decision 0188: Type.IsAssignableFrom(Type)
+            AssignableFromKind = 9, // Decision 0188: Type.IsAssignableFrom(Type)
+            SubclassOfKind = 10; // Decision 0188: Type.IsSubclassOf(Type)
 
         internal static bool IsValueKindCandidate(int flags) => (flags & 0x2857) == 0x0806;
 
@@ -84,6 +85,7 @@ namespace PeLibrary
             else operation = MatchesAscii(image, heaps, name, "GetGenericTypeDefinition") ? GenericDefinition :
                 MatchesAscii(image, heaps, name, "GetEnumUnderlyingType") ? EnumUnderlyingKind :
                 MatchesAscii(image, heaps, name, "IsAssignableFrom") ? AssignableFromKind :
+                MatchesAscii(image, heaps, name, "IsSubclassOf") ? SubclassOfKind :
                 MatchesAscii(image, heaps, name, "GetGenericArguments") ? GenericArguments : 0;
             if (operation == 0) return 0;
             var counts = new int[45];
@@ -104,9 +106,9 @@ namespace PeLibrary
                 return SignatureReader.ReadClass(image, cursor, staticEnd) == declaring << 2 && cursor[0] == staticEnd
                     ? operation : 0;
             }
-            if (operation == AssignableFromKind)
+            if (operation == AssignableFromKind || operation == SubclassOfKind)
             {
-                // instance bool IsAssignableFrom(class System.Type)
+                // instance bool IsAssignableFrom(class System.Type) / IsSubclassOf(class System.Type)
                 int relationEnd = SignatureReader.ReadInstance(image, heaps, blob, 1, cursor);
                 return relationEnd >= 0 && SignatureReader.TakeElement(image, cursor, relationEnd, SignatureReader.Boolean) &&
                     SignatureReader.ReadClass(image, cursor, relationEnd) == declaring << 2 && cursor[0] == relationEnd ? operation : 0;

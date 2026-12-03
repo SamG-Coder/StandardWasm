@@ -23,11 +23,52 @@ namespace PortableCompiler
     {
         private const int RelationCacheOwner = int.MaxValue - 40;
         internal readonly int[] AssignableFromFixups = new int[1];
+        // Decision 0188: Type.IsSubclassOf(Type) uses the same table shape with RuntimeType.IsSubclassOf's relation:
+        // a strict walk of the receiver's base classes, and Object for every receiver but Object itself (an
+        // interface included, as CoreLib's comment notes). A null argument runs CoreLib's own
+        // ArgumentNullException.Throw("type"), as ArgumentNullException.ThrowIfNull(type) does.
+        internal readonly int[] SubclassOfFixups = new int[1];
+        private int nullFailure = -1;
 
-        // (Type receiver, Type source) -> Boolean. Locals: 2 receiver row, 3 source column, 4 bit index.
-        internal int WriteAssignableFrom(BundleImages bundle, byte[] code, int used, int[] objects, int[] globals,
-            byte[] literals, int[] literalSize)
+        internal int BindSubclassFailure(BundleImages bundle, int owner, int[] owners, int[] rows, int[] contexts,
+            int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, int[] objects, int functions)
         {
+            if (nullFailure >= 0) return functions;
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            int type = FindTypeDefinition(image, heaps, layout, "System", "ArgumentNullException");
+            var range = new int[2];
+            if (type <= 0 || MethodRange(image, heaps, layout, type, range) < 0) return -2;
+            var cursor = new int[1];
+            int row = 0;
+            for (int method = range[0]; method < range[1] && row == 0; method++)
+            {
+                // static void Throw(string paramName)
+                if ((MethodDefinitions.ReadColumn(image, layout, method, 2) & 0x10) == 0 ||
+                    !ImageBytes.MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, method, 3), "Throw"))
+                    continue;
+                int end = SignatureReader.ReadStatic(image, heaps, MethodDefinitions.ReadColumn(image, layout, method, 4), 1, cursor);
+                if (end >= 0 && SignatureReader.TakeElement(image, cursor, end, SignatureReader.Void) &&
+                    SignatureReader.TakeElement(image, cursor, end, 0x0e) && cursor[0] == end) row = method;
+            }
+            if (row == 0) return -2;
+            if (indices[bases[owner] + row] == 0)
+            {
+                functions = MethodCompiler.Register(bundle, image, layout, heaps, owner, row, 0, owners, rows, contexts,
+                    bases, indices, arities, offsets, signatures, objects, functions);
+                if (functions < 0) return functions;
+            }
+            nullFailure = indices[bases[owner] + row] - 1;
+            return functions;
+        }
+
+        // (Type receiver, Type argument) -> Boolean. Locals: 2 receiver row, 3 argument column, 4 bit index.
+        internal int WriteRelation(BundleImages bundle, byte[] code, int used, int[] objects, int[] globals,
+            byte[] literals, int[] literalSize, bool subclass, int hostImports)
+        {
+            if (subclass && nullFailure < 0) return -2;
             int descriptors = globals[0];
             var rows = new int[descriptors];
             var rowTypes = new int[descriptors];
@@ -41,7 +82,8 @@ namespace PortableCompiler
                 if (type < 0) continue;
                 columns[columnCount] = global;
                 columnTypes[columnCount++] = type;
-                if (type >= FirstClass && HasArguments(objects, type)) continue;
+                // IsAssignableFrom: a closed generic target may need variance. IsSubclassOf follows exact bases only.
+                if (!subclass && type >= FirstClass && HasArguments(objects, type)) continue;
                 rows[rowCount] = global;
                 rowTypes[rowCount++] = type;
             }
@@ -51,12 +93,8 @@ namespace PortableCompiler
                 // No table: null still answers false; any descriptor is unestablished. No data segment is referenced.
                 if (code.Length - used < 16) return -3;
                 code[used++] = 0;
-                used = Local(code, used, 0x20, 1);
-                code[used++] = 0xd1; // ref.is_null
-                code[used++] = 0x04; code[used++] = 0x40;
-                used = Const(code, used, 0);
-                code[used++] = 0x0f;
-                code[used++] = 0x0b;
+                used = NullArgument(code, used, literals, literalSize, subclass, hostImports);
+                if (used < 0) return used;
                 code[used++] = 0x00; // unreachable
                 code[used++] = 0x0b;
                 return used;
@@ -71,26 +109,22 @@ namespace PortableCompiler
             for (int row = 0; row < rowCount; row++)
                 for (int column = 0; column < columnCount; column++)
                 {
-                    int answer = Compare(bundle, objects, columnTypes[column], rowTypes[row]);
+                    int answer = subclass ? Subclass(objects, rowTypes[row], columnTypes[column]) :
+                        Compare(bundle, objects, columnTypes[column], rowTypes[row]);
                     if (answer < 0) continue; // not established: both bits stay zero
                     int bit = 2 * (row * columnCount + column);
                     literals[start + (bit >> 3)] |= (byte)((answer == 1 ? 3 : 2) << (bit & 7));
                 }
             literalSize[0] = start + bytes;
-            int cache = StaticFields.Register(globals, RelationCacheOwner, 0, Chars);
+            int cache = StaticFields.Register(globals, RelationCacheOwner, subclass ? 1 : 0, Chars);
             if (cache < 0) return cache;
 
             if (code.Length - used < 96 + 32 * (rowCount + columnCount)) return -3;
             code[used++] = 1; // one local group: three i32
             code[used++] = 3;
             code[used++] = 0x7f;
-            // IsAssignableFrom(null) is false.
-            used = Local(code, used, 0x20, 1);
-            code[used++] = 0xd1; // ref.is_null
-            code[used++] = 0x04; code[used++] = 0x40;
-            used = Const(code, used, 0);
-            code[used++] = 0x0f; // return
-            code[used++] = 0x0b;
+            used = NullArgument(code, used, literals, literalSize, subclass, hostImports);
+            if (used < 0) return used;
             used = Index(code, used, 0, 2, rows, rowCount);
             used = Index(code, used, 1, 3, columns, columnCount);
             // bit = 2 * (row * columns + column)
@@ -135,6 +169,48 @@ namespace PortableCompiler
             code[used++] = 0x71; // i32.and
             code[used++] = 0x0b;
             return used;
+        }
+
+        // IsAssignableFrom(null) is false. IsSubclassOf(null) throws CoreLib's ArgumentNullException for "type".
+        private int NullArgument(byte[] code, int used, byte[] literals, int[] literalSize, bool subclass, int hostImports)
+        {
+            if (code.Length - used < 32) return -3;
+            used = Local(code, used, 0x20, 1);
+            code[used++] = 0xd1; // ref.is_null
+            code[used++] = 0x04; code[used++] = 0x40;
+            if (!subclass)
+            {
+                used = Const(code, used, 0);
+                code[used++] = 0x0f; // return
+            }
+            else
+            {
+                const string name = "type";
+                int start = literalSize[0] + (literalSize[0] & 1);
+                if (literals.Length - start < 2 * name.Length) return -3;
+                for (int i = 0; i < name.Length; i++)
+                {
+                    literals[start + 2 * i] = (byte)name[i];
+                    literals[start + 2 * i + 1] = 0;
+                }
+                literalSize[0] = start + 2 * name.Length;
+                used = StringWasm.AllocateLiteral(code, used, start, name.Length);
+                code[used++] = 0x10; // call ArgumentNullException.Throw(string)
+                used = WasmBinary.Unsigned(code, used, hostImports + nullFailure);
+                code[used++] = 0x00; // unreachable: Throw does not return
+            }
+            code[used++] = 0x0b;
+            return used;
+        }
+
+        // RuntimeType.IsSubclassOf: a strict base-class walk; every type but Object is a subclass of Object.
+        private static int Subclass(int[] objects, int receiver, int argument)
+        {
+            if (argument == ObjectReference) return receiver != ObjectReference ? 1 : 0;
+            if (receiver == ObjectReference) return 0;
+            for (int type = Parent(objects, receiver), depth = 0; type >= FirstClass && depth < MaxTypeDepth; type = Parent(objects, type), depth++)
+                if (type == argument) return 1;
+            return 0;
         }
 
         // Registers the class layout of each reached nominal reference descriptor, as Stage 231 does for its literal
