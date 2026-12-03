@@ -76,6 +76,13 @@ lowers the export first and then its callees in registration order:
 - **export ABI (no body verdict)**: the export boundary rejects interface or
   value-type parameters, value-type results and value-type receivers before
   lowering. Such a method is judged only as some other method's callee.
+- **open generic definition (judged at closed instantiations)**: a generic
+  method definition or a member of a generic type, compiled as its own
+  export, fails at method level because the compiler only lowers closed
+  instantiations (decisions 0037 and 0064). Its body is judged where a
+  caller's closure reaches a closed instantiation, and a failure there is
+  located in the definition's own row. Such exports are excluded from the
+  method-level evidence.
 
 Every failure site is classified by the instruction at its IL offset and the
 resolved operand. Examples are a value-type instance call, interface
