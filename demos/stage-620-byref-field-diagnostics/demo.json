@@ -1,0 +1,1 @@
+{"runner":"demos/stage-620-byref-field-diagnostics/verify.mjs","index":{"expected":"Storing to or loading a C# 11 `ref T` field (as ReadOnlySpan<T>._reference) is a located -2, not -6; ordinary generic struct fields still match the x86 CLR in Node and Edge"}}
