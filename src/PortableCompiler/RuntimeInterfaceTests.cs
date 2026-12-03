@@ -10,6 +10,8 @@ namespace PortableCompiler
         private const int BoundPlan = 1, StringMatch = 2;
         internal const int RequiresExactStackType = 1;
         private int[] heads, interfaceMatches;
+        // Decision 0159: targets whose membership test also accepts variance conversions.
+        private bool[] variantTargets;
 
         internal int Bind(BundleImages bundle, int[] objects, int type)
         {
@@ -24,25 +26,37 @@ namespace PortableCompiler
             if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
             if (first < 0) return -1;
-            if (!PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return 0;
-
             int row = TypeDef(objects, type);
             int arity = ArgumentCount(objects, type);
-            if (arity == 0 && !InterfaceImplementations.HasDefinitionReference(image, heaps, layout, row)) return 0;
             var required = new int[2 + arity];
             required[0] = owner;
             required[1] = row;
             for (int argument = 0; argument < arity; argument++) required[argument + 2] = Argument(objects, type, argument);
+            bool variant = false;
             if (arity != 0 && !HasExactMembership(image, layout, heaps, counts, first, row, objects, required))
-                return RequiresExactStackType;
-            int stringMatch = BundleConstraints.ImplementsCoreReference(bundle, objects, required, "String", "System");
+            {
+                // Decision 0159: a variant slot whose argument is a plain class, interface or String
+                // reference is tested at run time with variance-aware matching against every source.
+                // This applies to every assembly's interfaces: a nominal test of a variant interface
+                // would miss the CLR's variance conversions.
+                if (!HasPlainVariantMembership(image, layout, heaps, counts, first, row, objects, required))
+                    return RequiresExactStackType;
+                variant = true;
+                if (variantTargets == null) variantTargets = new bool[MaxClasses];
+                variantTargets[index] = true;
+            }
+            // Only CoreLib interfaces can be implemented by String or primitive boxes.
+            if (!PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return 0;
+            if (arity == 0 && !InterfaceImplementations.HasDefinitionReference(image, heaps, layout, row)) return 0;
+            int stringMatch = BundleConstraints.ImplementsCoreReference(bundle, objects, required, "String", "System",
+                0, false, variant);
             // These other dedicated reference layouts still require their own matchers.
             if (stringMatch < 0 ||
-                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "Array", "System") != 0 ||
-                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "MulticastDelegate", "System") != 0 ||
-                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "RuntimeType", "System") != 0 ||
-                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "RuntimeAssembly", "System.Reflection") != 0 ||
-                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "RuntimeModule", "System.Reflection") != 0)
+                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "Array", "System", 0, false, variant) != 0 ||
+                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "MulticastDelegate", "System", 0, false, variant) != 0 ||
+                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "RuntimeType", "System", 0, false, variant) != 0 ||
+                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "RuntimeAssembly", "System.Reflection", 0, false, variant) != 0 ||
+                BundleConstraints.ImplementsCoreReference(bundle, objects, required, "RuntimeModule", "System.Reflection", 0, false, variant) != 0)
                 return arity == 0 ? -2 : RequiresExactStackType;
 
             // Bits zero and one are reserved; primitive element keys start at two.
@@ -51,7 +65,7 @@ namespace PortableCompiler
             {
                 int primitive = GenericScalar.Key(element);
                 if (primitive == 0) continue;
-                int result = BundleConstraints.Implements(bundle, objects, primitive, required, 0);
+                int result = BundleConstraints.Implements(bundle, objects, primitive, required, 0, variant);
                 if (result < 0) return arity != 0 && result == -2 ? RequiresExactStackType : result;
                 if (result != 0) matches |= 1 << element;
             }
@@ -75,6 +89,28 @@ namespace PortableCompiler
                     variance[index] != 3 && (GenericScalar.IsScalar(argument) || IsEnumKey(argument) ||
                         IsValueType(objects, argument))) continue;
                 return false;
+            }
+            return true;
+        }
+
+        // Decision 0159: every slot is exact (as HasExactMembership) or variant (out or in) with a
+        // plain reference argument: Object, String, or a non-array, non-delegate class or interface.
+        // Arrays implement the synthesized vector interfaces, so those keep the exact-stack rule.
+        private static bool HasPlainVariantMembership(byte[] image, int[] layout, int[] heaps, int[] counts, int first, int row,
+            int[] objects, int[] required)
+        {
+            if (IsSynthesizedVectorInterface(image, layout, heaps, counts, first, row)) return false;
+            var variance = new int[required.Length - 2];
+            if (GenericParameters.TypeParameterNames(image, heaps, layout, counts, row, variance) == null) return false;
+            for (int index = 0; index < variance.Length; index++)
+            {
+                int argument = required[index + 2];
+                if (variance[index] == 0 || GenericScalar.IsScalar(argument) || IsEnumKey(argument)) continue;
+                if (variance[index] != 1 && variance[index] != 2) return false;
+                if (argument == ObjectReference || argument == String) continue;
+                if (argument < FirstClass || argument - FirstClass >= objects[0] || IsValueType(objects, argument) ||
+                    ArrayElement(objects, argument) != 0 || DelegateShapes.IsKey(argument) || argument == EventHandlerReference)
+                    return false;
             }
             return true;
         }
@@ -114,7 +150,8 @@ namespace PortableCompiler
                 arities[functions] = 1;
                 bodyOffsets[functions] = used;
                 int matches = interfaceMatches == null ? 0 : interfaceMatches[index];
-                int end = WriteTest(bundle, code, used, objects, FirstClass + index, matches, aggregateBoxes, enumBoxes);
+                bool variant = variantTargets != null && variantTargets[index];
+                int end = WriteTest(bundle, code, used, objects, FirstClass + index, matches, aggregateBoxes, enumBoxes, variant);
                 if (end < 0) return end;
                 WasmIndexFixups.Resolve(code, heads[index], hostImports + functions);
                 sizes[functions++] = end - used;
@@ -125,7 +162,7 @@ namespace PortableCompiler
         }
 
         private static int WriteTest(BundleImages bundle, byte[] code, int used, int[] objects,
-            int target, int matches, AggregateBoxPlan aggregateBoxes, bool enumBoxes)
+            int target, int matches, AggregateBoxPlan aggregateBoxes, bool enumBoxes, bool variant)
         {
             if (code.Length - used < 5) return -3;
             code[used++] = 0; // no additional locals
@@ -133,9 +170,13 @@ namespace PortableCompiler
             // subtype, including layouts discovered after the original cast site.
             for (int type = FirstClass; type - FirstClass < objects[0]; type++)
             {
-                if (IsInterface(objects, type) || IsValueType(objects, type) ||
-                    ArrayElement(objects, type) != 0 || !Implements(objects, type, target) ||
-                    Implements(objects, Parent(objects, type), target)) continue;
+                if (IsInterface(objects, type) || IsValueType(objects, type) || ArrayElement(objects, type) != 0) continue;
+                int own = ClassImplements(bundle, objects, type, target, variant);
+                if (own < 0) return own;
+                if (own == 0) continue;
+                int inherited = ClassImplements(bundle, objects, Parent(objects, type), target, variant);
+                if (inherited < 0) return inherited;
+                if (inherited != 0) continue;
                 used = WriteHeapMatch(code, used, type);
                 if (used < 0) return used;
             }
@@ -156,9 +197,10 @@ namespace PortableCompiler
             }
             if (aggregateBoxes.Count != 0)
             {
-                used = WriteAggregateBoxTest(bundle, code, used, objects, target, aggregateBoxes);
+                used = WriteAggregateBoxTest(bundle, code, used, objects, target, aggregateBoxes, variant);
                 if (used < 0) return used;
             }
+            // Enums implement only CoreLib's non-generic interfaces, so variance adds no enum match.
             if (enumBoxes)
             {
                 int implements = BoxedEnums.Implements(bundle, objects, target);
@@ -193,8 +235,17 @@ namespace PortableCompiler
             return used;
         }
 
+        // 1 when a class layout implements `target` (decision 0159: also by variance), 0 when not.
+        private static int ClassImplements(BundleImages bundle, int[] objects, int type, int target, bool variant)
+        {
+            if (!variant) return Implements(objects, type, target) ? 1 : 0;
+            if (type < FirstClass) return 0;
+            if (Implements(objects, type, target)) return 1;
+            return BundleConstraints.Implements(bundle, objects, type, BundleConstraints.LayoutIdentity(objects, target), 0, true);
+        }
+
         private static int WriteAggregateBoxTest(BundleImages bundle, byte[] code, int used, int[] objects,
-            int target, AggregateBoxPlan boxes)
+            int target, AggregateBoxPlan boxes, bool variant)
         {
             if (code.Length - used < 12) return -3;
             int layout = AggregateBoxing.FindLayout(objects);
@@ -209,7 +260,7 @@ namespace PortableCompiler
             code[used++] = 0x40;
             for (int i = 0; i < boxes.Count; i++)
             {
-                int match = BundleConstraints.Implements(bundle, objects, boxes.Type(i), required, 0);
+                int match = BundleConstraints.Implements(bundle, objects, boxes.Type(i), required, 0, variant);
                 if (match < 0) return match;
                 if (match == 0) continue;
                 if (code.Length - used < 30) return -3;
