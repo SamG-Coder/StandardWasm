@@ -2997,6 +2997,13 @@ namespace PortableCompiler
                             records[slot + 1] = primitive <= 9 ? Ints : Longs;
                             continue;
                         }
+                        // IntPtr[] and UIntPtr[] elements (ScreenDcCache's Interlocked.Exchange(ref s_items[i], 0)) share
+                        // the native-word vector; the location admits ldind.i/stind.i, as a native int local's cell does.
+                        if (primitive == 0x18 || primitive == 0x19)
+                        {
+                            records[slot + 1] = NativeVector;
+                            continue;
+                        }
                         // byte[] elements use the packed byte location. Decision 0105: so do bool[]
                         // elements. The location admits only ldind.u1 and stind.i1, which are the CLR's
                         // bool& accesses, and the element is the same byte either way. sbyte[] needs
