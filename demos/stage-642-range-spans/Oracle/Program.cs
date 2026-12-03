@@ -11,21 +11,22 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, Probe.ReadElement, Probe.SplitArray, Probe.SplitStack,
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
-// Still stopped (see the README): MemoryExtensions.Split gets past its spans (Stage 647) and stops in
-// ProbabilisticMap..ctor (CoreLib MethodDef 15178) at IL 0x40, a field ldflda stored to a byref local, which
-// the verifier reports as -1. FrameworkName..ctor (MethodDef 19845) compiles its own body and stops there too.
-int[] probabilisticMap = [4, 15178, 64];
+// Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647) and stops in
+// ProbabilisticMap..ctor (CoreLib MethodDef 15178) at IL 0x3b, a field ldflda stored to a byref local (#605).
+// FrameworkName..ctor (MethodDef 19845) compiles its own body and first reaches MemoryExtensions.Contains<char>
+// (MethodDef 6509), whose Unsafe.As<char, short> over MemoryMarshal.GetReference (IL 0x40) is unsupported.
+int[] probabilisticMap = [4, 15178, 59], contains = [4, 6509, 64];
 var rejections = new Dictionary<string, int[]>
 {
     ["SplitArray"] = probabilisticMap, ["SplitStack"] = probabilisticMap, ["SplitOverflow"] = probabilisticMap,
-    ["FrameworkNameParse"] = probabilisticMap, ["FrameworkNameProfile"] = probabilisticMap,
+    ["FrameworkNameParse"] = contains, ["FrameworkNameProfile"] = contains,
 };
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),
     // Decision 0211: stackalloc'd value spans are GC vectors, so no case imports linear memory.
     memory = false,
-    rejection = rejections.TryGetValue(run.Method.Name, out int[]? location) ? new { status = -1, location } : null,
+    rejection = rejections.TryGetValue(run.Method.Name, out int[]? location) ? new { status = -2, location } : null,
 }).ToList();
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new

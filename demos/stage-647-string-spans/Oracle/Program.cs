@@ -11,11 +11,11 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.SeesArrayStores, Probe.NullArray, Probe.OutOfRange,
     Probe.SplitRanges, Probe.SplitStrings];
-// Both Split routes get past every span site and stop at ProbabilisticMap..ctor (CoreLib MethodDef 15178), whose
-// `ref uint map = ref _e0` (ldflda of a field of `this`, stored to a byref local) the verifier rejects as -1.
+// Both Split routes get past every span site and stop at ProbabilisticMap..ctor (CoreLib MethodDef 15178), at
+// `ref uint map = ref _e0`: an ldflda of a field of `this` (IL 0x3b) stored to a byref local, a located -2 (#605).
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    ["SplitRanges"] = (-1, [4, 15178, 64]), ["SplitStrings"] = (-1, [4, 15178, 64]),
+    ["SplitRanges"] = (-2, [4, 15178, 59]), ["SplitStrings"] = (-2, [4, 15178, 59]),
 };
 var cases = checks.Select(run => new
 {

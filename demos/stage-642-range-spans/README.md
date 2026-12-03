@@ -27,15 +27,13 @@ The fixture is an ordinary net10.0 library:
 
 All four match the x86 CLR in Edge.
 
-The other cases still stop at one site that isn't about value spans, and the runner checks it:
+The other cases still stop at a located -2 that isn't about value spans, and the runner checks it:
 
 - **SplitArray, SplitStack, SplitOverflow:** `MemoryExtensions.Split(ReadOnlySpan<char>, Span<Range>,
   char, StringSplitOptions)` gets past its `ReadOnlySpan<string>` and `ValueListBuilder<int>` with
   [Stage 647](../stage-647-string-spans/README.md). It stops in `ProbabilisticMap..ctor` [CoreLib,
-  MethodDef 15178, IL_0040], a value-type field `ldflda` stored to a byref local, which the verifier
-  reports as -1.
+  MethodDef 15178, IL_003b], a value-type field `ldflda` stored to a byref local (lane G1b).
 - **FrameworkNameParse, FrameworkNameProfile:** `FrameworkName..ctor` now compiles its whole body:
   its `Span<Range>` (IL_0029), the element reads and, with Stage 644, `span[ranges[i]]` (IL_006c).
-  It stops at the same site.
-
-That stop is handed to lane G1b on #593.
+  It first reaches `MemoryExtensions.Contains<char>` [CoreLib, MethodDef 6509, IL_0040], where
+  `Unsafe.As<char, short>` reinterprets `MemoryMarshal.GetReference` of the span (#593).

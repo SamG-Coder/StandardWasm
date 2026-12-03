@@ -31,7 +31,6 @@ Two cases still stop at one site, and the runner checks it:
 
 - **SplitRanges** (`MemoryExtensions.Split` with a char) and **SplitStrings** (`String.Split(string[],
   ...)`): both get past every span site, including `ValueListBuilder<int>`.
-- **The stop:** `ProbabilisticMap..ctor` [CoreLib MethodDef 15178, IL_0040], reached through
+- **The stop:** `ProbabilisticMap..ctor` [CoreLib MethodDef 15178, IL_003b], reached through
   `IndexOfAny`. It does `ref uint map = ref this._e0`, a value-type field `ldflda` stored to a byref
-  local, and the verifier reports it as -1, although the IL is valid. That site isn't a span; it is
-  handed to lane G1b on #593.
+  local; #605 reports it as a located -2. That site isn't a span; lane G1b owns it.
