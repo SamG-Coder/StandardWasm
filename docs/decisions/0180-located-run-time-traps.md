@@ -75,3 +75,12 @@ None new. A trap is an ordinary managed throw, using Wasm exception handling as 
 
 - **Triage:** lanes triage by the first trap on the executed path, not by the build-time stop (#232).
 - **Remaining build stops:** -1 sites remain hard stops in trapping mode. Reaching further into CoreLib exposes more of them. For example, `Exception.Message`'s formatting path reaches `ProbabilisticWithAsciiCharSearchValues<T>::.ctor` (-1 at `stfld _map`, an unrepresented layout field) and `ProbabilisticMapState::.ctor`. These are #401 sweep items.
+
+## Amendment: discovery mode (2026-12-03)
+
+At the owner's direction ("do what's best to get it compiling"), the census can list every remaining build stop in one pass instead of finding them one at a time.
+
+- **What it does:** `CompileBundleCollectingStops` works like `CompileBundleTrapping`, but a method that fails with any status other than -3 (workspace) is also recorded as a trap. That includes -1, -4 and internal statuses. Its message names the status, for example `(StandardWasm status -1)`.
+- **Who uses it:** only the census, via `Census --trap-entry <dir> --collect-stops`, for reporting. `CompileBundleTrapping`, the launcher and `npm run winforms:traps` never set it. For a real build, -1 (malformed) stays a build failure, as the decision above says.
+- **Limit:** dispatch-expansion failures (decision 0196) are still collected only when they are -2.
+

@@ -15,11 +15,14 @@ string appPath = Path.GetFullPath(args[0]), desktop = args[1], shared = args[2],
 int limit = int.MaxValue, parallel = Math.Max(1, Environment.ProcessorCount / 2);
 bool compile = true;
 string? reuse = null, trapEntry = null;
+bool collectStops = false;
 for (int i = 4; i < args.Length; i++)
 {
     if (args[i] == "--reuse") { reuse = args[++i]; continue; }
     // Decision 0180: compile Program.Main once in trapping mode, write the module and its trap summary, and stop.
     if (args[i] == "--trap-entry") { trapEntry = args[++i]; continue; }
+    // Decision 0180 amendment: with --trap-entry, also record -1 and other stops as traps (discovery only).
+    if (args[i] == "--collect-stops") { collectStops = true; continue; }
     if (args[i] == "--limit") limit = int.Parse(args[++i]);
     else if (args[i] == "--parallel") parallel = int.Parse(args[++i]);
     else if (args[i] == "--no-compile") compile = false;
@@ -281,7 +284,7 @@ evidence = new MethodLevelEvidence(set, results, tags);
 
 if (trapEntry != null)
 {
-    TrapBuild trapped = verdicts.CompileTrapping(entry);
+    TrapBuild trapped = verdicts.CompileTrapping(entry, collectStops);
     Directory.CreateDirectory(trapEntry);
     if (trapped.Module != null) File.WriteAllBytes(Path.Combine(trapEntry, "WinFormsReference.wasm"), trapped.Module);
     var trapReport = new
@@ -291,7 +294,9 @@ if (trapEntry != null)
         stop = trapped.Status > 0 ? null : new { site = Location(trapped.Stop), category = trapped.Stop.Site is { } ts ? ClassifySite(ts, trapped.Stop.Offset, entry).Category : null,
             detail = trapped.Stop.Site is { } td ? ClassifySite(td, trapped.Stop.Offset, entry).Detail : null },
         milliseconds = trapped.Milliseconds,
+        collectStops,
         traps = trapped.Traps.Select(t => new { method = set.Display(t.Method), site = t.Site is { } site ? set.Display(site) : null, offset = t.Offset,
+            status = t.Message.Contains("(StandardWasm status -") ? int.Parse(t.Message.Split("(StandardWasm status ")[1].Split(')')[0]) : -2,
             category = t.Site is { } cs ? ClassifySite(cs, t.Offset, t.Method).Category : null,
             detail = t.Site is { } cd ? ClassifySite(cd, t.Offset, t.Method).Detail : null, message = t.Message })
     };
