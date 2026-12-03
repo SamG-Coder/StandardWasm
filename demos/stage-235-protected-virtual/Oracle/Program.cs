@@ -17,14 +17,13 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
     cases = cases.Select(run =>
     {
         int row = run.Method.MetadataToken & 0xffffff;
-        int derived = typeof(DerivedThroughBase).GetMethod(nameof(DerivedThroughBase.AddToDerived))!.MetadataToken & 0xffffff;
         return new
         {
             name = run.Method.Name,
             row,
-            expected = run(),
-            rejection = run.Method.Name == nameof(Probe.DerivedAccessDiagnostic)
-                ? new { status = -6, location = new[] { 0, derived, 3 } } : null
+            // Stage 623: a protected virtual called from a derived declaring class on a receiver of that class
+            // resolves and dispatches (ECMA-335 II.10.4.6); it was -6 before.
+            expected = run()
         };
     })
 }));
