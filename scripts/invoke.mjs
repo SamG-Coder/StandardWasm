@@ -59,7 +59,7 @@ export async function invokeGenerated(exports, inputs, generated, reportDiagnost
             const length = new DataView(bundle.buffer).getUint32(0, true);
             const primary = { bytes: Array.from(bundle.subarray(4, 4 + length)) };
             const row = invoke(exports, "FindRow", [primary, { bytes: selection.name }]);
-            if (row < 1) throw Error("Bundle fixture method was not found");
+            if (row < 1) throw Error(row === -2 ? "Bundle fixture method name is ambiguous" : "Bundle fixture method was not found");
             const manifest = new Uint8Array(11);
             new DataView(manifest.buffer).setUint32(0, row, true);
             manifest[4] = 3;
@@ -73,7 +73,8 @@ export async function invokeGenerated(exports, inputs, generated, reportDiagnost
         entryRow = Array.isArray(selection?.name)
             ? invoke(exports, "FindRow", [image, { bytes: selection.name }])
             : selection;
-        if (Array.isArray(selection?.name) && entryRow < 1) throw Error("Fixture method was not found");
+        if (Array.isArray(selection?.name) && entryRow < 1)
+            throw Error(entryRow === -2 ? "Fixture method name is ambiguous (no single public static match)" : "Fixture method was not found");
         length = compile("Compile", [image, entryRow, output]);
     }
     if (location) {
