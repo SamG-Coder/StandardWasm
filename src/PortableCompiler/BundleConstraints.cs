@@ -183,7 +183,7 @@ namespace PortableCompiler
                 var layout = new int[4];
                 var heaps = new int[8];
                 if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
-                int row = ArrayTypeRefs.CoreDefinition(image, heaps, layout, GenericScalar.Element(argument));
+                int row = CoreDefinitions.Find(bundle, image, heaps, layout, GenericScalar.Element(argument));
                 if (row < 0) return row;
                 if (row == 0) continue;
                 if (definitionOwner >= 0) return -5;
@@ -293,8 +293,10 @@ namespace PortableCompiler
             bool incomplete = false;
             // Visit direct edges before following inherited interfaces. An
             // unrelated unavailable edge cannot prove a nominal constraint.
+            var rows = new int[2];
+            InterfaceImplementations.Range(image, heaps, table, count, row, rows);
             for (int pass = 0; pass < 2; pass++)
-                for (int i = 0; i < count; i++)
+                for (int i = rows[0]; i < rows[1]; i++)
                 {
                     int coded = InterfaceImplementations.Read(image, table, i, row);
                     if (coded < 0) return coded;

@@ -4,7 +4,66 @@ namespace PeLibrary
 {
     internal static class MetadataTableRows
     {
+        // A successful read, replayed for the same image, start and size: the tables present and their row
+        // counts, and the cursor returned. Readers re-read the same header constantly (a large build reads it
+        // millions of times, most from the interface and constraint checks), and the image never changes.
+        // Entries are immutable and published whole, so threads compiling in parallel (the census) share the
+        // slots safely; a lost or replaced slot only means parsing again. Images are never written after
+        // loading, so an entry stays true; the 16 slots can keep up to 16 images alive after their compile.
+        private sealed class CountsEntry
+        {
+            internal readonly byte[] Image;
+            internal readonly int Start, Size, Cursor;
+            internal readonly int[] Tables, Values;
+            internal CountsEntry(byte[] image, int start, int size, int cursor, int[] tables, int[] values)
+            {
+                Image = image; Start = start; Size = size; Cursor = cursor; Tables = tables; Values = values;
+            }
+        }
+        // Allocated on first use: a field initializer would give the class a static constructor, whose
+        // initialization check then runs on every call into the class (measured in the self-hosted compiler).
+        private static CountsEntry[] counted;
+        private static int nextCounted;
+
         internal static int ReadCounts(byte[] image, int start, int size, int[] counts)
+        {
+            // The header lists tables 0..44 at most (validHigh above bit 12 is unsupported), so an array of 45
+            // or more sees every present table and the same cursor; a shorter one stops early and is not cached.
+            bool whole = counts.Length >= 45;
+            CountsEntry[] slots = counted;
+            if (slots == null) counted = slots = new CountsEntry[16];
+            if (whole)
+                for (int slot = 0; slot < slots.Length; slot++)
+                {
+                    CountsEntry entry = slots[slot];
+                    if (entry == null || entry.Image != image || entry.Start != start || entry.Size != size) continue;
+                    // As a parse would: only the present tables are written.
+                    for (int i = 0; i < entry.Tables.Length; i++) counts[entry.Tables[i]] = entry.Values[i];
+                    return entry.Cursor;
+                }
+            int cursor = Parse(image, start, size, counts);
+            if (cursor < 0 || !whole) return cursor;
+            uint validLow = U32(image, (uint)start + 8), validHigh = U32(image, (uint)start + 12);
+            int present = 0;
+            for (int table = 0; table < 45; table++)
+                if (((table < 32 ? validLow : validHigh) & (1u << (table & 31))) != 0) present++;
+            var tables = new int[present];
+            var values = new int[present];
+            int at = 0;
+            for (int table = 0; table < 45; table++)
+                if (((table < 32 ? validLow : validHigh) & (1u << (table & 31))) != 0)
+                {
+                    tables[at] = table;
+                    values[at] = counts[table];
+                    at++;
+                }
+            int index = nextCounted & 15;
+            nextCounted = index + 1;
+            slots[index] = new CountsEntry(image, start, size, cursor, tables, values);
+            return cursor;
+        }
+
+        private static int Parse(byte[] image, int start, int size, int[] counts)
         {
             if (start < 0 || size < 24 || !Fits((uint)start, (uint)size, (uint)image.Length))
                 return MethodDefinitions.Malformed;

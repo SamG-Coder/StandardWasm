@@ -222,6 +222,21 @@ namespace PortableCompiler
             return element == I64 ? Longs : Ints;
         }
 
+        // The number of locals a LOCAL_SIG blob declares (its header, read as Read reads it), or 0 when the
+        // header is malformed (Read then fails on the same check). Read marks unresolvedLocals only below
+        // this count, so it sizes that array.
+        internal static int LocalCount(byte[] image, int[] heap, int index)
+        {
+            if (index <= 0 || index >= heap[1]) return 0;
+            int limit = heap[0] + heap[1];
+            var next = new int[1];
+            int size = CompressedUnsigned(image, heap[0] + index, limit, next);
+            int cursor = next[0];
+            if (size < 2 || size > limit - cursor || image[cursor] != 7) return 0;
+            int count = CompressedUnsigned(image, cursor + 1, cursor + size, next);
+            return count < 0 || count > cursor + size - next[0] ? 0 : count;
+        }
+
         // Destination for a method is [result, parameters...]. Local signatures
         // write only their slots. Stack values normalize CLI small integers to i32.
         // context is the closed declaring layout that supplies VAR arguments,

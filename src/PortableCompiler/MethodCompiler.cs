@@ -938,7 +938,9 @@ namespace PortableCompiler
                     localBlob = StandaloneSignatures.BlobIndex(image, heaps, layout, count, body[3]);
                     if (localBlob < 0)
                         { methodFailure = -1; goto MethodFailed; }
-                    unresolvedLocals = new bool[frame.Length];
+                    // Sized by the signature's own local count: a frame-sized array per method cost
+                    // most of a large build (allocating and scanning millions of flags each time).
+                    unresolvedLocals = new bool[SignatureTypes.LocalCount(image, heaps, localBlob)];
                     locals = SignatureTypes.Read(bundle, image, heaps, localBlob, frame, parameters, -1, layout, objects, owner, context, methodArguments, pinned, filters, localElements,
                         unresolvedLocals);
                     if (locals < 0)
@@ -2585,8 +2587,9 @@ namespace PortableCompiler
             int written = WasmBinary.WriteModule(output, arities, offsets, signatures, sizes, bodyOffsets, functions,
                 moduleCode, entries, entryOffsets, exports, objects, thunks, literals, literalSize[0], globals, remainderFixup[0], exceptionTags, hostFeatures, reflection.HeapFixups[0], pointers, rootCount, rootWalker, rootProbe, natives,
                 primitiveArrays, delegateTypeFixups);
-            // Opt-in profiling names; off by default so modules stay byte-identical.
-            if (written > 0 && FunctionNames.EmitNames && bundle.Length != 0)
+            // Opt-in profiling names; off by default so modules stay byte-identical. A single-module
+            // compile (the self-hosted compiler itself) gets them too.
+            if (written > 0 && FunctionNames.EmitNames && bundle.Count != 0)
                 written = FunctionNames.Append(output, written, bundle, owners, rows, functions, WasmImports.FunctionCount(hostFeatures, natives));
             return written;
         }

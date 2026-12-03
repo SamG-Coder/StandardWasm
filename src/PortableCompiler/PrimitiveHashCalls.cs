@@ -44,7 +44,7 @@ namespace PortableCompiler
             byte[] core = bundle.Get(declaration[0]);
             if (CompressedTables.FindWithHeaps(core, methods, streams) < 0 ||
                 !MatchesHash(core, streams, methods, declaration[1])) return 0;
-            int primitive = ArrayTypeRefs.CoreDefinition(core, streams, methods, element);
+            int primitive = CoreDefinitions.Find(bundle, core, streams, methods, element);
             if (primitive <= 0) return 0;
             var range = new int[2];
             if (ObjectLayouts.MethodRange(core, streams, methods, primitive, range) < 0) return 0;

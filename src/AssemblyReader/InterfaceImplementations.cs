@@ -32,6 +32,36 @@ namespace PeLibrary
             return reference > 3 && (reference & 3) != 3 ? reference : -1;
         }
 
+        // The rows [range[0], range[1]) that Read can match for owner, in table order. ECMA-335 keeps the
+        // InterfaceImpl table sorted by Class, and the tables stream's Sorted vector says so (bit 9); then the
+        // owner's rows are one run, found by binary search, as the CLR's own metadata reader finds them.
+        // Rows outside the run belong to other owners, for which Read returns 0. A table not marked sorted
+        // is scanned whole.
+        internal static void Range(byte[] image, int[] heaps, int[] table, int count, int owner, int[] range)
+        {
+            range[0] = 0;
+            range[1] = count;
+            if (count <= 0 || (image[heaps[4] + 17] & 2) == 0) return;
+            int ownerWidth = table[1];
+            int low = 0, high = count;
+            while (low < high)
+            {
+                int middle = low + (high - low) / 2;
+                if (ReadIndex(image, (uint)(table[0] + middle * table[2]), ownerWidth) < owner) low = middle + 1;
+                else high = middle;
+            }
+            int first = low;
+            high = count;
+            while (low < high)
+            {
+                int middle = low + (high - low) / 2;
+                if (ReadIndex(image, (uint)(table[0] + middle * table[2]), ownerWidth) <= owner) low = middle + 1;
+                else high = middle;
+            }
+            range[0] = first;
+            range[1] = low;
+        }
+
         internal static bool HasDefinitionReference(byte[] image, int[] heaps, int[] methods, int definition)
         {
             var table = new int[3];
