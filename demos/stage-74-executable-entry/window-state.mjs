@@ -63,7 +63,7 @@ export function createWindowState() {
     }
     // Guest memory 0 for the WINDOWPOS of activation (useMemory); a page per nested activation.
     let memory = null;
-    let shownWindowInvalidator;
+    let shownWindowInvalidator, visibilityPainter, createdChildShower;
     let gdi, classState;
     let displayCapabilities;
     const frames = [];
@@ -353,6 +353,23 @@ export function createWindowState() {
         },
         invalidateShownWindow(handle) {
             shownWindowInvalidator?.(handle >>> 0);
+        },
+        // Stage 520: window-paint.mjs repaints what a window that appears or disappears changes
+        // ({ shown(hwnd), hiding(hwnd) -> covered, hidden(hwnd, covered) }); window-show.mjs calls it.
+        setVisibilityPainter(painter) {
+            visibilityPainter = painter;
+        },
+        visibilityPainter() {
+            return visibilityPainter;
+        },
+        // Stage 520: CreateWindowExW shows a WS_VISIBLE child of a shown window as ShowWindow does
+        // (window-show.mjs registers it).
+        setCreatedChildShower(show) {
+            createdChildShower = show;
+        },
+        showCreatedChild(handle, memory) {
+            if (!createdChildShower) throw Error("StandardWasm: showing a WS_VISIBLE child inside a shown window needs the user32 show host");
+            createdChildShower(handle >>> 0, memory);
         },
         // DestroyWindow calls this after WM_UAHDESTROYWINDOW, before WM_DESTROY. When the active
         // window is in the destroyed tree, the thread deactivates. Activating another window
@@ -807,6 +824,7 @@ export function createWindowClassState(memory, isProcedure, setError) {
 }
 
 const popupStyle = 0x80000000, clipSiblingsStyle = 0x04000000, captionStyle = 0x00c00000;
+const clipStyles = clipSiblingsStyle | 0x02000000; // WS_CLIPSIBLINGS | WS_CLIPCHILDREN
 const windowEdgeStyle = 0x00000100;
 const supportedFramedStyles = 0x00cf0000 | clipSiblingsStyle | 0x02000000 | disabledStyle;
 const supportedFramedExtendedStyles = windowEdgeStyle | 0x00010000 | 0x00040000; // WS_EX_CONTROLPARENT, WS_EX_APPWINDOW
@@ -878,6 +896,9 @@ export function createDefaultWindowProcedure(memory, windows) {
         // WM_USER and above are class-private, WM_APP and registered-string messages. DefWindowProc
         // processes none of them and returns 0 for any window (Stage 421 oracle).
         if (message >= userMessage) return 0;
+        // Stage 520: WM_DWMNCRENDERINGCHANGED, posted on a framed window's first show, is only a
+        // notification; DefWindowProc answers 0.
+        if (message === 0x031f) return 0;
         // Stage 441: activation and focus defaults apply to every window.
         const activation = defaultActivationMessage(windows, hwnd, message, wparam, lparam);
         if (activation !== undefined) return activation;
@@ -924,7 +945,7 @@ export function createDefaultWindowProcedure(memory, windows) {
             }
             if (message === showWindowMessage) return 0;
         }
-        if (!framed && !childWindow && (((style & ~clipSiblingsStyle) >>> 0) !== popupStyle || extendedStyle !== 0))
+        if (!framed && !childWindow && (((style & ~clipStyles) >>> 0) !== popupStyle || extendedStyle !== 0))
             throw new Error("StandardWasm: default window procedure currently supports hidden borderless popups and child windows.");
         if (childWindow) throw new Error("StandardWasm: unsupported default window message 0x" + message.toString(16) + " for a child window.");
 
@@ -1030,7 +1051,8 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
         const windowClass = classes.findClass(instance, className);
         if (!windowClass) return 0;
         const messageOnly = parent === messageParent;
-        const popup = (style >>> 0) === popupStyle;
+        // Stage 520: a borderless popup may clip its siblings and children (window-clipping.mjs).
+        const popup = ((style & ~clipStyles) >>> 0) === popupStyle;
         // Stage 494: a WS_CHILD window needs a live parent: none fails with ERROR_TLW_WITH_WSCHILD,
         // an invalid one with ERROR_INVALID_WINDOW_HANDLE. Its hMenu is its control ID.
         const child = !messageOnly && (style & childStyle) !== 0;
@@ -1060,9 +1082,10 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
             (defaultPosition && !framed) || (!defaultPosition && y === useDefault) ||
             width === useDefault || height === useDefault)
             return fail(notSupported);
-        // Showing a child inside a shown window needs child painting and clipping, which come next.
-        if (child && (style & visibleStyle) !== 0 && windows.isWindowVisible(parent))
-            throw Error("StandardWasm: CreateWindowExW of a WS_VISIBLE child inside a shown window is not implemented by this host yet");
+        // Stage 520: Windows creates a WS_VISIBLE child of a shown window without WS_VISIBLE and
+        // shows it after WM_CREATE: WM_SHOWWINDOW, then WM_WINDOWPOSCHANGING, the paint and
+        // WM_WINDOWPOSCHANGED as ShowWindow does (oracle).
+        const showAfterCreate = child && (style & visibleStyle) !== 0 && windows.isWindowVisible(parent);
         if (width < 0 || height < 0) return fail(invalidParameter);
         const captionStatus = captionError(new DataView(memory.buffer), caption >>> 0);
         if (captionStatus !== 0) return fail(captionStatus);
@@ -1078,7 +1101,7 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
         }
         depth++;
         try {
-            const liveStyle = child ? style : style | clipSiblingsStyle | (popup ? 0 : captionStyle);
+            const liveStyle = child ? (showAfterCreate ? style & ~visibleStyle : style) : style | clipSiblingsStyle | (popup ? 0 : captionStyle);
             const liveExStyle = popup || child ? exStyle : exStyle | windowEdgeStyle;
             let actualParent;
             try {
@@ -1158,6 +1181,7 @@ export function createWindowCreation(memory, windows, classes, bindProcedure, se
             if (child && windows.hasWindow(handle) && (exStyle & noParentNotifyStyle) === 0 && windows.hasWindow(parent))
                 windows.dispatchWindowMessage(parent >>> 0, parentNotifyMessage, packPair(createMessage, menu), handle);
             if (child && windows.hasWindow(handle) && (style & visibleStyle) !== 0) windows.dispatchWindowMessage(handle, showWindowMessage, 1, 0);
+            if (showAfterCreate && windows.hasWindow(handle)) windows.showCreatedChild(handle, memory);
             committed = windows.hasWindow(handle);
             return committed ? handle : 0;
         } finally {
