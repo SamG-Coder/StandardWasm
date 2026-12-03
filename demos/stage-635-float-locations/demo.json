@@ -1,0 +1,1 @@
+{"runner":"demos/stage-635-float-locations/verify.mjs","index":{"expected":"float& and double& locations: ref struct float fields, System.Drawing's ref Matrix3x2 translation and out/ref float locals match the x86 CLR in Node and Edge; a class float field's address is diagnosed"}}

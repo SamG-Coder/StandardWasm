@@ -3248,6 +3248,14 @@ namespace PortableCompiler
                         records[slot] = BranchIl.LoadFrameLocation;
                         records[slot + 3] = locationType;
                     }
+                    else if (lowered == -2 && (type == F32 || type == F64) && !nativeAddress)
+                    {
+                        // A float& or double& to the local (`out float`, `ref double`): every alias and
+                        // ordinary access share one cell holding the exact IEEE value.
+                        frameCells[local] = type == F32 ? Singles : Doubles;
+                        records[slot] = BranchIl.LoadFrameLocation;
+                        records[slot + 3] = type == F32 ? SingleLocation : DoubleLocation;
+                    }
                     else if (lowered < 0) return ManagedObjectCopy(records, slot, location, lowered);
                     continue;
                 }
