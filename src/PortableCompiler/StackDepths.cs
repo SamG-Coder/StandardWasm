@@ -1079,7 +1079,9 @@ namespace PortableCompiler
                 return arity == 2 || Match(stack, depth, PointerSpanFill.ValueType(operand)) ? depth - arity : -2;
             }
             if (kind == ResizeArrayField)
-                return Match(stack, depth, I32) && Match(stack, depth - 1, ArrayResizeField.Vector(extra)) ? depth - 2 : -2;
+                return depth >= 2 && Match(stack, depth, I32) &&
+                    (ArrayResizeField.Element(extra) != 0 ? Match(stack, depth - 1, PinnedArrays.Vector(ArrayResizeField.Element(extra))) :
+                        ArrayResizeField.Vector(objects, extra, stack[depth - 2]) != 0) ? depth - 2 : -2;
             if (kind == FillPrimitiveArray)
             {
                 int arity = ArrayFillPrimitive.Arity(operand);

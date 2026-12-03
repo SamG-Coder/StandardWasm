@@ -30,8 +30,8 @@ namespace PortableCompiler
             VolatileCall, Simd, ArrayCloneCall, 0, Tuples, 0,
         };
 
-        // After FlatInlineArrays: the generic Array helpers, Array.Resize over a field, Array.Copy between
-        // proven primitive arrays, then the Span<T>(void*, int) fills.
+        // After FlatInlineArrays: the generic Array helpers, Array.Resize over a field, static or local,
+        // Array.Copy between proven primitive arrays, then the Span<T>(void*, int) fills.
         private static readonly int[] ArrayCalls =
             { ArraySort, ArrayBinarySearchCall, ArrayFill, 0, ArrayResize, 0, ArrayCopyCall, 0, PointerFill, 0 };
 
