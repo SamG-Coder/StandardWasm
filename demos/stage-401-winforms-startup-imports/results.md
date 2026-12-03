@@ -343,9 +343,9 @@ Bindings after the first idle, while the hook types `Ada`, clicks Apply and clos
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (322, 310, 420 ms). App SHA-256 `4396f631001e4bd5…`.
 
-32 bindings of 32 distinct entries: 27 answered by a browser host, **5 missing**, of which **1** come from the app's type, click and close steps.
+32 bindings of 32 distinct entries: 28 answered by a browser host, **4 missing**, of which **0** come from the app's type, click and close steps.
 
-Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup), `user32!SetClassLongPtrW` (close).
+Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup).
 
 | # | Entry | Found on Windows | Browser host | Step |
 | ---: | --- | --- | --- | --- |
@@ -380,7 +380,7 @@ Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `ker
 | 29 | `ole32!OleUninitialize` | yes | registry | close |
 | 30 | `kernel32!CloseHandle` | yes | registry | close |
 | 31 | `advapi32!EventUnregister` | yes | registry | close |
-| 32 | `user32!SetClassLongPtrW` | yes | **missing** | close |
+| 32 | `user32!SetClassLongPtrW` | yes | win32 | close |
 
 ## Interaction · win-x86
 
