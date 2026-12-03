@@ -1,0 +1,8 @@
+{
+  "runner": "demos/stage-596-pointer-receivers/verify.mjs",
+  "index": {
+    "title": "Pointer receivers",
+    "command": "npm run demo -- stage-596-pointer-receivers",
+    "expected": "A value-type method called through an unmanaged pointer receiver (CoreLib's `MethodTable*` in `Marshal.StructureToPtr`, reached by WinForms) is a located unsupported -2 instead of a malformed -1; a value receiver matches the x86 CLR in Edge"
+  }
+}
