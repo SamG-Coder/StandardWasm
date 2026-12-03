@@ -432,6 +432,7 @@ namespace PortableCompiler
             var coreLibFound = new int[1];
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
+            if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);
@@ -1848,6 +1849,11 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - ProcessExit.FailFastCapacity) return -3;
                                 capacity += ProcessExit.FailFastCapacity;
                             }
+                            if (kind == BranchIl.SpanClear)
+                            {
+                                if (capacity > int.MaxValue - SpanClearWasm.Capacity) return -3;
+                                capacity += SpanClearWasm.Capacity;
+                            }
                             if (kind == BranchIl.NativeSpanFill)
                             {
                                 if (capacity > int.MaxValue - PointerSpanFill.Capacity) return -3;
@@ -2176,8 +2182,12 @@ namespace PortableCompiler
                     reflection.RuntimeAssemblyTest[2]);
                 return -2;
             }
+            // Decision 0196: trapped dispatch sites record their trap in the "\0trapMethod" global.
+            int dispatchTrapGlobal = dispatch.HasTraps
+                ? StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, SignatureTypes.I32) : 0;
+            if (dispatchTrapGlobal < 0) return dispatchTrapGlobal;
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
-                hostImports, location, reflection, primitiveArrays);
+                hostImports, location, reflection, primitiveArrays, dispatchTrapGlobal);
             if (length < 0) return length;
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
@@ -3013,7 +3023,10 @@ namespace PortableCompiler
                         }
                     }
                     int singleSpan = type == ObjectReference ? ObjectSpan :
-                        type == Character && local >= parameterCount ? CharacterSpan : 0;
+                        // Swarm G1 (#329): a char parameter too (String.Split(char separator, ...) builds
+                        // `new ReadOnlySpan<char>(ref separator)`). Its cell starts as the argument, and every
+                        // later ldarg/starg uses the cell, so the view and the parameter stay one location.
+                        type == Character ? CharacterSpan : 0;
                     if (singleSpan != 0 && next < records.Length &&
                         records[next] == BranchIl.MemberCall && records[next + 3] == 0x73 &&
                         !ValueOperands.Entry(records, next / BranchIl.Width, clauses) &&

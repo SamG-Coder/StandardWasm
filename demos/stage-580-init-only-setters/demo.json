@@ -1,0 +1,8 @@
+{
+  "runner": "demos/stage-580-init-only-setters/verify.mjs",
+  "index": {
+    "title": "Init-only setters",
+    "command": "npm run demo -- stage-580-init-only-setters",
+    "expected": "Calls to C# 9 init-only setters, whose return is `void modreq(IsExternalInit)`, compile as ordinary void calls in a .NET Standard 2.0 library with its own `IsExternalInit`, matching the x86 CLR in Edge"
+  }
+}

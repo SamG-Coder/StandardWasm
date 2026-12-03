@@ -13,14 +13,11 @@ string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELI
 Func<int>[] checks = [Probe.IntParameter, Probe.IntWriteBack, Probe.StructParameter, Probe.StructWriteBack,
     Probe.LongParameter, Probe.WideParameter, Probe.AddressPassedToCallee, Probe.InstanceMethodParameter,
     Probe.CallerUnchanged, Probe.FloatParameter];
-static int Row(string name) => typeof(Probe).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!.MetadataToken & 0xffffff;
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),
     // Address-taken parameters live in the shadow stack in linear memory.
     memory = true,
-    // Record 0 of ReadFloat: the ldarga whose address escapes as float*.
-    rejection = run.Method.Name == "FloatParameter" ? new { status = -2, location = new[] { 0, Row("ReadFloat"), 0 } } : null
 }).ToList();
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new

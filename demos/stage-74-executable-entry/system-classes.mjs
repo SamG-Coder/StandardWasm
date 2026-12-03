@@ -76,9 +76,10 @@ const typeNames = ["BS_PUSHBUTTON", "BS_DEFPUSHBUTTON", "BS_CHECKBOX", "BS_AUTOC
     "BS_SPLITBUTTON", "BS_DEFSPLITBUTTON", "BS_COMMANDLINK", "BS_DEFCOMMANDLINK"];
 
 // context: { memory, windows, defWindowProc(hwnd, message, wparam, lparam), mouse (mouse-input's
-// mouseState: setCapture, releaseCapture, getCapture) }.
+// mouseState: setCapture, releaseCapture, getCapture), windowPaint() (window-paint.mjs's imports:
+// beginPaint and endPaint, for WM_PAINT; Stage 520) }.
 // Returns [{ name, style, extraBytes, cursor, procedure(hwnd, message, wparam, lparam) }].
-export function createSystemClasses({ memory, windows, defWindowProc: basicDefault, mouse }) {
+export function createSystemClasses({ memory, windows, defWindowProc: basicDefault, mouse, windowPaint }) {
     // The launch's native registry (gdi32, user32 DrawTextW, uxtheme), connected by resource-host
     // once it exists; painting uses it.
     let native = null;
@@ -106,6 +107,20 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
         try { return body(frame); } finally { depth--; }
     }
     const view = () => new DataView(memoryNow().buffer);
+    // WM_PAINT: BeginPaint into a scratch PAINTSTRUCT, draw on its DC, EndPaint. Answers 0.
+    function paintWindow(hwnd, draw) {
+        const paint = windowPaint?.();
+        if (!paint) throw fail("system classes", "WM_PAINT needs the launch's window paint host");
+        return withFrame(frame => {
+            const hdc = paint.beginPaint(hwnd, frame);
+            try {
+                if (hdc) draw(hdc);
+            } finally {
+                paint.endPaint(hwnd, frame);
+            }
+            return 0;
+        });
+    }
     const send = (hwnd, message, wparam, lparam) => windows.dispatchWindowMessage(hwnd, message, wparam | 0, lparam | 0) | 0;
     const parentOf = hwnd => windows.getWindowAttributes(hwnd)?.parent >>> 0;
     const style = hwnd => windows.getWindowLong(hwnd, GWL_STYLE, () => {}) >>> 0;
@@ -538,9 +553,15 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
                 else paintPushButton(hwnd, wparam);
                 return 0;
             }
-            case WM_PAINT:
-                if (buttonType(hwnd) === BS_OWNERDRAW) throw fail("BUTTON", "WM_PAINT of owner-draw buttons needs the window paint path (BeginPaint) and is not implemented yet");
-                throw fail("BUTTON", "native themed push-button painting is not implemented yet (decision 0170)");
+            case WM_PAINT: {
+                // Stage 520 (lane C3): a shown push button paints through BeginPaint's DC exactly
+                // what WM_PRINTCLIENT prints, with the same parent messages (recorded). The other
+                // types' WM_PAINT is not recorded yet.
+                const type = buttonType(hwnd);
+                if (type !== BS_PUSHBUTTON && type !== BS_DEFPUSHBUTTON)
+                    throw fail("BUTTON", "WM_PAINT of " + typeNames[type] + " buttons is not implemented yet (Stage 520 records push buttons)");
+                return paintWindow(hwnd, hdc => paintPushButton(hwnd, hdc));
+            }
             case WM_NCDESTROY: buttons.delete(hwnd >>> 0); fonts.delete(hwnd >>> 0); return defWindowProc(hwnd, message, wparam, lparam);
         }
         return defWindowProc(hwnd, message, wparam, lparam);
@@ -602,7 +623,8 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
             case WM_NCHITTEST: if (!(style(hwnd) & SS_NOTIFY)) return HTTRANSPARENT; break;
             case BM_GETSTATE: case BM_GETCHECK: return 0;
             case WM_PRINTCLIENT: paintStatic(hwnd, wparam); return 0;
-            case WM_PAINT: throw fail("STATIC", "WM_PAINT needs the window paint path (BeginPaint) and is not implemented yet");
+            // Stage 520: a shown text static paints what WM_PRINTCLIENT prints, through BeginPaint.
+            case WM_PAINT: return paintWindow(hwnd, hdc => paintStatic(hwnd, hdc));
             case WM_NCDESTROY: fonts.delete(hwnd >>> 0); break;
         }
         return defWindowProc(hwnd, message, wparam, lparam);
