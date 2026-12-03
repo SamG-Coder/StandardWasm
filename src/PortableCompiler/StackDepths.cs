@@ -308,11 +308,26 @@ namespace PortableCompiler
                 // covers a byref to a pointer parameter and a byref of another element type.
                 int parameter = types[offset + 1 + i];
                 if (!Assignable(argument, parameter, objects))
-                    return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ? -2 : -1;
+                    return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
+                        ArrayAsReference(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
+        }
+
+        // #401: an array passed where System.Array or an interface it implements is expected, as in
+        // Array.ConstrainedCopy(uint[], ...), ICollection.CopyTo(object[], int) or WinForms'
+        // ArrangedElementCollection.CopyTo(Array, int). That is valid IL, but arrays are Wasm array
+        // vectors (or object-array layouts), not instances of a System.Array class layout, so the
+        // call is unsupported, not malformed. The registry has no metadata names here, so any
+        // non-array reference class or interface parameter qualifies: an array passed to an
+        // unrelated class (invalid IL) is also a located -2 rather than -1.
+        private static bool ArrayAsReference(int argument, int parameter, int[] objects)
+        {
+            bool array = IsArray(argument) || PeLibrary.ObjectLayouts.ArrayElementKey(objects, argument) != 0;
+            return array && parameter >= FirstClass && PeLibrary.ObjectLayouts.ArrayElementKey(objects, parameter) == 0 &&
+                !IsValueType(objects, parameter);
         }
 
         // An unmanaged pointer passed where a managed byref is expected (`ref *p`), a byref where a

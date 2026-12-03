@@ -12,6 +12,12 @@ namespace WinFormsCensus;
 /// </summary>
 internal sealed record Verdict(int Status, MethodId? Site, int Offset, double Milliseconds);
 
+/// <summary>Decision 0180: one trapped method, its located site and the message its stub throws.</summary>
+internal sealed record TrapSite(MethodId Method, MethodId? Site, int Offset, string Message);
+
+/// <summary>Decision 0180: a trapping whole-program build: the module (or the stop), and its traps.</summary>
+internal sealed record TrapBuild(int Status, byte[]? Module, Verdict Stop, List<TrapSite> Traps, double Milliseconds);
+
 /// <summary>
 /// Runs the same portable compiler sources that the self-hosted Wasm module is
 /// built from (src/PortableCompiler + src/AssemblyReader via the bootstrap
@@ -85,6 +91,45 @@ internal sealed class CompilerVerdicts
             if (location[0] < order.Count) site = new MethodId(order[location[0]].Index, 0);
         }
         return new Verdict(status, site, location[2], clock.Elapsed.TotalMilliseconds);
+    }
+
+    /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>
+    public TrapBuild CompileTrapping(MethodId method)
+    {
+        var entries = new byte[8 + RunName.Length];
+        BitConverter.GetBytes(method.Row).CopyTo(entries, 0);
+        BitConverter.GetBytes(RunName.Length).CopyTo(entries, 4);
+        RunName.CopyTo(entries, 8);
+        byte[] bundle = Bundle(method.Assembly);
+        int[] location = CompilerExports.CreateDiagnostic();
+        int[] warnings = CompilerExports.CreateTrapWarnings(65536);
+        var messages = new byte[64 << 20];
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int capacity = 4 << 20, status;
+        byte[] output;
+        while (true)
+        {
+            output = new byte[capacity];
+            status = CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
+            if (status != -3 || capacity >= 256 << 20) break;
+            capacity *= 4;
+        }
+        clock.Stop();
+        List<LoadedAssembly> order = Order(method.Assembly);
+        MethodId? Map(int assembly, int row) =>
+            assembly >= 0 && assembly < order.Count ? new MethodId(order[assembly].Index, row) : null;
+        var traps = new List<TrapSite>();
+        int count = Math.Min(warnings[0], (warnings.Length - 1) / 6), at = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int b = 1 + 6 * i;
+            string message = Encoding.ASCII.GetString(messages, at, warnings[b + 5]);
+            at += warnings[b + 5];
+            traps.Add(new TrapSite(Map(warnings[b], warnings[b + 1])!.Value, warnings[b + 3] > 0 ? Map(warnings[b + 2], warnings[b + 3]) : null,
+                warnings[b + 4], message));
+        }
+        var stop = new Verdict(status, status > 0 ? null : Map(location[0], Math.Max(location[1], 0)), location[2], clock.Elapsed.TotalMilliseconds);
+        return new TrapBuild(status, status > 0 ? output[..status] : null, stop, traps, clock.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>
