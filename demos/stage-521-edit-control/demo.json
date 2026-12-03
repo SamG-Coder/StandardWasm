@@ -1,0 +1,1 @@
+{"runner":"demos/stage-521-edit-control/verify.mjs","index":{"expected":"Every Windows x86 EDIT operation matches in Edge: text, selection, undo, limits, margins, notifications, the edit's own messages and pixel-exact prints and a shown TextBox with its themed border"}}
