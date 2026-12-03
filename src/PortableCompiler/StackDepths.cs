@@ -690,6 +690,15 @@ namespace PortableCompiler
             if (kind == InitializeBlock)
                 return depth >= 3 && IsNativeInteger(stack[depth - 3]) && stack[depth - 2] == I32 && stack[depth - 1] == I32
                     ? depth - 3 : -2;
+            // #273: Ascii case conversion over char views, writing its count through an int location.
+            if (kind == AsciiChangeCase)
+            {
+                bool inPlace = (operand & AsciiCaseConversions.InPlace) != 0;
+                int arguments = inPlace ? 2 : 3;
+                if (depth < arguments || stack[depth - 1] != Int32Location || stack[depth - 2] != WritableCharacterSpan ||
+                    !inPlace && stack[depth - 3] != CharacterSpan) return -2;
+                return Push(stack, allocated, depth - arguments, I32);
+            }
             if (kind == StaticDataCopy)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32 ? depth - 2 : -2;
             if (kind == PinCharacterSpan)

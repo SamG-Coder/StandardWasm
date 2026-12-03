@@ -463,6 +463,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [500 · Generic type definitions](stage-500-generic-type-definitions/README.md) | `npm run demo -- stage-500-generic-type-definitions` | Answer `Type.IsGenericTypeDefinition` from runtime type descriptors, as `Nullable.GetUnderlyingType` does, matching the x86 CLR in Edge |
 | [502 · Stackalloc initializers](stage-502-stackalloc-initializers/README.md) | `npm run demo -- stage-502-stackalloc-initializers` | Fill `stackalloc` element initializers (RVA bytes, repeated values, wider elements) in linear memory, matching the x86 CLR in Edge |
 | [501 · Type codes](stage-501-type-codes/README.md) | `npm run demo -- stage-501-type-codes` | Answer `Type.GetTypeCode(Type)` from runtime type descriptors, including enums and null, matching the x86 CLR in Edge |
+| [511 · Ascii change case](stage-511-ascii-change-case/README.md) | `npm run demo -- stage-511-ascii-change-case` | `Ascii.ToUpper`/`ToLower` over char spans (and in place): ASCII-only conversion, InvalidData, DestinationTooSmall and the overlap exception, matching the x86 CLR in Edge |
 
 ## Adding a stage
 

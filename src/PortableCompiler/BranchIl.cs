@@ -185,6 +185,10 @@ namespace PortableCompiler
         // A stackalloc initializer's RVA bytes: [native destination, I32 count] -> [] (memory.init from the
         // static data segment at operand). StackallocInitializers proves the count is within the field's data.
         internal const int StaticDataCopy = 621;
+        // System.Text.Ascii.ToUpper/ToLower(ReadOnlySpan<char>, Span<char>, out int) and their InPlace forms,
+        // [source, destination, Int32Location] or [value, Int32Location] -> [OperationStatus]; the operand holds
+        // AsciiCaseConversions' Upper and InPlace bits.
+        internal const int AsciiChangeCase = 622;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
