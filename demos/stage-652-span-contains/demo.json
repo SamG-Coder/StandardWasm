@@ -1,0 +1,1 @@
+{"runner": "demos/stage-652-span-contains/verify.mjs", "index": {"expected": "`MemoryExtensions.Contains`/`ContainsAny` on character spans, lowered at the call site like `IndexOf`: strings, slices, arrays, empty and wide units match the x86 CLR in Edge; `FrameworkName` gets past it to `ProbabilisticMap..ctor`"}}

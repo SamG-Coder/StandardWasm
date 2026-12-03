@@ -11,7 +11,9 @@ namespace PortableCompiler
         // StartsWith compare one end of the span with a single needle and return 1 or 0, so an
         // empty span gives 0 (false), as MemoryExtensions does.
         // InRange returns the first index whose unit lies in [first, second] (IndexOfAnyInRange).
-        internal const int Forward = 0, Last = 1, EndsWith = 2, StartsWith = 3, InRange = 4;
+        // Contains (#593) is the forward search reduced to 1 when it found a match and 0 otherwise
+        // (MemoryExtensions.Contains / ContainsAny, as FrameworkName..ctor calls).
+        internal const int Forward = 0, Last = 1, EndsWith = 2, StartsWith = 3, InRange = 4, Contains = 5;
 
         // Search the evaluated view's current UTF-16 range. A negative
         // second local index means the caller supplied just one needle.
@@ -65,6 +67,12 @@ namespace PortableCompiler
             code[used++] = 0x0c; code[used++] = 0;
             code[used++] = 0x0b; // loop
             code[used++] = 0x0b; // search block
+            if (mode == Contains)
+            {
+                used = Const(code, Local(code, used, 0x20, result), 0);
+                code[used++] = 0x4e; // i32.ge_s: -1 means no match
+                used = Local(code, used, 0x21, result);
+            }
             return used;
         }
 
