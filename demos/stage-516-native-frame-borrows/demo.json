@@ -1,1 +1,1 @@
-{"runner":"demos/stage-516-native-frame-borrows/verify.mjs"}
+{"runner":"demos/stage-516-native-frame-borrows/verify.mjs","index":{"expected":"TypeRef P/Invoke pointees (decision 0178), `&enumLocal` frame cells and read-only static borrows of a `using` ref struct (ComScope-style) inside a try (decision 0165), matching the x86 CLR in Node and Edge"}}
