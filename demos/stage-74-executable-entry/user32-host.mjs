@@ -146,6 +146,20 @@ export function createUser32Registry(windows) {
     const text = createWindowText(windows, repaintFrame);
     return {
         ...geometry.entries,
+        // Stage 522: GetDlgItem looks among the window's direct children, hidden ones included, for the
+        // control ID; none is ERROR_CONTROL_ID_NOT_FOUND (1421) and an invalid window 1400 (recorded).
+        "user32!GetDlgItem": (state, hwnd, id) => {
+            if (!windows.hasWindow(hwnd >>> 0)) { state.system = 1400; return 0; }
+            const found = windows.childWindows(hwnd >>> 0).find(child => (windows.getWindowLong(child, -12, () => {}) | 0) === (id | 0));
+            if (!found) { state.system = 1421; return 0; }
+            return found;
+        },
+        // Stage 522: UpdateWindow paints at once (window-paint.mjs); an invalid window fails with 1400.
+        "user32!UpdateWindow": (state, hwnd) => {
+            if (!windows.hasWindow(hwnd >>> 0)) { state.system = 1400; return 0; }
+            windows.updateWindow(hwnd >>> 0);
+            return 1;
+        },
         // Stage 448: the Stage 401 startup entries.
         ...createDpiMetricsRegistry(windows),
         ...text.entries,

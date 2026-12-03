@@ -63,7 +63,7 @@ export function createWindowState() {
     }
     // Guest memory 0 for the WINDOWPOS of activation (useMemory); a page per nested activation.
     let memory = null;
-    let shownWindowInvalidator, visibilityPainter, createdChildShower;
+    let shownWindowInvalidator, visibilityPainter, createdChildShower, windowUpdater;
     let gdi, classState;
     let displayCapabilities;
     const frames = [];
@@ -361,6 +361,14 @@ export function createWindowState() {
         },
         visibilityPainter() {
             return visibilityPainter;
+        },
+        // Stage 522: window-paint.mjs's UpdateWindow.
+        setWindowUpdater(update) {
+            windowUpdater = update;
+        },
+        updateWindow(handle) {
+            if (!windowUpdater) throw Error("StandardWasm: user32!UpdateWindow needs the launch's window paint host");
+            windowUpdater(handle >>> 0);
         },
         // Stage 520: CreateWindowExW shows a WS_VISIBLE child of a shown window as ShowWindow does
         // (window-show.mjs registers it).
@@ -754,8 +762,8 @@ export function createWindowClassState(memory, isProcedure, setError) {
             const found = findClass(new DataView(memory.buffer), instance, identifier >>> 0, cannotFindWindowClass);
             if (!found) return null;
             // style and cursor (WNDCLASSW style and hCursor) feed Stage 440's double clicks and
-            // WM_SETCURSOR. A window keeps the values its class had at creation; SetClassLong for
-            // them fails with ERROR_INVALID_INDEX in this host, so they cannot change later.
+            // WM_SETCURSOR. A window keeps the values its class had at creation; SetClassLong changes
+            // the style (Stage 522) for later windows, and the cursor is not settable in this host.
             return { name: found.name, procedure: found.fields[procedureOffset / 4],
                 extraBytes: found.fields[3], record: found.record, style: found.fields[0], cursor: found.fields[6] };
         },
@@ -764,6 +772,18 @@ export function createWindowClassState(memory, isProcedure, setError) {
             if (!fields) return fail(invalidWindow);
             if (systemRecords.has(record))
                 throw Error("StandardWasm user32!SetClassLongW: replacing a system class's window procedure (superclassing BUTTON, STATIC, ...) is not implemented");
+            // Stage 522 (recorded): GCL_STYLE, GCL_CBWNDEXTRA and GCL_HBRBACKGROUND are stored as given and
+            // answer the previous value; they apply to windows created afterwards. An unknown index fails
+            // with ERROR_INVALID_INDEX. Other class fields are not recorded yet.
+            const plainSlots = { [-26]: 0, [-18]: 3, [-10]: 7 };
+            const plain = plainSlots[index | 0];
+            if (plain !== undefined) {
+                const previous = fields[plain];
+                fields[plain] = procedure | 0;
+                return previous;
+            }
+            if ((index | 0) === -20 || (index | 0) === -16 || (index | 0) === -14 || (index | 0) === -12 || (index | 0) === -8 || (index | 0) === -34)
+                throw Error("StandardWasm user32!SetClassLongW: class index " + (index | 0) + " is not implemented by this host");
             if ((index | 0) !== classProcedureIndex) return fail(invalidIndex);
             if (!isProcedure(procedure)) return fail(invalidParameter);
             // Windows snapshots its starting WNDPROC at creation. Update the
