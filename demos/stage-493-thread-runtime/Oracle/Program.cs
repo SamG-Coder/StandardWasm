@@ -1,11 +1,10 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using ThreadRuntimeFixture;
 
 // Stage 493 (lane E of #329, decision 0172). Runs Cases.cs on the 32-bit CLR main thread. The fixture DLL supplies the case
 // rows the Wasm runner compiles; the runtime directory supplies its companions.
-if (Environment.Is64BitProcess || IntPtr.Size != 4) throw new InvalidOperationException("Run the oracle on a 32-bit CLR.");
+OracleSupport.RequireX86();
 string evidence = args[0], fixture = Path.GetFullPath(args[1]);
 string runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
 var files = new List<string> { fixture };
@@ -19,8 +18,7 @@ foreach (string name in new[] { "SpinAndYield", "ThreadName", "DebuggerLog" })
     MethodInfo local = typeof(Cases).GetMethod(name)!;
     cases.Add(new { name, row = rows.GetMethod(name)!.MetadataToken & 0xffffff, expected = local.Invoke(null, null)!.ToString() });
 }
-File.WriteAllText(Path.Combine(evidence, "oracle.json"), JsonSerializer.Serialize(new
+OracleSupport.WriteOracle(evidence, files, cases, new
 {
-    files, cases, runtime = Environment.Version.ToString(), process = RuntimeInformation.ProcessArchitecture.ToString(),
     os = RuntimeInformation.OSDescription
-}));
+});

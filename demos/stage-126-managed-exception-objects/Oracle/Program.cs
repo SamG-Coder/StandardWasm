@@ -1,11 +1,8 @@
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Text.Json;
 
 // Stage 126 (decision 0054). Run on the 32-bit CLR: its runtime directory is the
 // supported CoreLib pack (decision 0044), and its results are the expected values.
-if (Environment.Is64BitProcess || IntPtr.Size != 4)
-    throw new InvalidOperationException("Run the oracle on a 32-bit CLR.");
+OracleSupport.RequireX86();
 string evidence = args[0], fixture = Path.GetFullPath(args[1]), twin = Path.GetFullPath(args[2]);
 string runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
 
@@ -60,9 +57,6 @@ cases.Add(new
     identity = new { name = "saved", row = Row(saved) }
 });
 
-File.WriteAllText(Path.Combine(evidence, "oracle.json"), JsonSerializer.Serialize(new
-{
-    files, cases, runtime = Environment.Version.ToString(), process = RuntimeInformation.ProcessArchitecture.ToString()
-}));
+OracleSupport.WriteOracle(evidence, files, cases);
 
 static int Row(MethodInfo method) => method.MetadataToken & 0xffffff;

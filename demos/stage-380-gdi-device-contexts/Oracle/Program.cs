@@ -1,18 +1,13 @@
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 
 // GDI stages 380–382 (issue #330). Run on the 32-bit CLR: the fixture's DllImports bind to the
 // real x86 gdi32 and user32, and each kernel's result is the expected value. A kernel that drew
 // into Canvas leaves its top-down 32-bpp pixels in Canvas.Captured; they are saved as evidence
 // next to the results so a mismatch can be diffed pixel by pixel.
-if (Environment.Is64BitProcess || IntPtr.Size != 4)
-    throw new InvalidOperationException("Run the oracle on a 32-bit CLR.");
+OracleSupport.RequireX86();
 string evidence = args[0], fixture = Path.GetFullPath(args[1]);
-string runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-var files = new List<string> { fixture };
-foreach (string name in new[] { "netstandard", "System.Runtime", "System.Runtime.InteropServices", "System.Private.CoreLib" })
-    files.Add(Path.Combine(runtimeDirectory, name + ".dll"));
+var files = OracleSupport.BundleFiles(fixture, "netstandard", "System.Runtime", "System.Runtime.InteropServices", "System.Private.CoreLib");
 Assembly assembly = Assembly.LoadFrom(fixture);
 Type kernels = assembly.GetType("GdiFixture.Kernels", throwOnError: true)!;
 Type canvas = assembly.GetType("GdiFixture.Canvas", throwOnError: true)!;
@@ -31,8 +26,7 @@ foreach (MethodInfo method in kernels.GetMethods(BindingFlags.Public | BindingFl
         }));
     cases.Add(new { name = method.Name, row = method.MetadataToken & 0xffffff, expected });
 }
-File.WriteAllText(Path.Combine(evidence, "oracle.json"), JsonSerializer.Serialize(new
+OracleSupport.WriteOracle(evidence, files, cases, new
 {
-    files, cases, runtime = Environment.Version.ToString(), process = RuntimeInformation.ProcessArchitecture.ToString(),
     windows = Environment.OSVersion.Version.ToString()
-}));
+});

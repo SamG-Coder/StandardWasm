@@ -1,11 +1,8 @@
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Text.Json;
 
 // Stage 516 (#448, #329 lane C2, decision 0165). Run on the 32-bit CLR: its runtime directory supplies the
 // CoreLib and facades the Wasm runner bundles, and its results are the expected values.
-if (Environment.Is64BitProcess || IntPtr.Size != 4)
-    throw new InvalidOperationException("Run the oracle on a 32-bit CLR.");
+OracleSupport.RequireX86();
 string evidence = args[0], fixture = Path.GetFullPath(args[1]);
 string runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
 // The fixture's struct and enum library sits beside it, so its signatures reach those types through TypeRefs.
@@ -22,7 +19,4 @@ foreach (MethodInfo method in kernels.GetMethods(BindingFlags.Static | BindingFl
     cases.Add(new { name = method.Name, row = method.MetadataToken & 0xffffff, rejected,
         expected = method.Invoke(null, null)!.ToString() });
 }
-File.WriteAllText(Path.Combine(evidence, "oracle.json"), JsonSerializer.Serialize(new
-{
-    files, cases, runtime = Environment.Version.ToString(), process = RuntimeInformation.ProcessArchitecture.ToString()
-}));
+OracleSupport.WriteOracle(evidence, files, cases);
