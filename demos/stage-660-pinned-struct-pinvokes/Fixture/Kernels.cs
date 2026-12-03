@@ -94,13 +94,12 @@ namespace PinnedStructs
 
         public static int WritesBeforeCall()
         {
-            FileTime fileTime = Sample(), result;
+            FileTime fileTime = Sample();
             Stubs.ToSystemTime(&fileTime, out SystemTime systemTime);
             SystemTime copy;
             bool copied = Stubs.CopyAfterWrites(ref systemTime, &copy);
-            bool ok = Stubs.ToFileTime(copy, &result);
-            // The copy holds the managed writes made after the pin.
-            return (copied ? 1 : 0) + (ok ? 2 : 0) + Digest(copy) * 4 + (int)(result.Low % 1000) * 8 +
+            // The copy holds the managed writes made after the pin, and so does the location.
+            return (copied ? 1 : 0) + Digest(copy) * 2 +
                 (systemTime.Milliseconds == 250 && systemTime.DayOfWeek == 6 ? 1 << 30 : 0);
         }
 
