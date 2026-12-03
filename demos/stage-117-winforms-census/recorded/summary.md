@@ -2,106 +2,108 @@
 
 Entry `WinFormsReference.Program::Main`. Reached 28344 methods (27102 with IL), 1695 instantiated types, 2867 initialized types, 2048 virtual slots, 0 unresolved references.
 
-Whole-program verdict from `Program.Main`: status -4 at [System.Windows.Forms, MethodDef 4340, IL 0x0000] (call (linked target or signature): `System.Windows.Forms.Application/ThreadContext::FromCurrent`).
+Whole-program verdict from `Program.Main`: status -2 at [System.Private.CoreLib, MethodDef 2591, IL 0x003e] (instance field ldflda: `System.String::_firstChar`).
 
 | Compiler verdict | Methods |
 | --- | ---: |
 | judged | 27102 |
-| compiles | 2288 |
-| blockedInOwnBody | 13062 |
-| blockedInClosure | 2829 |
-| exportAbiNoVerdict | 8923 |
+| compiles | 5729 |
+| blockedInOwnBody | 1420 |
+| blockedInClosure | 5216 |
+| exportAbiNoVerdict | 7537 |
+| openGenericNoVerdict | 643 |
+| virtualExportNoVerdict | 6557 |
 | notJudged | 1242 |
 
 ## Blocker categories by reached methods whose own body stops there
 
 | Category | Methods |
 | --- | ---: |
-| method-level: locals without localsinit ([SkipLocalsInit]) | 3438 |
-| method-level: no distinguishing signature or local type | 1847 |
-| method-level: declaring reference type | 1182 |
-| method-level: member of generic type | 640 |
 | static constructor body/header | 577 |
-| static field with type initializer | 493 |
-| virtual dispatch (receiver not proven exact) | 493 |
-| method-level: reference type | 450 |
-| method-level: throw | 367 |
-| call (linked target or signature) | 304 |
-| opcode: throw | 290 |
-| generic method instantiation | 243 |
-| method-level: managed byref | 197 |
-| method-level: indirect load/store | 191 |
-| method-level: interface call | 190 |
-| static field | 189 |
-| method-level: generic method definition | 186 |
-| instance field ldflda | 180 |
-| method-level: unsafe pointer (signature) | 136 |
-| method-level: calls P/Invoke | 124 |
-| method-level: reflection: ldtoken | 120 |
-| method-level: value type | 110 |
-| ldtoken (runtime handles) | 93 |
-| catch clause type | 90 |
-| method-level: boxing | 79 |
-| call to P/Invoke | 75 |
-| opcode: box | 73 |
-| opcode: ldloca.s | 72 |
-| method-level: unsafe: Unsafe/MemoryMarshal | 63 |
-| interface dispatch | 52 |
-| callvirt (linked target or signature) | 47 |
-| static call that triggers a type initializer | 30 |
-| opcode: ldarga.s | 28 |
-| method-level: interface type | 27 |
-| opcode: castclass | 27 |
-| member of generic type | 24 |
-| method-level: generic reference-type instantiation | 24 |
-| method-level: array type | 23 |
-| opcode: isinst | 23 |
-| method-level: declaring value type | 20 |
+| virtual dispatch (receiver not proven exact) | 100 |
+| call (linked target or signature) | 77 |
+| value-type instance call (managed receiver address) | 75 |
+| method-level: no distinguishing signature or local type | 68 |
+| opcode: ldloca.s | 49 |
+| generic method instantiation | 46 |
+| instance field ldflda | 40 |
+| method-level: reference type | 37 |
+| exception filter | 27 |
+| opcode: stloc.1 | 24 |
+| opcode: castclass | 22 |
+| member of generic type | 21 |
+| method-level: declaring reference type | 21 |
+| value-type newobj | 21 |
+| callvirt (linked target or signature) | 19 |
+| opcode: isinst | 19 |
+| opcode: stloc.s | 18 |
+| opcode: stloc.0 | 14 |
+| delegate target (ldftn) | 11 |
+| static field | 10 |
+| explicit-layout field | 9 |
+| opcode: ldloc.s | 9 |
+| call to runtime internal call | 8 |
+| opcode: stloc.2 | 8 |
+| ldtoken (runtime handles) | 7 |
+| method-level: value type | 6 |
+| opcode: stloc.3 | 6 |
+| static field with type initializer | 6 |
+| opcode: starg.s | 5 |
+| interface dispatch | 4 |
+| opcode: ldelema | 4 |
+| opcode: ret | 4 |
+| opcode: sizeof | 4 |
+| instance field stfld | 3 |
+| method-level: Span<T> / ReadOnlySpan<T> | 3 |
+| method-level: generic reference-type instantiation | 3 |
+| opcode: ldarga.s | 3 |
+| method-level: array type | 2 |
+| method-level: primitive Char& modreq(System.Runtime.InteropServices.InAttribute) | 2 |
 
 ## Blocker categories by reached methods whose compile stops there first (own or closure)
 
 | Category | Methods |
 | --- | ---: |
-| method-level: locals without localsinit ([SkipLocalsInit]) | 3833 |
-| method-level: no distinguishing signature or local type | 1847 |
-| catch clause type | 1409 |
-| method-level: declaring reference type | 1182 |
-| static field with type initializer | 641 |
-| method-level: member of generic type | 640 |
-| virtual dispatch (receiver not proven exact) | 618 |
+| instance field stfld | 1859 |
 | static constructor body/header | 577 |
-| call (linked target or signature) | 521 |
-| method-level: reference type | 453 |
-| opcode: throw | 422 |
-| method-level: throw | 373 |
-| generic method instantiation | 345 |
-| static field | 241 |
-| instance field ldflda | 214 |
-| method-level: indirect load/store | 200 |
-| method-level: managed byref | 197 |
-| method-level: interface call | 196 |
-| method-level: generic method definition | 186 |
-| method-level: unsafe pointer (signature) | 139 |
-| method-level: calls P/Invoke | 130 |
-| ldtoken (runtime handles) | 126 |
-| method-level: reflection: ldtoken | 121 |
-| method-level: value type | 115 |
-| opcode: ldloca.s | 109 |
-| call to P/Invoke | 96 |
-| opcode: box | 90 |
-| method-level: boxing | 81 |
-| interface dispatch | 67 |
-| method-level: unsafe: Unsafe/MemoryMarshal | 63 |
-| callvirt (linked target or signature) | 60 |
-| opcode: ldarga.s | 41 |
-| static call that triggers a type initializer | 36 |
-| opcode: castclass | 31 |
-| reference newobj (constructor or signature) | 29 |
-| runtime internal call | 29 |
-| member of generic type | 27 |
-| method-level: interface type | 27 |
-| method-level: generic reference-type instantiation | 24 |
-| opcode: isinst | 24 |
+| generic method instantiation | 444 |
+| instance field ldflda | 420 |
+| value-type instance call (managed receiver address) | 329 |
+| call (linked target or signature) | 320 |
+| virtual dispatch (receiver not proven exact) | 304 |
+| opcode: ldloca.s | 256 |
+| opcode: stloc.1 | 205 |
+| member of generic type | 148 |
+| value-type newobj | 144 |
+| method-level: no distinguishing signature or local type | 130 |
+| opcode: stloc.0 | 111 |
+| exception filter | 105 |
+| opcode: isinst | 94 |
+| opcode: ldloc.s | 91 |
+| callvirt (linked target or signature) | 80 |
+| opcode: stloc.s | 78 |
+| runtime internal call | 73 |
+| opcode: castclass | 72 |
+| opcode: ldelema | 68 |
+| value-type field ldflda | 68 |
+| opcode: constrained. | 55 |
+| static field with type initializer | 55 |
+| opcode: ldarga.s | 47 |
+| method-level: reference type | 39 |
+| opcode: stloc.3 | 35 |
+| opcode: stobj | 32 |
+| static field | 31 |
+| opcode: calli | 26 |
+| opcode: ret | 26 |
+| method-level: Span<T> / ReadOnlySpan<T> | 22 |
+| opcode: stloc.2 | 22 |
+| value-type field stfld | 22 |
+| method-level: declaring reference type | 21 |
+| delegate target (ldftn) | 20 |
+| call to runtime internal call | 16 |
+| method-level: primitive Interop/Winsock/WSAData | 16 |
+| explicit-layout field | 15 |
+| ldtoken (runtime handles) | 15 |
 
 ## Method-level suspects
 
@@ -109,204 +111,204 @@ Types and static features of method-level failures that occur in no reached meth
 
 | Failed methods | Kind | Type |
 | ---: | --- | --- |
-| 5920 | locals without localsinit ([SkipLocalsInit]) | `feature: locals without localsinit ([SkipLocalsInit])` |
-| 3055 | value-type instance method | `feature: value-type instance method` |
-| 2313 | indirect load/store | `feature: indirect load/store` |
-| 1843 | member of generic type | `feature: member of generic type` |
-| 1530 | Span<T> (signature) | `feature: Span<T> (signature)` |
-| 1440 | throw | `feature: throw` |
-| 1095 | generic method definition | `feature: generic method definition` |
-| 1040 | unsafe: Unsafe/MemoryMarshal | `feature: unsafe: Unsafe/MemoryMarshal` |
-| 981 | interface call | `feature: interface call` |
-| 949 | boxing | `feature: boxing` |
-| 788 | Span<T> (local) | `feature: Span<T> (local)` |
-| 775 | calls P/Invoke | `feature: calls P/Invoke` |
-| 768 | reflection: ldtoken | `feature: reflection: ldtoken` |
-| 739 | unsafe pointer (signature) | `feature: unsafe pointer (signature)` |
-| 705 | reflection: typeof | `feature: reflection: typeof` |
-| 609 | Span<T> / ReadOnlySpan<T> | `System.ReadOnlySpan`1<Byte>` |
-| 586 | constrained. call | `feature: constrained. call` |
-| 577 | static constructor | `feature: static constructor` |
-| 568 | Span<T> / ReadOnlySpan<T> | `System.ReadOnlySpan`1<Char>` |
-| 549 | managed byref | `Int32&` |
-| 518 | pinned local (fixed) | `feature: pinned local (fixed)` |
-| 511 | interface type | `System.IFormatProvider` |
-| 431 | generic parameter | `!0` |
-| 407 | generic parameter | `!!0` |
-| 328 | sizeof | `feature: sizeof` |
-| 316 | unmanaged pointer | `Char*` |
-| 305 | unmanaged pointer | `Byte*` |
-| 298 | stackalloc (localloc) | `feature: stackalloc (localloc)` |
-| 288 | Span<T> / ReadOnlySpan<T> | `System.Span`1<Char>` |
-| 287 | value type | `System.DateTime` |
-| 276 | Span<T> / ReadOnlySpan<T> | `System.Span`1<Byte>` |
-| 238 | pinned local | `Char& pinned` |
-| 233 | managed byref | `!!0&` |
-| 201 | array element address | `feature: array element address` |
-| 198 | unmanaged pointer | `Void*` |
-| 191 | value type | `System.Threading.CancellationToken` |
-| 184 | explicit layout (field access) | `feature: explicit layout (field access)` |
-| 172 | declaring value type | `declaring System.Text.Json.Utf8JsonReader` |
-| 164 | reference type | `System.Drawing.Graphics` |
-| 158 | managed byref | `System.Text.Json.Utf8JsonReader&` |
+| 538 | static constructor | `feature: static constructor` |
+| 9 | declaring reference type | `declaring System.Net.NetworkStreamWrapper` |
+| 8 | reference type | `System.Reflection.RuntimeAssembly` |
+| 7 | reference type | `System.Net.FtpControlStream` |
+| 7 | declaring reference type | `declaring Microsoft.Win32.SafeHandles.SafeCertContextHandle` |
+| 5 | reference type | `Microsoft.Win32.SafeHandles.SafeCertContextHandle` |
+| 4 | reference type | `Microsoft.Win32.SafeHandles.SafeCertStoreHandle` |
+| 4 | value type | `System.Diagnostics.Tracing.EventSource/EventData` |
+| 4 | reference type | `System.Net.Sockets.NetworkStream` |
+| 3 | Span<T> / ReadOnlySpan<T> | `System.ReadOnlySpan`1<Char>&` |
+| 3 | declaring reference type | `declaring System.Security.Cryptography.X509Certificates.CertificatePal` |
+| 2 | primitive Char& modreq(System.Runtime.InteropServices.InAttribute) | `Char& modreq(System.Runtime.InteropServices.InAttribute)` |
+| 2 | primitive Interop/Advapi32/MARSHALLED_UNICODE_STRING/Marshaller/Native | `Interop/Advapi32/MARSHALLED_UNICODE_STRING/Marshaller/Native` |
+| 2 | primitive Interop/Winsock/WSAData | `Interop/Winsock/WSAData` |
+| 2 | reference type | `System.Enum` |
+| 2 | reference type | `System.Net.CommandStream` |
+| 2 | array type | `System.Net.CommandStream/PipelineEntry[]` |
+| 2 | enum | `System.Net.FtpWebRequest/RequestStage` |
+| 2 | reference type | `System.Net.ReceiveState` |
+| 2 | reference type | `System.Net.TimerThread/Timer` |
+| 2 | generic value-type instantiation | `System.Runtime.InteropServices.Marshalling.SafeHandleMarshaller`1/ManagedToUnmanagedIn<Microsoft.Win32.SafeHandles.SafeCertStoreHandle>` |
+| 2 | declaring type | `declaring Interop/Advapi32/MARSHALLED_UNICODE_STRING/Marshaller` |
+| 2 | declaring reference type | `declaring System.Net.FtpDataStream` |
+| 2 | declaring reference type | `declaring System.Reflection.Emit.RuntimeAssemblyBuilder` |
+| 1 | pinned local | `Byte[] pinned` |
+| 1 | primitive Interop/Advapi32/MARSHALLED_UNICODE_STRING | `Interop/Advapi32/MARSHALLED_UNICODE_STRING` |
+| 1 | primitive Interop/Crypt32/CertContextPropId | `Interop/Crypt32/CertContextPropId` |
+| 1 | primitive Interop/Crypt32/CertControlStoreFlags | `Interop/Crypt32/CertControlStoreFlags` |
+| 1 | primitive Interop/Crypt32/CertControlStoreType | `Interop/Crypt32/CertControlStoreType` |
+| 1 | primitive Interop/Crypt32/CertEncodingType | `Interop/Crypt32/CertEncodingType` |
+| 1 | primitive Interop/Crypt32/CertNameFlags | `Interop/Crypt32/CertNameFlags` |
+| 1 | primitive Interop/Crypt32/CertNameStringType | `Interop/Crypt32/CertNameStringType` |
+| 1 | primitive Interop/Crypt32/CertNameType | `Interop/Crypt32/CertNameType` |
+| 1 | primitive Interop/Crypt32/DATA_BLOB | `Interop/Crypt32/DATA_BLOB` |
+| 1 | primitive Interop/LUID | `Interop/LUID` |
+| 1 | primitive Interop/Winsock/IPv6MulticastRequest | `Interop/Winsock/IPv6MulticastRequest` |
+| 1 | primitive Interop/Winsock/IPv6MulticastRequest/Marshaller/Native | `Interop/Winsock/IPv6MulticastRequest/Marshaller/Native` |
+| 1 | reference type | `Microsoft.Win32.SafeHandles.SafeCertContextHandleWithKeyContainerDeletion` |
+| 1 | generic value-type instantiation | `System.BufferScope`1<Byte>` |
+| 1 | generic reference-type instantiation | `System.Collections.Generic.IEnumerator`1<Int32>` |
 
 ## Top blocker sites
 
 | Blocks | Site | IL | Category | Operand |
 | ---: | --- | --- | --- | --- |
-| 835 | `System.SR::GetResourceString` (System.Private.CoreLib#8040) | IL_0014 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 167 | `System.SR::GetResourceString` (System.Text.Json#13) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 144 | `System.SR::GetResourceString` (System.Windows.Forms#114) | IL_0000 | call (linked target or signature) | `System.SR::get_ResourceManager` |
-| 43 | `System.SR::GetResourceString` (System.Net.Requests#4) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 32 | `System.SR::GetResourceString` (System.ComponentModel.TypeConverter#13) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 30 | `System.Private.Windows.Core.Resources.SR::GetResourceString` (System.Private.Windows.Core#2535) | IL_0000 | call (linked target or signature) | `System.Private.Windows.Core.Resources.SR::get_ResourceManager` |
-| 29 | `System.SR::GetResourceString` (System.Net.Sockets#105) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 26 | `System.SR::GetResourceString` (System.Drawing.Common#37) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 24 | `System.Collections.Generic.List`1::.ctor` (System.Private.CoreLib#42058) | IL_0007 | static field with type initializer | `System.Collections.Generic.List`1::s_emptyArray` |
-| 23 | `System.SR::GetResourceString` (System.ComponentModel.Primitives#4) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 22 | `System.SR::GetResourceString` (System.Formats.Asn1#3) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 21 | `System.SR::GetResourceString` (System.Private.Uri#277) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 21 | `System.Text.Json.Serialization.JsonConverter`1::.ctor` (System.Text.Json#2634) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 20 | `System.SR::GetResourceString` (System.Collections#3) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 16 | `System.SR::GetResourceString` (System.Security.Principal.Windows#65) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 15 | `System.SR::GetResourceString` (System.Formats.Nrbf#3) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 13 | `System.ArgumentNullException::Throw` (System.Private.CoreLib#3251) | IL_0006 | opcode: throw | `` |
-| 12 | `System.Threading.Lock::.ctor` (System.Private.CoreLib#16464) | IL_0007 | static field with type initializer | `System.Threading.Lock::s_maxSpinCount` |
-| 12 | `System.Text.Encoding::.ctor` (System.Private.CoreLib#18917) | IL_0013 | generic method instantiation | `System.ArgumentOutOfRangeException::ThrowIfNegative` |
-| 12 | `System.Text.Json.Serialization.JsonConverter::.ctor` (System.Text.Json#2556) | IL_0012 | ldtoken (runtime handles) | `System.Text.Json.Serialization.JsonConverter` |
-| 11 | `System.SR::GetResourceString` (System.Collections.Specialized#3) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 11 | `System.SR::GetResourceString` (System.Diagnostics.DiagnosticSource#12) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 11 | `System.Collections.Generic.List`1::.ctor` (System.Private.CoreLib#42059) | IL_0017 | static field with type initializer | `System.Collections.Generic.List`1::s_emptyArray` |
-| 11 | `System.SR::GetResourceString` (System.Security.Cryptography#537) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 10 | `System.Convert::ToInt32` (System.Private.CoreLib#3984) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 10 | `System.OperatingSystem::IsOSVersionAtLeast` (System.Private.CoreLib#7222) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 10 | `System.Text.Json.ThrowHelper::ThrowInvalidOperationException_TypeInfoImmutable` (System.Text.Json#462) | IL_000a | opcode: throw | `` |
-| 9 | `System.SR::GetResourceString` (Microsoft.Win32.Registry#43) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 9 | `System.SR::GetResourceString` (System.Collections.Concurrent#8) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 9 | `System.Drawing.SystemPens::FromSystemColor` (System.Drawing.Common#1402) | method | method-level: indirect load/store | `feature: indirect load/store` |
-| 9 | `System.SR::GetResourceString` (System.Net.Security#76) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 9 | `System.Enum::ValidateRuntimeType` (System.Private.CoreLib#1305) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 9 | `System.BitConverter::SingleToUInt32Bits` (System.Private.CoreLib#3431) | IL_0001 | generic method instantiation | `System.Runtime.CompilerServices.Unsafe::BitCast` |
-| 9 | `System.Convert::ThrowByteOverflowException` (System.Private.CoreLib#3855) | IL_000a | opcode: throw | `` |
-| 9 | `System.Convert::ThrowSByteOverflowException` (System.Private.CoreLib#3856) | IL_000a | opcode: throw | `` |
-| 9 | `System.SR::GetResourceString` (System.Reflection.Metadata#28) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 9 | `System.Windows.Forms.ToolStripManager/ModalMenuFilter::get_Instance` (System.Windows.Forms#25047) | IL_0000 | static field | `System.Windows.Forms.ToolStripManager/ModalMenuFilter::t_instance` |
-| 9 | `System.Windows.Forms.Control::get_IsHandleCreated` (System.Windows.Forms#3201) | IL_0006 | virtual dispatch (receiver not proven exact) | `System.Windows.Forms.NativeWindow::get_Handle` |
-| 9 | `System.Windows.Forms.Control::set_Visible` (System.Windows.Forms#3312) | IL_0002 | virtual dispatch (receiver not proven exact) | `System.Windows.Forms.Control::SetVisibleCore` |
-| 8 | `System.Numerics.BitOperations::Log2SoftwareFallback` (System.Private.CoreLib#11535) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 8 | `System.Environment::get_CurrentManagedThreadId` (System.Private.CoreLib#1354) | method | runtime internal call | `` |
-| 8 | `System.Environment::get_TickCount64` (System.Private.CoreLib#1420) | IL_0000 | call to P/Invoke | `Interop/Kernel32::GetTickCount64` |
-| 8 | `System.Threading.ThreadPool::get_UseWindowsThreadPool` (System.Private.CoreLib#16953) | IL_0000 | static field with type initializer | `System.Threading.ThreadPool::<UseWindowsThreadPool>k__BackingField` |
-| 8 | `System.String::Equals` (System.Private.CoreLib#2461) | IL_0002 | opcode: bne.un.s | `` |
-| 8 | `System.String::IsNullOrEmpty` (System.Private.CoreLib#2514) | IL_0004 | callvirt (linked target or signature) | `System.String::get_Length` |
-| 8 | `System.Collections.Hashtable::.ctor` (System.Private.CoreLib#41183) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 7 | `System.Drawing.SystemBrushes::FromSystemColor` (System.Drawing.Common#1340) | IL_0000 | opcode: ldarga.s | `` |
-| 7 | `System.SR::GetResourceString` (System.Net.Primitives#13) | IL_0019 | catch clause type | `System.Resources.MissingManifestResourceException` |
-| 7 | `System.Globalization.GregorianCalendarHelper::GetYearOffset` (System.Private.CoreLib#13905) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 7 | `System.GC::SuppressFinalize` (System.Private.CoreLib#1515) | IL_0011 | value-type instance call (managed receiver address) | `System.Runtime.CompilerServices.MethodTable::get_HasFinalizer` |
-| 7 | `System.Text.Encoding::get_UTF8` (System.Private.CoreLib#18991) | IL_0000 | static field with type initializer | `System.Text.UTF8Encoding::s_default` |
-| 7 | `System.Runtime.CompilerServices.ConditionalWeakTable`2::.ctor` (System.Private.CoreLib#33340) | IL_0007 | reference newobj (constructor or signature) | `System.Object::.ctor` |
-| 7 | `System.Convert::ThrowCharOverflowException` (System.Private.CoreLib#3854) | IL_000a | opcode: throw | `` |
-| 7 | `System.Convert::ThrowInt16OverflowException` (System.Private.CoreLib#3857) | IL_000a | opcode: throw | `` |
-| 7 | `System.Convert::ThrowUInt16OverflowException` (System.Private.CoreLib#3858) | IL_000a | opcode: throw | `` |
-| 7 | `System.Collections.Generic.Dictionary`2::.ctor` (System.Private.CoreLib#41758) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 7 | `Windows.Win32.PInvokeCore::SystemParametersInfoBool` (System.Private.Windows.Core#80) | IL_0003 | opcode: ldloca.s | `` |
-| 7 | `System.Windows.Forms.ToolStrip::get_OverflowButton` (System.Windows.Forms#11650) | IL_0036 | virtual dispatch (receiver not proven exact) | `System.Windows.Forms.Control::get_DisplayRectangle` |
-| 6 | `System.ComponentModel.TypeDescriptor::GetPropertiesImpl` (System.ComponentModel.TypeConverter#1021) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
-| 6 | `System.ComponentModel.ReflectTypeDescriptionProvider::GetTypeData` (System.ComponentModel.TypeConverter#862) | method | method-level: locals without localsinit ([SkipLocalsInit]) | `` |
+| 1848 | `System.Buffers.ProbabilisticWithAsciiCharSearchValues`1::.ctor` (System.Private.CoreLib#14991) | IL_002b | instance field stfld | `System.Buffers.ProbabilisticWithAsciiCharSearchValues`1::_map` |
+| 186 | `System.String::GetRawStringData` (System.Private.CoreLib#2517) | IL_0001 | instance field ldflda | `System.String::_firstChar` |
+| 121 | `System.Enum::TryFormatUnconstrained` (System.Private.CoreLib#1296) | IL_0045 | generic method instantiation | `System.Enum::TryFormatPrimitiveDefault` |
+| 121 | `System.String::IndexOf` (System.Private.CoreLib#2678) | IL_0001 | instance field ldflda | `System.String::_firstChar` |
+| 72 | `System.ComAwareWeakReference::ObjectToComWeakRef` (System.Private.CoreLib#884) | IL_000d | generic method instantiation | `System.Runtime.CompilerServices.ObjectHandleOnStack::Create` |
+| 58 | `System.Globalization.CalendarData::LoadCalendarDataFromSystemCore` (System.Private.CoreLib#13131) | IL_0070 | call (linked target or signature) | `System.Globalization.CalendarData::InsertOrSwapOverride` |
+| 54 | `System.Runtime.InteropServices.MemoryMarshal::GetArrayDataReference` (System.Private.CoreLib#31670) | IL_0001 | generic method instantiation | `System.Runtime.InteropServices.MemoryMarshal::GetArrayDataReference` |
+| 47 | `System.Runtime.Versioning.FrameworkName::.ctor` (System.Private.CoreLib#19845) | IL_0029 | opcode: stloc.1 | `` |
+| 47 | `System.Runtime.CompilerServices.ConditionalWeakTable`2/Container::Finalize` (System.Private.CoreLib#33383) | IL_00b4 | value-type instance call (managed receiver address) | `System.Runtime.DependentHandle::Dispose` |
+| 44 | `System.Threading.ThreadBlockingInfo/Scope::Dispose` (System.Private.CoreLib#16799) | IL_0009 | value-type field ldflda | `System.Threading.ThreadBlockingInfo/Scope::_blockingInfo` |
+| 43 | `System.Diagnostics.Tracing.EventSource::WriteMultiMerge` (System.Private.CoreLib#39794) | IL_008c | opcode: ldloc.s | `` |
+| 43 | `System.Diagnostics.Tracing.PropertyValue::GetFactory` (System.Private.CoreLib#40364) | IL_000b | call (linked target or signature) | `System.Type::op_Equality` |
+| 42 | `System.Drawing.Internal.SystemColorTracker::CleanOutBrokenLinks` (System.Drawing.Common#1753) | IL_006a | opcode: ldelema | `System.WeakReference`1` |
+| 40 | `Windows.Win32.UI.Controls.ToolInfoWrapper`1::.ctor` (System.Windows.Forms.Primitives#5361) | IL_0021 | value-type instance call (managed receiver address) | `Windows.Win32.UI.Controls.ToolInfoWrapper`1::.ctor` |
+| 37 | `System.Drawing.Font::Dispose` (System.Drawing.Common#424) | IL_0031 | exception filter | `` |
+| 37 | `System.Runtime.InteropServices.MemoryMarshal::AsBytes` (System.Private.CoreLib#31673) | IL_002f | value-type newobj | `System.ReadOnlySpan`1::.ctor` |
+| 32 | `System.Collections.Concurrent.ConcurrentDictionary`2::AreAllBucketsEmpty` (System.Collections.Concurrent#234) | IL_0012 | member of generic type | `System.Span`1::op_Implicit` |
+| 32 | `System.Guid::.ctor` (System.Private.CoreLib#5179) | IL_0029 | opcode: stobj | `System.Guid` |
+| 30 | `System.Runtime.CompilerServices.RuntimeHelpers::TryGetHashCode` (System.Private.CoreLib#33043) | method | runtime internal call | `` |
+| 28 | `Interop/User32::TranslateMessage` (Microsoft.Win32.SystemEvents#153) | IL_0001 | opcode: stloc.0 | `` |
+| 28 | `System.Activator::CreateInstance` (System.Private.CoreLib#3076) | IL_0019 | callvirt (linked target or signature) | `System.RuntimeType::CreateInstanceOfT` |
+| 28 | `System.ComAwareWeakReference::ComWeakRefToObject` (System.Private.CoreLib#881) | IL_0008 | generic method instantiation | `System.Runtime.CompilerServices.ObjectHandleOnStack::Create` |
+| 24 | `Windows.Win32.PInvokeCore::SystemParametersInfo` (System.Private.Windows.Core#77) | method | method-level: no distinguishing signature or local type | `` |
+| 22 | `System.String::Join` (System.Private.CoreLib#2602) | IL_0010 | member of generic type | `System.ReadOnlySpan`1::op_Implicit` |
+| 22 | `System.Runtime.InteropServices.Marshal::GetExceptionForHRInternal` (System.Private.CoreLib#31469) | IL_0006 | generic method instantiation | `System.Runtime.CompilerServices.ObjectHandleOnStack::Create` |
+| 22 | `System.Security.Cryptography.OidLookup::InitializeLookupDictionaries` (System.Security.Cryptography#2928) | IL_000a | opcode: ldloca.s | `` |
+| 21 | `System.Net.NetEventSource::Format` (System.Net.Sockets#176) | IL_00c4 | member of generic type | `System.ReadOnlySpan`1::op_Implicit` |
+| 21 | `System.Threading.Tasks.Task/ContingentProperties::UnregisterCancellationCallback` (System.Private.CoreLib#17910) | IL_0013 | value-type instance call (managed receiver address) | `System.Threading.CancellationTokenRegistration::Dispose` |
+| 21 | `System.Diagnostics.Tracing.EventSource::WriteEvent` (System.Private.CoreLib#39720) | IL_001f | opcode: stloc.1 | `` |
+| 21 | `System.MemoryExtensions::AsSpan` (System.Private.CoreLib#6495) | IL_005f | value-type newobj | `System.Span`1::.ctor` |
+| 20 | `System.Drawing.ImageAnimator::StopAnimate` (System.Drawing.Common#968) | IL_0087 | virtual dispatch (receiver not proven exact) | `System.Object::Equals` |
+| 18 | `System.Globalization.CultureData::nativeEnumTimeFormats` (System.Private.CoreLib#13532) | IL_001c | opcode: ldloca.s | `` |
+| 18 | `System.DateTime::get_UtcNow` (System.Private.CoreLib#4457) | IL_000a | opcode: calli | `ModuleDefinition` |
+| 17 | `Microsoft.Win32.SystemEvents/SystemEventInvokeInfo::InvokeCallback` (Microsoft.Win32.SystemEvents#186) | IL_0007 | opcode: castclass | `TypeSpecification` |
+| 16 | `System.Diagnostics.Tracing.EventSource::Initialize` (System.Private.CoreLib#39742) | IL_00d1 | opcode: ldloc.s | `` |
+| 15 | `System.Net.NetEventSource::Format` (System.Net.Sockets#175) | IL_0011 | opcode: isinst | `System.Array` |
+| 15 | `System.Exception::CaptureDispatchState` (System.Private.CoreLib#1450) | IL_0006 | generic method instantiation | `System.Runtime.CompilerServices.ObjectHandleOnStack::Create` |
+| 15 | `System.Threading.Interlocked::CompareExchange` (System.Private.CoreLib#15927) | IL_0040 | call (linked target or signature) | `System.Type::get_IsPrimitive` |
+| 15 | `System.Threading.AsyncLocal`1::get_Value` (System.Private.CoreLib#16222) | IL_001b | opcode: ldloca.s | `` |
+| 15 | `System.Threading.TimerQueue::.cctor` (System.Private.CoreLib#17055) | IL_000f | static field with type initializer | `System.Threading.TimerQueue::s_tickCountToTimeMap` |
+| 15 | `System.ArgumentOutOfRangeException::ThrowIfGreaterThan` (System.Private.CoreLib#3275) | IL_0003 | opcode: constrained. | `TypeSpecification` |
+| 15 | `System.Collections.Generic.List`1::.ctor` (System.Private.CoreLib#42060) | IL_0011 | opcode: isinst | `System.Collections.Generic.ICollection`1` |
+| 15 | `System.Windows.Forms.ToolStripItemCollection::CopyTo` (System.Windows.Forms#13072) | IL_0007 | opcode: stloc.0 | `` |
+| 14 | `System.Threading.Win32ThreadPoolNativeOverlapped::Free` (System.Private.CoreLib#17151) | IL_0017 | static field | `System.Threading.Win32ThreadPoolNativeOverlapped::s_freeList` |
+| 14 | `System.Diagnostics.Tracing.EventSource::GetGuid` (System.Private.CoreLib#39693) | IL_0017 | call (linked target or signature) | `System.Diagnostics.Tracing.EventSource::GetCustomAttributeHelper` |
+| 13 | `System.Globalization.CompareInfo::NlsCompareStringOrdinalIgnoreCase` (System.Private.CoreLib#13365) | IL_0001 | opcode: stloc.0 | `` |
+| 13 | `System.Threading.Overlapped::GCHandleRef` (System.Private.CoreLib#16619) | IL_001b | opcode: ret | `` |
+| 13 | `System.String::Insert` (System.Private.CoreLib#2591) | IL_003e | instance field ldflda | `System.String::_firstChar` |
+| 13 | `System.Runtime.InteropServices.Marshal::GetIUnknownForObject` (System.Private.CoreLib#31476) | IL_000d | generic method instantiation | `System.Runtime.CompilerServices.ObjectHandleOnStack::Create` |
+| 13 | `Internal.Win32.RegistryKey::GetValue` (System.Private.CoreLib#42265) | method | method-level: Span<T> / ReadOnlySpan<T> | `System.ReadOnlySpan`1<Char>&` |
+| 12 | `System.Drawing.SystemPens::FromSystemColor` (System.Drawing.Common#1402) | IL_0079 | opcode: ldelema | `System.Drawing.Pen` |
+| 12 | `System.Linq.Enumerable::ToArray` (System.Linq#305) | IL_0019 | opcode: isinst | `System.Collections.Generic.ICollection`1` |
+| 12 | `System.Net.NetEventSource::Format` (System.Net.Http#258) | IL_00c4 | member of generic type | `System.ReadOnlySpan`1::op_Implicit` |
+| 12 | `Interop/Winsock::<EnsureInitialized>g__Initialize\|57_0` (System.Net.Sockets#86) | method | method-level: primitive Interop/Winsock/WSAData | `Interop/Winsock/WSAData` |
+| 12 | `System.Globalization.JapaneseCalendar::IcuGetJapaneseEras` (System.Private.CoreLib#14122) | IL_0013 | call (linked target or signature) | `System.Globalization.CalendarData::EnumCalendarInfo` |
+| 12 | `System.GC::<AllocateUninitializedArray>g__AllocateNewArrayWorker\|77_0` (System.Private.CoreLib#1560) | IL_0023 | opcode: ldloca.s | `` |
+| 12 | `System.Threading.Thread::Initialize` (System.Private.CoreLib#16008) | IL_0004 | generic method instantiation | `System.Runtime.CompilerServices.ObjectHandleOnStack::Create` |
+| 12 | `System.String::EndsWith` (System.Private.CoreLib#2457) | IL_0014 | instance field ldflda | `System.String::_firstChar` |
+| 12 | `System.Runtime.InteropServices.ComWrappers::CreateDefaultIUnknownVftbl` (System.Private.CoreLib#31749) | IL_0029 | call (linked target or signature) | `System.Runtime.InteropServices.ComWrappers::GetIUnknownImpl` |
+| 12 | `System.Diagnostics.Tracing.EventSource::WriteEventVarargs` (System.Private.CoreLib#39748) | IL_01ea | member of generic type | `System.Collections.ObjectModel.ReadOnlyCollection`1::.ctor` |
 
 ## Static features of reached methods
 
 | Feature | Reached methods | Own-body compiler blocks |
 | --- | ---: | ---: |
-| managed address (ldloca/ldflda) | 6349 | 6334 |
-| locals without localsinit ([SkipLocalsInit]) | 6002 | 6002 |
-| value-type instance call | 4850 | 4843 |
-| virtual call | 4725 | 4697 |
-| static field | 3749 | 3737 |
-| string literal | 3724 | 2253 |
-| generic method call | 3564 | 3563 |
-| value-type field | 3109 | 3103 |
-| value-type instance method | 3058 | 3055 |
-| indirect load/store | 2332 | 2332 |
-| member of generic type | 1983 | 1843 |
-| throw | 1949 | 1949 |
-| type test or cast | 1697 | 1622 |
-| value-type newobj | 1562 | 1549 |
-| Span<T> (signature) | 1538 | 1530 |
-| reflection: API call | 1434 | 1339 |
-| unsafe pointer (signature) | 1245 | 739 |
-| generic method definition | 1109 | 1095 |
-| try/finally | 1109 | 1108 |
-| interface call | 1108 | 1108 |
-| unsafe: Unsafe/MemoryMarshal | 1069 | 1069 |
-| boxing | 1042 | 1042 |
-| globalization | 1003 | 934 |
-| foreign type initializer trigger | 936 | 933 |
-| calls P/Invoke | 928 | 928 |
-| reflection: ldtoken | 873 | 873 |
+| managed address (ldloca/ldflda) | 6349 | 449 |
+| locals without localsinit ([SkipLocalsInit]) | 6002 | 530 |
+| value-type instance call | 4850 | 269 |
+| virtual call | 4725 | 359 |
+| static field | 3749 | 750 |
+| string literal | 3724 | 246 |
+| generic method call | 3564 | 238 |
+| value-type field | 3109 | 72 |
+| value-type instance method | 3058 | 0 |
+| indirect load/store | 2332 | 98 |
+| member of generic type | 1983 | 39 |
+| throw | 1949 | 118 |
+| type test or cast | 1697 | 175 |
+| value-type newobj | 1562 | 177 |
+| Span<T> (signature) | 1538 | 0 |
+| reflection: API call | 1434 | 226 |
+| unsafe pointer (signature) | 1245 | 64 |
+| generic method definition | 1109 | 0 |
+| try/finally | 1109 | 97 |
+| interface call | 1108 | 51 |
+| unsafe: Unsafe/MemoryMarshal | 1069 | 54 |
+| boxing | 1042 | 40 |
+| globalization | 1003 | 76 |
+| foreign type initializer trigger | 936 | 98 |
+| calls P/Invoke | 928 | 93 |
+| reflection: ldtoken | 873 | 126 |
 | P/Invoke | 831 | 0 |
-| reflection: typeof | 807 | 807 |
-| Span<T> (local) | 792 | 792 |
-| unsafe pointer (local) | 771 | 770 |
-| array allocation | 636 | 630 |
-| constrained. call | 602 | 602 |
+| reflection: typeof | 807 | 107 |
+| Span<T> (local) | 792 | 91 |
+| unsafe pointer (local) | 771 | 111 |
+| array allocation | 636 | 153 |
+| constrained. call | 602 | 26 |
 | static constructor | 577 | 577 |
-| pinned local (fixed) | 520 | 520 |
-| interop: Marshal | 471 | 458 |
-| try/catch | 409 | 408 |
-| threading: Tasks | 385 | 355 |
-| GC API | 383 | 373 |
-| sizeof | 339 | 339 |
-| delegate or function pointer creation (ldftn) | 336 | 324 |
-| threading: volatile. prefix | 323 | 270 |
-| delegate allocation | 320 | 308 |
-| threading: Interlocked | 312 | 310 |
-| stackalloc (localloc) | 301 | 301 |
-| floating point | 299 | 247 |
-| switch | 282 | 266 |
-| threading: Thread | 247 | 229 |
-| threading: Monitor | 236 | 234 |
-| runtime helpers | 227 | 226 |
-| array element address | 208 | 208 |
-| interop: COM marshalling | 202 | 197 |
-| explicit layout (field access) | 186 | 186 |
-| resources | 166 | 158 |
+| pinned local (fixed) | 520 | 66 |
+| interop: Marshal | 471 | 47 |
+| try/catch | 409 | 46 |
+| threading: Tasks | 385 | 19 |
+| GC API | 383 | 32 |
+| sizeof | 339 | 34 |
+| delegate or function pointer creation (ldftn) | 336 | 69 |
+| threading: volatile. prefix | 323 | 26 |
+| delegate allocation | 320 | 62 |
+| threading: Interlocked | 312 | 26 |
+| stackalloc (localloc) | 301 | 50 |
+| floating point | 299 | 15 |
+| switch | 282 | 22 |
+| threading: Thread | 247 | 13 |
+| threading: Monitor | 236 | 28 |
+| runtime helpers | 227 | 64 |
+| array element address | 208 | 31 |
+| interop: COM marshalling | 202 | 35 |
+| explicit layout (field access) | 186 | 23 |
+| resources | 166 | 15 |
 | runtime delegate method | 166 | 0 |
-| platform: environment | 129 | 112 |
-| interop: SafeHandle | 126 | 118 |
-| checked arithmetic | 122 | 120 |
+| platform: environment | 129 | 16 |
+| interop: SafeHandle | 126 | 16 |
+| checked arithmetic | 122 | 32 |
 | runtime internal call | 116 | 0 |
-| reflection: activation (not modeled by RTA) | 115 | 93 |
-| threading: CancellationToken | 115 | 104 |
-| rethrow | 111 | 111 |
-| threading: Lock | 109 | 99 |
-| threading: Volatile | 90 | 89 |
-| indirect call (calli) | 89 | 89 |
-| interop: GCHandle | 83 | 80 |
-| exception filter | 65 | 65 |
-| explicit layout (declaring type) | 64 | 59 |
-| threading: WaitHandle | 55 | 49 |
-| platform: filesystem | 52 | 44 |
-| threading: ExecutionContext | 49 | 43 |
-| threading: Timer | 35 | 27 |
-| threading: ManualResetEvent | 34 | 23 |
-| threading: EventWaitHandle | 32 | 28 |
-| function pointer (signature) | 31 | 14 |
-| threading: AsyncLocal | 30 | 29 |
-| threading: SynchronizationContext | 29 | 26 |
-| platform: registry | 23 | 17 |
-| threading: ReaderWriterLock | 21 | 18 |
-| threading: SpinWait | 20 | 20 |
-| threading: LazyInitializer | 18 | 18 |
-| threading: SemaphoreSlim | 15 | 12 |
-| threading: SpinLock | 15 | 13 |
-| checked native-int conversion | 14 | 13 |
-| interop: COM call | 12 | 12 |
-| threading: AutoResetEvent | 8 | 8 |
+| reflection: activation (not modeled by RTA) | 115 | 25 |
+| threading: CancellationToken | 115 | 9 |
+| rethrow | 111 | 11 |
+| threading: Lock | 109 | 16 |
+| threading: Volatile | 90 | 10 |
+| indirect call (calli) | 89 | 4 |
+| interop: GCHandle | 83 | 8 |
+| exception filter | 65 | 27 |
+| explicit layout (declaring type) | 64 | 1 |
+| threading: WaitHandle | 55 | 0 |
+| platform: filesystem | 52 | 4 |
+| threading: ExecutionContext | 49 | 2 |
+| threading: Timer | 35 | 3 |
+| threading: ManualResetEvent | 34 | 1 |
+| threading: EventWaitHandle | 32 | 0 |
+| function pointer (signature) | 31 | 2 |
+| threading: AsyncLocal | 30 | 4 |
+| threading: SynchronizationContext | 29 | 3 |
+| platform: registry | 23 | 3 |
+| threading: ReaderWriterLock | 21 | 2 |
+| threading: SpinWait | 20 | 0 |
+| threading: LazyInitializer | 18 | 2 |
+| threading: SemaphoreSlim | 15 | 0 |
+| threading: SpinLock | 15 | 1 |
+| checked native-int conversion | 14 | 1 |
+| interop: COM call | 12 | 0 |
+| threading: AutoResetEvent | 8 | 3 |
 | no IL body | 5 | 0 |
-| try/fault | 2 | 2 |
-| raw memory block (cpblk/initblk) | 1 | 1 |
+| try/fault | 2 | 0 |
+| raw memory block (cpblk/initblk) | 1 | 0 |
 
 ## P/Invoke surface
 

@@ -37,7 +37,8 @@ outside any `WM_PAINT`.
    and user32's waits see the same objects. `MWMO_ALERTABLE` is accepted because a launch cannot
    queue an APC, so an alertable wait behaves exactly like a plain one.
 4. **One caret per launch thread** (window-caret.mjs), with the recorded state rules. The caret draws
-   as a `DSTINVERT` `PatBlt` through lane D's GDI host. The DC is acquired over the owner's shared
+   as a `PatBlt` through lane D's GDI host: originally `DSTINVERT`, now `PATINVERT` with a white brush,
+   because Stage 631 measured that the caret keeps each pixel's alpha (amended for #329, lane C3b). The DC is acquired over the owner's shared
    surface (decision 0116), with the caret rectangle clipped to the client DC's visible region:
    - A hidden window draws nothing.
    - The same rectangles are inverted again to restore the pixels.

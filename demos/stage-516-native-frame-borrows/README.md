@@ -13,4 +13,4 @@ These stay a located -2:
 - **`RejectWritingStaticBorrow`:** a static member writes through its `ref` argument inside the try.
 - **`RejectConversionAfterDispose`:** a borrow after the finally's Dispose already took the slot's address.
 
-Not covered: the six-type exception filter in `Image.GetAnimatedGifRawData`, which belongs to swarm G6 and is the next stop of `Image.FromStream`.
+Not covered: the six-type exception filter in `Image.GetAnimatedGifRawData`, the next stop of `Image.FromStream`. Stage 640 covers it.

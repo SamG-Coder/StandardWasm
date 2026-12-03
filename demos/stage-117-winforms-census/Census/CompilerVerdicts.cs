@@ -156,6 +156,28 @@ internal sealed class CompilerVerdicts
         return signature.ParameterTypes.Any(p => p == "System.Type");
     }
 
+    /// <summary>
+    /// #329 (G8): a virtual method with an IL body, compiled as its own export. Export registration does
+    /// not allow virtual bodies (MethodCompiler.MethodShape's first check, `!allowVirtual && Virtual`),
+    /// so the root fails at method level before anything about the body is examined. The program
+    /// reaches these bodies through dispatch, which does allow them, so the export has no verdict.
+    /// Abstract, runtime-implemented and internal-call methods keep their own categories.
+    /// </summary>
+    public bool IsVirtualExportRoot(MethodId method)
+    {
+        MethodDefinition definition = _set.Definition(method);
+        return (definition.Attributes & MethodAttributes.Virtual) != 0 &&
+            (definition.Attributes & MethodAttributes.Abstract) == 0 && definition.RelativeVirtualAddress != 0 &&
+            (definition.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.IL &&
+            (definition.ImplAttributes & MethodImplAttributes.InternalCall) == 0;
+    }
+
+    /// <summary>
+    /// Whether a method-level failure of `method` compiled as its own export says nothing about its
+    /// body: an export ABI rejection or a virtual root (#329, G8 and "other" artifacts).
+    /// </summary>
+    public bool IsUnjudgedExportRoot(MethodId method) => IsVirtualExportRoot(method) || ExportShapeRejected(method);
+
     public bool ExportShapeRejected(MethodId method)
     {
         MethodDefinition definition = _set.Definition(method);
@@ -168,16 +190,21 @@ internal sealed class CompilerVerdicts
 
     private bool IsRejected(string type, bool result)
     {
-        if (type == "Void" || type.EndsWith('&') || type.EndsWith('*')) return false;
+        if (type == "Void" || type.EndsWith('*')) return false;
+        // A byref parameter or result is a managed location, which the export boundary rejects
+        // (MethodCompiler's export check: IsManagedLocation/IsValueLocation), e.g. `ref __DTString`.
+        if (type.EndsWith('&')) return true;
         string name = type.Split('<')[0].Split(" modreq")[0];
         if (name.EndsWith("[]")) return false;
+        // A nested type is `Outer/Inner` (Signatures.Decode): find the outer type, then each nested name.
+        string[] path = name.Split('/');
         foreach (LoadedAssembly assembly in _set.All)
         {
-            int dot = name.LastIndexOf('.');
-            string ns = dot < 0 ? "" : name[..dot], simple = dot < 0 ? name : name[(dot + 1)..];
-            if (simple.Contains('/')) return false;
+            int dot = path[0].LastIndexOf('.');
+            string ns = dot < 0 ? "" : path[0][..dot], simple = dot < 0 ? path[0] : path[0][(dot + 1)..];
             if (!assembly.TopLevelTypes.ContainsKey((ns, simple))) continue;
             TypeId? id = _set.FindType(assembly, ns, simple);
+            for (int i = 1; id is not null && i < path.Length; i++) id = _set.FindNestedType(id.Value, path[i]);
             if (id is null) return false;
             TypeFacts info = _set.Type(id.Value);
             return info.IsValueType || (!result && info.IsInterface);

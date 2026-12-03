@@ -259,6 +259,22 @@ export function createWindowState() {
         deactivateThread();
     }
 
+    // Stage 633: destroying the active window while it is shown. Windows hides it first (window-geometry.mjs),
+    // then, with nothing else to activate, clears the activation and the focus without WM_NCACTIVATE,
+    // WM_ACTIVATE, WM_ACTIVATEAPP or WM_KILLFOCUS: the focus window only gets WM_IME_SETCONTEXT(FALSE), whose
+    // DefWindowProc closes the IME status window (WM_IME_NOTIFY). Recorded with ReferenceForm on a private desktop.
+    function releaseShownActivation(handle) {
+        if (activeWindow === 0 || !within(activeWindow, handle)) return;
+        if (zOrder.some(other => other !== activeWindow && windows.has(other) && !within(other, handle) &&
+            (windows.get(other).style & visibleStyle) !== 0))
+            throw Error("StandardWasm: destroying the active window while another visible window could take activation is not implemented by this host");
+        activeWindow = 0;
+        const previous = focusedWindow;
+        focusChange++;
+        focusedWindow = 0;
+        if (windows.has(previous)) send(previous, imeSetContextMessage, 0, imeShowAll);
+    }
+
     // The active window is going away and nothing else can be activated: the thread deactivates
     // (the Stage 441 oracle's DestroyWindow of the active window).
     function deactivateThread() {
@@ -382,6 +398,9 @@ export function createWindowState() {
         // DestroyWindow calls this after WM_UAHDESTROYWINDOW, before WM_DESTROY. When the active
         // window is in the destroyed tree, the thread deactivates. Activating another window
         // would need Windows' choice of the next window, which only matters for a visible one.
+        releaseShownActivation(handle) {
+            releaseShownActivation(handle >>> 0);
+        },
         releaseActivation(handle) {
             releaseActivation(handle >>> 0);
         },

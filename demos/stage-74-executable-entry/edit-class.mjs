@@ -27,12 +27,14 @@ import fontMargins from "./edit-font-margins.json" with { type: "json" };
 //   the character's x and y 0, and -1 at or past the end; EM_CHARFROMPOS the nearest character
 //   boundary, and -1 outside the client area.
 // - WM_SETFOCUS redraws through a buffer (WM_CTLCOLOREDIT), creates and shows the caret at the caret's character, and
-//   sends EN_SETFOCUS; WM_KILLFOCUS sends EN_KILLFOCUS and destroys the caret. Both answer 1.
+//   sends EN_SETFOCUS; WM_KILLFOCUS sends EN_KILLFOCUS, destroys the caret and invalidates a shown edit's client
+//   (Stage 632). Both answer 1.
 // - Painting fills the client area with the parent's WM_CTLCOLOREDIT brush, or WM_CTLCOLORSTATIC's for a
 //   read-only or disabled edit, then draws the text with the DC's colours (COLOR_GRAYTEXT when
 //   disabled) and the selection in COLOR_HIGHLIGHT and COLOR_HIGHLIGHTTEXT (COLOR_GRAYTEXT when disabled)
 //   when focused or ES_NOHIDESEL. The default COLOR_WINDOW brush is drawn as an opaque theme fill.
-//   WM_ERASEBKGND draws nothing and answers 1.
+//   WM_ERASEBKGND draws nothing and answers 1. A focused edit's WM_PAINT then redraws its line as WM_SETFOCUS
+//   does (Stage 631).
 // - WM_NCPAINT of the themed WS_EX_CLIENTEDGE border: WM_CTLCOLOREDIT, the parent's background
 //   (DrawThemeParentBackground), WM_CTLCOLORSTATIC, then the EDIT theme's EP_EDITBORDER_NOSCROLL part over
 //   the window rectangle. It answers 1.
@@ -202,8 +204,8 @@ export function createEditClass(context) {
     }
 
     // Draws the client area at once through the edit's own DC. Recorded (Stage 521, a shown TextBox):
-    //   * after a change, straight onto the window: its text blends as on a window surface and keeps the
-    //     opaque default fill's alpha (decision 0209);
+    //   * after a change, unfocused, straight onto the window: its text blends as on a window surface and
+    //     keeps the opaque default fill's alpha (decision 0209); focused, as the focus redraw below (Stage 632);
     //   * on WM_SETFOCUS, through a buffer, as WM_PAINT is: its text blends as on a memory DC, and every
     //     pixel it leaves has alpha 0, the default background included, so that background is the
     //     brush's plain fill rather than the opaque theme fill. Only the line's rectangle (the format
@@ -213,14 +215,27 @@ export function createEditClass(context) {
         const contexts = context.windowDC();
         const hdc = contexts.getDC(hwnd);
         try {
-            if (buffered) {
-                const { format, top, lineHeight } = stateOf(hwnd).font ? layout(hwnd) : { format: [0, 0, 0, 0], top: 0, lineHeight: 0 };
-                context.drawBuffered(hwnd, hdc, buffer => draw(hwnd, buffer, { themedFill: false }), [format[0], top, format[2], top + lineHeight]);
+            // A focused edit redraws a change as its focus redraw does (Stage 632: typing into ReferenceForm's
+            // focused TextBox leaves its line at alpha 0); an unfocused one draws straight on the window.
+            // The caret is hidden while a focused edit draws, so moving it afterwards restores the new pixels.
+            const focused = stateOf(hwnd).focused;
+            if (focused) call("user32!HideCaret", hwnd);
+            try {
+                if (buffered || focused) drawFocusedLine(hwnd, hdc);
+                else draw(hwnd, hdc);
+            } finally {
+                if (focused) call("user32!ShowCaret", hwnd);
             }
-            else draw(hwnd, hdc);
         } finally {
             contexts.releaseDC(hwnd, hdc);
         }
+    }
+
+    // The focus redraw's pass: the client drawn through a buffer with the brush's plain fill, of which only
+    // the line's rectangle (the format rectangle's width, the line's height) is copied onto hdc.
+    function drawFocusedLine(hwnd, hdc) {
+        const { format, top, lineHeight } = stateOf(hwnd).font ? layout(hwnd) : { format: [0, 0, 0, 0], top: 0, lineHeight: 0 };
+        context.drawBuffered(hwnd, hdc, buffer => draw(hwnd, buffer, { themedFill: false }), [format[0], top, format[2], top + lineHeight]);
     }
 
     // Applies a style change as SetWindowLong(GWL_STYLE) does, which EM_SETREADONLY and EM_SETPASSWORDCHAR
@@ -476,11 +491,16 @@ export function createEditClass(context) {
                 state.focused = false;
                 notify(hwnd, EN_KILLFOCUS);
                 call("user32!DestroyCaret");
+                // Stage 632: a shown edit that loses the focus repaints its client unfocused (a WM_PAINT
+                // follows, so its line takes the opaque theme fill again); its border is not redrawn.
+                if (windows.isWindowVisible(hwnd)) windows.invalidateShownWindow(hwnd);
                 return 1;
             }
             case WM_ERASEBKGND: return 1;
             case WM_NCPAINT: return paintBorder(hwnd);
-            case WM_PAINT: paintWindow(hwnd, hdc => draw(hwnd, hdc)); return 1; // recorded
+            // A focused edit's WM_PAINT ends with the focus redraw's line pass, so its line keeps alpha 0
+            // over the plain fill (Stage 631: ReferenceForm's TextBox is focused before its first paint).
+            case WM_PAINT: paintWindow(hwnd, hdc => draw(hwnd, hdc), stateOf(hwnd).focused ? hdc => drawFocusedLine(hwnd, hdc) : undefined); return 1; // recorded
             case WM_PRINTCLIENT: draw(hwnd, wparam >>> 0); return 1; // recorded
             case WM_CHAR: return character(hwnd, wparam & 0xffff);
             case WM_KEYDOWN: return keyDown(hwnd, wparam & 0xffff);

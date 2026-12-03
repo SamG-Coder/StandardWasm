@@ -93,6 +93,11 @@ export function createWindowPaint(memory, windows, contexts, setError) {
 
     // The part of an update region (client coordinates) that a paint DC of hwnd reaches.
     const visiblePart = (hwnd, region) => intersectRegions(region, toClient(hwnd, clipping.clientRegion(hwnd)));
+    // Whether an erase is sent depends on what ancestors and siblings leave of the update region, not on
+    // the window's own clipped children: a shown form wholly covered by its WS_CLIPCHILDREN child still gets
+    // WM_ERASEBKGND (Stage 631), while a window clipped away gets none (Stage 520).
+    const erasablePart = (hwnd, region) => intersectRegions(region,
+        toClient(hwnd, intersectRegions(clipping.windowRegion(hwnd), [clipping.client(hwnd)])));
 
     function inBounds(pointer, size) {
         const address = pointer >>> 0;
@@ -141,9 +146,12 @@ export function createWindowPaint(memory, windows, contexts, setError) {
     // (or allChildren says otherwise), to its visible children's. frame marks hwnd's window
     // rectangle for WM_NCPAINT; children reached through a parent always erase and repaint their
     // frame.
-    function invalidateTree(hwnd, region, { erase: eraseRequest, frame, allChildren }) {
+    // keepClipped (a window being shown, Stage 631) keeps the area of WS_CLIPCHILDREN children in the
+    // window's own update region, as Windows' show does; InvalidateRect leaves it out (Stage 520).
+    function invalidateTree(hwnd, region, { erase: eraseRequest, frame, allChildren, keepClipped = false }) {
         if (!windows.isWindowVisible(hwnd)) return;
-        const own = clipping.excludeClippedChildren(hwnd, intersectRegions(region, [clipping.client(hwnd)]));
+        const inClient = intersectRegions(region, [clipping.client(hwnd)]);
+        const own = keepClipped ? inClient : clipping.excludeClippedChildren(hwnd, inClient);
         const state = stateOf(hwnd);
         if (own.length !== 0) {
             state.region = unionRegions(state.region, toClient(hwnd, own));
@@ -183,7 +191,7 @@ export function createWindowPaint(memory, windows, contexts, setError) {
         if (state.frame) paintFrame(hwnd, state);
         if (!windows.hasWindow(hwnd)) return;
         if (state.sendErase && state.region.length !== 0) {
-            if (visiblePart(hwnd, state.region).length === 0) state.sendErase = false;
+            if (erasablePart(hwnd, state.region).length === 0) state.sendErase = false;
             else {
                 const context = contexts.getDC(hwnd, copy(state.region));
                 try {
@@ -203,9 +211,14 @@ export function createWindowPaint(memory, windows, contexts, setError) {
     // Stage 520: window-show.mjs reports windows that appear or disappear on the screen, between
     // WM_WINDOWPOSCHANGING and WM_WINDOWPOSCHANGED.
     windows.setVisibilityPainter?.({
-        shown(hwnd) {
+        // Stage 631: an activating show invalidates the window before the activation and paints it
+        // after, so the window and its children have update regions when WM_ACTIVATE arrives.
+        invalidateShown(hwnd) {
+            invalidateTree(hwnd, [clipping.outer(hwnd)], { erase: true, frame: true, allChildren: true, keepClipped: true });
+        },
+        shown(hwnd, invalidated = false) {
             const whole = [clipping.outer(hwnd)];
-            invalidateTree(hwnd, whole, { erase: true, frame: true, allChildren: true });
+            if (!invalidated) invalidateTree(hwnd, whole, { erase: true, frame: true, allChildren: true, keepClipped: true });
             if (!clipping.isChild(hwnd)) {
                 paintSynchronously(hwnd);
                 return;
@@ -326,14 +339,16 @@ export function createWindowPaint(memory, windows, contexts, setError) {
         }
         // The paint DC is clipped to the update region (decision 0116 handoff) and to the window's
         // visible region; rcPaint is the bounding box of both.
-        const visible = visiblePart(hwnd, state.region);
+        const region = copy(state.region);
+        const visible = visiblePart(hwnd, region);
         const context = contexts.getDC(hwnd, copy(state.region));
         // BeginPaint takes the update region before it erases, so it validates
         // the window even when the erase callback queries the region.
         const area = boundingBox(visible);
         state.region = [];
-        // Nothing of the window shows: Windows sends no WM_ERASEBKGND (Stage 520).
-        if (visible.length === 0) state.sendErase = false;
+        // Nothing of the window shows: Windows sends no WM_ERASEBKGND (Stage 520), unless only its own
+        // clipped children cover it (Stage 631).
+        if (erasablePart(hwnd, region).length === 0) state.sendErase = false;
         erase(hwnd, state, context);
         const at = paint >>> 0;
         writeWords(at, [context, state.eraseUnhandled ? 1 : 0, ...area, 0, 0]);

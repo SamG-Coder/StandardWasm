@@ -1,0 +1,1 @@
+{"runner":"demos/stage-640-image-from-stream/verify.mjs","index":{"expected":"Type-test exception filters with 3 and 6 alternatives (Image.GetAnimatedGifRawData's shape) match the x86 CLR in Edge; System.Drawing's Image.FromStream and new Bitmap(Stream) stop at their recorded site"}}

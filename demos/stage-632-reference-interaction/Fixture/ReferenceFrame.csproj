@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Stage 632 runs Stage 631's fixture (ReferenceForm rebuilt on Win32) through the interaction steps. -->
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <ItemGroup><Compile Include="../../stage-631-reference-form-frame/Fixture/ReferenceFrame.cs" Link="ReferenceFrame.cs" /></ItemGroup>
+</Project>

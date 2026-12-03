@@ -4,4 +4,7 @@
     <Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup><Compile Include="../Fixture/Cases.cs" Link="Cases.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../shared/OracleSupport.cs" />
+  </ItemGroup>
 </Project>

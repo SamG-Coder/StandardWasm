@@ -13,7 +13,7 @@ WinForms' text controls call `ShowCaret` and `HideCaret`, and an edit control cr
 - **GetCaretBlinkTime** is 530 ms, Windows' default.
 
 **Drawn, from Microsoft's documentation** ([decision 0147](../../docs/decisions/0147-message-waits-and-carets.md)). Edge checks this in a visible browser window:
-- **The inversion.** The caret inverts its rectangle in the owner's client area while the hide count is zero. The `DSTINVERT` `PatBlt` goes through lane D's GDI host on a window DC over the shared surface, so it is clipped to the client area and draws nothing in a hidden window. Lane D's presenter shows each change when that DC is released.
+- **The inversion.** The caret inverts its rectangle in the owner's client area while the hide count is zero. The inversion flips each pixel's colour and keeps its alpha, as measured for Stage 631: it is a `PATINVERT` `PatBlt` with a white brush through lane D's GDI host, on a window DC over the shared surface, so it is clipped to the client area and draws nothing in a hidden window. Lane D's presenter shows each change when that DC is released.
 - **Blinking.** The caret blinks at `GetCaretBlinkTime`. `SetCaretPos` moves the inversion and restarts the blink.
 - **Hiding.** `HideCaret` and `DestroyCaret` restore the pixels. `BeginPaint` hides the owner's caret until `EndPaint`.
 - **Size.** A zero width or height is `SM_CXBORDER` or `SM_CYBORDER`.

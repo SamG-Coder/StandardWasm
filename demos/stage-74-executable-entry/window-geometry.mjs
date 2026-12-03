@@ -12,6 +12,7 @@
 // The supported window set is hidden borderless popups and children, without z-order or
 // activation changes. Anything else is a host diagnostic, not an approximation.
 
+import { subtractRegions } from "./gdi-region.mjs";
 const windowPosChanging = 0x0046, windowPosChanged = 0x0047, ncCalcSize = 0x0083;
 const moveMessage = 0x0003, sizeMessage = 0x0005;
 const destroyMessage = 0x0002, ncDestroyMessage = 0x0082, uahDestroyMessage = 0x0090, parentNotify = 0x0210;
@@ -69,11 +70,14 @@ export function createWindowGeometry(windows) {
     }
 
     // Stage 445: visible and framed top-level windows move and size (the frame's WM_NCCALCSIZE is
-    // window-frame.mjs's). Moving or sizing a visible child would have to repaint what it uncovers
-    // (Stage 520 paints shows and hides only), so it stays a diagnostic, as do framed children.
+    // window-frame.mjs's). A visible child may be sized in place (Stage 632): its whole client is
+    // invalidated, as for a top-level window (decision 0134), and what a shrinking child uncovers is
+    // repainted by its parent. Moving or restacking a visible child would have to carry its pixels, so
+    // it stays a diagnostic, as do framed children.
     // Stage 494: hidden children with WS_BORDER, WS_EX_CLIENTEDGE or WS_EX_STATICEDGE (edgeInset).
-    function requireSupported(entry, hwnd) {
-        if (isChild(hwnd) && (windows.isWindowVisible(hwnd) || (style(hwnd) & borderStyles & ~0x00800000) !== 0 ||
+    // Stage 632: SetWindowPos may size a visible child in place (visibleChild), as WinForms' AutoSize labels do.
+    function requireSupported(entry, hwnd, visibleChild = false) {
+        if (isChild(hwnd) && ((!visibleChild && windows.isWindowVisible(hwnd)) || (style(hwnd) & borderStyles & ~0x00800000) !== 0 ||
             (extendedStyle(hwnd) & dialogModalFrame) !== 0))
             throw diagnostic(entry, "on a visible or framed child window");
         if (!windows.getWindowGeometry(hwnd)) throw diagnostic(entry, "on a window without geometry");
@@ -93,7 +97,7 @@ export function createWindowGeometry(windows) {
             state.system = invalidWindow;
             return 0;
         }
-        requireSupported("SetWindowPos", hwnd);
+        requireSupported("SetWindowPos", hwnd, true);
         if ((flags & ~supportedFlags) !== 0) throw diagnostic("SetWindowPos", "with flags 0x" + flags.toString(16));
         // Stage 494: a child restacks among its siblings: HWND_TOP, HWND_BOTTOM or after a sibling.
         // A top-level z-order change through SetWindowPos stays a diagnostic.
@@ -123,6 +127,13 @@ export function createWindowGeometry(windows) {
             const newHeight = requestFlags & noSize ? outer[3] - outer[1] : Math.max(0, requestHeight);
             const moved = left !== outer[0] || top !== outer[1];
             const sized = newWidth !== outer[2] - outer[0] || newHeight !== outer[3] - outer[1];
+            // A visible child that moves or restacks would have to carry its pixels or uncover its siblings,
+            // which is not modelled: only sizing it in place is.
+            const visibleChild = isChild(hwnd) && windows.isWindowVisible(hwnd);
+            if (visibleChild && (left !== outer[0] || top !== outer[1]))
+                throw diagnostic("SetWindowPos", "moving a visible child window");
+            if (visibleChild && (requestFlags & noZOrder) === 0)
+                throw diagnostic("SetWindowPos", "restacking a visible child window");
             const restacked = (requestFlags & noZOrder) === 0 && windows.restackChild(hwnd, after >>> 0);
             if (!moved && !sized && !restacked) return 1;
             const newOuter = [left, top, left + newWidth, top + newHeight];
@@ -154,6 +165,12 @@ export function createWindowGeometry(windows) {
                 windows.dispatchWindowMessage(hwnd, 0x0085, 1, 0); // WM_NCPAINT
                 if (!windows.hasWindow(hwnd)) return 1;
                 windows.invalidateShownWindow(hwnd);
+                // Stage 632: a visible child that shrinks uncovers part of its parent, which repaints it.
+                if (visibleChild) {
+                    const uncovered = subtractRegions([screenOuter], [absolute(newOuter, space)]);
+                    if (uncovered.length !== 0) windows.visibilityPainter?.()?.hidden(hwnd, uncovered);
+                    if (!windows.hasWindow(hwnd)) return 1;
+                }
             }
             writeInts(memory, frame, [hwnd, after, left, top, newWidth, newHeight, changed]);
             windows.dispatchWindowMessage(hwnd, windowPosChanged, 0, frame);
@@ -177,8 +194,10 @@ export function createWindowGeometry(windows) {
         // Stage 449: the owned windows go first, each completely, top of the z-order first.
         for (const owned of windows.ownedWindows(hwnd)) if (windows.hasWindow(owned)) destroyWindow(state, owned);
         if (!windows.hasWindow(hwnd)) return 1;
-        // Stage 441: destroying the active window deactivates the thread before WM_DESTROY.
-        if (windows.hasWindow(hwnd)) windows.releaseActivation(hwnd);
+        // Stage 441: destroying the active window deactivates the thread before WM_DESTROY. A shown one is
+        // hidden first and its activation then released without deactivation messages (Stage 633).
+        const shownTopLevel = !isChild(hwnd) && windows.isWindowVisible(hwnd);
+        if (windows.hasWindow(hwnd) && !shownTopLevel) windows.releaseActivation(hwnd);
         const parent = parentOf(hwnd);
         if (parent !== 0 && (extendedStyle(hwnd) & noParentNotify) === 0 && windows.hasWindow(parent)) {
             const id = windows.getWindowLong(hwnd, -12, () => {});
@@ -186,6 +205,7 @@ export function createWindowGeometry(windows) {
         }
         // Stage 520: a visible window is hidden before WM_DESTROY, and its parent repaints the area.
         if (windows.hasWindow(hwnd)) hideForDestroy?.(state, hwnd);
+        if (windows.hasWindow(hwnd) && shownTopLevel) windows.releaseShownActivation(hwnd);
         if (!windows.hasWindow(hwnd)) return 1;
         const tree = [];
         (function collect(window) {
@@ -246,7 +266,7 @@ export function createWindowGeometry(windows) {
                     // A borderless window's client is its whole window rectangle; a child's edges
                     // (Stage 494) come off each side of rgrc[0].
                     if (wParam === 0) return undefined;
-                    requireSupported("DefWindowProcW(WM_NCCALCSIZE)", hwnd);
+                    requireSupported("DefWindowProcW(WM_NCCALCSIZE)", hwnd, true); // a visible child sized in place (Stage 632)
                     const inset = isChild(hwnd) ? edgeInset(style(hwnd), extendedStyle(hwnd)) : 0;
                     if (inset !== 0) {
                         const [l, t, r, b] = readInts(state.memory, lParam >>> 0, 4);

@@ -5,8 +5,33 @@ namespace PortableCompiler
 {
     internal static class ExceptionFilters
     {
-        // Recognize a pure two-type disjunction. Check every control-flow
-        // target and keep the filter locals private to the removed block.
+        // Recognize a pure type-test disjunction, `catch (Exception e) when (e is A || e is B || ...)` (or C# 9's
+        // `e is A or B or ...`), with 2 to MaximumTypes alternatives. Roslyn emits it as:
+        //   isinst Exception; dup; brtrue.s ACCEPT; pop; ldc.i4.0; br.s END
+        //   ACCEPT: stloc e
+        //   ldloc e; isinst A; brtrue.s YES      (once per alternative but the last)
+        //   ldloc e; isinst Z; brfalse.s NO      (the last alternative)
+        //   YES: ldc.i4.1; stloc d; br.s LOAD
+        //   NO:  ldc.i4.0; stloc d
+        //   LOAD: ldloc d; ldc.i4.0; cgt.un
+        //   END: endfilter
+        // The `e is A || e is B || ...` form ends differently, with no decision local:
+        //   ldloc e; isinst Z; ldnull; cgt.un; br.s LOAD
+        //   YES: ldc.i4.1
+        //   LOAD: ldc.i4.0; cgt.un
+        //   END: endfilter
+        // Every branch target is checked, and the locals must stay private to the removed block.
+        // CLR semantics carried over exactly: the CLR runs the tests in IL order and stops at the first
+        // match, and swallows an exception the filter raises, treating it as false. None of that is
+        // observable here: isinst and ldloc can't throw and have no side effects, so testing every
+        // alternative at dispatch (ref.test, OR'd) selects the same handler. Filters run in the CLR's
+        // first pass, before inner finally blocks; a pure type test can't observe that order either.
+        // Any other filter body stays -2.
+        //
+        // filter[slot..slot + Width): exception local + 1, decision local + 1 (0 for the `||` form), then each alternative's
+        // clause mask in IL order (0 past the last). The returned clause mask holds every alternative's
+        // fixed-tag bits and, when an alternative catches objects, the object tag with the guard's class
+        // (System.Exception): a bound handler receives that type, never the first alternative's.
         internal static int Bind(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int start, int end, int[] objects, int[] filter, int slot)
         {
@@ -18,39 +43,87 @@ namespace PortableCompiler
             int rejectException = BranchTarget(image, cursor, end, 0x2b);
             if (acceptException != cursor[0]) return -2;
             int exception = LocalIndex(image, cursor, end, true);
-            if (exception < 0 || LocalIndex(image, cursor, end, false) != exception) return -2;
-            int left = TypeTest(image, cursor, end);
-            int acceptLeft = BranchTarget(image, cursor, end, 0x2d);
-            if (left < 0 || LocalIndex(image, cursor, end, false) != exception) return -2;
-            int right = TypeTest(image, cursor, end);
-            int rejectRight = BranchTarget(image, cursor, end, 0x2c);
-            if (right < 0 || acceptLeft != cursor[0] || !Take(image, cursor, end, 0x17)) return -2;
-            int decision = LocalIndex(image, cursor, end, true);
-            if (decision < 0 || decision == exception) return -2;
-            int loadDecision = BranchTarget(image, cursor, end, 0x2b);
-            if (rejectRight != cursor[0] || !Take(image, cursor, end, 0x16) ||
-                LocalIndex(image, cursor, end, true) != decision || loadDecision != cursor[0] ||
-                LocalIndex(image, cursor, end, false) != decision ||
-                !Take(image, cursor, end, 0x16) || !Take(image, cursor, end, 0xfe) ||
+            if (exception < 0) return -2;
+            var tokens = new int[MaximumTypes];
+            int count = 0, accept = -1, rejectLast = -1, loadValue = -1;
+            while (rejectLast < 0 && loadValue < 0)
+            {
+                if (count == MaximumTypes || LocalIndex(image, cursor, end, false) != exception) return -2;
+                int token = TypeTest(image, cursor, end);
+                if (token < 0 || cursor[0] >= end) return -2;
+                tokens[count++] = token;
+                if (image[cursor[0]] == 0x2c) { rejectLast = BranchTarget(image, cursor, end, 0x2c); continue; }
+                if (image[cursor[0]] == 0x14)
+                {
+                    // The || form: the last test's own value, ldnull; cgt.un, goes straight to LOAD.
+                    if (!Take(image, cursor, end, 0x14) || !Take(image, cursor, end, 0xfe) || !Take(image, cursor, end, 3)) return -2;
+                    loadValue = BranchTarget(image, cursor, end, 0x2b);
+                    if (loadValue < 0) return -2;
+                    continue;
+                }
+                int target = BranchTarget(image, cursor, end, 0x2d);
+                if (target < 0 || accept >= 0 && target != accept) return -2;
+                accept = target;
+            }
+            if (count < 2 || accept != cursor[0] || !Take(image, cursor, end, 0x17)) return -2;
+            int decision = -1;
+            if (loadValue >= 0)
+            {
+                if (loadValue != cursor[0]) return -2;
+            }
+            else
+            {
+                decision = LocalIndex(image, cursor, end, true);
+                if (decision < 0 || decision == exception) return -2;
+                int loadDecision = BranchTarget(image, cursor, end, 0x2b);
+                if (rejectLast != cursor[0] || !Take(image, cursor, end, 0x16) ||
+                    LocalIndex(image, cursor, end, true) != decision || loadDecision != cursor[0] ||
+                    LocalIndex(image, cursor, end, false) != decision) return -2;
+            }
+            if (!Take(image, cursor, end, 0x16) || !Take(image, cursor, end, 0xfe) ||
                 !Take(image, cursor, end, 3) || rejectException != cursor[0] ||
                 !Take(image, cursor, end, 0xfe) || !Take(image, cursor, end, 0x11) || cursor[0] != end)
                 return -2;
 
             if (!IsExceptionGuard(image, layout, heaps, guard)) return -2;
-            int mask = ManagedExceptionClauses.ClauseMask(bundle, image, layout, heaps, owner, left, objects);
-            int other = ManagedExceptionClauses.ClauseMask(bundle, image, layout, heaps, owner, right, objects);
-            if (mask <= 0 || other <= 0) return -2;
-            if (ManagedExceptionClauses.CatchesObjects(mask) || ManagedExceptionClauses.CatchesObjects(other))
+            int combined = 0, root = 0;
+            bool objectsCaught = false;
+            for (int i = 0; i < count; i++)
+            {
+                int mask = ManagedExceptionClauses.ClauseMask(bundle, image, layout, heaps, owner, tokens[i], objects);
+                if (mask <= 0) return -2;
+                filter[slot + Alternatives + i] = mask;
+                combined |= ManagedExceptionClauses.FixedBits(mask);
+                objectsCaught |= ManagedExceptionClauses.CatchesObjects(mask);
+            }
+            if (objectsCaught)
             {
                 int baseMask = ManagedExceptionClauses.ClauseMask(bundle, image, layout, heaps, owner, guard, objects);
                 if (!ManagedExceptionClauses.CatchesObjects(baseMask)) return -2;
-                int root = ManagedExceptionClauses.CaughtClass(baseMask);
-                if (!IsExceptionSubtype(objects, mask, root) || !IsExceptionSubtype(objects, other, root)) return -2;
+                root = ManagedExceptionClauses.CaughtClass(baseMask);
+                for (int i = 0; i < count; i++)
+                    if (!IsExceptionSubtype(objects, filter[slot + Alternatives + i], root)) return -2;
+                combined |= ExceptionTypes.Object | root << ExceptionTypes.ClassShift;
             }
-            filter[slot] = other;
-            filter[slot + 1] = exception + 1;
-            filter[slot + 2] = decision + 1;
-            return mask | ManagedExceptionClauses.FixedBits(other);
+            filter[slot] = exception + 1;
+            filter[slot + 1] = decision + 1;
+            return combined;
+        }
+
+        // The object classes a filter clause tests, in IL order: [class, ...]; empty when it catches no objects.
+        // A clause without a recognized filter (exception local 0) returns null.
+        internal static int[] ObjectClasses(int[] filters, int slot)
+        {
+            if (filters == null || filters.Length == 0 || filters[slot] == 0) return null;
+            int count = 0;
+            for (int i = Alternatives; i < Width && filters[slot + i] != 0; i++)
+                if (ManagedExceptionClauses.CatchesObjects(filters[slot + i])) count++;
+            var classes = new int[count];
+            count = 0;
+            for (int i = Alternatives; i < Width && filters[slot + i] != 0; i++)
+                if (ManagedExceptionClauses.CatchesObjects(filters[slot + i]))
+                    classes[count++] = ManagedExceptionClauses.CaughtClass(filters[slot + i]);
+            return classes;
         }
 
         private static bool Take(byte[] image, int[] cursor, int end, int expected)
@@ -100,7 +173,10 @@ namespace PortableCompiler
             return -1;
         }
 
-        internal const int Width = 3;
+        // Up to MaximumTypes alternatives per filter; a longer disjunction stays -2 (located at the filter).
+        internal const int MaximumTypes = 8;
+        private const int Alternatives = 2;
+        internal const int Width = Alternatives + MaximumTypes;
 
         private static bool IsExceptionSubtype(int[] objects, int mask, int root)
         {
@@ -126,8 +202,8 @@ namespace PortableCompiler
         {
             for (int slot = 0; slot < filters.Length; slot += Width)
             {
-                if (filters[slot + 1] == local + 1) return 1;
-                if (filters[slot + 2] == local + 1) return 2;
+                if (filters[slot] == local + 1) return 1;
+                if (filters[slot + 1] == local + 1) return 2;
             }
             return 0;
         }
@@ -137,15 +213,16 @@ namespace PortableCompiler
             for (int clause = 0; clause < filters.Length; clause += Width)
             {
                 if (filters[clause] == 0) continue;
-                int exception = filters[clause + 1] - 1;
-                int decision = filters[clause + 2] - 1;
+                int exception = filters[clause] - 1;
+                int decision = filters[clause + 1] - 1;
                 if (exception >= locals || decision >= locals) return -1;
                 for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
                 {
                     int kind = records[slot];
                     if (kind != BranchIl.Load && kind != BranchIl.Store && kind != BranchIl.FrameAddress) continue;
                     int local = records[slot + 1] - parameters;
-                    if (local != exception && local != decision) continue;
+                    // decision is -1 in the || form, which has no decision local: an argument (local < 0) never matches it.
+                    if (local < 0 || local != exception && local != decision) continue;
                     if (location.Length != 0) location[2] = slot / BranchIl.Width;
                     return -2;
                 }

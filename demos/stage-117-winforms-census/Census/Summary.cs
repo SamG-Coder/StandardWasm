@@ -25,7 +25,7 @@ internal static class Summary
         text.AppendLine();
         text.AppendLine("| Compiler verdict | Methods |");
         text.AppendLine("| --- | ---: |");
-        foreach (string key in new[] { "judged", "compiles", "blockedInOwnBody", "blockedInClosure", "exportAbiNoVerdict", "openGenericNoVerdict", "notJudged" })
+        foreach (string key in new[] { "judged", "compiles", "blockedInOwnBody", "blockedInClosure", "exportAbiNoVerdict", "openGenericNoVerdict", "virtualExportNoVerdict", "notJudged" })
             text.AppendLine($"| {key} | {compiler.GetProperty(key)} |");
         text.AppendLine();
 

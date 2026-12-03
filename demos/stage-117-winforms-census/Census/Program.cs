@@ -170,6 +170,9 @@ string Location(Verdict v) => v.Site is null ? "[module]" : $"[{set.All[v.Site.V
 
 MethodLevelEvidence evidence = null!; // Built once every verdict is known.
 const string OpenGenericExport = "open generic definition (judged at closed instantiations)";
+// #329 (G8): export registration rejects virtual bodies (MethodShape's first check), so a virtual method
+// rooted as its own export fails before its body is examined. Dispatch reaches it with virtual bodies allowed.
+const string VirtualExportRoot = "virtual method as export root (judged through dispatch)";
 // Decision 0110 gives a non-exported System.Type parameter the runtime-type descriptor ABI that
 // Type.op_Equality and op_Inequality compare. An export keeps the linked Type class, which only the
 // host could supply, so a Type comparison reached from an exported Type parameter is -2 at the
@@ -193,6 +196,8 @@ var siteCache = new Dictionary<(MethodId, int, bool), (string Category, string D
     if (offset < 0)
     {
         if (crashes.TryGetValue(site, out string? crash)) return ("compiler exception", crash);
+        // Before the ABI check: MethodShape rejects a virtual root before the export boundary reads its signature.
+        if (site == export && verdicts.IsVirtualExportRoot(site)) return (VirtualExportRoot, "");
         if (site == export && verdicts.ExportShapeRejected(site)) return ("export ABI (no body verdict)", "");
         if ((definition.Attributes & MethodAttributes.PinvokeImpl) != 0) return ("P/Invoke target", "");
         if ((definition.ImplAttributes & MethodImplAttributes.InternalCall) != 0) return ("runtime internal call", "");
@@ -280,7 +285,7 @@ string Describe(LoadedAssembly assembly, EntityHandle handle)
     return handle.Kind.ToString();
 }
 
-evidence = new MethodLevelEvidence(set, results, tags);
+evidence = new MethodLevelEvidence(set, results, tags, verdicts.IsUnjudgedExportRoot);
 
 if (trapEntry != null)
 {
@@ -326,7 +331,9 @@ var methods = new List<object>();
 var siteGroups = new Dictionary<(MethodId Site, int Offset), (List<MethodId> Methods, bool Own)>();
 var categoryOwn = new Dictionary<string, int>();
 var categoryClosure = new Dictionary<string, int>();
-int compiled = 0, ownBlocked = 0, closureBlocked = 0, exportShape = 0, openGeneric = 0, notJudged = 0;
+// Methods counted as blocked in their own body; unjudged export roots are excluded.
+var ownBlockedMethods = new HashSet<MethodId>();
+int compiled = 0, ownBlocked = 0, closureBlocked = 0, exportShape = 0, openGeneric = 0, virtualRoot = 0, notJudged = 0;
 foreach ((MethodId method, Reason reason) in graph.Reached.OrderBy(p => p.Key.Assembly).ThenBy(p => p.Key.Row))
 {
     results.TryGetValue(method, out Verdict? verdict);
@@ -342,9 +349,10 @@ foreach ((MethodId method, Reason reason) in graph.Reached.OrderBy(p => p.Key.As
             category = TypeParameterExport;
         if (category is "export ABI (no body verdict)" or TypeParameterExport) { status = category; exportShape++; }
         else if (category == OpenGenericExport) { status = category; openGeneric++; }
-        else if (s == method) { status = "blocked in own body"; ownBlocked++; categoryOwn[category] = categoryOwn.GetValueOrDefault(category) + 1; }
+        else if (category == VirtualExportRoot) { status = category; virtualRoot++; }
+        else if (s == method) { status = "blocked in own body"; ownBlocked++; ownBlockedMethods.Add(method); categoryOwn[category] = categoryOwn.GetValueOrDefault(category) + 1; }
         else { status = "blocked in closure"; closureBlocked++; }
-        if (status is not ("export ABI (no body verdict)" or TypeParameterExport or OpenGenericExport))
+        if (status is not ("export ABI (no body verdict)" or TypeParameterExport or OpenGenericExport or VirtualExportRoot))
         {
             categoryClosure[category] = categoryClosure.GetValueOrDefault(category) + 1;
             if (!siteGroups.TryGetValue((s, verdict.Offset), out var group)) siteGroups[(s, verdict.Offset)] = group = (new(), false);
@@ -393,7 +401,7 @@ var tagCounts = tags.SelectMany(t => t.Value.Select(tag => (tag, t.Key)))
     {
         feature = g.Key,
         reachedMethods = g.Count(),
-        blockedInOwnBody = g.Count(x => results.TryGetValue(x.Key, out Verdict? v) && v.Status <= 0 && v.Site == x.Key),
+        blockedInOwnBody = g.Count(x => ownBlockedMethods.Contains(x.Key)),
     })
     .OrderByDescending(x => x.reachedMethods).ThenBy(x => x.feature, StringComparer.Ordinal).ToList();
 
@@ -467,6 +475,7 @@ var report = new
         blockedInClosure = closureBlocked,
         exportAbiNoVerdict = exportShape,
         openGenericNoVerdict = openGeneric,
+        virtualExportNoVerdict = virtualRoot,
         notJudged,
         methodLevelSuspects = evidence.TopSuspects(60),
         categoriesByOwnBody = categoryOwn.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal).Select(x => new { category = x.Key, methods = x.Value }),
@@ -492,7 +501,7 @@ File.WriteAllText(jsonPath, JsonSerializer.Serialize(report, options));
 // The compact summary omits the per-method list and keeps the 300 sites that
 // block the most reached methods, so it is small enough to record with the stage.
 var compactCompiler = new { report.compiler.entry, report.compiler.judged, report.compiler.compiles, report.compiler.blockedInOwnBody,
-    report.compiler.blockedInClosure, report.compiler.exportAbiNoVerdict, report.compiler.openGenericNoVerdict, report.compiler.notJudged, report.compiler.methodLevelSuspects,
+    report.compiler.blockedInClosure, report.compiler.exportAbiNoVerdict, report.compiler.openGenericNoVerdict, report.compiler.virtualExportNoVerdict, report.compiler.notJudged, report.compiler.methodLevelSuspects,
     report.compiler.categoriesByOwnBody, report.compiler.categoriesByFirstBlocker, siteCount = sites.Count, sites = sites.Take(300) };
 var compact = new { report.schema, report.entry, report.inputs, report.unresolvedAssemblies, report.excludedFromCompilerPack, report.verdictIdentity,
     report.graph, compiler = compactCompiler, report.features, report.pinvoke };

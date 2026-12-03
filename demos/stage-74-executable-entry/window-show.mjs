@@ -129,6 +129,10 @@ export function createWindowShow(windows) {
             // Stage 520: what a child about to disappear covers, for its parent to repaint.
             const covered = !showing && painter && treeOnScreen(hwnd) ? painter.hiding(hwnd) : null;
             setVisible(hwnd, showing);
+            // Stage 631: an activating show's window already has its update region when WM_ACTIVATE
+            // arrives; the erase follows the activation.
+            const invalidated = showing && activate !== undefined && !!painter && treeOnScreen(hwnd);
+            if (invalidated) painter.invalidateShown(hwnd);
             activate?.();
             if (!windows.hasWindow(hwnd)) return;
             // Stage 520 (Stage 443 documented the frame): the paint happens before
@@ -143,7 +147,7 @@ export function createWindowShow(windows) {
                     attributes.nonClientRenderingPosted = true;
                     threadMessageQueue(windows).post(hwnd, nonClientRenderingChanged, 1, 0);
                 }
-                if (painter) painter.shown(hwnd);
+                if (painter) painter.shown(hwnd, invalidated);
                 else if (!isChild(hwnd)) windows.dispatchWindowMessage(hwnd, 0x0085, 1, 0); // WM_NCPAINT, whole window
                 if (!windows.hasWindow(hwnd)) return;
             } else if (covered) {
@@ -222,7 +226,8 @@ export function createWindowShow(windows) {
     }
 
     // SetWindowPos with SWP_SHOWWINDOW or SWP_HIDEWINDOW and no move, size or z-order change.
-    function setWindowPosVisibility(state, hwnd, flags) {
+    // destroying: DestroyWindow's own hide, which releases the activation afterwards (Stage 633).
+    function setWindowPosVisibility(state, hwnd, flags, destroying = false) {
         if (!windows.hasWindow(hwnd)) {
             state.system = invalidWindow;
             return 0;
@@ -233,7 +238,7 @@ export function createWindowShow(windows) {
             throw diagnostic(`user32!SetWindowPos showing or hiding with flags 0x${flags.toString(16)}`);
         const show = (flags & showFlag) !== 0;
         const wasVisible = (style(hwnd) & visibleStyle) !== 0;
-        if (!show && wasVisible && hideContainsFocusOrActivation(hwnd))
+        if (!show && wasVisible && !destroying && hideContainsFocusOrActivation(hwnd))
             throw diagnostic("user32!SetWindowPos(SWP_HIDEWINDOW) on a window that holds the focus or activation");
         positionChange(state, hwnd, flags, { change: show !== wasVisible, extra: parentChainVisible(hwnd) ? 0 : noRedraw });
         return 1;
@@ -249,7 +254,7 @@ export function createWindowShow(windows) {
     function hideForDestroy(state, hwnd) {
         if (!windows.isWindowVisible(hwnd)) return;
         if (isChild(hwnd)) showWindow(state, hwnd, 0);
-        else setWindowPosVisibility(state, hwnd, hideFlags);
+        else setWindowPosVisibility(state, hwnd, hideFlags, true);
     }
 
     return {

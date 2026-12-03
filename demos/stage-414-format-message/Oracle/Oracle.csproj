@@ -6,4 +6,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../shared/OracleSupport.cs" />
+  </ItemGroup>
 </Project>

@@ -73,7 +73,8 @@ reported `GregorianCalendarHelper::.ctor` IL 0x46 or `RuntimeType.GetMethodBase`
 - **Strict mode** still returns the -2.
 
 **Type.FullName table traps.** The type-name table (`RuntimeTypeNames.Write`, also written after the methods)
-cannot format the FullName of a generic type (decision 0110). That -2 ended trapping builds too, relocated
+could not format the FullName of a generic type (decision 0110; #580 now formats them, so this trap
+remains only for a FullName that still cannot be formatted). That -2 ended trapping builds too, relocated
 to the first FullName read. For example, CoreLib's `ThrowHelper.ThrowObjectDisposedException` IL 0x0C reads
 `instance.GetType().FullName`. In trapping mode each such descriptor gets its own `ref.eq` case that stores its
 trap's ordinal in `\0trapMethod` and runs `unreachable`. `AddNameTrap` records it with method row 0 and site

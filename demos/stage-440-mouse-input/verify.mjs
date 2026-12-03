@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 440 (#329 lane C3, decision 0126): mouse input. Edge replays the Windows x86 oracle
 // (recorded once with hidden windows at -32000: capture, TrackMouseEvent, cursors, coordinates,
@@ -23,45 +22,11 @@ const companions = ["System.Private.CoreLib", "System.Runtime", "System.Runtime.
     .map(name => readFileSync(join(runtime.directory, name + ".dll")));
 
 async function exercise(compilerBytes, images, oracle, instantiateManagedModule, createWindowState, systemCursorHandle) {
-    const { instance: { exports: tool } } = await WebAssembly.instantiate(compilerBytes);
-    const encoder = new TextEncoder();
-    function upload(bytes) {
-        const target = tool.CreateBytes(bytes.length);
-        for (let i = 0; i < bytes.length; i++) tool.SetByte(target, i, bytes[i]);
-        return target;
-    }
-    const packed = new Uint8Array(images.reduce((size, image) => size + 4 + image.length, 0));
-    let offset = 0;
-    for (const image of images) {
-        new DataView(packed.buffer).setUint32(offset, image.length, true);
-        packed.set(image, offset + 4);
-        offset += 4 + image.length;
-    }
-    const bundle = upload(packed), source = upload(images[0]);
-    const row = name => tool.FindRow(source, upload(encoder.encode(name)));
-    function manifest(names) {
-        const parts = names.map(name => {
-            const bytes = encoder.encode(name), record = new Uint8Array(8 + bytes.length);
-            new DataView(record.buffer).setUint32(0, row(name), true);
-            new DataView(record.buffer).setUint32(4, bytes.length, true);
-            record.set(bytes, 8);
-            return record;
-        });
-        const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
-        let at = 0;
-        for (const part of parts) { all.set(part, at); at += part.length; }
-        return upload(all);
-    }
-    const capacity = 1 << 22;
-    const output = tool.CreateBytes(capacity), diagnostic = tool.CreateDiagnostic();
-    const location = () => [0, 1, 2].map(index => tool.ReadDiagnostic(diagnostic, index));
     const names = ["PointX", "PointY", "MouseError", "SetMouseError", "DefaultProcedure", "Capture", "Captured", "Release",
         "ToScreen", "ToClient", "MapPoint", "CursorPosition", "MessagePosition", "Track", "TrackedSize", "TrackedFlags",
         "TrackedWindow", "TrackedHover", "SystemCursor", "ChangeCursor", "CurrentCursor", "Metric", "DoubleClickTime",
         "MouseParameter", "PeekCurrent", "CurrentWindow", "CurrentMessage", "CurrentWParam", "CurrentLParam", "Dispatch"];
-    const count = tool.CompileBundleDetailed(bundle, manifest(names), output, diagnostic);
-    if (count < 1 || count > capacity) throw Error("Fixture compilation " + count + " at " + location());
-    const module = new WebAssembly.Module(Uint8Array.from({ length: count }, (_, i) => tool.ReadByte(output, i)));
+    const { tool, module } = await compileFixtureBundle(compilerBytes, images, names);
     const imports = WebAssembly.Module.imports(module).map(({ module, name }) => module + "/" + name);
     for (const name of ["SetCapture", "TrackMouseEvent", "LoadCursorW", "MapWindowPoints", "GetSystemMetrics"])
         if (!imports.includes("native:USER32.dll/" + name)) throw Error("Expected a typed user32 import for " + name);
@@ -301,17 +266,9 @@ const steps = [
     }, ["get B 2a3 0 0", "B 2a3 0 0"], "text"]
 ];
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
-    const images = [fixture, ...companions];
-    const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
-    await page.route("**/*.dll", route => {
-        const bytes = assets.get(new URL(route.request().url()).pathname);
-        return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
-    });
-    await page.goto(server.url);
+const images = [fixture, ...companions];
+const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
+await withLaunchPage(compilerPath, assets, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, oracle, paths }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -356,7 +313,4 @@ try {
         clr: oracle.clr, edge: browser.version(), operations: oracle.operations.length, steps: steps.length, inputs }, null, 2) + "\n");
     console.log(`Mouse capture, tracking, cursors and coordinates matched ${oracle.operations.length} Windows x86 results, and ` +
         `${steps.length} real pointer sequences produced ${inputs} documented mouse messages, in Edge ${browser.version()}.`);
-} finally {
-    await browser.close();
-    await server.close();
-}
+}, { viewport: { width: 500, height: 400 } });

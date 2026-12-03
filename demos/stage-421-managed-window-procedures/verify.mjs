@@ -24,51 +24,16 @@ const companions = ["System.Private.CoreLib", "System.Runtime", "System.Runtime.
     .map(name => readFileSync(join(runtime.directory, name + ".dll")));
 
 async function exercise(compilerBytes, images, operations, instantiateManagedModule, createWindowState) {
-    const { instance: { exports: tool } } = await WebAssembly.instantiate(compilerBytes);
-    const encoder = new TextEncoder();
-    function upload(bytes) {
-        const target = tool.CreateBytes(bytes.length);
-        for (let i = 0; i < bytes.length; i++) tool.SetByte(target, i, bytes[i]);
-        return target;
-    }
-    const packed = new Uint8Array(images.reduce((size, image) => size + 4 + image.length, 0));
-    let offset = 0;
-    for (const image of images) {
-        new DataView(packed.buffer).setUint32(offset, image.length, true);
-        packed.set(image, offset + 4);
-        offset += 4 + image.length;
-    }
-    const bundle = upload(packed), source = upload(images[0]);
-    const row = name => tool.FindRow(source, upload(encoder.encode(name)));
-    function manifest(names) {
-        const parts = names.map(name => {
-            const bytes = encoder.encode(name), record = new Uint8Array(8 + bytes.length);
-            const view = new DataView(record.buffer);
-            view.setUint32(0, row(name), true);
-            view.setUint32(4, bytes.length, true);
-            record.set(bytes, 8);
-            return record;
-        });
-        const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
-        let at = 0;
-        for (const part of parts) { all.set(part, at); at += part.length; }
-        return upload(all);
-    }
-    const capacity = 1 << 22;
-    const output = tool.CreateBytes(capacity), diagnostic = tool.CreateDiagnostic();
-    const location = () => [0, 1, 2].map(index => tool.ReadDiagnostic(diagnostic, index));
     const names = ["Register", "SamePointer", "DistinctPointer", "NullDelegate", "ClassInfoProcedure", "Create", "Send",
         "Post", "PumpOne", "Subclass", "Unsubclass", "LogCount", "LogField", "ClearLog"];
-    const count = tool.CompileBundleDetailed(bundle, manifest(names), output, diagnostic);
-    if (count < 1 || count > capacity) throw Error("Fixture compilation " + count + " at " + location());
-    const module = new WebAssembly.Module(Uint8Array.from({ length: count }, (_, i) => tool.ReadByte(output, i)));
+    const { tool, module, location, compile, output } = await compileFixtureBundle(compilerBytes, images, names);
     const imports = WebAssembly.Module.imports(module).map(({ module, name }) => module + "/" + name);
     // Without CoreLib's own conversion there is no retain import: the token must come from the lowering.
     const retain = "standardwasm:callbacks/retain:i32(i32,i32,i32,i32)";
     if (!imports.includes(retain)) throw Error("Expected the WNDPROC retain import, got " + imports.join(", "));
     // Located diagnostics: a delegate whose Invoke takes a string, and the untyped Delegate overload.
     const rejected = ["RejectTextDelegate", "RejectUntyped"].map(entry => ({
-        entry, status: tool.CompileBundleDetailed(bundle, manifest([entry]), output, diagnostic), location: location()
+        entry, status: compile([entry]), location: location()
     }));
 
     const windows = createWindowState();
