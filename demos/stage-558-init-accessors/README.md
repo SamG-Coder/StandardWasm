@@ -12,10 +12,10 @@ through a MemberRef on the generic instance. A C# 9 `init` accessor returns
   token. The rest of the signature misaligned, so the identical MethodDef "was not found" (-6, an
   internal status that neither traps nor names a cause). Custom modifiers are now compared pairwise
   by kind, namespace and name (ECMA-335 II.23.2.7), so a modifier type need not be in the bundle.
-- **Calling:** `SignatureTypes.Read` accepted only `modreq(InAttribute)` (a `ref readonly`
-  return) as a return modifier, so every `init` setter was a -2. CoreLib's `IsExternalInit`
-  before `void` is now read as plain `void`. The modifier only stops C# from calling the setter
-  outside initialization, and the CLR runs it as an ordinary setter.
+- **Calling:** `SignatureTypes.Read` accepted only `modreq(InAttribute)` as a return modifier,
+  so every `init` setter was a -2. Decision 0190 (swarm G5's Stage 580, cherry-picked here from
+  #508) reads `modreq(IsExternalInit) void` as plain `void`, with `IsExternalInit` from any
+  assembly.
 
 Cases, an ordinary net10.0 library:
 - **ObjectInitializer:** `new Named { Count = 6, Label = "traps" }` matches the x86 CLR in Edge.
