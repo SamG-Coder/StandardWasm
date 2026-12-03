@@ -10,9 +10,9 @@ import * as host from "../../scripts/native-imports.mjs";
 // Stage 365 (issue #275, decision 0083 step 2): unmanaged pointer parameters and results in typed
 // native imports. The x86 CLR runs the fixture against the real kernel32 and ucrtbase. Node and
 // Edge run the same DLL with scripts/native-imports.mjs as the registry, over the memory the
-// host lends the module, and must return the CLR's values. Byrefs, strings, arrays, delegates,
-// bool/char, by-value structs and pointers to bool, char or a non-reproducible struct layout
-// remain located -2 diagnostics at the import.
+// host lends the module, and must return the CLR's values. A by-value struct crosses as its words
+// (decision 0174). Byrefs, strings, arrays, delegates, bool/char and pointers to bool, char or a
+// non-reproducible struct layout remain located -2 diagnostics at the import.
 const stage = join(root, "demos", "stage-365-native-pointer-arguments");
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler first (see the README).");
@@ -88,10 +88,12 @@ const node = await runCases(files[0], files.slice(1), oracle.cases, host);
 // address in memory 0 imported that memory.
 for (const key of Object.keys(host.windowsPointers))
     assert.ok(node.some(result => result.imports?.includes(key)), key + " was not imported");
-assert.ok(node.filter(result => result.value !== undefined && result.name !== "NullPointers").every(result => result.memory));
+// NullPointers passes only nulls and StructByValue only words (decision 0174): neither builds an address.
+assert.ok(node.filter(result => result.value !== undefined && result.name !== "NullPointers" && result.name !== "StructByValue")
+    .every(result => result.memory));
 const diagnostics = node.filter(result => result.status !== undefined).map(result => result.name);
 assert.deepEqual(diagnostics, ["ByReference", "ReadOnlyReference", "ByteArray", "AnsiString", "DelegateArgument",
-    "BooleanArgument", "CharacterArgument", "StructByValue", "BooleanPointer", "PackedPointer",
+    "BooleanArgument", "CharacterArgument", "BooleanPointer", "PackedPointer",
     "AutoLayoutPointer"]);
 // Dereferencing entries refuse null and addresses past the memory instead of reading host data.
 {

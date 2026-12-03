@@ -80,6 +80,19 @@ export function createOleRegistry({ apartment = "sta" } = {}) {
             throw new Error("StandardWasm: oleaut32 LoadRegTypeLib of library " + guidText(state, library) + " " + major + "." + minor +
                 " is not modelled.");
         },
+        // Decision 0174 (Stage 515): CY arrives by value as two words, low then high (x86 stack order).
+        // VarR8FromCy(CY cyIn, double* pdblOut) divides the scaled 64-bit integer by 10,000.
+        "oleaut32!VarR8FromCy": (state, low, high, result) => {
+            const value = Number(BigInt.asIntN(64, BigInt(high >>> 0) << 32n | BigInt(low >>> 0))) / 10000;
+            new DataView(nativeBytes(state, result, 8).buffer).setFloat64(result >>> 0, value, true);
+            return sOk;
+        },
+        // VarCyCmp(CY cyLeft, CY cyRight): VARCMP_LT 0, VARCMP_EQ 1 or VARCMP_GT 2, comparing signed values.
+        "oleaut32!VarCyCmp": (state, leftLow, leftHigh, rightLow, rightHigh) => {
+            const left = BigInt.asIntN(64, BigInt(leftHigh >>> 0) << 32n | BigInt(leftLow >>> 0));
+            const right = BigInt.asIntN(64, BigInt(rightHigh >>> 0) << 32n | BigInt(rightLow >>> 0));
+            return left < right ? 0 : left === right ? 1 : 2;
+        },
         // Decision 0142 (Stage 416): PropVariantClear(PROPVARIANT*). A null pointer is S_OK. A value type
         // zeroes all 16 bytes; a type Windows doesn't know is STG_E_INVALIDPARAMETER, also zeroed.
         "ole32!PropVariantClear": (state, variant) => {

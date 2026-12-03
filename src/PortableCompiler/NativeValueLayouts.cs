@@ -230,6 +230,10 @@ namespace PortableCompiler
                 if (offset + size > reach) reach = offset + size;
                 if (fieldAlign > align) align = fieldAlign;
             }
+            // Decision 0174: without a declared Size the CLR rounds the field reach up to an alignment
+            // of at most 8. A reach that is already a multiple of 8 is that size under any rounding
+            // (CsWin32's VARIANT union: 16). Any other undeclared extent stays diagnosed.
+            if (extent == 0 && reach > 0 && reach % 8 == 0) extent = reach;
             if (extent == 0 || extent < reach || extent % align != 0) return -2;
             if (target == DisjointQuery)
             {
@@ -275,6 +279,44 @@ namespace PortableCompiler
             element == 0x0a || element == 0x0b || element == 0x0d ? 8 :  // i8, u8, r8
             element == 0x18 || element == 0x19 || element == 0x0f ? 4 :  // I, U, pointer (wasm32)
             -1;
+
+        // Decision 0174: 1 when the CLR copies a by-value `type` to native code unchanged, 0 when it
+        // marshals it, or a negative diagnostic. A bool field becomes a 4-byte BOOL and a char field an
+        // ANSI byte there, so any such field, at any depth, makes the native bytes differ from Measure's.
+        internal static int IsCopiedUnchanged(BundleImages bundle, int owner, int type, int depth = 0)
+        {
+            if (depth > MaxDepth) return -2;
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (image == null || CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            var shape = new int[6];
+            if (ObjectLayouts.ReadShape(image, heaps, layout, type, shape, true) < 0) return -1;
+            var field = new int[3];
+            var cursor = new int[1];
+            int limit = heaps[0] + heaps[1];
+            for (int row = shape[1]; row < shape[1] + shape[2]; row++)
+            {
+                AssemblyReferences.ReadField(image, layout, shape[0], row, field);
+                if ((field[0] & 0x10) != 0) continue; // static
+                if (field[2] <= 0 || field[2] >= heaps[1]) return -1;
+                int length = CompressedUnsigned(image, heaps[0] + field[2], limit, cursor);
+                int at = cursor[0];
+                if (length < 2 || image[at] != 0x06) return -1;
+                int position = SkipCustomModifiers(image, at + 1, at + length, cursor);
+                if (position < 0) return -1;
+                int element = image[position];
+                if (element == 0x02 || element == 0x03) return 0;
+                if (element != 0x11) continue;
+                int coded = CompressedUnsigned(image, position + 1, at + length, cursor);
+                var identity = new int[2];
+                int status = AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, coded, identity);
+                if (status < 0) return status;
+                status = IsCopiedUnchanged(bundle, identity[0], identity[1], depth + 1);
+                if (status <= 0) return status;
+            }
+            return 1;
+        }
 
         private static int TypeDefinition(int[] layout, int[] counts, int type, int rowWidth) =>
             layout[0] - counts[4] * (2 + layout[2] + layout[3]) - (counts[2] - type + 1) * rowWidth;

@@ -22,18 +22,20 @@ memory through `state.memory` with the same C semantics. The kernels cover:
   local, and between two struct locals. It checks the returned destination, a `byte**` copy of a
   pointer, and `memcpy(null, null, 0)` returning null.
 
-All 23 values must match the CLR's in both engines. They include `wcslen(char*)`: since #206 a
+All 24 values must match the CLR's in both engines. They include `wcslen(char*)`: since #206 a
 `char*` crosses as the address of UTF-16 units, and `windowsPointers` implements `ucrtbase!wcslen`.
 
-Eleven signatures stay a located -2 at the import's MethodDef:
+Ten signatures stay a located -2 at the import's MethodDef:
 
 - `ref`/`out` and `in` byrefs
 - `byte[]`, `string` and a delegate
-- by-value `bool`, `char` and struct
+- by-value `bool` and `char`
 - `bool*`
 - pointers to a `Pack = 1` struct and to an auto-layout struct
 
-The CLR runs each of these kernels too, so the fixture is ordinary code on both sides.
+The CLR runs each of these kernels too, so the fixture is ordinary code on both sides. Since
+[decision 0174](../../docs/decisions/0174-by-value-native-structs.md) a by-value blittable struct
+(`StructByValue`) crosses as the words of its x86 bytes, so cdecl `abs` reads its first field on both sides.
 
 Address creation is unchanged. The pointers come from `&` of native-frame locals, `fixed` strings,
 fixed-size buffers addressed through a pointer, and `stackalloc`. Pinned managed arrays, direct

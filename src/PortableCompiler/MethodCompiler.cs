@@ -133,7 +133,8 @@ namespace PortableCompiler
         private static int LinkNativeThunk(BundleImages bundle, NativeImportTable natives, int nativeBase, int current,
             int owner, int source, int kind, byte[] module, byte[] name, byte[] types, int[] shape, int description,
             int[] records, int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities,
-            int[] offsets, int[] signatures, int[] objects, int functions, byte[] literals, int[] literalSize)
+            int[] offsets, int[] signatures, int[] objects, int functions, byte[] literals, int[] literalSize,
+            NativeAggregatePlans nativePlans)
         {
             int moduleLength = description & 0xffff, nameLength = description >> 16;
             if (shape[0] != arities[current]) return -1;
@@ -150,7 +151,29 @@ namespace PortableCompiler
                 shape[1] = NativeValueWord(objects, signatures[offsets[current]]);
                 if (shape[1] < 0) return -2;
             }
-            int entry = natives.Add(owner, source, module, moduleLength, name, nameLength, types, shape[0], shape[1]);
+            // Decision 0174: a copied by-value struct crosses as the i32 words of its native bytes, so
+            // the import's parameter list is longer than the method's. BranchWasm's CallNative finds
+            // each word view by type when it emits the arguments.
+            int importArity = 0;
+            for (int i = 0; i < shape[0]; i++)
+            {
+                if (types[i] != NativeThunks.ValueWords) { importArity++; continue; }
+                int plan = NativeValueWords.Plan(bundle, objects, signatures[offsets[current] + 1 + i], nativePlans);
+                if (plan < 0) return plan == -1 ? -1 : -2;
+                importArity += NativeValueWords.Count(nativePlans.Plans, plan);
+            }
+            byte[] importTypes = types;
+            if (importArity != shape[0])
+            {
+                importTypes = new byte[importArity];
+                for (int i = 0, at = 0; i < shape[0]; i++)
+                {
+                    int words = types[i] != NativeThunks.ValueWords ? 1 : NativeValueWords.Count(nativePlans.Plans,
+                        NativeValueWords.Find(nativePlans.Plans, signatures[offsets[current] + 1 + i]));
+                    for (int k = 0; k < words; k++) importTypes[at++] = types[i] != NativeThunks.ValueWords ? types[i] : (byte)0x7f;
+                }
+            }
+            int entry = natives.Add(owner, source, module, moduleLength, name, nameLength, importTypes, importArity, shape[1]);
             int present = natives.Helper(NativeImportTable.PresentHelper);
             int library = natives.Helper(NativeImportTable.LibraryHelper);
             int clear = -1, save = -1;
@@ -879,7 +902,8 @@ namespace PortableCompiler
                     {
                         functions = LinkNativeThunk(bundle, natives, nativeBase, current, owner, source, nativeKind,
                             nativeModule, nativeName, nativeTypes, nativeShape, nativeDescription, records, owners, rows,
-                            contexts, bases, indices, arities, offsets, signatures, objects, functions, literals, literalSize);
+                            contexts, bases, indices, arities, offsets, signatures, objects, functions, literals, literalSize,
+                            nativePlans);
                         if (functions < 0) return functions;
                     }
                     else if (delegateRetain >= 0)
@@ -1509,6 +1533,19 @@ namespace PortableCompiler
                             long bytes = 128L + 768L * NativeAggregates.Size(nativePlans.Plans, -frameCells[operation]);
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
+                        }
+                        if (kind == BranchIl.CallNative && depths[pc] != 0)
+                        {
+                            // Decision 0174: each word ORs in its leaves; a leaf reloads its nesting path
+                            // (at most 16 levels), and an 8-byte leaf is emitted for two words.
+                            for (int i = 0; i < arities[operation]; i++)
+                            {
+                                int view = NativeValueWords.Find(nativePlans.Plans, signatures[offsets[operation] + 1 + i]);
+                                if (view < 0) continue;
+                                int bytes = 64 + 512 * NativeAggregates.Size(nativePlans.Plans, view);
+                                if (capacity > int.MaxValue - bytes) return -3;
+                                capacity += bytes;
+                            }
                         }
                         if (kind == BranchIl.CopyBlockUnaligned && depths[pc] != 0) linearMemory = true;
                         if ((kind == BranchIl.LoadIndirect || kind == BranchIl.StoreIndirect) && depths[pc] != 0)

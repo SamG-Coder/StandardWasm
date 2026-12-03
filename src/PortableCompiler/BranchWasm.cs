@@ -838,7 +838,14 @@ namespace PortableCompiler
                     {
                         int source = states[state + first + i], target = signatures[shape + 1 + i];
                         int spill = Spill(spills, maximum, spillFlags, source, first + i);
-                        if (IsNativeWordValue(objects, target))
+                        int wordView = IsNativeWordValue(objects, target) ? NativeValueWords.Find(nativePlans, target) : -1;
+                        if (wordView >= 0)
+                        {
+                            // Decision 0174: a copied struct crosses as the words of its native bytes.
+                            used = NativeValueWords.Emit(code, used, nativePlans, objects, wordView, spill, spills,
+                                maximum, spillFlags, first + i);
+                        }
+                        else if (IsNativeWordValue(objects, target))
                         {
                             // Decision 0107: a one-word wrapper crosses as its field. A null
                             // representation is the default value, whose field is zero.

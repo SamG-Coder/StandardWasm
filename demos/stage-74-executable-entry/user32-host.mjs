@@ -8,6 +8,7 @@ import { createSystemMenuRegistry, systemMenuState } from "./system-menu.mjs";
 import { createWindowRelations } from "./window-relations.mjs";
 import { createWindowText } from "./window-text.mjs";
 import { createActivationRegistry, defaultActivationMessage } from "./window-activation.mjs";
+import { nativeBytes } from "../../scripts/native-imports.mjs";
 import { createSystemMetricsRegistry } from "./system-metrics.mjs";
 import { createCursorRegistry } from "./window-cursor.mjs";
 import { createWindowGeometry } from "./window-geometry.mjs";
@@ -151,6 +152,13 @@ export function createUser32Registry(windows) {
         // current thread; another thread ID returns NULL without an error.
         "user32!GetKeyboardLayout": (_state, thread) =>
             (thread >>> 0) === 0 || (thread >>> 0) === (windows.getCurrentThreadId() >>> 0) ? usKeyboardLayout : 0,
+        // Decision 0174 (Stage 515): PtInRect(const RECT* lprc, POINT pt). The POINT arrives by value as two
+        // words. Windows includes the left and top edges and excludes the right and bottom ones.
+        "user32!PtInRect": (state, rect, x, y) => {
+            const view = new DataView(nativeBytes(state, rect, 16).buffer, rect >>> 0, 16);
+            const [left, top, right, bottom] = [0, 4, 8, 12].map(at => view.getInt32(at, true));
+            return x >= left && x < right && y >= top && y < bottom ? 1 : 0;
+        },
         // Stage 446: WaitMessage, MsgWaitForMultipleObjectsEx and GetQueueStatus.
         ...createMessageWaitRegistry(windows),
         // Stage 447: the thread's caret.
