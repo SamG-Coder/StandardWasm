@@ -331,7 +331,7 @@ namespace TypeInitializerFixture
             catch (TypeInitializationException) { return 3; }
         }
 
-        // Root hash codes still require an object-identity implementation.
+        // Root hash codes use the host identity table (decision 0162).
         public static int RootHashCode() => Fresh().GetHashCode() == 0 ? 0 : 1;
 
         public static int RootToString() => Fresh().ToString().Length;

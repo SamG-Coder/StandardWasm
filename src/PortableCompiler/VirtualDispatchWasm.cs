@@ -60,6 +60,22 @@ namespace PortableCompiler
             return used;
         }
 
+        // A Type descriptor at a root Equals or GetHashCode site tail-calls the root Object body, whose
+        // receiver is the untyped Object reference, so no cast is needed (#453).
+        internal static int DescriptorRootArm(byte[] code, int used, RuntimeReflectionPlan reflection, int target, int arity)
+        {
+            used = BranchWasm.Local(code, used, 0x20, 0);
+            code[used++] = 0xfb;
+            code[used++] = 20; // ref.test for the linker-owned Type descriptor heap
+            used = WasmIndexFixups.Write(code, used, 0, reflection.HeapFixups);
+            code[used++] = 0x04;
+            code[used++] = 0x40;
+            used = BranchWasm.Local(code, used, 0x20, 0);
+            used = TailCall(code, used, target, arity);
+            code[used++] = 0x0b;
+            return used;
+        }
+
         internal static int BoxArm(byte[] code, int used, int boxLayout, int element, int valueLayout, int target, int arity)
         {
             used = PrimitiveBoxing.TestType(code, used, 0, boxLayout);

@@ -688,6 +688,9 @@ namespace PortableCompiler
                     if (!Match(stack, depth - i, String)) return -1;
                 return Push(stack, allocated, depth - extra, String);
             }
+            if (kind == JoinStringSpans)
+                return (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan)) &&
+                    Match(stack, depth, ReferenceSpan(String)) ? Push(stack, allocated, depth - 2, String) : -2;
             if (kind == JoinStringArray)
             {
                 int vector = PeLibrary.ObjectLayouts.FindArray(objects, String);

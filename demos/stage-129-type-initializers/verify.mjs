@@ -5,6 +5,7 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { createMonitorHost } from "../stage-74-executable-entry/resource-host.mjs";
+import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 
 // Stage 129 (decision 0057): run reachable type initializers with CLI trigger semantics,
 // and allocate plain System.Object instances. The bundle carries the supported 32-bit
@@ -24,7 +25,7 @@ const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
 assert.equal(oracle.process, "X86");
 const files = [compiler, ...oracle.files].map(path => readFileSync(path));
 
-async function runCases(compiler, images, cases, monitorHost) {
+async function runCases(compiler, images, cases, monitorHost, runtimeHashHost) {
     const { instance: { exports: build } } = await WebAssembly.instantiate(compiler);
     const capacity = 1 << 21;
     const output = build.CreateBytes(capacity);
@@ -102,12 +103,25 @@ async function runCases(compiler, images, cases, monitorHost) {
         if (status < 1 || status > capacity) throw Error(test.name + " returned " + status + " at " + diagnostic);
         const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
         const module = await WebAssembly.compile(code);
-        const imports = WebAssembly.Module.imports(module);
+        // Decisions 0162/0163: root hash codes come from the host (identity table, Marvin seed).
+        // String.GetHashCode's arm also lends memory 0 to CoreLib (decision 0060).
+        const hashImports = new Set(["identityHash", "stringHashSeed"]);
+        const all = WebAssembly.Module.imports(module);
+        const lent = item => item.module === "standardwasm:resources" && item.name === "memory" && item.kind === "memory";
+        const imports = all.filter(item => !lent(item) &&
+            !(item.module === "standardwasm:runtime" && hashImports.has(item.name) && item.kind === "function"));
+        const hashes = all.length - imports.length;
+        if (hashes !== 0 && test.name !== "RootHashCode")
+            throw Error(test.name + " has unexpected runtime hash imports " + JSON.stringify(all));
         const expectedImport = test.name === "Locked" || test.name === "RuntimeTypeLock" ? 1 : 0;
         if (imports.length !== expectedImport || imports.some(item =>
             item.module !== "standardwasm:threading" || item.name !== "changeMonitorDepth" || item.kind !== "function"))
-            throw Error(test.name + " has unexpected runtime imports");
-        const instance = await WebAssembly.instantiate(module, expectedImport ? { "standardwasm:threading": monitorHost() } : {});
+            throw Error(test.name + " has unexpected runtime imports " + JSON.stringify(all));
+        const runtimeImports = {};
+        if (expectedImport) runtimeImports["standardwasm:threading"] = monitorHost();
+        if (all.some(item => item.module === "standardwasm:runtime")) runtimeImports["standardwasm:runtime"] = runtimeHashHost();
+        if (all.some(lent)) runtimeImports["standardwasm:resources"] = { memory: new WebAssembly.Memory({ initial: 1 }) };
+        const instance = await WebAssembly.instantiate(module, runtimeImports);
 
         if (test.sequence) {
             // Same instance throughout: a failed initializer raises the same TypeInitializationException
@@ -156,7 +170,7 @@ async function runCases(compiler, images, cases, monitorHost) {
     return results;
 }
 
-const node = await runCases(files[0], files.slice(1), oracle.cases, createMonitorHost);
+const node = await runCases(files[0], files.slice(1), oracle.cases, createMonitorHost, createRuntimeHashHost);
 const browser = await chromium.launch({ channel: "msedge" });
 try {
     const page = await browser.newPage();
@@ -166,11 +180,13 @@ try {
         return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
     });
     await page.goto("http://127.0.0.1/");
-    const edge = await page.evaluate(async ({ count, cases, source, monitorSource }) => {
+    const edge = await page.evaluate(async ({ count, cases, source, monitorSource, hashSource }) => {
         const [compiler, ...images] = await Promise.all(Array.from({ length: count }, async (_, i) =>
             (await fetch("/" + i)).arrayBuffer()));
-        return (0, eval)("(" + source + ")")(compiler, images, cases, (0, eval)("(" + monitorSource + ")"));
-    }, { count: files.length, cases: oracle.cases, source: runCases.toString(), monitorSource: createMonitorHost.toString() });
+        return (0, eval)("(" + source + ")")(compiler, images, cases, (0, eval)("(" + monitorSource + ")"),
+            (0, eval)("(" + hashSource + ")"));
+    }, { count: files.length, cases: oracle.cases, source: runCases.toString(), monitorSource: createMonitorHost.toString(),
+        hashSource: createRuntimeHashHost.toString() });
     assert.deepEqual(edge, node);
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
         runtime: oracle.runtime, clrProcess: oracle.process, node: process.version, edge: browser.version(), results: node
