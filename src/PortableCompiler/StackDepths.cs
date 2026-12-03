@@ -754,6 +754,9 @@ namespace PortableCompiler
             if (kind == CopyCharacterSpan)
                 return Match(stack, depth, extra == WritableInt32Span ? WritableInt32Span : WritableCharacterSpan) &&
                     Match(stack, depth - 1, extra) ? depth - 2 : -2;
+            if (kind == TryCopyCharacterSpan)
+                return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra)
+                    ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == CompareCharacterSpans)
                 return depth >= 2 && (Match(stack, depth, CharacterSpan) || Match(stack, depth, WritableCharacterSpan)) &&
                     (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan))

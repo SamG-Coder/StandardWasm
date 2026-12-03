@@ -319,18 +319,19 @@ namespace PortableCompiler
                 // #273: IndexOfAnyInRange(span, low, high), as TextInfo.ToLowerAsciiInvariant searches for 'A'..'Z'.
                 MatchesAscii(image, heaps, (uint)name, "IndexOfAnyInRange") ? CharacterSpanSearchWasm.InRange << 8 | 3 : 0;
 
+        // tryCopy (Stage 621): bool TryCopyTo(Span<T>) instead of void CopyTo(Span<T>).
         internal static bool IsCharacterCopyTo(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
-            int owner, int member, int context, int[] methodArguments, int sourceType, int[] objects)
+            int owner, int member, int context, int[] methodArguments, int sourceType, int[] objects, bool tryCopy = false)
         {
             var reference = new int[AssemblyReferences.SymbolWidth];
             if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0 ||
-                !MatchesAscii(image, heaps, (uint)reference[4], "CopyTo")) return false;
+                !MatchesAscii(image, heaps, (uint)reference[4], tryCopy ? "TryCopyTo" : "CopyTo")) return false;
             int parent = reference[AssemblyReferences.GenericParent];
             if (parent == 0 || ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps, owner,
                 parent, objects, context, methodArguments) != sourceType) return false;
             var cursor = new int[1];
             int end = SignatureReader.ReadInstance(image, heaps, reference[5], 1, cursor);
-            return end >= 0 && SignatureReader.TakeElement(image, cursor, end, SignatureReader.Void) &&
+            return end >= 0 && SignatureReader.TakeElement(image, cursor, end, tryCopy ? SignatureReader.Boolean : SignatureReader.Void) &&
                 OpenSpan(image, layout, heaps, cursor[0], end, cursor, true) == end;
         }
 
