@@ -28,6 +28,7 @@ self.addEventListener("message", async ({ data }) => {
         self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection,
             { displayCapabilities, onWinEvent, present, traps, prebuilt }) });
     } catch (error) {
-        self.postMessage({ error: error.message });
+        // A thrown non-Error (a WebAssembly.Exception) has no message; always send text.
+        self.postMessage({ error: error?.message || String(error) });
     }
 });
