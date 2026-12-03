@@ -79,9 +79,9 @@ namespace PortableCompiler
             type >= ValueSpanBase + ObjectLayouts.FirstClass && type < ValueSpanBase + ObjectLayouts.FirstClass + ObjectLayouts.MaxClasses;
 
         // Decision 0213: ReadOnlySpan<string> (MemoryExtensions.Split's separators) keeps its element type
-        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 21504) and
-        // below reference locations. The owner is string[]'s vector, so element reads give strings.
-        private const int ReferenceSpanBase = 24576;
+        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 29696, decision 0214)
+        // and below reference locations. The owner is string[]'s vector, so element reads give strings.
+        private const int ReferenceSpanBase = 29696;
         internal static int ReferenceSpan(int element) => ReferenceSpanBase + element;
         internal static bool IsReferenceSpan(int type) => type == ReferenceSpanBase + String;
 
