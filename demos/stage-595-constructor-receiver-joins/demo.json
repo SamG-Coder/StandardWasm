@@ -1,0 +1,8 @@
+{
+  "runner": "demos/stage-595-constructor-receiver-joins/verify.mjs",
+  "index": {
+    "title": "Constructor receivers after a join",
+    "command": "npm run demo -- stage-595-constructor-receiver-joins",
+    "expected": "A struct constructor's `this` used by a call after a branch join (WinForms' CsWin32 `HandleRef<T>`) is a located unsupported -2 instead of a malformed -1; a straight-line constructor matches the x86 CLR in Edge"
+  }
+}

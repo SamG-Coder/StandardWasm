@@ -14,9 +14,9 @@ The comparison covers:
 - **Fixed-buffer sizeof.** The x86 CLR and Wasm agree on size, scalar field addresses and writes, and a fixed-buffer element read through a native pointer (decision 0095). The direct indexing case on a managed local retains its located diagnostic.
 
 The browser also checks:
-- Null-HWND desktop invalidation and validation, and visible children or parents with children, return `ERROR_NOT_SUPPORTED`.
+- Null-HWND desktop invalidation and validation return `ERROR_NOT_SUPPORTED`. Visible children and parents with children are invalidated as Stage 520 recorded ([decision 0166](../../docs/decisions/0166-child-window-painting.md)).
 - Out-of-memory `PAINTSTRUCT` and `RECT` pointers return `ERROR_NOACCESS`.
 - Launches are isolated from each other.
 - An `int*` passed where a `PAINTSTRUCT*` is expected is a located diagnostic.
 
-ShowWindow, visible child windows and `WS_CLIPCHILDREN`, DispatchMessageW, RedrawWindow on shown windows, and HRGN APIs are separate work. Paint order after activation needs z-order tracking and throws a diagnostic when it would matter.
+ShowWindow, DispatchMessageW, RedrawWindow on shown windows, and HRGN APIs are separate work. Paint order after activation needs z-order tracking and throws a diagnostic when it would matter.

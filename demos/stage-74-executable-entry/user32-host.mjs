@@ -131,6 +131,7 @@ export function createUser32Registry(windows) {
     const setError = state => error => { state.system = error; };
     const mouse = mouseState(windows);
     const show = createWindowShow(windows);
+    geometry.useHideForDestroy(show.hideForDestroy);
     const frame = createWindowFrame(windows);
     // Stage 445: the move/size loop positions windows through the geometry host's SetWindowPos.
     mouse.useSetWindowPosition((hwnd, x, y, width, height, flags) =>

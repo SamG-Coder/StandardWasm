@@ -129,7 +129,7 @@ export function createWin32Host(memory, executablePath, assets = [], windows = c
         // Each win32 host binds its own procedures (its windows and memory) under its own name.
         const libraryName = "standardwasm-system-classes-" + nextSystemClassLibrary++ + ".dll";
         systemClasses = createSystemClasses({ memory, windows, mouse: mouseState(windows),
-            defWindowProc: createDefaultWindowProcedure(memory, windows) });
+            defWindowProc: createDefaultWindowProcedure(memory, windows), windowPaint: () => paint.imports });
         dynamicLibraries.registerLibrary(libraryName, new Map(systemClasses.map(({ name, procedure }) =>
             [name + "WindowProcedure", { signature: windowProcedureSignature, invoke: procedure }])), true);
         const library = dynamicLibraries.getModuleHandle(libraryName);

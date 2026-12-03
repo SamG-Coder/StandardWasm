@@ -145,7 +145,7 @@ namespace PortableCompiler
                         operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
                         operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
-                            PeLibrary.ObjectLayouts.IsDescriptorReference(objects, stack[depth - 1]) ||
+                            MethodCompiler.TypeClassDescriptor(objects, stack[depth - 1], operation) ||
                             operation == RuntimeTypeCode && stack[depth - 1] == NullValue))
                         next = Push(stack, allocated, depth - 1,
                             operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
@@ -309,12 +309,19 @@ namespace PortableCompiler
                 int parameter = types[offset + 1 + i];
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
-                        ArrayAsReference(argument, parameter, objects) ? -2 : -1;
+                        ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
+
+        // #401: a value-type constructor's own receiver (`ldarg.0`, ConstructorAddress) passed to an
+        // instance method of its type after a branch join, as WinForms' CsWin32 HandleRef<T>::.ctor does
+        // (`Handle = obj is null ? default : obj.Handle`). ValueOperands.LowerReceiver binds the receiver
+        // only to a straight-line consumer, so this valid IL is unsupported, not malformed.
+        private static bool ConstructorReceiver(int argument, int parameter) =>
+            argument == ConstructorAddress && IsValueLocation(parameter);
 
         // #401: an array passed where System.Array or an interface it implements is expected, as in
         // Array.ConstrainedCopy(uint[], ...), ICollection.CopyTo(object[], int) or WinForms'
@@ -486,6 +493,8 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - 2, ElementLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
+            if (kind == SpanClear)
+                return SpanClearWasm.Supports(extra) && Match(stack, depth, extra) ? depth - 1 : -2;
             if (kind == ArrayClear)
             {
                 int start = depth - operand;

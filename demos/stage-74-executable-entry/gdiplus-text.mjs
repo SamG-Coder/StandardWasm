@@ -1,0 +1,206 @@
+// GDI+ text layout for the browser host (lane D of #329, decision 0205): string formats and
+// GdipMeasureString, as a gdiplus-host.mjs extension
+// (createGdiplusHost({ extensions: [createGdiplusFonts, createGdiplusText] })).
+//
+// It sits on lane D2's font model (decision 0149): fontOf gives a font's face (a face of
+// gdiplus-font-families.json), size, unit and style, and fontEmPixels its em size through a
+// Graphics. Advance widths come from gdiplus-advances.json (tools/GdiPlusAdvances), in design
+// units per face and style.
+//
+// Measured on Windows 11 x86 (tools/GdiPlusAdvances checks the width rules per character, Stage
+// 525 compares whole strings). GDI+ measures in float32, and the same at every TextRenderingHint:
+// - GenericTypographic (and its clones): width = float32(float32(advances x em) / emHeight), the
+//   design advances summed with no kerning; height = the same over the cell (ascent + descent).
+// - Any other format: each advance first becomes round(advance x 1.03) ("tracking"), the width
+//   gains pad = float32(em x float32(1/6)) on each side, added one at a time, and the height gains
+//   float32(em / 8). The typographic layout is an internal property of the generic object: a
+//   format created with GenericTypographic's flags still measures with padding.
+// - Trailing spaces count only with StringFormatFlagsMeasureTrailingSpaces; without it, each one's
+//   width is subtracted in turn from the whole line's.
+// Anything the host does not model is a named error: line breaks, tabs, wrapping or clipping by
+// the layout rectangle, hotkey prefixes, right-to-left or vertical text, characters outside the
+// capture or without a glyph in the face (GDI+ falls back to another font there), world
+// transforms and physical page units. DrawString is a named error: GDI+'s grid-fitted glyph
+// placement differs from GDI's hinted advances (decision 0205), so it is not modelled yet.
+
+import advances from "./gdiplus-advances.json" with { type: "json" };
+
+const F = Math.fround;
+const UnitDisplay = 1, UnitPixel = 2;
+const FlagsDirectionRightToLeft = 0x1, FlagsDirectionVertical = 0x2, FlagsMeasureTrailingSpaces = 0x800;
+const TrimmingCharacter = 1;
+const sixth = F(1 / 6);
+
+// code point -> index into a face's advance table.
+const indexOf = new Map();
+{
+    let index = 0;
+    for (const [first, last] of advances.ranges)
+        for (let code = first; code <= last; code++) indexOf.set(code, index++);
+}
+const tables = new Map();   // "face/style" -> Uint16Array of design advances
+function advanceTable(face, style) {
+    const key = face + "/" + style;
+    let table = tables.get(key);
+    if (!table) {
+        const encoded = advances.faces[face]?.[style];
+        if (!encoded) return undefined;
+        const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+        table = new Uint16Array(bytes.buffer, 0, bytes.length / 2);
+        tables.set(key, table);
+    }
+    return table;
+}
+
+export function createGdiplusText(context) {
+    const { entry, withGraphics, objectOf, mint, release, view, writeInt, writeFloat, readFloats,
+        status: { Ok, InvalidParameter } } = context;
+    const fail = (name, problem) => Error("StandardWasm gdiplus!" + name + ": " + problem);
+    const formatOf = handle => objectOf(handle, "stringformat");
+    const newFormat = (flags, typographic) => ({ kind: "stringformat", flags, align: 0, lineAlign: 0,
+        trimming: typographic ? 0 : TrimmingCharacter, hotkeyPrefix: 0, typographic });
+    // GDI+'s generic formats are shared objects that deleting leaves alive.
+    let genericDefault = 0, genericTypographic = 0;
+
+    const readText = (state, name, address, length) => {
+        const data = view(state, name, address, 2);
+        const memory = new DataView(data.buffer);
+        let text = "";
+        for (let i = 0; length < 0 || i < length; i++) {
+            const unit = memory.getUint16((address >>> 0) + 2 * i, true);
+            if (length < 0 && unit === 0) break;
+            text += String.fromCharCode(unit);
+        }
+        return text;
+    };
+
+    // The measured line: width and height in world units (= device pixels: the host measures only
+    // through Display or Pixel pages without a world transform).
+    function measureLine(name, graphics, font, text, format) {
+        if (graphics.pageUnit !== UnitDisplay && graphics.pageUnit !== UnitPixel)
+            throw fail(name, "text in page unit " + graphics.pageUnit + " is not implemented (only Display and Pixel)");
+        const [m11, m12, m21, m22, dx, dy] = graphics.world;
+        if (m11 !== 1 || m12 !== 0 || m21 !== 0 || m22 !== 1 || dx !== 0 || dy !== 0)
+            throw fail(name, "text under a world transform is not implemented");
+        if (format.flags & (FlagsDirectionRightToLeft | FlagsDirectionVertical))
+            throw fail(name, "right-to-left and vertical text are not implemented");
+        if (format.hotkeyPrefix !== 0 && text.includes("&"))
+            throw fail(name, "hotkey prefixes are not implemented");
+        const style = font.style & 3;
+        const metrics = context.fontFamilies[font.face].styles[style];
+        const table = advanceTable(font.face, style);
+        if (!metrics || !table) throw fail(name, font.face + " style " + style + " is not in gdiplus-advances.json");
+        const em = context.fontEmPixels(font, graphics);
+        // Units per character: design advances, tracked outside the typographic layout.
+        const unitsOf = character => {
+            const code = character.codePointAt(0);
+            if (code === 0x0a || code === 0x0d) throw fail(name, "line breaks are not implemented");
+            if (code === 0x09) throw fail(name, "tabs are not implemented");
+            const index = indexOf.get(code);
+            const advance = index === undefined ? 0xffff : table[index];
+            if (advance === 0xfffe) throw fail(name, "U+" + code.toString(16).toUpperCase().padStart(4, "0") + " is laid out specially by GDI+ and not implemented");
+            if (advance === 0xffff)
+                throw fail(name, "U+" + code.toString(16).toUpperCase().padStart(4, "0") + " has no glyph in " + font.face + " in gdiplus-advances.json (GDI+ would fall back to another font)");
+            return format.typographic ? advance : Math.round(advance * 1.03);
+        };
+        const scaled = units => F(F(units * em) / metrics.emHeight);
+        const characters = [...text];
+        let width = scaled(characters.reduce((sum, character) => sum + unitsOf(character), 0));
+        // Without MeasureTrailingSpaces GDI+ measures the whole line, then takes off each trailing
+        // space's width in turn, from the end (float32 at each step: not the width of the trimmed text).
+        if (!(format.flags & FlagsMeasureTrailingSpaces))
+            for (let i = characters.length - 1; i >= 0 && characters[i] === " "; i--) width = F(width - scaled(unitsOf(" ")));
+        // The line's height is the cell (ascent + descent), not the line spacing: they differ for
+        // faces with a line gap, such as Arial.
+        let height = scaled(metrics.cellAscent + metrics.cellDescent);
+        if (!format.typographic) {
+            const pad = F(em * sixth);
+            width = F(F(width + pad) + pad);
+            height = F(height + F(em / 8));
+        }
+        return { width, height };
+    }
+
+    // Offset of a box of `size` within a layout extent: near, center or far; an extent of 0 is a
+    // point the box aligns to.
+    const aligned = (origin, extent, size, alignment) =>
+        alignment === 0 ? origin : alignment === 1 ? F(origin + F(F(extent - size) / 2)) : F(origin + F(extent - size));
+
+    return {
+        GdipCreateStringFormat: entry("GdipCreateStringFormat", (state, flags, language, out) => {
+            if ((out >>> 0) === 0) return InvalidParameter;
+            context.writeUint(state, "GdipCreateStringFormat", out, mint(newFormat(flags | 0, false)));
+            return Ok;
+        }),
+        GdipStringFormatGetGenericDefault: entry("GdipStringFormatGetGenericDefault", (state, out) => {
+            if ((out >>> 0) === 0) return InvalidParameter;
+            genericDefault ||= mint({ ...newFormat(0, false), generic: true });
+            context.writeUint(state, "GdipStringFormatGetGenericDefault", out, genericDefault);
+            return Ok;
+        }),
+        GdipStringFormatGetGenericTypographic: entry("GdipStringFormatGetGenericTypographic", (state, out) => {
+            if ((out >>> 0) === 0) return InvalidParameter;
+            genericTypographic ||= mint({ ...newFormat(0x6004, true), generic: true });
+            context.writeUint(state, "GdipStringFormatGetGenericTypographic", out, genericTypographic);
+            return Ok;
+        }),
+        GdipCloneStringFormat: entry("GdipCloneStringFormat", (state, handle, out) => {
+            const format = formatOf(handle);
+            if (!format || (out >>> 0) === 0) return InvalidParameter;
+            context.writeUint(state, "GdipCloneStringFormat", out, mint({ ...format, generic: false }));
+            return Ok;
+        }),
+        GdipDeleteStringFormat: entry("GdipDeleteStringFormat", (state, handle) => {
+            const format = formatOf(handle);
+            if (!format) return InvalidParameter;
+            if (!format.generic) release(handle);
+            return Ok;
+        }),
+        ...accessors("Flags", "flags", () => true),
+        ...accessors("Align", "align", value => value >= 0 && value <= 2),
+        ...accessors("LineAlign", "lineAlign", value => value >= 0 && value <= 2),
+        ...accessors("Trimming", "trimming", value => value >= 0 && value <= 5),
+        ...accessors("HotkeyPrefix", "hotkeyPrefix", value => value >= 0 && value <= 2),
+
+        // (graphics, text, length, font, layoutRect, format, boundingBox, codepointsFitted, linesFilled)
+        GdipMeasureString: withGraphics("GdipMeasureString", (state, graphics, text, length, fontHandle, layout, formatHandle, box, fitted, lines) => {
+            const name = "GdipMeasureString";
+            const font = context.fontOf(fontHandle);
+            if ((text >>> 0) === 0 || !font || (layout >>> 0) === 0 || (box >>> 0) === 0) return InvalidParameter;
+            const format = (formatHandle >>> 0) === 0 ? newFormat(0, false) : formatOf(formatHandle);
+            if (!format) return InvalidParameter;
+            const string = readText(state, name, text, length | 0);
+            const [x, y, layoutWidth, layoutHeight] = readFloats(state, name, layout, 4);
+            let width = 0, height = 0;
+            if (string.length > 0) ({ width, height } = measureLine(name, graphics, font, string, format));
+            if (layoutWidth > 0 && width > layoutWidth) throw fail(name, "wrapping text to the layout rectangle is not implemented");
+            if (layoutHeight > 0 && height > layoutHeight) throw fail(name, "clipping text to the layout rectangle's height is not implemented");
+            const boxX = aligned(x, layoutWidth, width, format.align), boxY = aligned(y, layoutHeight, height, format.lineAlign);
+            [boxX, boxY, width, height].forEach((value, i) => writeFloat(state, name, (box >>> 0) + 4 * i, value));
+            if ((fitted >>> 0) !== 0) writeInt(state, name, fitted, string.length);
+            if ((lines >>> 0) !== 0) writeInt(state, name, lines, string.length > 0 ? 1 : 0);
+            return Ok;
+        }),
+        GdipDrawString: entry("GdipDrawString", () => {
+            throw fail("GdipDrawString", "drawing text is not implemented (GDI+'s grid-fitted glyph placement is not modelled, decision 0205)");
+        })
+    };
+
+    // GdipSetStringFormat<Name> and GdipGetStringFormat<Name> over one field.
+    function accessors(name, field, valid) {
+        return {
+            ["GdipSetStringFormat" + name]: entry("GdipSetStringFormat" + name, (state, handle, value) => {
+                const format = formatOf(handle);
+                if (!format || !valid(value | 0)) return InvalidParameter;
+                format[field] = value | 0;
+                return Ok;
+            }),
+            ["GdipGetStringFormat" + name]: entry("GdipGetStringFormat" + name, (state, handle, out) => {
+                const format = formatOf(handle);
+                if (!format || (out >>> 0) === 0) return InvalidParameter;
+                writeInt(state, "GdipGetStringFormat" + name, out, format[field]);
+                return Ok;
+            })
+        };
+    }
+}
