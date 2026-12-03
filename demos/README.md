@@ -470,6 +470,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [510 · Span ordinal compare](stage-510-span-ordinal-compare/README.md) | `npm run demo -- stage-510-span-ordinal-compare` | `MemoryExtensions.SequenceCompareTo<char>` returns the first differing units' difference or the length difference over managed and native views, matching the x86 CLR in Edge |
 | [502 · Stackalloc initializers](stage-502-stackalloc-initializers/README.md) | `npm run demo -- stage-502-stackalloc-initializers` | Fill `stackalloc` element initializers (RVA bytes, repeated values, wider elements) in linear memory, matching the x86 CLR in Edge |
 | [501 · Type codes](stage-501-type-codes/README.md) | `npm run demo -- stage-501-type-codes` | Answer `Type.GetTypeCode(Type)` from runtime type descriptors, including enums and null, matching the x86 CLR in Edge |
+| [582 · Array.Copy through locals](stage-582-array-copy-locals/README.md) | `npm run demo -- stage-582-array-copy-locals` | Packed `Array.Copy` (char, byte, bool, short) proves arrays held in locals and array initializers, and CoreLib's own calls, matching the x86 CLR in Edge; mismatched and unproved elements stay located -2 |
 
 ## Adding a stage
 

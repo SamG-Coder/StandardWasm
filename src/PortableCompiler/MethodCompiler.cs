@@ -1006,7 +1006,7 @@ namespace PortableCompiler
                     ArrayBinarySearch.Lower(image, layout, heaps, records);
                     ArrayFillPrimitive.Lower(image, layout, heaps, records);
                     ArrayResizeField.Lower(image, layout, heaps, records, catchRegion);
-                    ArrayCopyElements.Lower(bundle, image, layout, heaps, records, catchRegion);
+                    ArrayCopyElements.Lower(bundle, image, layout, heaps, records, catchRegion, parameters);
                     PointerSpanFill.Lower(image, layout, heaps, records, catchRegion);
                     // Decision 0111: 1 + the record of a fresh-string pin whose evaluation stack was rewritten.
                     int freshStringPin = 0;
