@@ -1,0 +1,2357 @@
+{
+ "stage-01-scalars": {
+  "title": "Scalar methods",
+  "command": "npm run demo -- stage-01-scalars",
+  "expected": "SumSquares(10) = 385"
+ },
+ "stage-02-managed-arrays": {
+  "title": "Managed arrays",
+  "command": "npm run demo -- stage-02-managed-arrays",
+  "expected": "PrefixChecksum(2, 3) = 8"
+ },
+ "stage-03-byte-buffers": {
+  "title": "Managed byte buffers",
+  "command": "npm run demo -- stage-03-byte-buffers",
+  "expected": "RoundTrip(3, 1, 511) = 1023"
+ },
+ "stage-04-pe-metadata": {
+  "title": "PE metadata discovery",
+  "command": "npm run demo -- stage-04-pe-metadata",
+  "expected": "Inspect(PeLibrary.dll, 0) = 0"
+ },
+ "stage-05-metadata-streams": {
+  "title": "CLI metadata streams",
+  "command": "npm run demo -- stage-05-metadata-streams",
+  "expected": "Inspect(StreamLibrary.dll, 32, -1) = 5"
+ },
+ "stage-06-method-definitions": {
+  "title": "Method definitions",
+  "command": "npm run demo -- stage-06-method-definitions",
+  "expected": "HasMethods(MethodLibrary.dll) = 1"
+ },
+ "stage-07-method-bodies": {
+  "title": "Method bodies",
+  "command": "npm run demo -- stage-07-method-bodies",
+  "expected": "InspectRow(BodyLibrary.dll, 1, -1) = 0"
+ },
+ "stage-08-integer-division": {
+  "title": "Integer division boundaries",
+  "command": "npm run demo -- stage-08-integer-division",
+  "expected": "Divide(-7, 2) = -3"
+ },
+ "stage-09-portable-emitter": {
+  "title": "Portable emitter",
+  "command": "npm run demo -- stage-09-portable-emitter",
+  "expected": "DemoKernel(11) = 40"
+ },
+ "stage-10-portable-control-flow": {
+  "title": "Portable control flow",
+  "command": "npm run demo -- stage-10-portable-control-flow",
+  "expected": "Fold(6, 20) = 17"
+ },
+ "stage-100-explicit-scalar-layouts": {
+  "title": "Explicit scalar layouts",
+  "command": "npm run demo -- stage-100-explicit-scalar-layouts",
+  "expected": "Shared bytes for overlapping scalar fields"
+ },
+ "stage-101-nested-overlay-views": {
+  "title": "Nested overlay views",
+  "command": "npm run demo -- stage-101-nested-overlay-views",
+  "expected": "Nested scalar value views of the same explicit bytes"
+ },
+ "stage-102-nominal-enum-arguments": {
+  "title": "Nominal enum arguments",
+  "command": "npm run demo -- stage-102-nominal-enum-arguments",
+  "expected": "Closed generic layouts retain enum identity and scalar storage"
+ },
+ "stage-103-handle-generic-constraints": {
+  "title": "Handle generic constraints",
+  "command": "npm run demo -- stage-103-handle-generic-constraints",
+  "expected": "Compiled unmanaged marker and closed nominal interface constraints"
+ },
+ "stage-104-wide-layout-ids": {
+  "title": "Wide layout IDs",
+  "command": "npm run demo -- stage-104-wide-layout-ids",
+  "expected": "Allocation, fields and checked casts over 300 managed layouts"
+ },
+ "stage-105-generic-method-bodies": {
+  "title": "Generic method bodies",
+  "command": "npm run demo -- stage-105-generic-method-bodies",
+  "expected": "Run(-128) = -122103 with distinct bodies per closed declaring type"
+ },
+ "stage-106-static-field-storage": {
+  "title": "Static field storage",
+  "command": "npm run demo -- stage-106-static-field-storage",
+  "expected": "Private typed Wasm globals shared by linked managed methods"
+ },
+ "stage-107-framework-facades": {
+  "title": "Framework facades",
+  "command": "npm run demo -- stage-107-framework-facades",
+  "expected": "Run original .NET Standard libraries through the runtime facade"
+ },
+ "stage-108-beforefieldinit-calls": {
+  "title": "BeforeFieldInit calls",
+  "command": "npm run demo -- stage-108-beforefieldinit-calls",
+  "expected": "Allow non-triggering static calls and diagnose reached initializers"
+ },
+ "stage-109-exact-virtual-dispatch": {
+  "title": "Virtual dispatch on sealed receivers",
+  "command": "npm run demo -- stage-109-exact-virtual-dispatch",
+  "expected": "Resolve inherited and hidden virtual slots for sealed classes"
+ },
+ "stage-11-portable-linking": {
+  "title": "Portable method linking",
+  "command": "npm run demo -- stage-11-portable-linking",
+  "expected": "CombinePaths(12) = 96"
+ },
+ "stage-110-console-arguments": {
+  "title": "Console arguments and streams",
+  "command": "npm run demo -- stage-110-console-arguments",
+  "expected": "Windows, Node and Edge match on exit status and stdout/stderr bytes for `Main(string[])`"
+ },
+ "stage-111-value-construction": {
+  "title": "Value-type construction",
+  "command": "npm run demo -- stage-111-value-construction",
+  "expected": "Local and linked value constructors, in place and through newobj, match the CLR"
+ },
+ "stage-112-standalone-webcil-intake": {
+  "title": "Standalone Webcil intake",
+  "command": "npm run demo -- stage-112-standalone-webcil-intake",
+  "expected": "Inspect the original .NET 10 standalone publish in Node and Edge"
+ },
+ "stage-113-corelib-native-width": {
+  "title": "CoreLib native width",
+  "command": "npm run demo -- stage-113-corelib-native-width",
+  "expected": "x86 and browser-wasm CoreLib IL matches the x86 CLR; x64 CoreLib bodies return -7"
+ },
+ "stage-114-empty-module-startup": {
+  "title": "Empty module startup",
+  "command": "npm run demo -- stage-114-empty-module-startup",
+  "expected": "Prove empty module startup in standalone and linked .NET Standard libraries"
+ },
+ "stage-115-sequential-reference-layouts": {
+  "title": "Sequential reference layouts",
+  "command": "npm run demo -- stage-115-sequential-reference-layouts",
+  "expected": "Compile sequential classes like the browser CoreLib `Delegate` and `Type`; diagnose explicit, packed and auto-based shapes"
+ },
+ "stage-116-native-integer-vectors": {
+  "title": "Native integer vectors",
+  "command": "npm run demo -- stage-116-native-integer-vectors",
+  "expected": "wasm32 native vector storage, loads and stores on original managed DLLs"
+ },
+ "stage-117-winforms-census": {
+  "title": "WinForms blocker census",
+  "command": "npm run demo -- stage-117-winforms-census",
+  "expected": "Rank the compiler blockers and P/Invokes statically reached from the original WinForms entry"
+ },
+ "stage-118-bundle-image-reuse": {
+  "title": "Bundle image reuse",
+  "command": "npm run demo -- stage-118-bundle-image-reuse",
+  "expected": "Measure unchanged WinForms compilation in Node and Edge"
+ },
+ "stage-119-framework-delegates": {
+  "title": "Framework delegates",
+  "command": "npm run demo -- stage-119-framework-delegates",
+  "expected": "EventHandler subscribe, combine and remove through System.Runtime match the CLR"
+ },
+ "stage-12-portable-arrays": {
+  "title": "Portable managed arrays and self-recompilation",
+  "command": "npm run demo -- stage-12-portable-arrays",
+  "expected": "Route(255, 3) = 516"
+ },
+ "stage-120-allocated-virtual-receivers": {
+  "title": "Virtual calls on newly allocated objects",
+  "command": "npm run demo -- stage-120-allocated-virtual-receivers",
+  "expected": "Bind unsealed virtual receivers when the evaluation stack proves their class"
+ },
+ "stage-121-value-instance-methods": {
+  "title": "Read-only value-type instance methods",
+  "command": "npm run demo -- stage-121-value-instance-methods",
+  "expected": "Call non-mutating struct methods on locals and receivers; diagnose writes through `this`"
+ },
+ "stage-122-runtime-class-dispatch": {
+  "title": "Runtime class dispatch",
+  "command": "npm run demo -- stage-122-runtime-class-dispatch",
+  "expected": "Select the original virtual override for a polymorphic managed receiver"
+ },
+ "stage-123-skip-locals-init": {
+  "title": "SkipLocalsInit bodies",
+  "command": "npm run demo -- stage-123-skip-locals-init",
+  "expected": "`[SkipLocalsInit]` methods with locals compile with zeroed locals; stackalloc stays diagnosed"
+ },
+ "stage-124-closed-generic-bases": {
+  "title": "Closed generic bases",
+  "command": "npm run demo -- stage-124-closed-generic-bases",
+  "expected": "Substitute and reserve closed generic base classes from original managed DLLs"
+ },
+ "stage-125-runtime-type-handles": {
+  "title": "Runtime type handles",
+  "command": "npm run demo -- stage-125-runtime-type-handles",
+  "expected": "Compare canonical TypeDef and TypeRef identities from managed DLLs"
+ },
+ "stage-126-managed-exception-objects": {
+  "title": "Managed exception objects",
+  "command": "npm run demo -- stage-126-managed-exception-objects",
+  "expected": "Throw and catch linked exception classes against the x86 CLR; filters stay diagnosed"
+ },
+ "stage-127-friend-methods": {
+  "title": "Friend-assembly methods",
+  "command": "npm run demo -- stage-127-friend-methods",
+  "expected": "Bind internal and protected internal methods through InternalsVisibleTo; ungranted calls stay diagnosed"
+ },
+ "stage-128-interface-dispatch": {
+  "title": "Interface dispatch",
+  "command": "npm run demo -- stage-128-interface-dispatch",
+  "expected": "Inherited and explicit interface slots select their CLR bodies"
+ },
+ "stage-129-type-initializers": {
+  "title": "Type initializers and root objects",
+  "command": "npm run demo -- stage-129-type-initializers",
+  "expected": "Reached `.cctor`s run once at CLI triggers and cache supported managed failures per closed type"
+ },
+ "stage-13-complete-bootstrap": {
+  "title": "Complete compiler bootstrap",
+  "command": "npm run demo -- stage-13-complete-bootstrap",
+  "expected": "BootstrapKernel(21) = 43"
+ },
+ "stage-130-fieldless-values": {
+  "title": "Fieldless sequential values",
+  "command": "npm run demo -- stage-130-fieldless-values",
+  "expected": "One-byte nominal empty values keep their managed identity"
+ },
+ "stage-131-runtime-reflection": {
+  "title": "Runtime reflection",
+  "command": "npm run demo -- stage-131-runtime-reflection",
+  "expected": "Preserve module identity and original basenames in compiled assemblies"
+ },
+ "stage-132-unmanaged-pointers": {
+  "title": "Primitive unmanaged pointers",
+  "command": "npm run demo -- stage-132-unmanaged-pointers",
+  "expected": "`byte*`, `int*` and other primitive pointers read and write host-lent memory; null raises NullReferenceException"
+ },
+ "stage-133-string-object-identity": {
+  "title": "String object identity",
+  "command": "npm run demo -- stage-133-string-object-identity",
+  "expected": "Preserve identity for identical literals across linked assemblies"
+ },
+ "stage-134-static-aggregate-fields": {
+  "title": "Static aggregate fields",
+  "command": "npm run demo -- stage-134-static-aggregate-fields",
+  "expected": "Read and write static structs with CLR copy and initializer semantics"
+ },
+ "stage-135-addressed-value-arguments": {
+  "title": "Addressed value arguments",
+  "command": "npm run demo -- stage-135-addressed-value-arguments",
+  "expected": "Preserve the callee copy when taking the address of a by-value struct argument"
+ },
+ "stage-136-method-instantiations": {
+  "title": "Closed generic methods",
+  "command": "npm run demo -- stage-136-method-instantiations",
+  "expected": "Verify MethodSpec metadata and execute closed static generic methods"
+ },
+ "stage-137-stackalloc": {
+  "title": "stackalloc on a shadow stack",
+  "command": "npm run demo -- stage-137-stackalloc",
+  "expected": "`stackalloc` into primitive pointers; frames release on return and exceptions; exhaustion traps"
+ },
+ "stage-138-inline-array-layouts": {
+  "title": "Inline-array layouts",
+  "command": "npm run demo -- stage-138-inline-array-layouts",
+  "expected": "Preserve the declared element and value copies of managed inline arrays"
+ },
+ "stage-139-managed-object-byrefs": {
+  "title": "Managed object byrefs",
+  "command": "npm run demo -- stage-139-managed-object-byrefs",
+  "expected": "A traced vector element alias survives calls and exceptional unwinding"
+ },
+ "stage-14-winforms-webgpu": {
+  "title": "WinForms on WebGPU",
+  "command": "npm run winforms",
+  "expected": "Click and Enter update the counter"
+ },
+ "stage-140-inline-object-addresses": {
+  "title": "Inline object addresses",
+  "command": "npm run demo -- stage-140-inline-object-addresses",
+  "expected": "A managed alias sees whole-value writes to its inline-array local"
+ },
+ "stage-141-object-readonly-spans": {
+  "title": "Read-only object spans",
+  "command": "npm run demo -- stage-141-object-readonly-spans",
+  "expected": "Retain the live inline storage owner and match CLR bounds checks"
+ },
+ "stage-142-character-readonly-spans": {
+  "title": "Read-only character spans",
+  "command": "npm run demo -- stage-142-character-readonly-spans",
+  "expected": "View the original string payload with CLR UTF-16 indexing"
+ },
+ "stage-143-struct-pointers": {
+  "title": "Struct pointers and sizeof",
+  "command": "npm run demo -- stage-143-struct-pointers",
+  "expected": "32-bit CLR `sizeof`; `p->F`, `&p->F` and `p[i]` on blittable sequential structs in memory 0"
+ },
+ "stage-144-writable-character-spans": {
+  "title": "Writable character spans",
+  "command": "npm run demo -- stage-144-writable-character-spans",
+  "expected": "Write into the traced managed UTF-16 array through a span alias"
+ },
+ "stage-145-struct-copies": {
+  "title": "Struct copies through pointers",
+  "command": "npm run demo -- stage-145-struct-copies",
+  "expected": "`Rect r = *p`, `*p = r`, `*p = default` and nested struct copies between memory 0 and managed values"
+ },
+ "stage-146-class-value-receivers": {
+  "title": "Class value-field receivers",
+  "command": "npm run demo -- stage-146-class-value-receivers",
+  "expected": "Call original managed methods through stable class-field addresses"
+ },
+ "stage-147-constructor-receiver-aliases": {
+  "title": "Constructor receiver aliases",
+  "command": "npm run demo -- stage-147-constructor-receiver-aliases",
+  "expected": "Preserve chained receiver writes in the original Windows Forms Padding constructor"
+ },
+ "stage-148-executing-assembly": {
+  "title": "Executing assembly identity",
+  "command": "npm run demo -- stage-148-executing-assembly",
+  "expected": "Resolve the defining assembly of the executing method across linked DLLs"
+ },
+ "stage-149-fixed-strings": {
+  "title": "Fixed strings",
+  "command": "npm run demo -- stage-149-fixed-strings",
+  "expected": "`fixed (char* p = s)` in the netstandard2.0 and net10.0 IL forms, read through a frame-owned UTF-16 copy"
+ },
+ "stage-15-managed-instances": {
+  "title": "Managed instances",
+  "command": "npm run demo -- stage-15-managed-instances",
+  "expected": "Isolated(10) = 19"
+ },
+ "stage-150-function-pointers": {
+  "title": "Function pointers",
+  "command": "npm run demo -- stage-150-function-pointers",
+  "expected": "`delegate*<...>` through `ldftn` and `calli`: a funcref table slot and `call_indirect`"
+ },
+ "stage-151-interactive-stdin": {
+  "title": "Interactive standard input",
+  "command": "npm run demo -- stage-151-interactive-stdin",
+  "expected": "an unmodified console publish calling `Console.ReadLine`: stdin in Node, and lines typed into a responsive Edge page"
+ },
+ "stage-152-finalization-root-tracing": {
+  "title": "Finalization root tracing",
+  "command": "npm run demo -- stage-152-finalization-root-tracing",
+  "expected": "Trace explicit roots and retain finalizer receivers using Wasm GC references"
+ },
+ "stage-153-missing-dependencies": {
+  "title": "Missing dependencies",
+  "command": "npm run demo -- stage-153-missing-dependencies",
+  "expected": "a referenced DLL absent at run time: methods that need it throw CoreLib's `FileNotFoundException` as on the CLR (opt-in `CompileBundleDeferred`)"
+ },
+ "stage-154-corelib-resource-strings": {
+  "title": "CoreLib resource strings",
+  "command": "npm run demo -- stage-154-corelib-resource-strings",
+  "expected": "CoreLib `SR` resource strings folded at compile time, so default-message framework exceptions compile and match the x86 CLR"
+ },
+ "stage-155-bound-catch-variables": {
+  "title": "Bound catch variables",
+  "command": "npm run demo -- stage-155-bound-catch-variables",
+  "expected": "`catch (X e)` handlers reading the caught exception, including runtime-raised CoreLib exceptions and rethrow identity, matched with the x86 CLR in Node and Edge"
+ },
+ "stage-156-native-imports": {
+  "title": "Native imports",
+  "command": "npm run demo -- stage-156-native-imports",
+  "expected": "blittable `[DllImport]`s into kernel32 and ucrtbase, SetLastError and a missing entry point as typed Wasm imports, matched with the x86 CLR in Node and Edge"
+ },
+ "stage-157-boxed-primitive-interface-dispatch": {
+  "title": "Boxed primitive interface dispatch",
+  "command": "npm run demo -- stage-157-boxed-primitive-interface-dispatch",
+  "expected": "Match primitive boxes to CoreLib interface contracts and execute the original boxed `Char.TryFormat` body in Node and Edge"
+ },
+ "stage-158-managed-interior-field-aliases": {
+  "title": "Managed interior field aliases",
+  "command": "npm run demo -- stage-158-managed-interior-field-aliases --no-rebuild",
+  "expected": "Compare escaping field references, nested value replacement, and copy isolation across Windows CLR, Node, and Edge"
+ },
+ "stage-159-routed-com-calls": {
+  "title": "Routed COM calls",
+  "command": "npm run demo -- stage-159-routed-com-calls --no-rebuild",
+  "expected": "Compare a pointer-based stdcall vtable call and its HRESULT on Windows, Node, and Edge"
+ },
+ "stage-16-managed-delegates": {
+  "title": "Managed delegate binding",
+  "command": "npm run demo -- stage-16-managed-delegates",
+  "expected": "Route(10, 1) = 12"
+ },
+ "stage-160-native-receiver-demand": {
+  "title": "Native receiver demand",
+  "command": "npm run demo -- stage-160-native-receiver-demand --no-rebuild",
+  "expected": "Verify native-only and mixed receiver bodies, including closed generic calls, on Windows, Node, and Edge"
+ },
+ "stage-161-aggregate-boxes": {
+  "title": "Aggregate boxes",
+  "command": "npm run demo -- stage-161-aggregate-boxes --no-rebuild",
+  "expected": "Verify boxed struct identity, copies, type tests, and typed failures"
+ },
+ "stage-162-closed-reference-casts": {
+  "title": "Closed reference casts",
+  "command": "npm run demo -- stage-162-closed-reference-casts --no-rebuild",
+  "expected": "Verify casts and type tests on constructed classes and interfaces"
+ },
+ "stage-163-class-int32-exchange": {
+  "title": "Class Int32 field aliases and exchange",
+  "command": "npm run demo -- stage-163-class-int32-exchange",
+  "expected": "Compare interior aliases and signed Int32 exchange across class, array, local, static and struct fields"
+ },
+ "stage-164-delegate-representation": {
+  "title": "Delegate representation",
+  "command": "npm run demo -- stage-164-delegate-representation",
+  "expected": "C# cached lambdas and open static delegate targets, matched with the x86 CLR in Node and Edge"
+ },
+ "stage-165-dynamic-native-calls": {
+  "title": "Dynamic native calls",
+  "command": "npm run demo -- stage-165-dynamic-native-calls",
+  "expected": "Compare typed calls through resolved export tokens, UTF-16 writes and diagnostics in Node and Edge"
+ },
+ "stage-166-span-field-reader-arguments": {
+  "title": "Span field reader arguments",
+  "command": "npm run demo -- stage-166-span-field-reader-arguments",
+  "expected": "Verify indexed and sliced span fields with ordinary argument helpers and a located diagnostic for a mutating helper"
+ },
+ "stage-167-closed-generic-sizeof": {
+  "title": "Closed generic sizeof",
+  "command": "npm run demo -- stage-167-closed-generic-sizeof",
+  "expected": "Compare nominal CLI sizes for closed method and declaring type arguments"
+ },
+ "stage-168-packed16-managed-references": {
+  "title": "Packed 16-bit managed references",
+  "command": "npm run demo -- stage-168-packed16-managed-references",
+  "expected": "Compare aliased character and signed short reads, writes and nulls in Node and Edge"
+ },
+ "stage-169-computed-byte-span-indices": {
+  "title": "Computed byte span indices",
+  "command": "npm run demo -- stage-169-computed-byte-span-indices",
+  "expected": "Compare byte-span checks, sliced aliases, and straight-line indices across CLR, Node, and Edge"
+ },
+ "stage-17-dense-webgpu": {
+  "title": "Dense WebGPU redraws",
+  "command": "npm run bench:webgpu",
+  "expected": "Timing sweep and screenshot parity"
+ },
+ "stage-170-character-span-copy": {
+  "title": "Character span copying",
+  "command": "npm run demo -- stage-170-character-span-copy",
+  "expected": "Run original CoreLib span concatenation and compare overlapping and mixed-storage copies"
+ },
+ "stage-171-immutable-byte-pins": {
+  "title": "Immutable byte pins",
+  "command": "npm run demo -- stage-171-immutable-byte-pins",
+  "expected": "Compare fixed literal byte pointers and their stored terminator in Node and Edge"
+ },
+ "stage-172-nested-private-members": {
+  "title": "Nested private members",
+  "command": "npm run demo -- stage-172-nested-private-members",
+  "expected": "Compare closed generic private field and method binding from nested types"
+ },
+ "stage-173-array-clear": {
+  "title": "Managed array clearing",
+  "command": "npm run demo -- stage-173-array-clear",
+  "expected": "Clear verified vectors while preserving live scalar, reference, and aggregate aliases, with CLR failure parity"
+ },
+ "stage-174-inline-reference-array-constructors": {
+  "title": "Inline reference-array constructors",
+  "command": "npm run demo -- stage-174-inline-reference-array-constructors",
+  "expected": "Compare initialized object slots, value copies, and closed aliases across CLR, Node, and Edge"
+ },
+ "stage-175-character-span-field-copy": {
+  "title": "Copy to sliced span fields",
+  "command": "npm run demo -- stage-175-character-span-field-copy",
+  "expected": "Copy to a writable field slice with overlap and typed failure parity"
+ },
+ "stage-176-string-span-ranges": {
+  "title": "String span ranges",
+  "command": "npm run demo -- stage-176-string-span-ranges",
+  "expected": "Compare UTF-16 string ranges, null and bounds checks, and argument order across CLR, Node, and Edge"
+ },
+ "stage-177-string-copy-to-span": {
+  "title": "String copy to span",
+  "command": "npm run demo -- stage-177-string-copy-to-span",
+  "expected": "Run original CoreLib string copy into managed and native spans with typed failure parity"
+ },
+ "stage-179-character-span-search": {
+  "title": "Character span search",
+  "command": "npm run demo -- stage-179-character-span-search",
+  "expected": "Compare bounded UTF-16 searches on managed and native-backed views across CLR, Node, and Edge"
+ },
+ "stage-18-long-integers": {
+  "title": "64-bit integers",
+  "command": "npm run demo -- stage-18-long-integers",
+  "expected": "SumOfCubes(1000) = 250500250000"
+ },
+ "stage-180-corelib-monitors": {
+  "title": "CoreLib monitors",
+  "command": "npm run demo -- stage-180-corelib-monitors",
+  "expected": "Run original AppContext code and verify monitor depth and typed failures"
+ },
+ "stage-181-corelib-event-accessors": {
+  "title": "CoreLib event accessors",
+  "command": "npm run demo -- stage-181-corelib-event-accessors",
+  "expected": "`AppDomain.ProcessExit` subscriptions through CoreLib's original add/remove loops (Delegate.Combine by MethodDef, Interlocked.CompareExchange), matched with the x86 CLR in Node and Edge"
+ },
+ "stage-182-boolean-field-projections": {
+  "title": "Boolean field projections",
+  "command": "npm run demo -- stage-182-boolean-field-projections",
+  "expected": "Compare Boolean aliases to replaced struct-array fields, nested values and ordinary locals in CLR, Node, and Edge"
+ },
+ "stage-183-computed-span-slices": {
+  "title": "Computed span slice arguments",
+  "command": "npm run demo -- stage-183-computed-span-slices",
+  "expected": "Verify computed slice offsets, lengths, aliases and typed failures"
+ },
+ "stage-184-window-class-registration": {
+  "title": "Window class registration and procedure replacement",
+  "command": "npm run demo -- stage-184-window-class-registration",
+  "expected": "Compare Win32 class atoms, module-local attributes, and procedure replacement in the browser host"
+ },
+ "stage-185-character-span-equality": {
+  "title": "Character span equality",
+  "command": "npm run demo -- stage-185-character-span-equality",
+  "expected": "Match the CLR on backing identity, range and empty anchors"
+ },
+ "stage-186-readonly-character-references": {
+  "title": "Readonly character references",
+  "command": "npm run demo -- stage-186-readonly-character-references",
+  "expected": "Compare owner and offset retention and diagnose unverified readonly use across CLR, Node, and Edge"
+ },
+ "stage-187-window-class-bindings": {
+  "title": "Compiled window class bindings",
+  "command": "npm run demo -- stage-187-window-class-bindings",
+  "expected": "Compile SDK-shaped class and window procedure imports for the browser host"
+ },
+ "stage-188-readonly-character-reference-identity": {
+  "title": "Readonly character reference identity",
+  "command": "npm run demo -- stage-188-readonly-character-reference-identity",
+  "expected": "Preserve readonly aliases through exact same-character reinterpretations"
+ },
+ "stage-189-window-creation": {
+  "title": "Synchronous Win32 window creation",
+  "command": "npm run demo -- stage-189-window-creation",
+  "expected": "Compare hidden window creation, current procedure dispatch, and nested callback memory against Windows"
+ },
+ "stage-19-runtime-controls": {
+  "title": "Runtime controls",
+  "command": "npm run demo -- stage-19-runtime-controls",
+  "expected": "Change(511) = 766"
+ },
+ "stage-190-window-creation-binding": {
+  "title": "Compiled window creation binding",
+  "command": "npm run demo -- stage-190-window-creation-binding",
+  "expected": "Compile the SDK-shaped window creation import and dispatch through the production host"
+ },
+ "stage-193-single-character-local-span": {
+  "title": "Single-character local span",
+  "command": "npm run demo -- stage-193-single-character-local-span",
+  "expected": "Preserve local aliasing, distinct frame owners, and empty span anchors"
+ },
+ "stage-194-win32-full-path": {
+  "title": "Win32 full-path resolution",
+  "command": "npm run demo -- stage-194-win32-full-path",
+  "expected": "Compare virtual Windows path resolution, UTF-16 buffer retries and file-part pointers"
+ },
+ "stage-195-full-path-native-binding": {
+  "title": "Compiled Windows full-path binding",
+  "command": "npm run demo -- stage-195-full-path-native-binding",
+  "expected": "Compile the raw UTF-16 full-path import and check argument order, shared memory, and return values"
+ },
+ "stage-196-full-path-managed-wrapper": {
+  "title": "Managed full-path wrapper",
+  "command": "npm run demo -- stage-196-full-path-managed-wrapper",
+  "expected": "Compare scoped UTF-16 buffers and saved Win32 errors against the x86 CLR"
+ },
+ "stage-197-character-span-index-of": {
+  "title": "Character span IndexOf",
+  "command": "npm run demo -- stage-197-character-span-index-of",
+  "expected": "Match the CLR on first-occurrence search over readonly UTF-16 views"
+ },
+ "stage-198-virtual-executable-directory": {
+  "title": "Virtual executable working directory",
+  "command": "npm run demo -- stage-198-virtual-executable-directory",
+  "expected": "Launch an unchanged console publish through the real file intake and resolve paths within its virtual directory"
+ },
+ "stage-20-floating-point": {
+  "title": "Floating point",
+  "command": "npm run demo -- stage-20-floating-point",
+  "expected": "KahanSum(0.1, 10) = 1"
+ },
+ "stage-20-managed-strings": {
+  "title": "Managed UTF-16 strings",
+  "command": "npm run demo -- stage-20-managed-strings",
+  "expected": "CodeUnit(0, 3) = 55357"
+ },
+ "stage-200-type-namespace": {
+  "title": "Runtime type namespaces",
+  "command": "npm run demo -- stage-200-type-namespace",
+  "expected": "Read canonical metadata namespaces from ordinary, nested, generic, and array types"
+ },
+ "stage-201-default-window-procedure": {
+  "title": "Default window procedure",
+  "command": "npm run demo -- stage-201-default-window-procedure",
+  "expected": "Resolve a resident User32 procedure and verify native hidden-popup defaults and captions"
+ },
+ "stage-202-reference-default-interface": {
+  "title": "Reference default interface dispatch",
+  "command": "npm run demo -- stage-202-reference-default-interface",
+  "expected": "Execute actual default interface bodies through nominal reference dispatch"
+ },
+ "stage-203-hidden-window-redraw": {
+  "title": "Redraw requests for hidden windows",
+  "command": "npm run demo -- stage-203-hidden-window-redraw",
+  "expected": "Compare compiled RedrawWindow calls, borrowed rectangles and last-error behavior against Windows"
+ },
+ "stage-204-general-delegates": {
+  "title": "General delegate signatures",
+  "command": "npm run demo -- stage-204-general-delegates",
+  "expected": "`Func`/`Action` instantiations and library-declared delegates with any storable signature, matched with the x86 CLR in Node and Edge; delegate casts and multicast diagnosed"
+ },
+ "stage-205-register-window-message": {
+  "title": "Registered window messages",
+  "command": "npm run demo -- stage-205-register-window-message",
+  "expected": "Compare Win32 registered message identity, UTF-16 input and last-error behavior across runtimes"
+ },
+ "stage-206-uint32-managed-byrefs": {
+  "title": "UInt32 managed byrefs",
+  "command": "npm run demo -- stage-206-uint32-managed-byrefs",
+  "expected": "Match unsigned managed ref and out parameters on the CLR, Node and Edge"
+ },
+ "stage-207-window-owner": {
+  "title": "Window owner identity",
+  "command": "npm run demo -- stage-207-window-owner",
+  "expected": "Compare owning process and thread, optional PID storage, and invalid HWND errors"
+ },
+ "stage-208-int32-native-frame-locals": {
+  "title": "Int32 native frame locals",
+  "command": "npm run demo -- stage-208-int32-native-frame-locals",
+  "expected": "Compare typed local access and native pointer aliases over stable frame cells"
+ },
+ "stage-209-thread-handle-lifecycle": {
+  "title": "GUI thread handle lifecycle",
+  "command": "npm run demo -- stage-209-thread-handle-lifecycle",
+  "expected": "Compare the launch thread identity, duplicate handles, exit status and errors against Windows"
+ },
+ "stage-21-managed-formatting": {
+  "title": "Managed label formatting",
+  "command": "npm run demo -- stage-21-managed-formatting",
+  "expected": "Unit(-2147483648, 0) = 45"
+ },
+ "stage-210-generic-reference-unbox": {
+  "title": "Unboxing a closed generic reference",
+  "command": "npm run demo -- stage-210-generic-reference-unbox",
+  "expected": "Match generic reference casts, identity and typed failures across runtimes"
+ },
+ "stage-211-native-aggregate-field-pointer": {
+  "title": "Native aggregate field pointers",
+  "command": "npm run demo -- stage-211-native-aggregate-field-pointer",
+  "expected": "Keep field pointers attached to stable blittable frame storage"
+ },
+ "stage-212-scoped-native-frame-layout": {
+  "title": "Scoped native frame layouts",
+  "command": "npm run demo -- stage-212-scoped-native-frame-layout",
+  "expected": "Verify stable frame-field pointers for reference-free ref structs"
+ },
+ "stage-213-native-frame-constructor": {
+  "title": "In-place native frame constructors",
+  "command": "npm run demo -- stage-213-native-frame-constructor",
+  "expected": "Check native field initialization and borrowed pointer aliasing across runtimes"
+ },
+ "stage-214-scoped-native-receiver": {
+  "title": "Scoped native instance receivers",
+  "command": "npm run demo -- stage-214-scoped-native-receiver",
+  "expected": "Verify field readers and disposal on the original native frame slot"
+ },
+ "stage-215-core-type-branches": {
+  "title": "Closed type comparisons in CoreLib",
+  "command": "npm run demo -- stage-215-core-type-branches",
+  "expected": "Compare closed generic type-identity branches across runtimes"
+ },
+ "stage-216-managed-reference-joins": {
+  "title": "Comparable managed reference joins",
+  "command": "npm run demo -- stage-216-managed-reference-joins",
+  "expected": "Preserve reference identity across typed evaluation-stack merges"
+ },
+ "stage-217-constrained-enum-format": {
+  "title": "Constrained enum formatting",
+  "command": "npm run demo -- stage-217-constrained-enum-format",
+  "expected": "Compare enum names, invariant decimal fallback and string identity across runtimes"
+ },
+ "stage-218-static-int32-spans": {
+  "title": "Static read-only Int32 spans",
+  "command": "npm run demo -- stage-218-static-int32-spans",
+  "expected": "Read aligned PE static data through the standard managed span ABI"
+ },
+ "stage-219-exact-type-handle": {
+  "title": "Exact TypeHandle round-trips",
+  "command": "npm run demo -- stage-219-exact-type-handle",
+  "expected": "Preserve descriptor identity through TypeHandle on proven typeof receivers"
+ },
+ "stage-22-dynamic-controls": {
+  "title": "Dynamic controls",
+  "command": "npm run demo -- stage-22-dynamic-controls",
+  "expected": "Toggle(1) = 356"
+ },
+ "stage-220-referenced-delegates": {
+  "title": "Delegates from referenced assemblies",
+  "command": "npm run demo -- stage-220-referenced-delegates",
+  "expected": "Delegate TypeDefs from a dependency (TypeRef), across the assembly boundary in both directions and over value-type wrappers, matched with the x86 CLR in Node and Edge"
+ },
+ "stage-221-multicast-delegates": {
+  "title": "Multicast delegates",
+  "command": "npm run demo -- stage-221-multicast-delegates",
+  "expected": "`Delegate.Combine`/`Remove`, field-like events, `Control.Events`-style `Delegate` slots and nominal delegate casts, matched with the x86 CLR in Node and Edge"
+ },
+ "stage-222-explicit-type-initialization": {
+  "title": "Explicit type initialization",
+  "command": "npm run demo -- stage-222-explicit-type-initialization",
+  "expected": "Verify explicit calls to guarded managed initializers"
+ },
+ "stage-223-window-station": {
+  "title": "Win32 process window station",
+  "command": "npm run demo -- stage-223-window-station",
+  "expected": "Compare the borrowed station handle and user-object flags with x86 Windows"
+ },
+ "stage-224-interface-delegate-abi": {
+  "title": "Interface types in delegate signatures",
+  "command": "npm run demo -- stage-224-interface-delegate-abi",
+  "expected": "Verify nominal interface arguments and results in typed delegate thunks"
+ },
+ "stage-225-proven-string-span-moves": {
+  "title": "Guarded string-to-span copies",
+  "command": "npm run demo -- stage-225-proven-string-span-moves",
+  "expected": "Verify original CoreLib copy guards, return values and alias-visible writes"
+ },
+ "stage-226-delegate-variance": {
+  "title": "Delegate reference variance",
+  "command": "npm run demo -- stage-226-delegate-variance",
+  "expected": "Compare covariant and contravariant calls while preserving closure identity"
+ },
+ "stage-227-inline-span-field-defaults": {
+  "title": "Defaulting inline span fields",
+  "command": "npm run demo -- stage-227-inline-span-field-defaults",
+  "expected": "Verify exact field defaults through a shared managed owner and through earlier copies"
+ },
+ "stage-228-readonly-aggregate-call": {
+  "title": "Readonly aggregate arguments",
+  "command": "npm run demo -- stage-228-readonly-aggregate-call",
+  "expected": "Verify nonescaping readonly field arguments, exception identity and null checks"
+ },
+ "stage-229-current-managed-thread": {
+  "title": "Current managed thread",
+  "command": "npm run demo -- stage-229-current-managed-thread",
+  "expected": "Preserve the original CoreCLR Thread identity, managed fields and scoped QCall write"
+ },
+ "stage-23-assembly-linking": {
+  "title": "Linking managed assemblies",
+  "command": "npm run demo -- stage-23-assembly-linking",
+  "expected": "Calculate(9) = 89"
+ },
+ "stage-230-mono-current-thread": {
+  "title": "Browser Mono current thread",
+  "command": "npm run demo -- stage-230-mono-current-thread",
+  "expected": "Verify the original browser CurrentThread path, identity and context"
+ },
+ "stage-231-type-assignability": {
+  "title": "Runtime type assignability",
+  "command": "npm run demo -- stage-231-type-assignability",
+  "expected": "Compare runtime Type descriptors against a proven literal receiver"
+ },
+ "stage-232-obsolete-static-fields": {
+  "title": "Obsolete static fields",
+  "command": "npm run demo -- stage-232-obsolete-static-fields",
+  "expected": "Verify deprecation metadata and ordinary static storage"
+ },
+ "stage-233-scoped-utf16-path-buffers": {
+  "title": "Scoped UTF-16 path buffers",
+  "command": "npm run demo -- stage-233-scoped-utf16-path-buffers",
+  "expected": "Compare scoped path input and output, resize queries and Win32 error slots with Windows"
+ },
+ "stage-234-type-instance-fields": {
+  "title": "Runtime Type instance fields",
+  "command": "npm run demo -- stage-234-type-instance-fields",
+  "expected": "Preserve canonical Type identity and ordinary struct value copies through readonly fields"
+ },
+ "stage-235-protected-virtual": {
+  "title": "Closed generic protected virtual calls",
+  "command": "npm run demo -- stage-235-protected-virtual",
+  "expected": "Resolve protected declarations and reuse verified virtual dispatch"
+ },
+ "stage-236-class-window-procedure": {
+  "title": "Window class procedure replacement",
+  "command": "npm run demo -- stage-236-class-window-procedure",
+  "expected": "Compare class procedures, future window dispatch and raw Win32 errors with Windows"
+ },
+ "stage-237-volatile-int32-compare-exchange": {
+  "title": "Compare-exchange on volatile Int32 fields",
+  "command": "npm run demo -- stage-237-volatile-int32-compare-exchange",
+  "expected": "Preserve signed Int32 compare-exchange, null behavior and location aliasing"
+ },
+ "stage-238-entry-assembly-descriptors": {
+  "title": "Entry assembly identity",
+  "command": "npm run demo -- stage-238-entry-assembly-descriptors",
+  "expected": "Compare executable identity and overrides through Mono CoreLib"
+ },
+ "stage-239-checked-native-integer-construction": {
+  "title": "Checked native integer construction",
+  "command": "npm run demo -- stage-239-checked-native-integer-construction",
+  "expected": "Compare signed and unsigned native constructors, pointer overloads and typed overflow with Windows"
+ },
+ "stage-24-portable-i64": {
+  "title": "Portable 64-bit integers",
+  "command": "npm run demo -- stage-24-portable-i64",
+  "expected": "Calculate(9007199254740993, 1) = 95496328098598384"
+ },
+ "stage-240-proven-interface-casts": {
+  "title": "Proven closed interface casts",
+  "command": "npm run demo -- stage-240-proven-interface-casts",
+  "expected": "Preserve exact closed interface identity and null through proven casts"
+ },
+ "stage-241-static-reference-address": {
+  "title": "Closed generic static reference addresses",
+  "command": "npm run demo -- stage-241-static-reference-address",
+  "expected": "Preserve per-instantiation storage across direct and byref accesses"
+ },
+ "stage-242-closed-type-local": {
+  "title": "Closed Type comparisons through a local",
+  "command": "npm run demo -- stage-242-closed-type-local",
+  "expected": "Fold proven Type branches and preserve surviving local values"
+ },
+ "stage-243-sz-array-enumeration": {
+  "title": "Generic SZ-array enumeration",
+  "command": "npm run demo -- stage-243-sz-array-enumeration",
+  "expected": "Run the original closed CoreLib enumerator from a vector interface call"
+ },
+ "stage-244-corelib-math": {
+  "title": "CoreLib Math internal calls",
+  "command": "npm run demo -- stage-244-corelib-math",
+  "expected": "Compare original runtime Math method definitions against the x86 CLR"
+ },
+ "stage-245-strong-gc-handles": {
+  "title": "Strong GC handles",
+  "command": "npm run demo -- stage-245-strong-gc-handles",
+  "expected": "Compare normal handle lifecycle, typed errors and finalizer reachability with Windows"
+ },
+ "stage-246-assembly-metadata-attributes": {
+  "title": "Assembly metadata attributes",
+  "command": "npm run demo -- stage-246-assembly-metadata-attributes",
+  "expected": "Materialize genuine AssemblyMetadataAttribute rows through the original enumerator"
+ },
+ "stage-247-projected-native-word-exchange": {
+  "title": "Projected native-word exchange",
+  "command": "npm run demo -- stage-247-projected-native-word-exchange",
+  "expected": "Compare live native-word aliases and native Interlocked.Exchange with Windows"
+ },
+ "stage-248-int32-enum-class-field-projection": {
+  "title": "Class fields with 32-bit enum addresses",
+  "command": "npm run demo -- stage-248-int32-enum-class-field-projection",
+  "expected": "Compare writable enum field aliases and out parameters with Windows"
+ },
+ "stage-249-display-device-capabilities": {
+  "title": "Display device capabilities",
+  "command": "npm run demo -- stage-249-display-device-capabilities",
+  "expected": "Compare display capability queries and common device-context lifetime with Windows"
+ },
+ "stage-25-switch-dispatch": {
+  "title": "Switch dispatch",
+  "command": "npm run demo -- stage-25-switch-dispatch",
+  "expected": "TokenizeSample(-1, 0) = 20203"
+ },
+ "stage-250-direct-int32-receiver": {
+  "title": "Direct Int32 receivers",
+  "command": "npm run demo -- stage-250-direct-int32-receiver",
+  "expected": "Execute original Int32 instance bodies on tracked managed addresses"
+ },
+ "stage-251-string-interface-type-tests": {
+  "title": "CoreLib string interface tests",
+  "command": "npm run demo -- stage-251-string-interface-type-tests",
+  "expected": "Compare dynamic string interface membership, reference identity and typed cast failure with Windows"
+ },
+ "stage-252-sz-array-list-arguments": {
+  "title": "SZ-array arguments to generic lists",
+  "command": "npm run demo -- stage-252-sz-array-list-arguments",
+  "expected": "Compare exact array interface arguments and preservation of original array identity"
+ },
+ "stage-253-dependent-type-constraints": {
+  "title": "Constraints on another type parameter",
+  "command": "npm run demo -- stage-253-dependent-type-constraints",
+  "expected": "Check substituted bounds for closed generic methods"
+ },
+ "stage-254-virtual-long-paths": {
+  "title": "Virtual long-path lookup",
+  "command": "npm run demo -- stage-254-virtual-long-paths",
+  "expected": "Match Windows UTF-16 path expansion over an explicitly mounted browser filesystem"
+ },
+ "stage-255-method-default-constructors": {
+  "title": "Generic method constructor constraints",
+  "command": "npm run demo -- stage-255-method-default-constructors",
+  "expected": "Validate real closed type constructors before specializing methods"
+ },
+ "stage-256-nominal-enum-boxes": {
+  "title": "Nominal enum boxes",
+  "command": "npm run demo -- stage-256-nominal-enum-boxes",
+  "expected": "Preserve runtime identity and checked unboxing for original enum values"
+ },
+ "stage-257-wide-managed-byrefs": {
+  "title": "64-bit managed references",
+  "command": "npm run demo -- stage-257-wide-managed-byrefs",
+  "expected": "Compare aliased 64-bit locals and instance fields with the CLR"
+ },
+ "stage-258-constrained-int32-equals": {
+  "title": "Constrained Int32 object equality",
+  "command": "npm run demo -- stage-258-constrained-int32-equals",
+  "expected": "Compare the original override, exact box identity and null managed locations with Windows"
+ },
+ "stage-259-int32-managed-zero": {
+  "title": "Zero initialization through managed Int32 locations",
+  "command": "npm run demo -- stage-259-int32-managed-zero",
+  "expected": "Compare zero writes through closed generic local and field aliases with Windows"
+ },
+ "stage-26-portable-switch": {
+  "title": "Portable switch dispatch",
+  "command": "npm run demo -- stage-26-portable-switch",
+  "expected": "Classify(-3) = 17"
+ },
+ "stage-260-identical-interface-constraints": {
+  "title": "Identical interface constraints",
+  "command": "npm run demo -- stage-260-identical-interface-constraints",
+  "expected": "Accept an interface as its own exact nominal bound"
+ },
+ "stage-261-hidden-window-invalidation": {
+  "title": "Hidden window invalidation",
+  "command": "npm run demo -- stage-261-hidden-window-invalidation",
+  "expected": "Match Windows client invalidation and paint timing for hidden top-level HWNDs"
+ },
+ "stage-263-canonical-string-constraints": {
+  "title": "Canonical String generic constraints",
+  "command": "npm run demo -- stage-263-canonical-string-constraints",
+  "expected": "Compare real String interface constraints and closed type identity with Windows"
+ },
+ "stage-265-mono-interlocked-increment": {
+  "title": "Mono Interlocked increment",
+  "command": "npm run demo -- stage-265-mono-interlocked-increment",
+  "expected": "Preserve alias-visible Int32 updates and original TaskScheduler IDs"
+ },
+ "stage-266-runtime-type-vectors": {
+  "title": "Runtime Type vectors",
+  "command": "npm run demo -- stage-266-runtime-type-vectors",
+  "expected": "Compare descriptor cells and authentic Type[] identity with Windows"
+ },
+ "stage-267-runtime-generic-interface-types": {
+  "title": "Runtime generic interface Type descriptors",
+  "command": "npm run demo -- stage-267-runtime-generic-interface-types",
+  "expected": "Resolve linked closed interface types from canonical runtime descriptors"
+ },
+ "stage-268-fieldless-explicit-size": {
+  "title": "Fieldless explicit-size values",
+  "command": "npm run demo -- stage-268-fieldless-explicit-size",
+  "expected": "Preserve managed padding, nominal identity and exact declared size"
+ },
+ "stage-269-boolean-class-byrefs": {
+  "title": "Boolean class-field byrefs",
+  "command": "npm run demo -- stage-269-boolean-class-byrefs",
+  "expected": "Alias writable packed Boolean fields while retaining their owners"
+ },
+ "stage-27-portable-diagnostics": {
+  "title": "Portable compiler diagnostics",
+  "command": "npm run demo -- stage-27-portable-diagnostics",
+  "expected": "Resolve a located diagnostic for an unsupported framework call"
+ },
+ "stage-270-runtime-interface-assignability": {
+  "title": "Assignability to factory-created interfaces",
+  "command": "npm run demo -- stage-270-runtime-interface-assignability",
+  "expected": "Compare canonical interface relations and diagnose incomplete graphs"
+ },
+ "stage-272-boolean-storage-aliases": {
+  "title": "Boolean storage aliases",
+  "command": "npm run demo -- stage-272-boolean-storage-aliases",
+  "expected": "Preserve live aliases through one-field views in the original volatile write"
+ },
+ "stage-273-runtime-type-generic-kind": {
+  "title": "Runtime generic type classification",
+  "command": "npm run demo -- stage-273-runtime-type-generic-kind",
+  "expected": "Verify generic metadata, arrays, null and nominal virtual overrides"
+ },
+ "stage-274-runtime-assembly-equality": {
+  "title": "Runtime assembly equality",
+  "command": "npm run demo -- stage-274-runtime-assembly-equality",
+  "expected": "Compare canonical runtime descriptors by reference identity"
+ },
+ "stage-275-runtime-assembly-arrays": {
+  "title": "Runtime assembly arrays",
+  "command": "npm run demo -- stage-275-runtime-assembly-arrays",
+  "expected": "Resolve authentic assembly array signatures to the same element identity"
+ },
+ "stage-276-runtime-generic-definitions": {
+  "title": "Runtime generic type definitions",
+  "command": "npm run demo -- stage-276-runtime-generic-definitions",
+  "expected": "Verify exact definition identity, fresh typed failures and nominal dispatch"
+ },
+ "stage-277-runtime-generic-arguments": {
+  "title": "Runtime generic type arguments",
+  "command": "npm run demo -- stage-277-runtime-generic-arguments",
+  "expected": "Verify ordered canonical generic arguments and independent reflection arrays"
+ },
+ "stage-278-writable-byte-spans": {
+  "title": "Writable byte spans",
+  "command": "npm run demo -- stage-278-writable-byte-spans",
+  "expected": "Compare ranged byte views and original array aliasing with Windows"
+ },
+ "stage-28-wide-storage": {
+  "title": "Managed 64-bit storage",
+  "command": "npm run demo -- stage-28-wide-storage",
+  "expected": "Apply(9007199254740993, 1, 3) = 36028797018963972"
+ },
+ "stage-280-runtime-type-enum-kind": {
+  "title": "Enum type classification",
+  "command": "npm run demo -- stage-280-runtime-type-enum-kind",
+  "expected": "Verify exact Enum ancestry and nominal virtual overrides"
+ },
+ "stage-281-reference-box-provenance": {
+  "title": "Closed reference boxes at interface calls",
+  "command": "npm run demo -- stage-281-reference-box-provenance",
+  "expected": "Preserve reference identity, null, and verified interface call arguments"
+ },
+ "stage-282-readonly-static-value-location": {
+  "title": "Readonly static value locations",
+  "command": "npm run demo -- stage-282-readonly-static-value-location",
+  "expected": "Preserve initonly aggregate addresses and value snapshots across assemblies"
+ },
+ "stage-283-string-ordinal-sequence": {
+  "title": "CoreLib ordinal string comparison",
+  "command": "npm run demo -- stage-283-string-ordinal-sequence",
+  "expected": "Compare original linked string inequality, UTF-16 data and ordinary null and length checks"
+ },
+ "stage-284-readonly-szarray-assignment": {
+  "title": "Exact readonly SZ-array interface assignment",
+  "command": "npm run demo -- stage-284-readonly-szarray-assignment",
+  "expected": "Pass SZ arrays to their exact readonly list and collection interfaces"
+ },
+ "stage-286-value-vector-copy": {
+  "title": "Copy exact managed value vectors",
+  "command": "npm run demo -- stage-286-value-vector-copy",
+  "expected": "Copy immutable snapshots while preserving destination aliases and overlap behavior"
+ },
+ "stage-287-runtime-value-type-kind": {
+  "title": "Runtime value type classification",
+  "command": "npm run demo -- stage-287-runtime-value-type-kind",
+  "expected": "Compare canonical CLR value type identity and protected Type overrides"
+ },
+ "stage-288-constrained-int32-compare": {
+  "title": "Constrained Int32 comparison",
+  "command": "npm run demo -- stage-288-constrained-int32-compare",
+  "expected": "Bind the original Int32 comparison through its exact interface slot"
+ },
+ "stage-289-closed-type-boolean-guards": {
+  "title": "Closed type guards and Boolean branches",
+  "command": "npm run demo -- stage-289-closed-type-boolean-guards",
+  "expected": "Eliminate impossible generic branches and preserve operand evaluation"
+ },
+ "stage-29-math-intrinsics": {
+  "title": "Math intrinsics",
+  "command": "npm run demo -- stage-29-math-intrinsics",
+  "expected": "Hypotenuse(3, 4) = 5"
+ },
+ "stage-290-private-bool-specialization": {
+  "title": "Direct private calls with a known false argument",
+  "command": "npm run demo -- stage-290-private-bool-specialization",
+  "expected": "Reuse a private Boolean method body with proven normal-flow reachability"
+ },
+ "stage-291-native-word-class-fields": {
+  "title": "Managed native-word class fields",
+  "command": "npm run demo -- stage-291-native-word-class-fields",
+  "expected": "Verify traced mutable native-word fields and typed null handling"
+ },
+ "stage-292-ctor-nested-value-fields": {
+  "title": "Nested value fields in constructors",
+  "command": "npm run demo -- stage-292-ctor-nested-value-fields",
+  "expected": "Preserve nested overlay bytes and outer value snapshots"
+ },
+ "stage-293-scoped-pinned-values": {
+  "title": "Scoped pinned value references",
+  "command": "npm run demo -- stage-293-scoped-pinned-values",
+  "expected": "Compare verified synchronous pointer calls and managed copy-back"
+ },
+ "stage-294-assembly-type-lookup": {
+  "title": "Assembly type definitions by name",
+  "command": "npm run demo -- stage-294-assembly-type-lookup",
+  "expected": "Find canonical CLR TypeDefs by exact name within a chosen assembly"
+ },
+ "stage-295-dpi-window-rect": {
+  "title": "DPI-aware window rectangle adjustment",
+  "command": "npm run demo -- stage-295-dpi-window-rect",
+  "expected": "Compare the original Win32 RECT adjustment with the browser host"
+ },
+ "stage-296-is-window": {
+  "title": "Win32 window handle lifetime",
+  "command": "npm run demo -- stage-296-is-window",
+  "expected": "Compare live, null, invalid and destroyed HWNDs against Windows"
+ },
+ "stage-297-mono-assembly-identity": {
+  "title": "Canonical Mono assembly identity boundary",
+  "command": "npm run demo -- stage-297-mono-assembly-identity",
+  "expected": "Verify original GetName virtual dispatch and the native assembly identity boundary"
+ },
+ "stage-298-corelib-concat-construction": {
+  "title": "Fixed string concatenation",
+  "command": "npm run demo -- stage-298-corelib-concat-construction",
+  "expected": "Compare original CoreLib concatenation, UTF-16 copies, and reference identity"
+ },
+ "stage-299-readonly-explicit-overlay": {
+  "title": "Read-only explicit value projections",
+  "command": "npm run demo -- stage-299-readonly-explicit-overlay",
+  "expected": "Verify bounded scalar views of readonly nested values and diagnostic boundaries"
+ },
+ "stage-30-portable-floats": {
+  "title": "Portable floating point",
+  "command": "npm run demo -- stage-30-portable-floats",
+  "expected": "Filter(9, 3) = 8"
+ },
+ "stage-300-native-fixed-buffer-layout": {
+  "title": "Native CLR fixed-buffer layout",
+  "command": "npm run demo -- stage-300-native-fixed-buffer-layout",
+  "expected": "Measure authentic native fixed buffers with exact element and width proofs"
+ },
+ "stage-301-static-pointer-pinning": {
+  "title": "Scoped pinning of static pointers",
+  "command": "npm run demo -- stage-301-static-pointer-pinning",
+  "expected": "Compare borrowed writes and direct accesses to one static field"
+ },
+ "stage-302-native-utf8-decoding": {
+  "title": "Native UTF-8 decoding",
+  "command": "npm run demo -- stage-302-native-utf8-decoding",
+  "expected": "Match CLR UTF-8 code units, replacement and first-NUL handling"
+ },
+ "stage-303-local-static-interface": {
+  "title": "Same-assembly static interface slots",
+  "command": "npm run demo -- stage-303-local-static-interface",
+  "expected": "Compare local MethodDef dispatch and readonly reference identity"
+ },
+ "stage-304-textinfo-ascii-case": {
+  "title": "TextInfo ASCII case normalization",
+  "command": "npm run demo -- stage-304-textinfo-ascii-case",
+  "expected": "Compare the original Mono helper's string identity and UTF-16 results"
+ },
+ "stage-305-static-rva-pointers": {
+  "title": "Native addresses of immutable PE data",
+  "command": "npm run demo -- stage-305-static-rva-pointers",
+  "expected": "Verify original bytes and module-lifetime native address identity"
+ },
+ "stage-306-native-byte-transfer": {
+  "title": "Native byte span transfer",
+  "command": "npm run demo -- stage-306-native-byte-transfer",
+  "expected": "Verify bounded bytes and managed aliasing against the CLR"
+ },
+ "stage-307-com-cookie-lookup": {
+  "title": "COM cookie lookup dispatch",
+  "command": "npm run demo -- stage-307-com-cookie-lookup",
+  "expected": "Compare four-argument COM dispatch and HRESULT/out-pointer behavior"
+ },
+ "stage-308-proven-closed-interface-cast": {
+  "title": "Proven closed interface casts",
+  "command": "npm run demo -- stage-308-proven-closed-interface-cast",
+  "expected": "Preserve CLR references when exact class membership proves the cast"
+ },
+ "stage-309-active-window": {
+  "title": "Active window for a Win32 message queue",
+  "command": "npm run demo -- stage-309-active-window",
+  "expected": "Compare per-launch activation, lifetime and HWND error behavior"
+ },
+ "stage-31-resize-winforms": {
+  "title": "Resizable WinForms layout",
+  "command": "npm run demo -- stage-31-resize-winforms",
+  "expected": "Additional button X after resizing = 264"
+ },
+ "stage-310-window-focus": {
+  "title": "Keyboard focus for a Win32 message queue",
+  "command": "npm run demo -- stage-310-window-focus",
+  "expected": "Compare active/focused HWND state, errors and ordered focus callbacks"
+ },
+ "stage-311-readonly-character-forwarding": {
+  "title": "Readonly character location forwarding",
+  "command": "npm run demo -- stage-311-readonly-character-forwarding",
+  "expected": "Preserve readonly aliases and bounded offsets through linked managed calls"
+ },
+ "stage-312-native-unary": {
+  "title": "Native integer unary operations",
+  "command": "npm run demo -- stage-312-native-unary",
+  "expected": "Compare native complements, negation and tagged-word masks"
+ },
+ "stage-313-readonly-int16-span-cast": {
+  "title": "Readonly signed Int16 span views",
+  "command": "npm run demo -- stage-313-readonly-int16-span-cast",
+  "expected": "Preserve aliased packed storage and signed CLR element reads"
+ },
+ "stage-314-addressable-character-locals": {
+  "title": "Addressable character locals",
+  "command": "npm run demo -- stage-314-addressable-character-locals",
+  "expected": "Preserve UTF-16 out values, aliases and frame lifetime"
+ },
+ "stage-315-thread-message-queue": {
+  "title": "Windows thread message queue",
+  "command": "npm run demo -- stage-315-thread-message-queue",
+  "expected": "Compare posted thread messages and the x86 MSG layout"
+ },
+ "stage-316-corelib-array-initializers": {
+  "title": "CoreLib array initializers",
+  "command": "npm run demo -- stage-316-corelib-array-initializers",
+  "expected": "Compare original path-character arrays and ordinary C# literals"
+ },
+ "stage-317-readonly-ordinal-string-borrow": {
+  "title": "Readonly ordinal string borrow",
+  "command": "npm run demo -- stage-317-readonly-ordinal-string-borrow",
+  "expected": "Lend the original ordinal caller a readonly packed-string location"
+ },
+ "stage-318-message-only-windows": {
+  "title": "Message-only windows",
+  "command": "npm run demo -- stage-318-message-only-windows",
+  "expected": "Compare the hidden WinForms parking-window contract on Windows, Node, and Edge"
+ },
+ "stage-32-winforms-textbox": {
+  "title": "WinForms text entry",
+  "command": "npm run demo -- stage-32-winforms-textbox",
+  "expected": "Editing Name updates the WebGPU greeting"
+ },
+ "stage-320-vector128-count": {
+  "title": "Closed Vector128 lane counts",
+  "command": "npm run demo -- stage-320-vector128-count",
+  "expected": "Compare exact platform lane counts and preserve assembly identity"
+ },
+ "stage-321-overlapped-window-creation": {
+  "title": "Overlapped window creation",
+  "command": "npm run demo -- stage-321-overlapped-window-creation",
+  "expected": "Compare the real WinForms top-level creation geometry and callbacks"
+ },
+ "stage-322-window-rect-queries": {
+  "title": "Window rectangle queries",
+  "command": "npm run demo -- stage-322-window-rect-queries",
+  "expected": "Compare rectangle imports during and after Win32 window creation"
+ },
+ "stage-323-vector128-word-abi": {
+  "title": "Managed Vector128 words",
+  "command": "npm run demo -- stage-323-vector128-word-abi",
+  "expected": "Verify authentic CLR layout and SIMD values through managed calls"
+ },
+ "stage-324-core-exception-text": {
+  "title": "CoreCLR native exception messages",
+  "command": "npm run demo -- stage-324-core-exception-text",
+  "expected": "Compare native exception message text and reference identity"
+ },
+ "stage-325-virtual-file-deletion": {
+  "title": "Virtual file deletion",
+  "command": "npm run demo -- stage-325-virtual-file-deletion",
+  "expected": "Compare DeleteFileW and launch-local path mutation"
+ },
+ "stage-326-window-message-posts": {
+  "title": "Window and thread message posts",
+  "command": "npm run demo -- stage-326-window-message-posts",
+  "expected": "Compare HWND posts and filtered peeks on one guest queue"
+ },
+ "stage-327-neutral-resource-language": {
+  "title": "Neutral resource language",
+  "command": "npm run demo -- stage-327-neutral-resource-language",
+  "expected": "Materialize a genuine neutral resource-language attribute from the assembly manifest"
+ },
+ "stage-33-float-remainder": {
+  "title": "Floating-point remainder",
+  "command": "npm run demo -- stage-33-float-remainder",
+  "expected": "WrapDegrees(-30) = 330"
+ },
+ "stage-330-vector128-generic-constraints": {
+  "title": "Closed Vector128 generic constraints",
+  "command": "npm run demo -- stage-330-vector128-generic-constraints",
+  "expected": "Prove closed Vector128 value and interface constraints"
+ },
+ "stage-333-readonly-generic-character-calls": {
+  "title": "Readonly generic character calls",
+  "command": "npm run demo -- stage-333-readonly-generic-character-calls",
+  "expected": "Preserve readonly loans through exact generic specializations"
+ },
+ "stage-336-mono-icu-locale": {
+  "title": "Mono ICU locale membership",
+  "command": "npm run demo -- stage-336-mono-icu-locale",
+  "expected": "Verify the original UTF-16 P/Invoke against the published ICU profiles"
+ },
+ "stage-34-shared-winforms-source": {
+  "title": "Shared WinForms application source",
+  "command": "npm run demo -- stage-34-shared-winforms-source",
+  "expected": "The same C# initializes the Profile controls on Windows and in Wasm"
+ },
+ "stage-340-window-paint-delivery": {
+  "title": "Window paint delivery",
+  "command": "npm run demo -- stage-340-window-paint-delivery",
+  "expected": "Compare update regions, synthesized WM_PAINT, BeginPaint and EndPaint with Windows"
+ },
+ "stage-341-mutable-fixed-buffer-copies": {
+  "title": "Fixed-buffer copies",
+  "command": "npm run demo -- stage-341-mutable-fixed-buffer-copies",
+  "expected": "Preserve all native fixed-buffer elements across aggregate value copies"
+ },
+ "stage-342-native-utf16-string-constructor": {
+  "title": "Native UTF-16 string construction",
+  "command": "npm run demo -- stage-342-native-utf16-string-constructor",
+  "expected": "Link the CoreLib pointer constructor and copy native UTF-16 into a managed string"
+ },
+ "stage-343-fixed-buffer-field-reads": {
+  "title": "Reads through fixed-buffer field addresses",
+  "command": "npm run demo -- stage-343-fixed-buffer-field-reads",
+  "expected": "Read a verified unsigned 16-bit field through its immediate address"
+ },
+ "stage-344-native-frame-field-paths": {
+  "title": "Native addresses of nested local fields",
+  "command": "npm run demo -- stage-344-native-frame-field-paths",
+  "expected": "Preserve the native addresses and managed reads of nested blittable fields"
+ },
+ "stage-345-corelib-version-out": {
+  "title": "CoreLib Windows version out parameter",
+  "command": "npm run demo -- stage-345-corelib-version-out",
+  "expected": "Bind the original CoreLib out helper and verify the browser version profile"
+ },
+ "stage-346-multiplied-byte-span-indices": {
+  "title": "Multiplication in readonly byte-span indices",
+  "command": "npm run demo -- stage-346-multiplied-byte-span-indices",
+  "expected": "Compile wrapping products in ordinary readonly byte-span index expressions"
+ },
+ "stage-347-interior-constructor-arguments": {
+  "title": "Interior constructor arguments",
+  "command": "npm run demo -- stage-347-interior-constructor-arguments",
+  "expected": "Evaluate a nested field read while preserving a generic value constructor's destination"
+ },
+ "stage-348-scalar-bitcasts": {
+  "title": "Scalar bit reinterpretation",
+  "command": "npm run demo -- stage-348-scalar-bitcasts",
+  "expected": "Preserve bits across genuine equal-width CoreLib integer and float bit casts"
+ },
+ "stage-349-core-type-comparison": {
+  "title": "CoreLib runtime type comparisons",
+  "command": "npm run demo -- stage-349-core-type-comparison",
+  "expected": "Compare canonical runtime type descriptors at direct CoreLib operator calls"
+ },
+ "stage-35-managed-control-tree": {
+  "title": "Managed WinForms control tree",
+  "command": "npm run demo -- stage-35-managed-control-tree",
+  "expected": "Chain(41) = 41 through managed references"
+ },
+ "stage-350-default-equality-comparers": {
+  "title": "Default equality comparer activation",
+  "command": "npm run demo -- stage-350-default-equality-comparers",
+  "expected": "Compare original generic comparer execution and track remaining dispatch gaps"
+ },
+ "stage-351-runtime-type-casts": {
+  "title": "Canonical RuntimeType casts",
+  "command": "npm run demo -- stage-351-runtime-type-casts",
+  "expected": "Preserve identity, null and typed failures for casts to CoreLib RuntimeType"
+ },
+ "stage-353-window-accessibility-events": {
+  "title": "WinForms accessibility notifications",
+  "command": "npm run demo -- stage-353-window-accessibility-events",
+  "expected": "Compare ordered WinEvent delivery and the void USER32 import with Windows"
+ },
+ "stage-354-compact-empty-span": {
+  "title": "Stock readonly character span empty getter",
+  "command": "npm run demo -- stage-354-compact-empty-span",
+  "expected": "Execute the stock managed getter with its compact ABI"
+ },
+ "stage-355-send-message-timeout": {
+  "title": "Same-queue window sends",
+  "command": "npm run demo -- stage-355-send-message-timeout",
+  "expected": "Compare synchronous SendMessageTimeoutW dispatch, output words, and last-error behavior"
+ },
+ "stage-356-closed-interface-tests": {
+  "title": "Closed generic interface casts",
+  "command": "npm run demo -- stage-356-closed-interface-tests",
+  "expected": "Verify exact runtime membership of supported closed CoreLib interfaces"
+ },
+ "stage-357-com-activation": {
+  "title": "COM class activation",
+  "command": "npm run demo -- stage-357-com-activation",
+  "expected": "Compare HRESULT, output pointers and typed vtable dispatch after class activation"
+ },
+ "stage-358-volatile-reference-field-address": {
+  "title": "Volatile reference-field addresses",
+  "command": "npm run demo -- stage-358-volatile-reference-field-address",
+  "expected": "Compare array-rooted managed aliases to volatile reference fields"
+ },
+ "stage-359-window-visibility": {
+  "title": "Window visibility",
+  "command": "npm run demo -- stage-359-window-visibility",
+  "expected": "Compare WS_VISIBLE through live child ancestry against Windows"
+ },
+ "stage-36-managed-events": {
+  "title": "Shared WinForms event subscriptions",
+  "command": "npm run demo -- stage-36-managed-events",
+  "expected": "SubscriptionOrder() = 12112 through an ordinary C# event"
+ },
+ "stage-360-native-utf16-string-construction": {
+  "title": "Native UTF-16 string construction",
+  "command": "npm run demo -- stage-360-native-utf16-string-construction",
+  "expected": "Bind the original constructor and verify its bounded snapshot emitter"
+ },
+ "stage-361-enum-thread-windows": {
+  "title": "Thread window enumeration",
+  "command": "npm run demo -- stage-361-enum-thread-windows",
+  "expected": "Compare real stdcall callbacks, ordering and payload with Windows"
+ },
+ "stage-362-constrained-int32-tostring": {
+  "title": "Constrained Int32 ToString",
+  "command": "npm run demo -- stage-362-constrained-int32-tostring",
+  "expected": "Link constrained Int32 ToString to the original override without boxing"
+ },
+ "stage-363-launch-long-paths": {
+  "title": "Launch-directory long paths",
+  "command": "npm run demo -- stage-363-launch-long-paths",
+  "expected": "Mount the dropped publish as the virtual executable directory and match Windows GetLongPathNameW respelling, case folding and short-buffer writes"
+ },
+ "stage-364-virtual-delegate-targets": {
+  "title": "Virtual delegate targets",
+  "command": "npm run demo -- stage-364-virtual-delegate-targets",
+  "expected": "`ldvirtftn` method groups over virtual, abstract and interface methods dispatch to the target's override, including EventHandler composition, matched with the x86 CLR in Node and Edge"
+ },
+ "stage-365-native-pointer-arguments": {
+  "title": "Native pointer arguments",
+  "command": "npm run demo -- stage-365-native-pointer-arguments",
+  "expected": "Pass unmanaged pointers through typed DllImports and match kernel32 FILETIME/SYSTEMTIME conversions and ucrtbase strlen/memcpy over fixed and stackalloc memory with the x86 CLR"
+ },
+ "stage-366-benchmark-console-members": {
+  "title": "Benchmark console members",
+  "command": "npm run demo -- stage-366-benchmark-console-members",
+  "expected": "Run an unchanged console app using primitive formatting, string joins, Stopwatch, NativeMemory, Array.Sort, BitOperations, UInt128, Unsafe and Environment.Exit, matching the x86 CLR byte for byte in Node and Edge"
+ },
+ "stage-367-benchmark-structure-members": {
+  "title": "Benchmark structure members",
+  "command": "npm run demo -- stage-367-benchmark-structure-members",
+  "expected": "Run an unchanged console app using rank-2 arrays, proved alias-free `fixed` pins, explicit-layout nodes, inline-array pools, Vector128/256/512, UInt128 tuples and the Array/Buffer/Math members the benchmark structures need, matching the x86 CLR byte for byte in Node and Edge"
+ },
+ "stage-368-returned-runtime-types": {
+  "title": "Returned runtime types",
+  "command": "npm run demo -- stage-368-returned-runtime-types",
+  "expected": "Return `System.Type` values read from fields, arguments and locals in an ordinary library compiled with the x86 CoreLib, keeping `typeof` reference identity, matching the x86 CLR in Edge"
+ },
+ "stage-37-primitive-arrays": {
+  "title": "Primitive arrays",
+  "command": "npm run demo -- stage-37-primitive-arrays",
+  "expected": "CountPrimes(100) = 25"
+ },
+ "stage-370-thread-message-pump": {
+  "title": "Thread message pump",
+  "command": "npm run demo -- stage-370-thread-message-pump",
+  "expected": "Pump GetMessageW, TranslateMessage, DispatchMessageW, SendMessageW and PostQuitMessage with CsWin32 one-word values through typed user32 imports, with GetMessageW suspending under JSPI, matching 107 Windows x86 operations (including SetActiveWindow through the typed table) in Edge"
+ },
+ "stage-371-window-geometry": {
+  "title": "Window geometry and destruction",
+  "command": "npm run demo -- stage-371-window-geometry",
+  "expected": "Move, resize and destroy hidden popups and children through SetWindowPos, MoveWindow, GetParent, DestroyWindow and DefWindowProcW with CsWin32 values, matching the Windows x86 message order, added SWP flags, coordinates and destruction order in Edge"
+ },
+ "stage-372-window-timers": {
+  "title": "Window and thread timers",
+  "command": "npm run demo -- stage-372-window-timers",
+  "expected": "Set and kill window and thread timers with WinForms' CsWin32 SetTimer (null TIMERPROC function pointer), matching Windows x86 WM_TIMER priority, newest-first order, coalescing, re-arming, filters and a GetMessageW that suspends until the timer is due, in Edge"
+ },
+ "stage-373-cross-assembly-words": {
+  "title": "Cross-assembly one-word values",
+  "command": "npm run demo -- stage-373-cross-assembly-words",
+  "expected": "Lower user32 P/Invokes whose HWND (void*), BOOL, WPARAM, LPARAM and LRESULT are TypeRefs into another library, as WinForms.Primitives uses System.Private.Windows.Core's, matching Windows x86 in Edge, including PCWSTR/PWSTR/PSTR string words crossing as addresses"
+ },
+ "stage-374-keyboard-input": {
+  "title": "Keyboard state, US layout and browser input",
+  "command": "npm run demo -- stage-374-keyboard-input",
+  "expected": "Match Windows x86 MapVirtualKeyW, GetKeyState/GetKeyboardState/SetKeyboardState and TranslateMessage under eight modifier states (408 results), and turn real browser key presses into Windows keystroke messages with a separate input queue, in Edge"
+ },
+ "stage-375-platform-throw-roots": {
+  "title": "Platform throws in root-publishing frames",
+  "command": "npm run demo -- stage-375-platform-throw-roots",
+  "expected": "Compile guards that end in a lowered ArgumentNull/ArgumentOutOfRange/Argument/InvalidCast throw inside root-publishing frames, and hold non-collecting allocations across GC.Collect, matching the x86 CLR in Node and Edge"
+ },
+ "stage-376-protected-value-construction": {
+  "title": "Value construction inside try/finally",
+  "command": "npm run demo -- stage-376-protected-value-construction",
+  "expected": "Construct struct locals in place inside try/finally (`using` scopes, cross-assembly, throwing constructors) under decision 0108, matching the x86 CLR in Node and Edge; construction under catch stays diagnosed"
+ },
+ "stage-377-native-nested-fields": {
+  "title": "Nested struct fields through native addresses",
+  "command": "npm run demo -- stage-377-native-nested-fields",
+  "expected": "Read and write nested struct fields of addressed statics whole through linear memory (#356), matching the x86 CLR in Node and Edge"
+ },
+ "stage-378-wide-frame-addresses": {
+  "title": "Addresses of int64 locals",
+  "command": "npm run demo -- stage-378-wide-frame-addresses",
+  "expected": "Pass `&longLocal` / `&ulongLocal` as pointers through an eight-byte native frame word (#342), matching the x86 CLR in Node and Edge"
+ },
+ "stage-379-frame-struct-field-stores": {
+  "title": "Field stores into address-taken struct locals",
+  "command": "npm run demo -- stage-379-frame-struct-field-stores",
+  "expected": "Write `s.F = value` into a struct local whose address escapes, through its native frame slot (#343), matching the x86 CLR in Node and Edge"
+ },
+ "stage-38-profile-rendering": {
+  "title": "Profile rendering timings",
+  "command": "npm run demo -- stage-38-profile-rendering",
+  "expected": "Same-device timing and WebGPU/Canvas 2D pixel comparison"
+ },
+ "stage-380-gdi-device-contexts": {
+  "title": "GDI device contexts and objects",
+  "command": "npm run demo -- stage-380-gdi-device-contexts",
+  "expected": "Match the x86 CLR's gdi32 results for memory DCs, stock and created objects, deferred deletion, SaveDC/RestoreDC, origins, regions and clipping in Edge through the browser GDI host"
+ },
+ "stage-381-gdi-fills-and-blits": {
+  "title": "GDI fills, blits, lines and pixels",
+  "command": "npm run demo -- stage-381-gdi-fills-and-blits",
+  "expected": "Reproduce Windows GDI pixels bit for bit for FillRect, PatBlt/BitBlt raster operations, StretchBlt, Rectangle, cosmetic lines, Polyline, FrameRect and clipping"
+ },
+ "stage-382-gdi-text-metrics": {
+  "title": "GDI text metrics",
+  "command": "npm run demo -- stage-382-gdi-text-metrics",
+  "expected": "Match GetTextMetricsW and GetTextExtentPoint32W exactly for Segoe UI 9 pt at 96–192 DPI, Microsoft Sans Serif and Tahoma"
+ },
+ "stage-383-gdi-text-drawing": {
+  "title": "GDI text drawing",
+  "command": "npm run demo -- stage-383-gdi-text-drawing",
+  "expected": "Draw TextOutW, ExtTextOutW and DrawTextW text bit for bit like Windows (ClearType, gray and mono glyphs, OPAQUE cells, alignment, word breaks, ellipses, mnemonics, tabs, underline) from a Windows glyph snapshot"
+ },
+ "stage-384-uxtheme-parts": {
+  "title": "uxtheme parts",
+  "command": "npm run demo -- stage-384-uxtheme-parts",
+  "expected": "Draw themed push buttons, check boxes, radio buttons and group boxes bit for bit like Windows' Aero, and answer uxtheme's queries, from a Windows-captured theme snapshot"
+ },
+ "stage-385-window-presenter": {
+  "title": "Window presenter",
+  "command": "npm run demo -- stage-385-window-presenter",
+  "expected": "Put top-level window surfaces on the page z-ordered and DPI-scaled with no resampling, checked bit for bit against Edge screenshots at 100% and 150%"
+ },
+ "stage-386-dib-sections": {
+  "title": "DIB sections",
+  "command": "npm run demo -- stage-386-dib-sections",
+  "expected": "Keep 32-bpp DIB sections in guest memory so GDI drawing and direct writes see each other as on Windows, answer the BufferedGraphicsContext format query and GetNearestColor"
+ },
+ "stage-387-theme-parent-background": {
+  "title": "DrawThemeParentBackground",
+  "command": "npm run demo -- stage-387-theme-parent-background",
+  "expected": "Have the parent paint a child's background with the clip, origin and messages Windows uses, checked against a hidden-window Windows oracle"
+ },
+ "stage-39-portable-primitive-arrays": {
+  "title": "Portable primitive array storage",
+  "command": "npm run demo -- stage-39-portable-primitive-arrays",
+  "expected": "ReadSigned(-32769) = 32767"
+ },
+ "stage-390-kernel32-process-services": {
+  "title": "KERNEL32 process services",
+  "command": "npm run demo -- stage-390-kernel32-process-services",
+  "expected": "Match kernel32 pseudo handles, IDs, clocks, thread error mode, critical sections, condition variables, events and waits, and OLE32 apartment initialization with the x86 CLR in Edge through the lane E host registry"
+ },
+ "stage-391-advapi32-registry-reads": {
+  "title": "ADVAPI32 registry reads",
+  "command": "npm run demo -- stage-391-advapi32-registry-reads",
+  "expected": "Answer the two registry reads of the WinForms startup (dark-mode setting, UTC time zone names) from a read-only browser registry snapshot and match the real registry's results and errors with the x86 CLR in Edge"
+ },
+ "stage-392-advapi32-event-tracing": {
+  "title": "ADVAPI32 event tracing without sessions",
+  "command": "npm run demo -- stage-392-advapi32-event-tracing",
+  "expected": "Answer the ETW provider API CoreLib EventSource reaches (register, write, traits, activity IDs, unregister) as a machine with no trace sessions and match the real advapi32 with the x86 CLR in Edge"
+ },
+ "stage-393-kernel32-mount-files": {
+  "title": "KERNEL32 files in the launch mount",
+  "command": "npm run demo -- stage-393-kernel32-mount-files",
+  "expected": "Create, write, read, resize and delete files in the launch's Win32 mount with the declarations CoreLib FileStream uses (the EnableVisualStyles manifest copy), matching the real kernel32 dispositions, sharing, EOF and access errors with the x86 CLR in Edge"
+ },
+ "stage-394-activation-context-files": {
+  "title": "Activation contexts from manifest files",
+  "command": "npm run demo -- stage-394-activation-context-files",
+  "expected": "Create the EnableVisualStyles activation context from a manifest file in the launch mount (CreateActCtxW with lpSource) through the Stage 74 launch host, matching the real kernel32 results and errors with the x86 CLR in Edge"
+ },
+ "stage-395-runtime-type-text": {
+  "title": "Runtime type text",
+  "command": "npm run demo -- stage-395-runtime-type-text",
+  "expected": "Read `Type.FullName` on runtime type descriptors and `FullName`, `Name`, `Namespace` and `Assembly` through `System.Type`-typed values, matching the x86 CLR in Edge"
+ },
+ "stage-396-covariant-array-views": {
+  "title": "Covariant array views",
+  "command": "npm run demo -- stage-396-covariant-array-views",
+  "expected": "Report reference arrays viewed through a covariant array type (`object[] a = new Type[1]`) as located -2 diagnostics instead of malformed IL, with own-type controls matching the x86 CLR in Edge"
+ },
+ "stage-397-native-span-copy-destination": {
+  "title": "Native span copy destination",
+  "command": "npm run demo -- stage-397-native-span-copy-destination",
+  "expected": "Copy a `ReadOnlySpan<char>` into `new Span<char>(pointer, length)` over stackalloc memory, including the length check, matching the x86 CLR in Edge"
+ },
+ "stage-398-static-long-spans": {
+  "title": "Static long spans",
+  "command": "npm run demo -- stage-398-static-long-spans",
+  "expected": "Read `ReadOnlySpan<long>` tables over static data with constant, post-incremented and `BitOperations.Log2` indices, matching the x86 CLR in Edge"
+ },
+ "stage-399-fresh-string-pins": {
+  "title": "Fresh-string pins",
+  "command": "npm run demo -- stage-399-fresh-string-pins",
+  "expected": "Write a newly created string through `fixed (char* p = s)` and keep the writes (decision 0111), matching the x86 CLR in Edge"
+ },
+ "stage-40-portable-math": {
+  "title": "Portable Math intrinsics",
+  "command": "npm run demo -- stage-40-portable-math",
+  "expected": "Compile(PortableMath.dll, Hypotenuse) = 5"
+ },
+ "stage-400-winforms-reference-traces": {
+  "title": "WinForms reference traces",
+  "command": "npm run demo -- stage-400-winforms-reference-traces --no-rebuild",
+  "expected": "Capture 18 unchanged WinForms fixtures on Windows, replay them in Edge through the Stage 74 launcher, and write the gate summary to results.md"
+ },
+ "stage-401-winforms-startup-imports": {
+  "title": "WinForms startup imports",
+  "command": "npm run demo -- stage-401-winforms-startup-imports",
+  "expected": "Diff the recorded first-use order of the native entries the unchanged reference app binds up to its first Application.Idle against the entries the browser hosts answer, in Node only"
+ },
+ "stage-41-portable-narrow-scalars": {
+  "title": "Portable narrow scalar signatures",
+  "command": "npm run demo -- stage-41-portable-narrow-scalars",
+  "expected": "ReadSigned(255, 32768) = -32769"
+ },
+ "stage-410-common-controls-init": {
+  "title": "InitCommonControlsEx",
+  "command": "npm run demo -- stage-410-common-controls-init",
+  "expected": "Answer COMCTL32 InitCommonControlsEx inside the Common Controls 6 activation context EnableVisualStyles activates, matching the real comctl32 results and untouched last error with the x86 CLR in Edge"
+ },
+ "stage-411-imm-contexts": {
+  "title": "IMM32 input contexts",
+  "command": "npm run demo -- stage-411-imm-contexts",
+  "expected": "Replay a recorded Windows script of 48 IMM32 calls on hidden windows (shared default context, associations, created contexts, status, notifications and error classes) through the Stage 74 launch host in Edge"
+ },
+ "stage-412-launch-culture-names": {
+  "title": "Launch culture names",
+  "command": "npm run demo -- stage-412-launch-culture-names",
+  "expected": "Answer the two NLS culture queries CoreLib makes in ICU mode (user default locale name, preferred UI languages) from the launch culture, matching the real kernel32 buffer protocol and errors with the x86 CLR in Edge"
+ },
+ "stage-413-icu-globalization": {
+  "title": "ICU globalization",
+  "command": "npm run demo -- stage-413-icu-globalization",
+  "expected": "Answer CoreCLR's System.Globalization.Native entries from lane B's ICU sidecar and compare en-US culture data, collation, casing, normalization and IDNA with Windows ICU on the x86 CLR; locale display names are a recorded profile difference (#392)."
+ },
+ "stage-414-format-message": {
+  "title": "FormatMessageW system messages",
+  "command": "npm run demo -- stage-414-format-message",
+  "expected": "Answer FormatMessageW as CoreLib formats Win32Exception and IOException messages, from a system message table recorded once from Windows, matching the real kernel32 text, not-found and short-buffer results with the x86 CLR in Edge"
+ },
+ "stage-415-session-notifications-guids": {
+  "title": "Session notifications and GUIDs",
+  "command": "npm run demo -- stage-415-session-notifications-guids",
+  "expected": "Replay a recorded Windows script of WTSAPI32 session-notification registration on a hidden window and check CoCreateGuid version 4 GUID shape through the Stage 74 launch host in Edge"
+ },
+ "stage-416-startup-entries": {
+  "title": "Startup native entries",
+  "command": "npm run demo -- stage-416-startup-entries",
+  "expected": "Answer the native entries WinForms startup reaches near Program.Main (one processor, Thread.IsBackground, GetCPInfo, PropVariantClear, SHAutoComplete), replaying a script recorded on Windows x86 with a hidden EDIT window."
+ },
+ "stage-417-monitor-single-thread": {
+  "title": "Monitor on one thread",
+  "command": "npm run demo -- stage-417-monitor-single-thread",
+  "expected": "Lower Monitor.TryEnter, Pulse, PulseAll and Wait(object, 0) onto the compiler's single-thread monitor import, matching the x86 CLR's main thread; waits that need another thread are located errors."
+ },
+ "stage-418-startup-imports-host": {
+  "title": "Startup imports before the first idle",
+  "command": "npm run demo -- stage-418-startup-imports-host",
+  "expected": "Answer the entries lane F's Stage 401 capture shows the reference app binding before its first idle (console handlers, startup info, CoCreateInstance, LoadRegTypeLib, MSAA and UI Automation), replaying a script recorded on Windows x86; other inputs are located errors."
+ },
+ "stage-419-process-environment": {
+  "title": "Process environment",
+  "command": "npm run demo -- stage-419-process-environment",
+  "expected": "Answer GetEnvironmentVariableW, ExpandEnvironmentStringsW, GetSystemDirectoryW and FreeLibrary from the launch environment, replaying a script recorded on Windows x86 in a child created with exactly that environment."
+ },
+ "stage-42-generated-profile": {
+  "title": "Generate the Profile in the browser",
+  "command": "npm run demo -- stage-42-generated-profile",
+  "expected": "Generated compiler emits Profile in Edge, then the WebGPU form matches Windows interaction"
+ },
+ "stage-420-window-device-contexts": {
+  "title": "Window device contexts through the GDI host",
+  "command": "npm run demo -- stage-420-window-device-contexts",
+  "expected": "GetDC, ReleaseDC, BeginPaint and EndPaint return lane D's GDI DCs over a per-top-level surface with the window's visible region, matching Windows x86 hidden-window clip, fill and pixel results and the documented visible-window paint clip in Edge"
+ },
+ "stage-421-managed-window-procedures": {
+  "title": "Managed window procedures",
+  "command": "npm run demo -- stage-421-managed-window-procedures",
+  "expected": "Register and subclass managed WNDPROC delegates converted by `Marshal.GetFunctionPointerForDelegate` (host-retained tokens, decision 0130) and drive them through SendMessage, PostMessage/DispatchMessage, CallWindowProc and DefWindowProc, matching 30 Windows x86 message-only-window results in Edge"
+ },
+ "stage-422-cross-assembly-native-fields": {
+  "title": "Cross-assembly native struct fields",
+  "command": "npm run demo -- stage-422-cross-assembly-native-fields",
+  "expected": "Read, write and store fields of blittable structs from another bundle assembly through pointers and address-taken locals (#380), including WinForms' `WindowClass.RegisterClass` shape and a stored static field, matching the x86 CLR in Edge"
+ },
+ "stage-423-generic-native-receivers": {
+  "title": "Native receivers in generic classes",
+  "command": "npm run demo -- stage-423-generic-native-receivers",
+  "expected": "Call a cross-assembly COM-style struct method through a native pointer field of a generic class over an interface (WinForms' `StandardDispatch<T>._typeInfo->AddRef()`, #401 row 2), matching the x86 CLR in Edge"
+ },
+ "stage-424-delegate-target-shapes": {
+  "title": "Delegate target shapes from the WinForms census",
+  "command": "npm run demo -- stage-424-delegate-target-shapes",
+  "expected": "Bind `Func<..., bool>` targets (CoreLib's LowLevelLock initializer) and `DllImportResolver` lambdas with an `Assembly` parameter (the GdiPlus initializer), matching the x86 CLR in Edge"
+ },
+ "stage-425-comwrappers-prerequisites": {
+  "title": "Volatile fields in native struct layouts",
+  "command": "npm run demo -- stage-425-comwrappers-prerequisites",
+  "expected": "Measure blittable structs with `volatile` fields (`modreq(IsVolatile)`, CoreLib's `ComWrappers.ManagedObjectWrapper`) and call their methods through pointer fields (#448 phase 1), matching the x86 CLR in Edge"
+ },
+ "stage-426-registry-enumeration": {
+  "title": "Registry enumeration",
+  "command": "npm run demo -- stage-426-registry-enumeration",
+  "expected": "Enumerate subkeys and values and query key information over the launch registry snapshot, matching a private application hive built on Windows x86."
+ },
+ "stage-427-file-queries": {
+  "title": "File queries",
+  "command": "npm run demo -- stage-427-file-queries",
+  "expected": "Answer GetFileAttributesExW and the FindFirstFileExW family in the launch mount (attributes, timestamps, `.`/`..`, upper-case order, wildcard patterns), matching the x86 CLR in fresh temp directories."
+ },
+ "stage-428-unmanaged-vtable-calls": {
+  "title": "Unmanaged vtable calls",
+  "command": "npm run demo -- stage-428-unmanaged-vtable-calls",
+  "expected": "Call `[UnmanagedCallersOnly]` COM vtable slots and host tokens through `delegate* unmanaged[Stdcall]` (decision 0148, #448 phase 2a), matching the x86 CLR in Edge"
+ },
+ "stage-429-host-vtable-calls": {
+  "title": "Host calls into guest vtables",
+  "command": "npm run demo -- stage-429-host-vtable-calls",
+  "expected": "Native code (shlwapi `IStream_Read`/`IStream_Size`) calls a managed IStream's `[UnmanagedCallersOnly]` vtable slots through exported per-ABI dispatchers (decision 0148, #448 phase 2b), matching the x86 CLR in Edge"
+ },
+ "stage-43-array-literals": {
+  "title": "Primitive array literals",
+  "command": "npm run demo -- stage-43-array-literals",
+  "expected": "IntegerAt(1) = -93"
+ },
+ "stage-430-core-vector-layouts": {
+  "title": "CoreLib vectors as sized layouts",
+  "command": "npm run demo -- stage-430-core-vector-layouts",
+  "expected": "Store Vector64/128/256 fields as proven sized layouts (decision 0109) and call a private protected generic base constructor, matching the x86 CLR in Node and Edge; SIMD operations stay diagnosed"
+ },
+ "stage-431-unsigned-constrained-calls": {
+  "title": "Constrained calls on UInt32",
+  "command": "npm run demo -- stage-431-unsigned-constrained-calls",
+  "expected": "Call UInt32 CompareTo/Equals through `constrained.` on a generic T (CoreLib argument guards), matching the x86 CLR in Node and Edge; Int64 stays diagnosed"
+ },
+ "stage-432-native-span-pins": {
+  "title": "Pinning native spans",
+  "command": "npm run demo -- stage-432-native-span-pins",
+  "expected": "Pin stackalloc and pointer-backed Span<char> to their linear-memory address and build ReadOnlySpan<char>(void*, int) views (Kernel32.GetMessage), matching the x86 CLR in Node and Edge; array-backed pins stay diagnosed"
+ },
+ "stage-433-tracing-type-layouts": {
+  "title": "Tracing type layouts",
+  "command": "npm run demo -- stage-433-tracing-type-layouts",
+  "expected": "Lay out EventSource's closure: an explicit Size that restates its fields (EventDescriptor), a union with unrepresented bool/native/struct members (PropertyValue.Scalar), and self-referential CRTP bases with class constraints, matching the x86 CLR in Node and Edge; unrepresented member accesses stay diagnosed"
+ },
+ "stage-434-static-int64-cells": {
+  "title": "Static Int64 cells and 64-bit Interlocked",
+  "command": "npm run demo -- stage-434-static-int64-cells",
+  "expected": "Address static long fields through an Int64 cell and run CoreLib's 64-bit Interlocked (Lock.TryEnterSlow's contention counter, Interlocked.Read via Unsafe.AsRef), matching the x86 CLR in Node and Edge; generic static cells stay diagnosed"
+ },
+ "stage-436-pinned-character-parameters": {
+  "title": "Pinned ref char parameters passed to P/Invokes",
+  "command": "npm run demo -- stage-436-pinned-character-parameters",
+  "expected": "Lend a pinned `ref char` parameter to one P/Invoke (Kernel32.GetEnvironmentVariable): stackalloc buffers by address, char[] buffers through a written-back shadow-stack copy, matching the x86 CLR in Node and Edge; escaping pointers stay diagnosed"
+ },
+ "stage-437-native-byte-pointers": {
+  "title": "Pointers to native byte spans",
+  "command": "npm run demo -- stage-437-native-byte-pointers",
+  "expected": "Take `Unsafe.AsPointer(ref MemoryMarshal.GetReference(Span<byte>))` over stackalloc digits (CoreLib's NumberBuffer.DigitsPtr), matching the x86 CLR in Node and Edge; managed owners trap explicitly"
+ },
+ "stage-438-native-value-borrows": {
+  "title": "Lending native-frame structs to ref parameters",
+  "command": "npm run demo -- stage-438-native-value-borrows",
+  "expected": "Pass `ref s` for a struct whose address also escapes as a pointer (EventSource's ActivityTracker.OnStart(ref Guid)) through a copy written back after the call, and explicit-layout receivers through ldflda, matching the x86 CLR in Node and Edge; pointers live during the call stay diagnosed"
+ },
+ "stage-439-core-array-data-references": {
+  "title": "CoreLib's own array data references",
+  "command": "npm run demo -- stage-439-core-array-data-references",
+  "expected": "Lower CoreLib's internal `MemoryMarshal.GetArrayDataReference<T>(T[])` (a self-calling intrinsic) for int, uint, long, ulong and char elements with T from the caller's generic context (Array.Copy, Fill, Clear, List<T>.ToArray), matching the x86 CLR in Node and Edge"
+ },
+ "stage-44-checked-integers": {
+  "title": "Portable checked integers",
+  "command": "npm run demo -- stage-44-checked-integers",
+  "expected": "MulI32(-12, 7) = -84"
+ },
+ "stage-440-mouse-input": {
+  "title": "Mouse input, capture and cursors",
+  "command": "npm run demo -- stage-440-mouse-input",
+  "expected": "Match Windows x86 SetCapture/ReleaseCapture, TrackMouseEvent, LoadCursorW/SetCursor, ClientToScreen/ScreenToClient/MapWindowPoints, the mouse metrics and DefWindowProcW's mouse messages (184 results from hidden windows), then turn real browser pointer and wheel input into hit-tested Windows mouse messages with activation, WM_SETCURSOR, double clicks, capture, hover and leave, in Edge"
+ },
+ "stage-441-focus-activation": {
+  "title": "Activation, keyboard focus and the foreground",
+  "command": "npm run demo -- stage-441-focus-activation",
+  "expected": "Match Windows x86 SetActiveWindow, SetFocus, EnableWindow, active-window destruction and DefWindowProcW's activation defaults message for message (WM_NCACTIVATE, WM_ACTIVATE, WM_ACTIVATEAPP, the z-order WM_WINDOWPOS*, IME context and status notifications; 68 results from hidden windows), then follow the documented foreground rules for click activation, SetForegroundWindow and page focus, in Edge"
+ },
+ "stage-442-show-window": {
+  "title": "ShowWindow and visibility",
+  "command": "npm run demo -- stage-442-show-window",
+  "expected": "Match Windows x86 ShowWindow (SW_HIDE, SW_SHOWNA, SW_SHOWNOACTIVATE, child shows) and SetWindowPos show/hide message for message, with the exact WINDOWPOS flags, the hidden-parent short form and the first-show WM_SIZE/WM_MOVE (32 results from off-screen tool windows), then the documented activating SW_SHOW and on-screen invalidation, in Edge"
+ },
+ "stage-443-window-frame": {
+  "title": "The non-client frame",
+  "command": "npm run demo -- stage-443-window-frame",
+  "expected": "Match Windows x86 frame metrics, AdjustWindowRectEx, WM_NCCALCSIZE and WM_NCHITTEST at 147,320 points over five framed styles (hidden windows), and SC_CLOSE; then draw the documented browser frame through lane D's GDI host, in Edge"
+ },
+ "stage-444-window-adapter": {
+  "title": "The presenter's window-manager adapter",
+  "command": "npm run demo -- stage-444-window-adapter",
+  "expected": "Check the read-only adapter lane D's presenter consumes (z-order, windowInfo, the shared window surface and synchronous change notifications) on the launch's window state, in Edge"
+ },
+ "stage-445-nonclient-tracking": {
+  "title": "Non-client clicks and drags",
+  "command": "npm run demo -- stage-445-nonclient-tracking",
+  "expected": "Match Windows x86 DefWindowProcW for the move/size loop's messages and the non-client button-up/move defaults (60 results, hidden windows), then move, size, clamp and close a shown framed window with real pointer drags through the documented loop, run as a tracking mode (decision 0134, #420)"
+ },
+ "stage-446-message-waits": {
+  "title": "Message waits",
+  "command": "npm run demo -- stage-446-message-waits",
+  "expected": "Match Windows x86 WaitMessage, MsgWaitForMultipleObjectsEx and GetQueueStatus (107 operations, hidden windows): the queue's new-input bits and who clears them, timers coming due, MWMO_INPUTAVAILABLE and MWMO_WAITALL, kernel events, errors and real waits that suspend through JSPI, in Edge"
+ },
+ "stage-447-carets": {
+  "title": "Carets",
+  "command": "npm run demo -- stage-447-carets",
+  "expected": "Match Windows x86 CreateCaret, SetCaretPos, GetCaretPos, ShowCaret, HideCaret, DestroyCaret and GetCaretBlinkTime (52 operations, hidden windows), then draw the documented caret through lane D's GDI host: inversion, blink, BeginPaint/EndPaint, clipping and hidden windows, in Edge"
+ },
+ "stage-448-startup-user32": {
+  "title": "Startup user32 entries",
+  "command": "npm run demo -- stage-448-startup-user32",
+  "expected": "Match Windows x86 for the twelve user32 entries the reference app binds before its first idle that no host answered (Stage 401): GetDpiForSystem, DPI hosting behavior, GetSystemMetricsForDpi at eight DPIs, window text, GetWindow, GetWindowPlacement, GetSystemMenu/EnableMenuItem and GetKeyboardLayout (725 operations, hidden windows), then the documented aware DPI, caption repaint and grayed close box, in Edge"
+ },
+ "stage-449-owned-windows": {
+  "title": "Owned windows",
+  "command": "npm run demo -- stage-449-owned-windows",
+  "expected": "Match Windows x86 owned windows (51 operations, hidden windows): CreateWindowExW owners resolved through child parents, GW_OWNER, GetParent, GWLP_HWNDPARENT reads and Form.Owner writes, GW_ENABLEDPOPUP, activation restacking whole ownership trees with their WM_WINDOWPOS* messages, and owners destroying their owned windows first, in Edge"
+ },
+ "stage-45-checked-casts": {
+  "title": "Checked fixed-width numeric casts",
+  "command": "npm run demo -- stage-45-checked-casts",
+  "expected": "F64ToU8(255.9) = 255"
+ },
+ "stage-450-gdiplus-graphics-state": {
+  "title": "GDI+ startup, graphics state, regions and clips",
+  "command": "npm run demo -- stage-450-gdiplus-graphics-state",
+  "expected": "Run GdiplusStartup, object lifetime, graphics modes, matrices, Save/Restore, the HDC snapshot, region algebra and bounds, HRGN export, clips and Clear through the browser GDI+ host, matching the x86 CLR on real GDI+ bit for bit in Edge"
+ },
+ "stage-451-gdiplus-fills-and-pens": {
+  "title": "GDI+ fills, pens, paths, gradients and antialiasing",
+  "command": "npm run demo -- stage-451-gdiplus-fills-and-pens",
+  "expected": "Draw rectangle, polygon and arc fills, thin and wide pens, gradients and 8x4 antialiasing into memory DCs, bit-exact with Windows x86 GDI+ for aliased and straight-edged work and within decision 0135's measured tolerances for gradients and curves"
+ },
+ "stage-452-gdiplus-bitmaps-and-images": {
+  "title": "GDI+ bitmaps, pixel formats, LockBits and DrawImage",
+  "command": "npm run demo -- stage-452-gdiplus-bitmaps-and-images",
+  "expected": "Store GDI+ bitmaps in guest memory in four pixel formats, convert them with Windows' premultiply rounding, lock, draw into and through them, and draw images unscaled, nearest-neighbor and bilinear, matching the x86 CLR on real GDI+ bit for bit in Edge"
+ },
+ "stage-46-typed-overflow": {
+  "title": "Typed checked overflow",
+  "command": "npm run demo -- stage-46-typed-overflow",
+  "expected": "AddOrDivide raises the OverflowException tag"
+ },
+ "stage-460-span-search-slices": {
+  "title": "Span search slices",
+  "command": "npm run demo -- stage-460-span-search-slices",
+  "expected": "Slice a `ReadOnlySpan<char>` at a `LastIndexOf`, `LastIndexOfAny` or `IndexOf` result and test one end with `EndsWith`/`StartsWith`, as `Type.FilterNameImpl` does, matching the x86 CLR in Edge"
+ },
+ "stage-461-native-byte-int-spans": {
+  "title": "Native byte and Int32 spans",
+  "command": "npm run demo -- stage-461-native-byte-int-spans",
+  "expected": "Wrap `stackalloc` memory in `Span<byte>` and `Span<int>` views, as CoreLib's `NumberBuffer` and `NumberToStringFormat` do, matching the x86 CLR in Edge"
+ },
+ "stage-462-corelib-readonly-string-pins": {
+  "title": "CoreLib read-only string pins",
+  "command": "npm run demo -- stage-462-corelib-readonly-string-pins",
+  "expected": "Compile the CoreCLR x86 CoreLib's `TextInfo.ToLowerAsciiInvariant`, whose read-only `fixed` string pin is proved (decision 0112), matching the CLR in Node and Edge, with a located -2 for a pin that is not"
+ },
+ "stage-463-read-only-span-pins": {
+  "title": "Read-only span pins",
+  "command": "npm run demo -- stage-463-read-only-span-pins",
+  "expected": "Pin a `ReadOnlySpan<char>` with `fixed (char* p = &MemoryMarshal.GetReference(span))` and read through it (decision 0112), matching the x86 CLR in Edge, with a located -2 for a write through the pin"
+ },
+ "stage-464-copy-block-to-native": {
+  "title": "Block copies into linear memory",
+  "command": "npm run demo -- stage-464-copy-block-to-native",
+  "expected": "Copy static or native bytes into a native buffer with `Unsafe.CopyBlockUnaligned`, as CoreLib's `Number.WriteTwoDigits` does, matching the x86 CLR in Edge, with a located -2 for a managed destination"
+ },
+ "stage-465-span-comparisons": {
+  "title": "Span comparisons",
+  "command": "npm run demo -- stage-465-span-comparisons",
+  "expected": "Compare two `ReadOnlySpan<char>` values with `SequenceEqual`, `StartsWith` and `EndsWith`, as `Type.FilterNameImpl` does, matching the x86 CLR in Edge"
+ },
+ "stage-466-icu-input-pins": {
+  "title": "ICU input pins",
+  "command": "npm run demo -- stage-466-icu-input-pins --no-rebuild",
+  "expected": "Pin spans and pass them directly to `System.Globalization.Native`'s `const UChar*` inputs, as `CompareInfo.IcuStartsWith` does (decision 0112), matching the x86 CLR through the ICU sidecar in Edge"
+ },
+ "stage-467-generic-span-reads": {
+  "title": "Generic span reads",
+  "command": "npm run demo -- stage-467-generic-span-reads",
+  "expected": "Read `ReadOnlySpan<T>` elements through `ldobj !T` in generic code, as `Any1SearchValues<T, TImpl>` does, matching the x86 CLR in Edge"
+ },
+ "stage-468-bool-spans": {
+  "title": "Bool spans",
+  "command": "npm run demo -- stage-468-bool-spans",
+  "expected": "Use `Span<bool>` over `stackalloc` or a `bool[]`, as `SearchValues.TryGetSingleRange` does, matching the x86 CLR in Edge"
+ },
+ "stage-47-exception-tables": {
+  "title": "CIL exception tables",
+  "command": "npm run demo -- stage-47-exception-tables",
+  "expected": "The DLL reader reports one exception clause for SmallCatch"
+ },
+ "stage-470-base64-strings": {
+  "title": "Base64 pin shapes",
+  "command": "npm run demo -- stage-470-base64-strings",
+  "expected": "Pin a span through `MemoryMarshal.GetReference` and a `u8` table in a callee, the shapes `Convert.ToBase64String` uses (#372), matching the x86 CLR in Edge"
+ },
+ "stage-471-parameter-addresses": {
+  "title": "Parameter addresses",
+  "command": "npm run demo -- stage-471-parameter-addresses",
+  "expected": "Take `&param` of int, long and struct parameters and read and write through it (#317), matching the x86 CLR in Edge"
+ },
+ "stage-472-pointer-byref-arguments": {
+  "title": "Pointers passed as byrefs",
+  "command": "npm run demo -- stage-472-pointer-byref-arguments",
+  "expected": "`ref *p` into a byref parameter is a located -2, not malformed IL (#329 sweep)"
+ },
+ "stage-473-sibling-class-joins": {
+  "title": "Sibling class joins",
+  "command": "npm run demo -- stage-473-sibling-class-joins",
+  "expected": "Conditionals over sibling classes merge to their common base class instead of -1 (#329 sweep), matching the x86 CLR in Edge"
+ },
+ "stage-474-native-int-statics": {
+  "title": "Native-int constructors",
+  "command": "npm run demo -- stage-474-native-int-statics",
+  "expected": "`new IntPtr(int)` and `new UIntPtr(uint)` lower to `conv.i`/`conv.u` instead of -1 (#329 sweep), matching the x86 CLR in Edge"
+ },
+ "stage-475-native-allocators": {
+  "title": "Native allocators",
+  "command": "npm run demo -- stage-475-native-allocators",
+  "expected": "`malloc`, `calloc`, `_aligned_malloc`, `CoTaskMemAlloc`, `LocalAlloc` and BSTRs from the module's own heap (decision 0138), matching the x86 CLR in Edge"
+ },
+ "stage-476-narrow-local-addresses": {
+  "title": "Narrow local addresses",
+  "command": "npm run demo -- stage-476-narrow-local-addresses",
+  "expected": "`&local` for bool, char, (s)byte and (u)short locals uses an exact-width frame slot (#401 sweep), matching the x86 CLR in Edge"
+ },
+ "stage-477-span-joins-and-ref-parameters": {
+  "title": "uint spans and 16-bit references",
+  "command": "npm run demo -- stage-477-span-joins-and-ref-parameters",
+  "expected": "`ReadOnlySpan<uint>` static tables (`DateTime.DateToTicks`) and `ref` to `ushort`/`short`/16-bit enums (`CalendarData`) compile and match the x86 CLR in Edge"
+ },
+ "stage-478-intrinsic-placeholders": {
+  "title": "Intrinsic placeholders",
+  "command": "npm run demo -- stage-478-intrinsic-placeholders",
+  "expected": "Self-calling CoreLib intrinsic placeholders: barriers compile to exact no-ops, anything else is a located -2 instead of an endless recursion"
+ },
+ "stage-479-volatile-access": {
+  "title": "Volatile access",
+  "command": "npm run demo -- stage-479-volatile-access",
+  "expected": "`Volatile.Read`/`Write` over primitives lower to plain loads and stores instead of throwing, matching the x86 CLR in Edge"
+ },
+ "stage-48-overflow-catch": {
+  "title": "Managed overflow handlers",
+  "command": "npm run demo -- stage-48-overflow-catch",
+  "expected": "Increment catches overflow and returns -1"
+ },
+ "stage-480-icons": {
+  "title": "Icons and created cursors",
+  "command": "npm run demo -- stage-480-icons",
+  "expected": "Create icons and cursors from 1–32-bpp images, draw them with DrawIconEx (AND/XOR and premultiplied alpha, stretched and clipped), copy, destroy and convert them to GDI+ bitmaps, matching Windows x86 bit for bit in Edge"
+ },
+ "stage-481-eventpipe-providers": {
+  "title": "EventPipe providers without a session",
+  "command": "npm run demo -- stage-481-eventpipe-providers",
+  "expected": "Answer CoreCLR's EventPipeInternal QCalls for a launch with no trace session: providers, event definitions, dropped writes and the EventPipe activity ID, matching the CLR's own EventPipe on Windows x86 through CoreLib."
+ },
+ "stage-482-palettes": {
+  "title": "GDI palettes and the GDI+ halftone palette",
+  "command": "npm run demo -- stage-482-palettes",
+  "expected": "Create, read, select, realize and delete palettes on true-color memory DCs, and create GDI+'s 256-entry halftone palette, matching Windows x86 in Edge"
+ },
+ "stage-483-system-icons": {
+  "title": "System icons and icon directories",
+  "command": "npm run demo -- stage-483-system-icons",
+  "expected": "Load the shared system icons, draw them at their own frame sizes, convert them to GDI+ bitmaps and choose icon-directory entries as Windows does, matching Windows x86 in Edge"
+ },
+ "stage-484-gdiplus-codecs": {
+  "title": "GDI+ image decoding from streams",
+  "command": "npm run demo -- stage-484-gdiplus-codecs",
+  "expected": "Decode generated PNG and BMP files from memory streams into GDI+ bitmaps with Windows' pixel formats, palettes, flags and resolutions, matching Windows x86 in Edge"
+ },
+ "stage-485-gdiplus-fonts": {
+  "title": "GDI+ fonts and font families",
+  "command": "npm run demo -- stage-485-gdiplus-fonts",
+  "expected": "Look up font families, create fonts from sizes and LOGFONTs, and report their heights, LOGFONTs and design metrics as Windows GDI+ does, matching Windows x86 bit for bit in Edge"
+ },
+ "stage-49-arithmetic-catches": {
+  "title": "Ordered arithmetic catches",
+  "command": "npm run demo -- stage-49-arithmetic-catches",
+  "expected": "SpecificThenBase(18, 0) = -101"
+ },
+ "stage-490-external-virtual-receivers": {
+  "title": "Virtual dispatch on exchanged receivers",
+  "command": "npm run demo -- stage-490-external-virtual-receivers",
+  "expected": "Class receivers returned by one export and passed back to others dispatch over the allocated overrides (abstract, virtual, interface through base, override chain, sealed, fields, arrays, null), matched with the x86 CLR in Edge"
+ },
+ "stage-491-time-zones": {
+  "title": "Time zones",
+  "command": "npm run demo -- stage-491-time-zones",
+  "expected": "Answer the launch time zone from Windows' recorded time zone data (tools/TimeZoneSnapshot): zone rules, names and local-to-UTC conversion for UTC, Pacific, London, Sydney, India and Lord Howe, matching the x86 CLR with Edge pinned to each zone."
+ },
+ "stage-492-uia-close": {
+  "title": "UI Automation at close",
+  "command": "npm run demo -- stage-492-uia-close",
+  "expected": "Answer the UI Automation entries WinForms binds when a window closes, for a launch with no UIA clients, replaying a script recorded on Windows x86 with a hidden window."
+ },
+ "stage-493-thread-runtime": {
+  "title": "Thread runtime calls on one thread",
+  "command": "npm run demo -- stage-493-thread-runtime",
+  "expected": "Answer Thread.SpinWait, Thread.Yield, Thread.Name and Debugger.Log's runtime QCalls on the launch's one thread (Thread.Start is a located error), matching the x86 CLR main thread."
+ },
+ "stage-494-child-windows": {
+  "title": "Child windows",
+  "command": "npm run demo -- stage-494-child-windows",
+  "expected": "Match Windows x86 for WS_CHILD windows of a guest-registered class (44 operations, hidden windows, every message compared): creation with control IDs and WinForms' styles and edges, WM_PARENTNOTIFY, parent-relative geometry, sibling z-order through SetWindowPos, moving and sizing with descendants, and destruction, in Edge"
+ },
+ "stage-497-button-control": {
+  "title": "BUTTON and STATIC behaviour",
+  "command": "npm run demo -- stage-497-button-control",
+  "expected": "Create hidden comctl32 v6 BUTTON and STATIC controls and drive them as WinForms does (clicks, keyboard, notifications, owner-draw, text, class queries), matching Windows x86 in Edge"
+ },
+ "stage-498-button-painting": {
+  "title": "Themed push-button and STATIC painting",
+  "command": "npm run demo -- stage-498-button-painting",
+  "expected": "Print themed push buttons in every state and text statics into memory DCs, matching Windows x86 pixel for pixel in Edge"
+ },
+ "stage-499-check-and-radio-buttons": {
+  "title": "Check boxes, radio buttons and group boxes",
+  "command": "npm run demo -- stage-499-check-and-radio-buttons",
+  "expected": "Drive and print hidden comctl32 v6 check boxes, three-state boxes, radio-button groups and group boxes (check state, clicks, keyboard, notifications, themed painting), matching Windows x86 in Edge"
+ },
+ "stage-50-nested-catches": {
+  "title": "Nested arithmetic catches",
+  "command": "npm run demo -- stage-50-nested-catches",
+  "expected": "HandlerEscapesToOuter(int.MaxValue, 0) = -201"
+ },
+ "stage-500-generic-type-definitions": {
+  "title": "Generic type definitions",
+  "command": "npm run demo -- stage-500-generic-type-definitions",
+  "expected": "Answer `Type.IsGenericTypeDefinition` from runtime type descriptors, as `Nullable.GetUnderlyingType` does, matching the x86 CLR in Edge"
+ },
+ "stage-501-type-codes": {
+  "title": "Type codes",
+  "command": "npm run demo -- stage-501-type-codes",
+  "expected": "Answer `Type.GetTypeCode(Type)` from runtime type descriptors, including enums and null, matching the x86 CLR in Edge"
+ },
+ "stage-502-stackalloc-initializers": {
+  "title": "Stackalloc initializers",
+  "command": "npm run demo -- stage-502-stackalloc-initializers",
+  "expected": "Fill `stackalloc` element initializers (RVA bytes, repeated values, wider elements) in linear memory, matching the x86 CLR in Edge"
+ },
+ "stage-504-static-virtual-math": {
+  "title": "Generic math on closed type arguments",
+  "command": "npm run demo -- stage-504-static-virtual-math",
+  "expected": "`constrained. T; call` to static abstract and static virtual interface members (INumber Min/Max on char, int and uint, MinValue/MaxValue, operators, default and overridden static virtual bodies) binds to the closed type's implementation or the interface default, matched with the x86 CLR in Edge"
+ },
+ "stage-505-code-pages": {
+  "title": "Code page conversions",
+  "command": "npm run demo -- stage-505-code-pages",
+  "expected": "Convert between UTF-16 and the launch code pages (UTF-8 with Windows' replacement rule; 1252, 437, 20127, 28591 from Windows' own tables), matching the real kernel32 through the x86 CLR."
+ },
+ "stage-507-pinned-byte-arrays": {
+  "title": "Pinned byte arrays across P/Invokes",
+  "command": "npm run demo -- stage-507-pinned-byte-arrays",
+  "expected": "`fixed (byte* p = array)` stays an exact copy pin while P/Invokes run inside it (#275), matching the x86 CLR in Edge"
+ },
+ "stage-508-overloaded-entry": {
+  "title": "Overloaded entry points",
+  "command": "npm run demo -- stage-508-overloaded-entry",
+  "expected": "A public entry point overloaded by a private method is found by name; a truly ambiguous name is reported as such"
+ },
+ "stage-509-array-reverse": {
+  "title": "Array.Reverse and ConstrainedCopy",
+  "command": "npm run demo -- stage-509-array-reverse",
+  "expected": "`Array.Reverse` over int, char and long arrays lowers CoreLib's generic `Unsafe.As`/`Add`/`Subtract`/`IsAddressLessThan` placeholders instead of throwing, and `Array.ConstrainedCopy` shares the exact `Array.Copy` lowering, matching the x86 CLR in Edge"
+ },
+ "stage-51-arithmetic-rethrow": {
+  "title": "Arithmetic exception rethrow",
+  "command": "npm run demo -- stage-51-arithmetic-rethrow",
+  "expected": "RetainOuter(int.MaxValue, 0) = -101"
+ },
+ "stage-510-span-ordinal-compare": {
+  "title": "Span ordinal compare",
+  "command": "npm run demo -- stage-510-span-ordinal-compare",
+  "expected": "`MemoryExtensions.SequenceCompareTo<char>` returns the first differing units' difference or the length difference over managed and native views, matching the x86 CLR in Edge"
+ },
+ "stage-515-by-value-native-structs": {
+  "title": "By-value structs in native imports",
+  "command": "npm run demo -- stage-515-by-value-native-structs",
+  "expected": "Pass blittable structs (POINT, CY shapes, CsWin32 VARIANT) by value to native imports as the words of their x86 bytes (decision 0164), matching the x86 CLR against Windows in Edge; marshalled and non-empty values stay diagnosed"
+ },
+ "stage-517-large-native-borrows": {
+  "title": "Large native-frame borrows",
+  "command": "npm run demo -- stage-517-large-native-borrows",
+  "expected": "Decision 0158 borrows of a NONCLIENTMETRICSW-shaped 504-byte slot (five LOGFONTWs with fixed char buffers) reserve code space for the whole-slot load and write-back; the census crash in SystemInformation.GetMenuFontForDpi, matched with the x86 CLR in Node and Edge"
+ },
+ "stage-52-array-bounds-exceptions": {
+  "title": "Typed array bounds exceptions",
+  "command": "npm run demo -- stage-52-array-bounds-exceptions",
+  "expected": "Rethrow(0, -1) = -202"
+ },
+ "stage-525-gdiplus-text-measurement": {
+  "title": "GDI+ string formats and MeasureString",
+  "command": "npm run demo -- stage-525-gdiplus-text-measurement",
+  "expected": "Create and configure string formats and measure text with GDI+'s typographic and default layouts, matching Windows x86 bit for bit in Edge"
+ },
+ "stage-53-typed-null-access": {
+  "title": "Typed null reference exceptions",
+  "command": "npm run demo -- stage-53-typed-null-access",
+  "expected": "ReadArray(0, -1) = -102"
+ },
+ "stage-54-finally": {
+  "title": "Nested finally and exceptional cleanup",
+  "command": "npm run demo -- stage-54-finally",
+  "expected": "CatchAfterCleanup(0) = 1234"
+ },
+ "stage-540-string-hash-codes": {
+  "title": "String hash codes",
+  "command": "npm run demo -- stage-540-string-hash-codes",
+  "expected": "Run CoreLib's Marvin String.GetHashCode over a read-only byte view of a string's characters, matching CoreLib's Marvin under a host-fixed seed in Node and Edge"
+ },
+ "stage-541-variant-interface-casts": {
+  "title": "Variant interface casts",
+  "command": "npm run demo -- stage-541-variant-interface-casts",
+  "expected": "Cast to and call through closed generic interfaces whose `in` or `out` slot holds a class, interface or String (GrowTable's `IEqualityComparer<TKey>`), testing and dispatching with generic variance, matched with the x86 CLR in Node and Edge"
+ },
+ "stage-55-allocation-delegates": {
+  "title": "Allocation and delegate exceptions",
+  "command": "npm run demo -- stage-55-allocation-delegates",
+  "expected": "AllocationCleanup(-1) = -17"
+ },
+ "stage-555-runtime-traps": {
+  "title": "Located run-time traps",
+  "command": "npm run demo -- stage-555-runtime-traps",
+  "expected": "Opt-in `CompileBundleTrapping` (decision 0180) builds a library with an unsupported method. Supported entries match the x86 CLR in Edge, and calling the unsupported method throws InvalidProgramException with a located message"
+ },
+ "stage-556-array-reference-arguments": {
+  "title": "Arrays passed as System.Array",
+  "command": "npm run demo -- stage-556-array-reference-arguments",
+  "expected": "An array passed where `System.Array` or `ICollection` is expected (WinForms' `ArrangedElementCollection.CopyTo`) is a located unsupported -2 instead of a malformed -1; direct array use matches the x86 CLR in Edge"
+ },
+ "stage-557-unrepresented-fields": {
+  "title": "Unrepresented fields",
+  "command": "npm run demo -- stage-557-unrepresented-fields",
+  "expected": "A field that no closed layout represents (a `ReadOnlySpan<char>*` member, as in CoreLib's SearchValues) is a located unsupported -2 instead of a malformed -1; ordinary fields match the x86 CLR in Edge"
+ },
+ "stage-56-instance-null": {
+  "title": "Typed null failures in instance calls",
+  "command": "npm run demo -- stage-56-instance-null",
+  "expected": "CallCleanup(0, 2) = -101"
+ },
+ "stage-565-value-receiver-addresses": {
+  "title": "Value receiver addresses in constructor arguments",
+  "command": "npm run demo -- stage-565-value-receiver-addresses",
+  "expected": "Construct a value on a local's address while its arguments take another local's or a class field's address (`new Point(1, h - size.Height)`, `new State(Interlocked.Add(ref _state, n))`), matching the x86 CLR in Edge"
+ },
+ "stage-57-linked-exceptions": {
+  "title": "Linked exception regions",
+  "command": "npm run demo -- stage-57-linked-exceptions",
+  "expected": "Run(18, 0, 4) = 116"
+ },
+ "stage-58-linked-references": {
+  "title": "Linked arrays and strings",
+  "command": "npm run demo -- stage-58-linked-references",
+  "expected": "Alias(0, 7) = 797"
+ },
+ "stage-59-linked-objects": {
+  "title": "Assembly-scoped object layouts",
+  "command": "npm run demo -- stage-59-linked-objects",
+  "expected": "Run(5) = 47"
+ },
+ "stage-60-nominal-linking": {
+  "title": "Class signatures across DLLs",
+  "command": "npm run demo -- stage-60-nominal-linking",
+  "expected": "Run(5, 3) = 325"
+ },
+ "stage-61-linked-instances": {
+  "title": "Constructors and instance calls across DLLs",
+  "command": "npm run demo -- stage-61-linked-instances",
+  "expected": "Run(5, 3) = 1110"
+ },
+ "stage-62-null-stack": {
+  "title": "Null references at branch joins",
+  "command": "npm run demo -- stage-62-null-stack",
+  "expected": "Loop(4) = 20"
+ },
+ "stage-63-linked-fields": {
+  "title": "Instance fields across DLLs",
+  "command": "npm run demo -- stage-63-linked-fields",
+  "expected": "Run(5) = 33"
+ },
+ "stage-64-foreign-field-types": {
+  "title": "Fields with types declared in another DLL",
+  "command": "npm run demo -- stage-64-foreign-field-types",
+  "expected": "Run(17) = 35"
+ },
+ "stage-65-nominal-casts": {
+  "title": "Managed reference casts",
+  "command": "npm run demo -- stage-65-nominal-casts",
+  "expected": "Run(7) = 13"
+ },
+ "stage-66-base-exception-catches": {
+  "title": "Managed exception base catches",
+  "command": "npm run demo -- stage-66-base-exception-catches",
+  "expected": "Rethrow runs cleanup and returns 118"
+ },
+ "stage-67-null-throw": {
+  "title": "Explicit null throws",
+  "command": "npm run demo -- stage-67-null-throw",
+  "expected": "A typed null exception runs cleanup and returns 113"
+ },
+ "stage-68-bare-catch": {
+  "title": "Bare catch clauses",
+  "command": "npm run demo -- stage-68-bare-catch",
+  "expected": "A bare catch rethrows to a typed handler and returns -301"
+ },
+ "stage-69-profile-text-uploads": {
+  "title": "Profile WebGPU text uploads",
+  "command": "npm run demo -- stage-69-profile-text-uploads",
+  "expected": "Partial and full text uploads produce identical pixels"
+ },
+ "stage-70-profile-caption-redraw": {
+  "title": "Profile preview redraw",
+  "command": "npm run demo -- stage-70-profile-caption-redraw",
+  "expected": "Only the preview caption is rasterized on an edit"
+ },
+ "stage-72-winforms-windows-reference": {
+  "title": "Windows reference executable",
+  "command": "npm run demo -- stage-72-winforms-windows-reference",
+  "expected": "Both .NET 10 apphosts launch, with interaction and dependency evidence"
+ },
+ "stage-73-executable-intake": {
+  "title": "Windows executable intake",
+  "command": "npm run demo -- stage-73-executable-intake",
+  "expected": "Node and Edge recover the original managed entry and manifests"
+ },
+ "stage-74-executable-entry": {
+  "title": "Run a dropped .NET entry point",
+  "command": "npm run demo -- stage-74-executable-entry",
+  "expected": "Original console publishes run through the generated compiler"
+ },
+ "stage-75-inherited-layouts": {
+  "title": "Inherited layouts",
+  "command": "npm run demo -- stage-75-inherited-layouts",
+  "expected": "Base and derived field storage are shared across three DLLs"
+ },
+ "stage-76-initializer-reachability": {
+  "title": "Initializer reachability",
+  "command": "npm run demo -- stage-76-initializer-reachability",
+  "expected": "Unused type initializers leave independent calls available"
+ },
+ "stage-77-pointer-memory-model": {
+  "title": "Pointer memory-model experiment",
+  "command": "npm run demo -- stage-77-pointer-memory-model",
+  "expected": "Model A fails 5 aliasing cases; models B and C match all 34 CLR cases in Node and Edge"
+ },
+ "stage-78-strong-names": {
+  "title": "Strong-named assembly identity",
+  "command": "npm run demo -- stage-78-strong-names",
+  "expected": "A compiled DLL binds a signed dependency by its public key token"
+ },
+ "stage-79-modal-message-loop": {
+  "title": "Modal message-loop experiment",
+  "command": "npm run demo -- stage-79-modal-message-loop",
+  "expected": "JSPI (Node, Edge) and worker (Edge) traces match the Windows WinForms dispatch order"
+ },
+ "stage-80-type-forwarding": {
+  "title": "CLR type forwarding",
+  "command": "npm run demo -- stage-80-type-forwarding",
+  "expected": "An unchanged caller follows a signed type facade to its implementation"
+ },
+ "stage-81-corelib-object-root": {
+  "title": "CoreLib object root",
+  "command": "npm run demo -- stage-81-corelib-object-root",
+  "expected": "The installed CoreLib constructor chain agrees with the CLR"
+ },
+ "stage-82-static-field-layout": {
+  "title": "Static fields and instance layout",
+  "command": "npm run demo -- stage-82-static-field-layout",
+  "expected": "Static fields do not shift inherited instance storage"
+ },
+ "stage-83-interface-references": {
+  "title": "Interface references",
+  "command": "npm run demo -- stage-83-interface-references",
+  "expected": "Linked interface fields preserve reference identity and null"
+ },
+ "stage-84-native-sized-storage": {
+  "title": "Native-sized storage",
+  "command": "npm run demo -- stage-84-native-sized-storage",
+  "expected": "Linked native-sized fields use wasm32 width"
+ },
+ "stage-85-nested-references": {
+  "title": "Nested type references",
+  "command": "npm run demo -- stage-85-nested-references",
+  "expected": "Nested identities survive cross-DLL binding and forwarding"
+ },
+ "stage-86-closed-generic-layouts": {
+  "title": "Closed generic layouts",
+  "command": "npm run demo -- stage-86-closed-generic-layouts",
+  "expected": "Closed reference arguments specialize instance and array storage"
+ },
+ "stage-87-packed-integer-fields": {
+  "title": "Packed integer instance fields",
+  "command": "npm run demo -- stage-87-packed-integer-fields",
+  "expected": "Packed field loads preserve CLI width and signedness"
+ },
+ "stage-88-payload-pressure": {
+  "title": "Payload memory-pressure experiment",
+  "command": "npm run demo -- stage-88-payload-pressure",
+  "expected": "Model C strategies lower peaks but none holds 32 MiB; model B's collector holds about 33 MiB"
+ },
+ "stage-89-unmanaged-pointer-fields": {
+  "title": "Unmanaged null pointer fields",
+  "command": "npm run demo -- stage-89-unmanaged-pointer-fields",
+  "expected": "Linked void pointer fields preserve safe null flows"
+ },
+ "stage-90-volatile-field-signatures": {
+  "title": "Volatile fields",
+  "command": "npm run demo -- stage-90-volatile-field-signatures",
+  "expected": "Linked volatile instance and static fields retain metadata identity and single-agent order"
+ },
+ "stage-91-embedded-value-types": {
+  "title": "Embedded sequential value types",
+  "command": "npm run demo -- stage-91-embedded-value-types",
+  "expected": "Embedded values retain defaults and independent copies"
+ },
+ "stage-92-nominal-enums": {
+  "title": "Nominal enum fields",
+  "command": "npm run demo -- stage-92-nominal-enums",
+  "expected": "Linked enum identity preserves backing width and flags behavior"
+ },
+ "stage-93-typed-pointer-fields": {
+  "title": "Typed null pointer fields",
+  "command": "npm run demo -- stage-93-typed-pointer-fields",
+  "expected": "Pointer levels and CLR pointee identity survive linked null storage"
+ },
+ "stage-94-floating-point-fields": {
+  "title": "Floating-point instance fields",
+  "command": "npm run demo -- stage-94-floating-point-fields",
+  "expected": "Linked Single and Double fields preserve storage precision"
+ },
+ "stage-95-managed-companions": {
+  "title": "Original managed companions",
+  "command": "npm run demo -- stage-95-managed-companions",
+  "expected": "Edge drops and runs original multi-assembly console publishes"
+ },
+ "stage-96-primitive-generic-layouts": {
+  "title": "Primitive generic layouts",
+  "command": "npm run demo -- stage-96-primitive-generic-layouts",
+  "expected": "Closed scalar and vector arguments retain CLI identity through linked value copies"
+ },
+ "stage-97-byref-like-permission": {
+  "title": "Generic byref-like permission",
+  "command": "npm run demo -- stage-97-byref-like-permission",
+  "expected": "Ordinary arguments bind to .NET 10 generic definitions with AllowByRefLike"
+ },
+ "stage-98-nonnullable-value-constraints": {
+  "title": "Non-nullable value constraints",
+  "command": "npm run demo -- stage-98-nonnullable-value-constraints",
+  "expected": "Closed struct constraints and original CoreLib Nullable field layout"
+ },
+ "stage-99-named-value-arguments": {
+  "title": "Named value arguments",
+  "command": "npm run demo -- stage-99-named-value-arguments",
+  "expected": "Closed generics with linked sequential struct arguments"
+ }
+}
