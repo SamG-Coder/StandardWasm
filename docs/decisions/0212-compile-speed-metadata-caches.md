@@ -85,6 +85,7 @@ Both compilers were run on the same bundle with `tools/CompileTiming`, one built
 | Passes on a rerun | 40 + 35 | 20 + 35 |
 | Last pass of the trapping build | 2.2 s | 0.6 s |
 | Trapping build alone (CompileTiming, both in one slot) | 47.0 s | 9.3–11.7 s |
+| Trapping build in headless Edge 158 (self-hosted compiler) | 403 s | 72 s |
 | Entry verdict, first run (-3 retries from 256 KB) | 15.3–16.8 s | 7.6 s |
 | Census `--trap-entry`, wall time incl. publish and build: first run | 73 s | 23 s |
 | Census `--trap-entry`, wall time incl. publish and build: rerun | 86 s | 20 s |
