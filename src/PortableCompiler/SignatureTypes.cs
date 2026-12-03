@@ -329,6 +329,23 @@ namespace PortableCompiler
                     // A pinned string stays a String reference (Wasm GC never moves it); a
                     // pinned char& holds the native address of the frame's UTF-16 copy.
                     int kind = locals && pinned != null && cursor < end ? PinnedLocals.Kind(image, cursor, end) : 0;
+                    // Lane C2 (#329): a pinned `!!N&` of a closed generic method (`fixed (TChar* p =
+                    // &MemoryMarshal.GetReference(value))` in CoreLib's Number parsing) takes the kind of
+                    // its primitive argument: char, byte or an integer cell. The pin lowerings then see
+                    // the same records as for the non-generic form.
+                    if (kind == 0 && locals && pinned != null && methodArguments != null && end - cursor > 2 &&
+                        image[cursor] == 0x10 && image[cursor + 1] == 0x1e && image[cursor + 2] < 0x80 &&
+                        image[cursor + 2] < methodArguments.Length && GenericScalar.IsScalar(methodArguments[image[cursor + 2]]))
+                    {
+                        int closed = PinnedLocals.ElementKind(GenericScalar.Element(methodArguments[image[cursor + 2]]));
+                        if (closed != 0)
+                        {
+                            pinned[i] = closed;
+                            cursor += 3;
+                            types[target] = Native;
+                            continue;
+                        }
+                    }
                     if (kind == 0 && locals && pinned != null && end - cursor > 2 &&
                         image[cursor] == 0x10 && image[cursor + 1] == 0x11)
                     {
