@@ -192,7 +192,10 @@ assert.equal(node.results.length, oracle.operations.length);
 assert.deepEqual(node.fixedBuffers, oracle.fixedBuffers, "Fixed-buffer layout and pointer writes match the x86 CLR");
 assert.deepEqual(node.boundaries, {
     desktopInvalidate: [0, 50], desktopValidate: [0, 50], paintOutsideMemory: [0, 998], nullPaint: [0, 998],
-    rectOutsideMemory: [0, 998], visibleChild: [0, 50], parentWithChild: [0, 50], isolated: 0
+    rectOutsideMemory: [0, 998],
+    // Stage 520 (decision 0166) paints visible children: both invalidations succeed and leave the last
+    // error as it was.
+    visibleChild: [1, 998], parentWithChild: [1, 998], isolated: 0
 });
 const server = await serveLaunch(0, compilerPath);
 const browser = await chromium.launch({ channel: "msedge" });
