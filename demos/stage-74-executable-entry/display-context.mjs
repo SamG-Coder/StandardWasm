@@ -39,6 +39,15 @@ export function createDisplayContexts(windows, windowClassStyle, capabilities, g
             contexts.set(handle, hwnd);
             return handle;
         },
+        // Stage 521: a DC over a child window's non-client area (window coordinates), released with
+        // releaseDC. 0 without the GDI host.
+        getWindowDC(hwnd) {
+            hwnd >>>= 0;
+            if (!gdi || !windows.hasWindow(hwnd)) return 0;
+            const handle = gdi.acquireWindowDC(surfaces.childFrameDC(hwnd)) >>> 0;
+            contexts.set(handle, hwnd);
+            return handle;
+        },
         releaseDC(hwnd, handle) {
             if (contexts.get(handle >>> 0) !== (hwnd >>> 0)) return 0;
             contexts.delete(handle >>> 0);
