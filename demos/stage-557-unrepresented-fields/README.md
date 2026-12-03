@@ -15,7 +15,18 @@ reports such a field as absent from the closed layout. `AssemblyBundle.ResolveFi
 fields) and `LinkOperands` (FieldDef fields) now report it as a located -2 (unsupported) instead of
 -1, so a trapping build traps the method.
 
+A pointer to a generic instantiation (`ReadOnlySpan<char>*`) now has the null-only representation
+that an opaque named pointee already had (`PointerSignatures.ReadStorage`). The instantiation's
+definition must bind, its layout is not needed, and storing a non-null address stays diagnosed.
+`ProbabilisticWithAsciiCharSearchValues<T>::.ctor` then compiles past `stfld _map`, so
+`MemoryStream`, `UnmanagedMemoryStream` and `SearchValues` reach their next stops (`Unsafe` sites).
+
 Cases, an ordinary net10.0 library:
 - **Supported:** an ordinary struct and a generic class's `int` field match the x86 CLR in Edge.
 - **GenericInstanceField:** reads `Box<int>.State.Value`, where `State` embeds a
-  `ReadOnlySpan<char>*` field. It is a located -2 at the `State` access; on main it was -1.
+  `ReadOnlySpan<char>*` field. It was -1, then a located -2; it now matches the CLR.
+- **NullPointerField:** CoreLib's SearchValues constructor shape. A generic class stores a new
+  `MapState` (scalar, `char[]` and null `ReadOnlySpan<char>*` fields) in a readonly field and reads it
+  back. It matches the CLR.
+- **SpanAddressDiagnostic:** stores `&values`, the address of a `ReadOnlySpan<char>` local, in that
+  field. A located -2 at the `ldloca.s`.

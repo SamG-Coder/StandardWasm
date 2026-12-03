@@ -104,14 +104,16 @@ store or address of it is still rejected at its IL offset.
 
 ## Exceptions and the collector
 
-- `newobj` of `ArgumentException`, `ArgumentNullException` or `ArgumentOutOfRangeException`
-  followed by `throw` becomes the fixed typed throw of decision 0054. The constructor arguments are
-  evaluated and discarded, so `Message` and `ParamName` are not carried.
-  `InvalidOperationException` and `OutOfMemoryException` have no fixed tag. Without a bundled
-  CoreLib they trap: an unhandled exception ends the CLR process without running `finally`, so the
-  difference is observable only if a caller catches one. With a bundled CoreLib they stay ordinary
-  managed throws, so every catch, including the `TypeInitializationException` around a failing
-  static constructor (Stage 222), observes them as on the CLR.
+- Without a bundled CoreLib, `newobj` of `ArgumentException`, `ArgumentNullException`,
+  `ArgumentOutOfRangeException` or `InvalidCastException` followed by `throw` becomes the fixed
+  typed throw of decision 0054. The constructor arguments are evaluated and discarded, so `Message`
+  and `ParamName` are not carried, and a handler that binds the exception traps because a fixed tag
+  carries no object. `InvalidOperationException` and `OutOfMemoryException` have no fixed tag, so
+  they trap: an unhandled exception ends the CLR process without running `finally`, so the
+  difference is observable only if a caller catches one.
+- With a bundled CoreLib all of these stay ordinary managed throws, so every catch observes them as
+  on the CLR: a handler that binds the exception gets the object (Stage 155, #590), and a failing
+  static constructor's `TypeInitializationException` wraps it (Stage 222).
 - `GC.KeepAlive` consumes its argument, exactly.
 - Reaching `GC.Collect()` or `GC.WaitForPendingFinalizers()` turns on finalizer tracking (Stage 152):
   root stacks and registration of finalizable allocations.

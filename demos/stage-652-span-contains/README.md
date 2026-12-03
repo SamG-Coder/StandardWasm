@@ -1,0 +1,30 @@
+# Stage 652 · `MemoryExtensions.Contains` on character spans
+
+Run `npm run demo -- stage-652-span-contains` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime and
+Microsoft Edge. Pass `--release` to also compare Node. The runner reads
+`artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
+
+`FrameworkName..ctor` calls `MemoryExtensions.Contains<char>(ReadOnlySpan<char>, char)` to test for `','`
+(#593, after [Stage 642](../stage-642-range-spans/README.md)). CoreLib's generic body [MethodDef 6509]
+reinterprets the span with `MemoryMarshal.GetReference` and `Unsafe.As<char, short>`, and that was a
+located -2 at IL_0040.
+
+The call is now lowered at its call site, as `IndexOf` and `IndexOfAny` on character spans already are
+(#273). `Contains` and `ContainsAny` with two needles run the same forward scan of the span's UTF-16 units.
+They give `true` when it finds a match, and `false` for an empty or default span. The scan reads managed
+and native views alike, so the generic body is never compiled.
+
+The fixture is an ordinary net10.0 library:
+
+- **ContainsString, ContainsSlice:** search a span over a string, and slices that include or exclude the
+  needle.
+- **ContainsEmpty:** an empty span and the default span contain nothing, not even `'\0'`.
+- **ContainsArray:** a span over a `char[]` sees a later store into the array.
+- **ContainsWide:** units above 0x7f and a lone surrogate compare as UTF-16 code units; case matters.
+- **ContainsAnyTwo:** `ContainsAny` with two needles.
+
+All six match the x86 CLR in Edge.
+
+**FrameworkNameParse, FrameworkNameProfile** get past `Contains` and stop where `MemoryExtensions.Split`
+does ([Stage 647](../stage-647-string-spans/README.md)). That's the located -2 at
+`ProbabilisticMap..ctor` [CoreLib MethodDef 15178, IL_003b], lane G1b's site.

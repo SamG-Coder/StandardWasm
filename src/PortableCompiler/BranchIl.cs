@@ -195,6 +195,9 @@ namespace PortableCompiler
         // Decision 0211: `stackalloc T[n]` consumed only by Span<T>(void*, int), [I32 n] -> [span]: a fresh cell
         // vector of n elements; operand 1 is the ValueSpan type.
         internal const int StackValueSpan = 704;
+        // Decisions 0211/0213: newobj Span<T>/ReadOnlySpan<string>(T[], int start, int length), [array, I32, I32] -> [span];
+        // operand 1 is the vector span type. The whole-array view is sliced with the CLR's range checks (String.JoinCore).
+        internal const int ValueArrayRangeSpan = 705;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.

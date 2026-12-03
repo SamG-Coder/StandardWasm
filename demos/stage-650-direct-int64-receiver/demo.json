@@ -1,0 +1,1 @@
+{"runner": "demos/stage-650-direct-int64-receiver/verify.mjs", "index": {"expected": "Direct `long`/`ulong` instance calls (`CompareTo`, `Equals`, `GetHashCode`) on a class field, a `ref` parameter, an array element and a local use the managed Int64 cell as `this`, and match the x86 CLR in Edge"}}

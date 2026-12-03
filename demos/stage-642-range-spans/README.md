@@ -35,5 +35,5 @@ The other cases still stop at a located -2 that isn't about value spans, and the
   MethodDef 15178, IL_003b], a value-type field `ldflda` stored to a byref local (lane G1b).
 - **FrameworkNameParse, FrameworkNameProfile:** `FrameworkName..ctor` now compiles its whole body:
   its `Span<Range>` (IL_0029), the element reads and, with Stage 644, `span[ranges[i]]` (IL_006c).
-  It first reaches `MemoryExtensions.Contains<char>` [CoreLib, MethodDef 6509, IL_0040], where
-  `Unsafe.As<char, short>` reinterprets `MemoryMarshal.GetReference` of the span (#593).
+  It gets past `MemoryExtensions.Contains` with [Stage 652](../stage-652-span-contains/README.md) and
+  stops at the same site.
