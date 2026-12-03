@@ -15,7 +15,9 @@ internal static class Program
         if (!digits.GetMethodBody()!.LocalVariables.Any(local =>
             local.IsPinned && local.LocalType == typeof(char).MakeByRefType()))
             throw new InvalidOperationException("The CoreLib formatting baseline changed.");
-        int[] intDiagnostic = [2, digits.MetadataToken & 0xffffff, -1];
+        // Since lane C2's Stage 661 the pinned `char&` local binds as a read-only span pin, so the stop
+        // moved from the local signature (-1) to IL 0x37, `ldloc.1; conv.u` taking its native address.
+        int[] intDiagnostic = [2, digits.MetadataToken & 0xffffff, 0x37];
         int[] oddOffset = OffsetDiagnostic(nameof(OddOffset));
         int[] unknownOffset = OffsetDiagnostic(nameof(UnknownOffset));
 

@@ -69,7 +69,7 @@ try {
     await page.route("http://127.0.0.1/**", route => {
         const path = new URL(route.request().url()).pathname;
         if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
-        if (path === "/scripts/native-imports.mjs")
+        if (path === "/scripts/native-imports.mjs" || path === "/scripts/runtime-hash-host.mjs")
             return route.fulfill({ contentType: "text/javascript", body: readFileSync(join(root, path)) });
         if (path !== "/stage-73-executable-intake/loader/pe.mjs" &&
             !["resource-host", "com-host", "dynamic-library-host", "win32-host", "full-path-host", "long-path-host", "win32-path-input", "win32-upcase", "window-state", "window-rect", "window-messages", "thread-handle-host", "window-station-host", "activation-context", "dpi-awareness"]
