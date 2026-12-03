@@ -95,6 +95,8 @@ namespace PortableCompiler
         internal const int BoxAggregateToInterface = 226; // [aggregate] -> [verified interface]
         internal const int RuntimeTypeIsGeneric = 227; // [canonical Type] -> [Boolean]
         internal const int RuntimeTypeGenericDefinition = 228; // [canonical Type] -> [canonical Type]
+        // Decision 0188 (#329 swarm G4, record ids 760-779): Type.GetEnumUnderlyingType on a descriptor.
+        internal const int RuntimeTypeEnumUnderlying = 760; // [canonical Type] -> [canonical Type]
         internal const int RuntimeTypeGenericArguments = 229; // [canonical Type] -> [descriptor Type[]]
         internal const int RuntimeTypeIsEnum = 230; // [canonical Type] -> [Boolean]
         internal const int WritableByteArraySpan = 233, ByteSpanAsReadOnly = 234;
@@ -188,6 +190,10 @@ namespace PortableCompiler
         // A stackalloc initializer's RVA bytes: [native destination, I32 count] -> [] (memory.init from the
         // static data segment at operand). StackallocInitializers proves the count is within the field's data.
         internal const int StaticDataCopy = 621;
+        // System.Text.Ascii.ToUpper/ToLower(ReadOnlySpan<char>, Span<char>, out int) and their InPlace forms,
+        // [source, destination, Int32Location] or [value, Int32Location] -> [OperationStatus]; the operand holds
+        // AsciiCaseConversions' Upper and InPlace bits.
+        internal const int AsciiChangeCase = 622;
         // [string] -> [StaticByteLocation]: Unsafe.As<char, byte>(ref s._firstChar) as a read-only byte view
         // over a fresh little-endian copy of the characters (String.GetHashCode's Marvin input). Lane A's
         // records continue at 600-619 (#329).

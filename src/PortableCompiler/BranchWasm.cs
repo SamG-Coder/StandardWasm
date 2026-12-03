@@ -355,6 +355,8 @@ namespace PortableCompiler
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
                     kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallUnmanagedIndirect ||
+                    // #273: the overlap check may call ThrowHelper, which allocates the exception.
+                    kind == AsciiChangeCase && (operand & AsciiCaseConversions.InPlace) == 0 ||
                     // Decision 0104: Collect marks from the root stack; finalizers can allocate and collect.
                     kind == GarbageCollectorCall && operand != GarbageCollectorMembers.KeepAlive ||
                     TypeInitializerWasm.HasFieldTrigger(kind, operand, fieldInitializers));
@@ -472,7 +474,7 @@ namespace PortableCompiler
                     // A literal null argument: Type.GetTypeCode(null) is TypeCode.Empty.
                     used = Local(code, Const(code, used, 0), 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
-                else if (kind == RuntimeTypeIsGeneric || kind == RuntimeTypeGenericDefinition ||
+                else if (kind == RuntimeTypeIsGeneric || kind == RuntimeTypeGenericDefinition || kind == RuntimeTypeEnumUnderlying ||
                     kind == RuntimeTypeGenericArguments || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
                     kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode)
                 {
@@ -484,10 +486,11 @@ namespace PortableCompiler
                     bool predicate = kind == RuntimeTypeIsGeneric || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
                         kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode;
                     int[] fixups = predicate ? reflection.TypePredicateFixups(kind) :
-                        kind == RuntimeTypeGenericDefinition ? reflection.GenericDefinitions.Fixups : reflection.GenericArguments.Fixups;
+                        kind == RuntimeTypeGenericDefinition ? reflection.GenericDefinitions.Fixups :
+                        kind == RuntimeTypeEnumUnderlying ? reflection.EnumUnderlyingTypes.Fixups : reflection.GenericArguments.Fixups;
                     used = WasmIndexFixups.Write(code, used, frameShape[7], fixups);
                     int resultType = predicate ? I32 :
-                        kind == RuntimeTypeGenericDefinition ? PeLibrary.RuntimeTypeMetadata.Type : operand;
+                        kind == RuntimeTypeGenericDefinition || kind == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type : operand;
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, resultType, top));
                 }
                 else if (kind == EnumHasFlag)
@@ -775,6 +778,21 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, ints ? WritableInt32Span : WritableCharacterSpan, top),
                         scratch + 3, scratch + 4, frameShape[25] != 0, ints ? 2 : 1);
                 }
+                else if (kind == AsciiChangeCase)
+                {
+                    // #273: the String scratch bank supplies two i32 locals; both views share the CharacterSpan bank.
+                    bool inPlace = (operand & AsciiCaseConversions.InPlace) != 0;
+                    int first = top - (inPlace ? 1 : 2);
+                    int helper = records[slot + Width + 1];
+                    if (!inPlace && helper == 0) return -2; // linking binds the overlap failure helper first
+                    used = AsciiSpanCaseWasm.Convert(code, used,
+                        inPlace ? -1 : Spill(spills, maximum, spillFlags, CharacterSpan, first),
+                        Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1),
+                        Spill(spills, maximum, spillFlags, Int32Location, top),
+                        Spill(spills, maximum, spillFlags, I32, first),
+                        scratch + 3, scratch + 4, frameShape[25] != 0, operand,
+                        hostImports + helper - 1, records[slot + Width + 2], frameShape[7], projections);
+                }
                 else if (kind == CompareCharacterSpans)
                 {
                     // #273: both views share the CharacterSpan spill bank.
@@ -998,36 +1016,40 @@ namespace PortableCompiler
                     code[used++] = WasmBinary.ScalarThunkType;
                     used = Local(code, used, 0x21, spills + top);
                 }
-                else if (kind == Store)
+                else if (kind == Store || kind == StoreObject && top >= 1 && states[state + top - 1] == ConstructorAddress)
                 {
+                    // Decision 0194: stobj S through a value constructor's own receiver address
+                    // (the verifier's ConstructorAddress) stores the value into the receiver, local 0.
+                    // The address operand is decision 0042's unused i32 placeholder.
+                    int target = kind == Store ? operand : 0;
                     // A store to a pinned array local ends its pin: copy the block back first.
-                    if (arrayPins != null && records[slot + 3] == PinnedLocals.Array)
+                    if (kind == Store && arrayPins != null && records[slot + 3] == PinnedLocals.Array)
                         for (int site = 0; site < arrayPins.Length / 4; site++)
                             if (arrayPins[site * 4] == operand)
                                 used = PinnedArraysWasm.Unpin(code, used, arrayPins, site, pinScratch, false);
                     int source = states[state + top];
                     int spilled = Spill(spills, maximum, spillFlags, source, top);
-                    int type = frame[operand], backing = inlineLocations[operand];
-                    if (NativeFrameWasm.IsWord(frameCells[operand]))
-                        used = NativeFrameWasm.StoreWord(code, used, cellLocals[operand], spilled, source, frameCells[operand]);
-                    else if (frameCells[operand] < 0)
-                        used = NativeFrameWasm.StoreAggregate(code, used, nativePlans, objects, -frameCells[operand],
-                            cellLocals[operand], spilled, source, type, spills, maximum, spillFlags, top);
-                    else if (IsValueLocation(frameCells[operand]))
+                    int type = frame[target], backing = inlineLocations[target];
+                    if (NativeFrameWasm.IsWord(frameCells[target]))
+                        used = NativeFrameWasm.StoreWord(code, used, cellLocals[target], spilled, source, frameCells[target]);
+                    else if (frameCells[target] < 0)
+                        used = NativeFrameWasm.StoreAggregate(code, used, nativePlans, objects, -frameCells[target],
+                            cellLocals[target], spilled, source, type, spills, maximum, spillFlags, top);
+                    else if (IsValueLocation(frameCells[target]))
                     {
-                        used = Local(code, used, 0x20, cellLocals[operand]);
+                        used = Local(code, used, 0x20, cellLocals[target]);
                         used = LoadOperand(code, used, spilled, source, type);
                         used = ManagedValueLocationWasm.WriteSnapshot(code, used);
                     }
-                    else if (frameCells[operand] != 0)
-                        used = InlineObjectStorageWasm.Set(code, used, frameCells[operand], cellLocals[operand], 0, spilled);
+                    else if (frameCells[target] != 0)
+                        used = InlineObjectStorageWasm.Set(code, used, frameCells[target], cellLocals[target], 0, spilled);
                     else if (backing != 0)
-                        used = InlineObjectStorageWasm.Store(code, used, type, backing, operand, spilled, FieldCount(objects, type));
+                        used = InlineObjectStorageWasm.Store(code, used, type, backing, target, spilled, FieldCount(objects, type));
                     else
                     {
                         used = LoadOperand(code, used, spilled, source, type);
                         used = NormalizeSlot(code, used, type);
-                        used = Local(code, used, 0x21, operand);
+                        used = Local(code, used, 0x21, target);
                     }
                 }
                 else if (kind == WidenReference)
@@ -2097,7 +2119,7 @@ namespace PortableCompiler
                     int index = Spill(spills, maximum, spillFlags, states[state + top], top);
                     int resultSpill = Spill(spills, maximum, spillFlags, records[slot + 3] >= FirstClass ? ValueLocation(records[slot + 3]) :
                         operand == Ints ? Int32Location : operand == Longs ? Int64Location :
-                        operand == Bytes ? WritableByteLocation : ObjectLocation, top - 1);
+                        operand == Bytes ? WritableByteLocation : operand == Chars ? CharacterLocation : ObjectLocation, top - 1);
                     if (records[slot + 3] >= FirstClass)
                     {
                         used = GuardNull(code, used, array);

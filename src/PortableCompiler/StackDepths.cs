@@ -141,7 +141,7 @@ namespace PortableCompiler
                 {
                     int arity = records[slot + 3];
                     int operation = records[slot + Width + 2];
-                    if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition ||
+                    if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
                         operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
                         operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
@@ -149,7 +149,7 @@ namespace PortableCompiler
                             operation == RuntimeTypeCode && stack[depth - 1] == NullValue))
                         next = Push(stack, allocated, depth - 1,
                             operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
-                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ? I32 : operation == RuntimeTypeGenericDefinition ? PeLibrary.RuntimeTypeMetadata.Type :
+                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
                     else if (operation == PeLibrary.MonoAssemblyNameMetadata.GetNameSlot && depth >= arity &&
                         stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
@@ -310,7 +310,7 @@ namespace PortableCompiler
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
-                        PointerReceiver(argument, parameter, objects) ? -2 : -1;
+                        PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
@@ -323,6 +323,14 @@ namespace PortableCompiler
         // only to a straight-line consumer, so this valid IL is unsupported, not malformed.
         private static bool ConstructorReceiver(int argument, int parameter) =>
             argument == ConstructorAddress && IsValueLocation(parameter);
+
+        // #329 swarm G4: a String passed where an interface is expected, as in CoreLib's
+        // GenericEqualityComparer<string>.Equals: `constrained. !T callvirt IEquatable<T>::Equals` with T = string
+        // becomes an interface call on the String receiver (ConstrainedReferenceCalls). That is valid IL, but String
+        // is a dedicated representation, not a class layout with InterfaceImpl rows, and interface dispatch has no
+        // String arm. So the call is unsupported, not malformed: a located -2, never a silent approximation.
+        private static bool StringAsInterface(int argument, int parameter, int[] objects) =>
+            argument == String && PeLibrary.ObjectLayouts.IsInterface(objects, parameter);
 
         // #401: an array passed where System.Array or an interface it implements is expected, as in
         // Array.ConstrainedCopy(uint[], ...), ICollection.CopyTo(object[], int) or WinForms'
@@ -437,6 +445,11 @@ namespace PortableCompiler
                 bool store = kind == StoreObject;
                 int address = depth - (store ? 2 : 1);
                 if (address < 0) return -2;
+                // Decision 0194: `this = value` in a value constructor (ldarg.0; ...; stobj S) replaces
+                // the receiver aggregate as a whole. Decision 0042's receiver never escapes, so no other
+                // reference observes the old value; the copy is complete before the constructor returns.
+                if (store && stack[address] == ConstructorAddress)
+                    return frame[0] == operand && (stack[depth - 1] == operand || stack[depth - 1] == NullValue) ? address : -2;
                 bool managed = stack[address] == ValueLocation(operand);
                 if (!managed && (extra <= 0 || !IsNativeInteger(stack[address]))) return -2;
                 if (kind == LoadObject) return Push(stack, allocated, address, operand);
@@ -532,7 +545,8 @@ namespace PortableCompiler
                 int array = stack[depth - 2];
                 if (array != operand && array != NullValue) return -2;
                 int location = extra >= FirstClass ? ValueLocation(extra) : operand == Ints ? Int32Location :
-                    operand == Longs ? Int64Location : operand == Bytes ? WritableByteLocation : ObjectLocation;
+                    operand == Longs ? Int64Location : operand == Bytes ? WritableByteLocation :
+                    operand == Chars ? CharacterLocation : ObjectLocation;
                 return Push(stack, allocated, depth - 2, location);
             }
             if (kind == LoadObjectIndirect)
@@ -728,6 +742,15 @@ namespace PortableCompiler
             if (kind == InitializeBlock)
                 return depth >= 3 && IsNativeInteger(stack[depth - 3]) && stack[depth - 2] == I32 && stack[depth - 1] == I32
                     ? depth - 3 : -2;
+            // #273: Ascii case conversion over char views, writing its count through an int location.
+            if (kind == AsciiChangeCase)
+            {
+                bool inPlace = (operand & AsciiCaseConversions.InPlace) != 0;
+                int arguments = inPlace ? 2 : 3;
+                if (depth < arguments || stack[depth - 1] != Int32Location || stack[depth - 2] != WritableCharacterSpan ||
+                    !inPlace && stack[depth - 3] != CharacterSpan) return -2;
+                return Push(stack, allocated, depth - arguments, I32);
+            }
             if (kind == StaticDataCopy)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32 ? depth - 2 : -2;
             if (kind == PinCharacterSpan)
@@ -1133,7 +1156,16 @@ namespace PortableCompiler
                 return result == Void ? first : Push(stack, allocated, first, result);
             }
             if (kind == CloneArray)
-                return depth > 0 && IsArray(stack[depth - 1]) ? Push(stack, allocated, depth - 1, ObjectReference) : -2;
+            {
+                // Decision 0195: a reference-element vector (string[], T[] of classes, object[]) clones by
+                // copying its references into a new array of the same vector, the CLR's shallow
+                // MemberwiseClone. Value-element vectors stay diagnosed: their elements may be cells.
+                int array = depth > 0 ? stack[depth - 1] : 0;
+                int element = ArrayElementKey(objects, array);
+                bool references = element != 0 && IsObjectReference(element) && !IsValueType(objects, element) &&
+                    !IsEnumKey(element) && !PeLibrary.GenericScalar.IsScalar(element);
+                return depth > 0 && (IsArray(array) || references) ? Push(stack, allocated, depth - 1, ObjectReference) : -2;
+            }
             if (kind == SimdOp)
             {
                 int arity = SimdVectors.Arity(operand, extra), first = depth - arity;

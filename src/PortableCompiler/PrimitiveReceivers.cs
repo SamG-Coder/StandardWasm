@@ -61,7 +61,8 @@ namespace PortableCompiler
         }
 
         // constrained. int32|uint32 callvirt IComparable<T>::CompareTo(T), e.g. CoreLib's
-        // ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)length).
+        // ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)length), or
+        // IEquatable<T>::Equals(T), e.g. GenericEqualityComparer<int>.Equals (#329 swarm G4).
         internal static int ResolveConstrainedScalar32Compare(BundleImages bundle, int[] objects, int declared,
             int owner, int declaration, int[] target, int element)
         {
@@ -77,16 +78,20 @@ namespace PortableCompiler
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
             if (first < 0) return -1;
             int declaring = TypeDef(objects, declared);
-            if (!PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ||
-                !NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "IComparable`1") ||
+            // IComparable<T>.CompareTo(T) -> int, or (#329 swarm G4) IEquatable<T>.Equals(T) -> bool, which CoreLib's
+            // GenericEqualityComparer<T>.Equals calls through `constrained. !T` for T = int or uint.
+            bool compare = NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "IComparable`1");
+            bool equatable = !compare && NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "IEquatable`1");
+            if (!PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) || !compare && !equatable ||
                 Owner(image, heaps, layout, declaration, false) != declaring ||
-                !MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, declaration, 3), "CompareTo"))
+                !MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, declaration, 3),
+                    compare ? "CompareTo" : "Equals"))
                 return -2;
 
             var cursor = new int[1];
             int end = SignatureReader.ReadInstance(image, heaps,
                 MethodDefinitions.ReadColumn(image, layout, declaration, 4), 1, cursor);
-            if (end < 0 || !SignatureReader.TakeElement(image, cursor, end, SignatureReader.Int32) ||
+            if (end < 0 || !SignatureReader.TakeElement(image, cursor, end, compare ? SignatureReader.Int32 : SignatureReader.Boolean) ||
                 !SignatureReader.TakeElement(image, cursor, end, 0x13) || // VAR 0
                 CompressedUnsigned(image, cursor[0], end, cursor) != 0 || cursor[0] != end) return -2;
 
