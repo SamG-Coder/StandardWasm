@@ -2263,6 +2263,9 @@ namespace PortableCompiler
                 arities[functions] = 1;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
+                // The GetType() table is whole-program output, not part of any method body. A failure here
+                // must not report the last compiled method's site (decision 0196), so it reports no site.
+                CompileLocation.Clear(location);
                 length = reflection.ObjectTypes.Write(bundle, moduleCode, length, objects, globals, primitiveArrays, reflection.AggregateBoxes);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ObjectTypes.Fixups[0], hostImports + functions);

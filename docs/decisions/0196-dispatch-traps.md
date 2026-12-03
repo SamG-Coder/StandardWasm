@@ -56,11 +56,16 @@ used to end even a trapping build. Its location was the last method compiled, so
 looked like an untrapped -2 at an unrelated call site. For example, TaiwanCalendar's constructor
 reported `GregorianCalendarHelper::.ctor` IL 0x46 or `RuntimeType.GetMethodBase` IL 2.
 
-- **Trapping mode.** That layout gets no table case. `AddTypeTrap` records a trap with method
-  row 0, and the site is (owner, TypeDef row, -1). A compiler-made layout has no TypeDef, so its
-  site row is minus the layout number. One example is an object array. The table's fallthrough
-  stores the first such trap's ordinal in `\0trapMethod`, then runs `unreachable`. GetType() on
-  such an object stops the run there. Nothing approximates its type.
+- **Trapping mode.** `AddTypeTrap` records a trap with method row 0, and the site is (owner,
+  TypeDef row, -1). A compiler-made layout has no TypeDef, so its site row is minus the layout
+  number. One example is an object array. The layout keeps its own table case, in the same
+  most-derived-first position: `ref.test` of its heap type, then its trap's ordinal into
+  `\0trapMethod`, then `unreachable`. Skipping the case would be wrong. The object would then match
+  its parent's `ref.test` and GetType() would silently report the parent type. With its own case,
+  each trapped layout names its own trap, and nothing approximates its type.
+- **Location.** The table is whole-program output written after the methods. Before it is written
+  the location is cleared to `[-1, 0, -1]`, so a strict-mode failure there no longer reports the
+  last compiled method.
 - **Messages.** A layout with a TypeDef reads
   `StandardWasm cannot give 'Ns.Type' (Assembly, TypeDef 0x02xxxxxx) a runtime type identity (StandardWasm status -2). GetType() on such an object fails.`
   A compiler-made layout is named as `an object array (compiler layout N)` or
