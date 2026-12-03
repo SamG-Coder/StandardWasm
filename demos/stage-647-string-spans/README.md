@@ -31,6 +31,6 @@ Two cases still stop at one site, and the runner checks it:
 
 - **SplitRanges** (`MemoryExtensions.Split` with a char) and **SplitStrings** (`String.Split(string[],
   ...)`): both get past every span site, including `ValueListBuilder<int>`.
-- **The stop:** `ProbabilisticMap..ctor` [CoreLib MethodDef 15178, IL_003b], reached through
-  `IndexOfAny`. It does `ref uint map = ref this._e0`, a value-type field `ldflda` stored to a byref
-  local; #605 reports it as a located -2. That site isn't a span; lane G1b owns it.
+- **The stop:** `SpanHelpers.IndexOfChar` [CoreLib MethodDef 7910, IL_0001], an
+  `Unsafe.As<char, short>` over its `ref char`. [Stage 655](../stage-655-split-separator-sets/README.md)
+  (decision 0214) removed the earlier stop, the separator `ProbabilisticMap..ctor` [15178, IL_003b].

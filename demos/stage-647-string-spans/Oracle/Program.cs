@@ -11,11 +11,12 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.SeesArrayStores, Probe.NullArray, Probe.OutOfRange,
     Probe.SplitRanges, Probe.SplitStrings];
-// Both Split routes get past every span site and stop at ProbabilisticMap..ctor (CoreLib MethodDef 15178), at
-// `ref uint map = ref _e0`: an ldflda of a field of `this` (IL 0x3b) stored to a byref local, a located -2 (#605).
+// Both Split routes get past every span site and, with the separator ProbabilisticMap removed (Stage 655,
+// decision 0214), stop at SpanHelpers.IndexOfChar (CoreLib MethodDef 7910, IL 0x01): `Unsafe.As<char, short>`
+// over its `ref char`, a located -2.
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    ["SplitRanges"] = (-2, [4, 15178, 59]), ["SplitStrings"] = (-2, [4, 15178, 59]),
+    ["SplitRanges"] = (-2, [4, 7910, 1]), ["SplitStrings"] = (-2, [4, 7910, 1]),
 };
 var cases = checks.Select(run => new
 {

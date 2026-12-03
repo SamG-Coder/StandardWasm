@@ -11,15 +11,16 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, Probe.ReadElement, Probe.SplitArray, Probe.SplitStack,
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
-// Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647) and stops in
-// ProbabilisticMap..ctor (CoreLib MethodDef 15178) at IL 0x3b, a field ldflda stored to a byref local (#605).
-// FrameworkName..ctor (MethodDef 19845) compiles its own body and, past MemoryExtensions.Contains (Stage 652),
-// stops there too.
-int[] probabilisticMap = [4, 15178, 59];
+// Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647) and, with the
+// separator ProbabilisticMap removed (Stage 655, decision 0214), stops in SpanHelpers.IndexOfChar (CoreLib
+// MethodDef 7910) at IL 0x01, `Unsafe.As<char, short>` over its `ref char`. FrameworkName..ctor (MethodDef
+// 19845) compiles its own body and, past MemoryExtensions.Contains (Stage 652) and the ProbabilisticMap, stops
+// at Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333, IL 0x0E), lane A's Unsafe.AddByteOffset site.
+int[] probabilisticMap = [4, 7910, 1], frameworkName = [4, 14333, 14];
 var rejections = new Dictionary<string, int[]>
 {
     ["SplitArray"] = probabilisticMap, ["SplitStack"] = probabilisticMap, ["SplitOverflow"] = probabilisticMap,
-    ["FrameworkNameParse"] = probabilisticMap, ["FrameworkNameProfile"] = probabilisticMap,
+    ["FrameworkNameParse"] = frameworkName, ["FrameworkNameProfile"] = frameworkName,
 };
 var cases = checks.Select(run => new
 {
