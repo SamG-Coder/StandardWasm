@@ -19,7 +19,6 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         name = run.Method.Name,
         row = run.Method.MetadataToken & 0xffffff,
         expected = run(),
-        rejection = run.Method.Name == nameof(Probe.MutableDiagnostic)
-            ? new { status = -1, location = new[] { 0, mutableConstructor, 8 } } : null
+        // MutableDiagnostic compiles now and matches the CLR (it was a -1, malformed, before).
     })
 }));

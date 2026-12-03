@@ -1,7 +1,7 @@
 # 0148 · Unmanaged vtable calls between the guest and the host
 
 Status: proposed by lane C2 of #329 (issue #448, phase 2). Stage 428 covers items 1, 2 and 4;
-Stage 429 will cover item 3. It extends decision 0078
+Stage 429 covers item 3. It extends decision 0078
 (managed function pointers), decision 0098 (host-callable entries), decision 0107 (one-word
 values) and decision 0130 (retained delegate tokens). The coordinator agreed on #448 that
 WinForms runs CoreLib's own `ComWrappers` unchanged, with these boundary capabilities.
@@ -38,12 +38,19 @@ call a guest slot it read from a vtable, which it needs when GDI+ reads a manage
    its lowered managed signature (decision 0098), which equals the call site's. The host branch
    unwraps one-word wrappers into words and wraps the result word back. The import name carries
    only the word ABI, for example `stdcall:i32(i32,i32,i32,i32)`. Other shapes stay a located -2.
-3. **Host calls into guest slots** (phase 2b, Stage 429, not yet implemented). For each word ABI used by an `[UnmanagedCallersOnly]` target
-   whose address is taken, the module exports `standardwasm:callback:<abi>(slot, word...)`. The
+3. **Host calls into guest slots** (phase 2b, Stage 429). For each word ABI used by an address-taken
+   function (in practice an `[UnmanagedCallersOnly]` static), the module exports
+   `standardwasm:callback:<abi>(slot, word...)` (`VtableDispatchers`). The
    dispatcher reads the slot's funcref (`table.get 2`) and tests it against each candidate function
    type of that ABI (`br_on_cast`). It boxes the words, calls the target, and unboxes the result. A
    slot of no candidate type traps, standing in for the CLR's undefined behaviour on a mismatched
    native call. The host calls a dispatcher only synchronously, inside an import (decision 0026).
+   `guest-callbacks.mjs` binds the dispatchers when the instance exists and provides
+   `callVtable(memory, object, slot, words)`: it reads the object's vtable from memory 0 and calls the
+   slot through its dispatcher, or through the host registries when the slot holds a host token. The
+   first consumers are shlwapi's `IStream_Read` and `IStream_Size` (`stream-helpers.mjs`), which call a
+   guest IStream's Read and Stat exactly as Windows' shlwapi does. GDI+ reading a managed IStream
+   (#448 phase 3) uses the same helper.
 4. **One host dispatcher.** `standardwasm:native-call` resolves a token as a COM registry token (the
    existing receiver and vtable validation), then as a dynamic-library target. Any other value is a
    host error naming the token.
