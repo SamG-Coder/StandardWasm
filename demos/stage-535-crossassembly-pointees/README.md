@@ -20,3 +20,11 @@ defining assembly. The pointer itself crosses unchanged as its address.
 | `GuidPointer` | `CoCreateGuid(Guid*)` returns S_OK and a version 4 GUID with the RFC 4122 variant. |
 | `RectPointer` | `AdjustWindowRectEx(Rect*, WS_POPUP \| WS_BORDER, …)` returns TRUE and grows each edge by one pixel. |
 | `CounterPointer` | `QueryPerformanceCounter(Counter*)` returns TRUE twice, and the second reading doesn't go back. |
+| `LocalPointeeWithForeignField` | `AdjustWindowRectEx` through a fixture-local `Frame` whose only field is the other assembly's `Rect`: the same edges as `RectPointer`. |
+| `FunctionPointerFieldFrame` | `AdjustWindowRectEx(&hooked.Bounds, …)` on a frame struct that also holds a function-pointer field. |
+
+Lane C2 added the last two cases for WinForms' startup path:
+- **`GetWindowPlacement`:** its `WINDOWPLACEMENT` lives beside the P/Invoke in System.Windows.Forms.Primitives, but holds `POINT` and `RECT` from System.Private.Windows.Core. A pointee defined in the P/Invoke's own assembly is now measured in the bundle, so its fields may come from other assemblies.
+- **`NativeWindow.WindowClass.RegisterClass`:**
+  - Its `WNDCLASSW` holds the `lpfnWndProc` function pointer, which a native layout now measures as a four-byte table index.
+  - It sets a field of the struct before taking `&wndclass`. A field store through a nested `ldflda` (`s.Inner.F = value`) now also writes the native slot (#343).
