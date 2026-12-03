@@ -9,15 +9,23 @@ namespace PortableCompiler
     {
         internal const int Capacity = 512;
 
+        // tryCopy (Stage 621, Span<T>.TryCopyTo): a source longer than the destination copies nothing and
+        // leaves 0 on the stack; otherwise the copy runs and leaves 1. Without it the shortfall throws
+        // ArgumentException, as CopyTo does.
         internal static int Copy(byte[] code, int used, int source, int destination, int length, int index, bool nativeViews,
-            int shift = 1)
+            int shift = 1, bool tryCopy = false)
         {
             int vector = shift == 2 ? Ints : Chars;
             used = SpanWasm.Length(code, used, source);
             used = Local(code, used, 0x22, length);
             used = SpanWasm.Length(code, used, destination);
             code[used++] = 0x4b; // Source must fit in destination.
-            used = ExceptionTagsWasm.ThrowIf(code, used, ExceptionTagsWasm.ArgumentTag);
+            if (tryCopy)
+            {
+                code[used++] = 0x45; // fits
+                code[used++] = 0x04; code[used++] = 0x7f; // if (result i32)
+            }
+            else used = ExceptionTagsWasm.ThrowIf(code, used, ExceptionTagsWasm.ArgumentTag);
             used = Local(code, used, 0x20, length);
             code[used++] = 0x04; code[used++] = 0x40; // Empty copies need no backing owner.
             if (nativeViews)
@@ -53,6 +61,13 @@ namespace PortableCompiler
             used = WasmBinary.Unsigned(code, used, WasmBinary.HeapType(vector));
             if (nativeViews) { code[used++] = 0x0b; code[used++] = 0x0b; }
             code[used++] = 0x0b;
+            if (tryCopy)
+            {
+                used = Const(code, used, 1);
+                code[used++] = 0x05; // else: too short, nothing copied
+                used = Const(code, used, 0);
+                code[used++] = 0x0b;
+            }
             return used;
         }
 

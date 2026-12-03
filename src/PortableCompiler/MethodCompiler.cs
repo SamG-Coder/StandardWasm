@@ -1972,6 +1972,13 @@ namespace PortableCompiler
                                 kind == BranchIl.WritableByteArraySpan || kind == BranchIl.ReadOnlyByteArraySpan ||
                                 kind == BranchIl.StringAsSpan && operation != 0)
                                 tags = ExceptionTypes.ArgumentOutOfRange;
+                            else if (kind == BranchIl.TryCopyCharacterSpan)
+                            {
+                                // TryCopyTo never throws for length; a native view with a null base still does.
+                                if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags = ExceptionTypes.NullReference;
+                                if (capacity > int.MaxValue - CharacterSpanCopyWasm.Capacity) return -3;
+                                capacity += CharacterSpanCopyWasm.Capacity;
+                            }
                             else if (kind == BranchIl.CopyCharacterSpan)
                             {
                                 tags = ExceptionTypes.Argument;
@@ -2148,6 +2155,7 @@ namespace PortableCompiler
                             kind == BranchIl.StringContainsCodeUnit || kind == BranchIl.StringFromSpan || kind == BranchIl.ConsoleWrite ||
                             kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString ||
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
+                            kind == BranchIl.TryCopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
                             kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;

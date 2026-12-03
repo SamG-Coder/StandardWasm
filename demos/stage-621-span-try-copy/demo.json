@@ -1,0 +1,1 @@
+{"runner":"demos/stage-621-span-try-copy/verify.mjs","index":{"expected":"ReadOnlySpan<char>.TryCopyTo and CopyTo into a stackalloc span or its Slice(i), as CultureData.NormalizeCultureName does, match the x86 CLR in Node and Edge (fits, exact fit, too short, empty)"}}
