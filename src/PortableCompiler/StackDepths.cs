@@ -307,6 +307,7 @@ namespace PortableCompiler
                 // managed location here, so it is unsupported, not malformed. PointerByrefMix also
                 // covers a byref to a pointer parameter and a byref of another element type.
                 int parameter = types[offset + 1 + i];
+                if (DescriptorAsClass(argument, parameter, objects)) return -2;
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) ? -2 : -1;
@@ -342,6 +343,15 @@ namespace PortableCompiler
             bool byrefParameter = IsManagedLocation(parameter) || IsValueLocation(parameter);
             return (pointerArgument || byrefArgument) && byrefParameter || byrefArgument && IsNativeInteger(parameter);
         }
+
+        // #401: a runtime descriptor (a Type, RuntimeTypeHandle, Module or Assembly descriptor) passed
+        // where a CoreLib class such as RuntimeType is expected, as CoreLib's Marshal.DestroyStructure
+        // does after `structureType is RuntimeType` (`callvirt RuntimeType::GetUnderlyingNativeHandle`).
+        // Descriptors are compiler-owned values, not instances of those class layouts, so this valid IL
+        // is unsupported, not malformed. A descriptor parameter that accepts it is unaffected.
+        private static bool DescriptorAsClass(int argument, int parameter, int[] objects) =>
+            PeLibrary.RuntimeTypeMetadata.IsStorage(argument) && parameter >= FirstClass && !IsValueType(objects, parameter) &&
+            !Assignable(argument, parameter, objects);
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
             int[] signatures, int[] offsets, int[] arities, int[] objects)
