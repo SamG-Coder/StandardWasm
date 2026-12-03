@@ -822,6 +822,14 @@ namespace PortableCompiler
                     status = MethodBodies.Read(image, rva, body);
                     if (status != 0)
                         { methodFailure = status == MethodBodies.Malformed ? -1 : -2; goto MethodFailed; }
+                    // Decision 0180: in trapping mode a CoreLib Unsafe JIT-intrinsic placeholder that a
+                    // call still reaches becomes a located trap, not a PlatformNotSupportedException.
+                    int placeholder = stubs.Trapping && stub < 0 ? UnsafePlaceholders.Find(image, layout, heaps, source, body) : -1;
+                    if (placeholder >= 0)
+                    {
+                        CompileLocation.Set(location, owner, source, placeholder);
+                        { methodFailure = -2; goto MethodFailed; }
+                    }
                 }
                 int[] catchRegion = noCatch;
                 int[] filterEnds = null, filters = noCatch;
@@ -1603,6 +1611,16 @@ namespace PortableCompiler
                             // Native layout nesting is bounded to 16 levels. Each stored leaf
                             // needs at most one load or store sequence per level.
                             long bytes = 128L + 768L * NativeAggregates.Size(nativePlans.Plans, -frameCells[operation]);
+                            if (bytes > int.MaxValue - capacity) return -3;
+                            capacity += (int)bytes;
+                        }
+                        if (kind == BranchIl.BorrowNativeValue && frameCells[operation] < 0 && depths[pc] != 0)
+                        {
+                            // Decision 0158: the lent cell loads the whole slot, and the consuming call
+                            // stores it back, so reserve both sequences at the bound above. Without this, a
+                            // large nested slot (NONCLIENTMETRICSW: five LOGFONTWs with their fixed char
+                            // buffers) overran the function's code buffer instead of returning -3.
+                            long bytes = 2 * (128L + 768L * NativeAggregates.Size(nativePlans.Plans, -frameCells[operation]));
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
@@ -3566,7 +3584,10 @@ namespace PortableCompiler
                             type = BundleLayouts.RegisterValue(bundle, image, layout, heaps, owner, fieldOwner, objects);
                         if (type < 0) return type;
                         int fieldIndex = ObjectLayouts.FieldOrdinal(objects, type, field);
-                        if (fieldIndex < 0) return fieldIndex == -2 ? -2 : -1; // -2: an unrepresented explicit member
+                        // The field's own row names fieldOwner, so the IL is valid: a field the layout does
+                        // not represent (FieldOrdinal -1, as for ProbabilisticMapState._slowContainsValuesPtr)
+                        // or an unrepresented explicit member (-2) is unsupported, not malformed (#401).
+                        if (fieldIndex < 0) return -2;
                         if (initializesField && !ValueOperands.IsWritableInteriorField(image, layout, heaps, field,
                             initializesConstructorField && frame[0] == type)) return -2;
                         records[slot + 1] = fieldIndex;
