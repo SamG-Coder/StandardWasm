@@ -1,0 +1,1 @@
+{"runner":"demos/stage-637-native-frame-getters/verify.mjs","index":{"expected":"A struct local whose address went to native code is read through a plain field getter (WinForms GetWindowPlacement then wp.showCmd), matching the x86 CLR in Node and Edge; a computed getter stays diagnosed"}}

@@ -28,7 +28,7 @@ namespace ConstrainedScalars
         public static int SignedEquals() =>
             (Same(12, (object)12) ? 10 : 0) + (Same(12, (object)12u) ? 1 : 0); // 10
 
-        // Only the four-byte scalars share the Int32Location cell: a constrained Int64 call stays diagnosed.
-        public static int RejectWideCompare() => Compare(3L, 4L);
+        // Int64 takes Stage 650's Int64Location cell (Stage 671); before that it was diagnosed.
+        public static int WideCompare() => Compare(3L, 4L); // -1
     }
 }

@@ -1,0 +1,1 @@
+{"runner": "demos/stage-656-generic-default-locals/verify.mjs", "index": {"expected": "`default(T)` (`ldloca; initobj !!0`) over primitive type arguments folds to a typed zero store: byte, bool, char, short, double and nint join int, long, enums, structs and references in matching the x86 CLR in Edge; `box !!0` of an array or `int?` stays a located -2"}}

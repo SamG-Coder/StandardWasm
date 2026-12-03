@@ -1,0 +1,1 @@
+{"runner": "demos/stage-657-generic-int-span-writes/verify.mjs", "index": {"expected": "Generic `ldobj`/`stobj` of Int32/UInt32 (`ValueListBuilder<int>.Append`) lowered to `ldind.i4`/`stind.i4`: writes through stackalloc (native) and array spans and generic refs to locals, fields, elements and statics match the x86 CLR in Edge"}}
