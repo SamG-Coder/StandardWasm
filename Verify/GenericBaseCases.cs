@@ -21,23 +21,20 @@ internal static class GenericBaseCases
         Check(nameof(Kernels.NestedArgument), Kernels.NestedArgument);
         Check(nameof(Kernels.ReentrantArgument), Kernels.ReentrantArgument);
 
-        // This valid CLR shape needs its own class identity as a type argument
-        // before its base can be reserved. Keep that cycle diagnosed.
+        // This valid CLR shape needs its own class identity as a type argument before its base can
+        // be reserved. Decision 0137 reserves the base with a self placeholder, so it compiles.
         if (Kernels.RecursiveTypeArgument() != 1) throw new InvalidOperationException("CLR recursive type fixture drifted.");
-        var unsupported = typeof(Kernels).GetMethod(nameof(Kernels.RecursiveTypeArgument))!;
-        int offset = IlOffsets.Find(unsupported.GetMethodBody()!.GetILAsByteArray()!, OpCodes.Newobj);
-        int[] expectedLocation = [0, unsupported.MetadataToken & 0xffffff, offset];
-        byte[] entries = BundleCases.Manifest(typeof(Kernels), unsupported.Name);
-        Array.Fill(output, (byte)0xa5);
-        int status = CompilerExports.CompileBundleDetailed(bundle, entries, output, location);
-        if (offset < 0 || status != -2 || !location.SequenceEqual(expectedLocation) || output.Any(value => value != 0xa5))
-            throw new InvalidOperationException($"Recursive base returned {status} at [{string.Join(", ", location)}].");
+        byte[] entries = BundleCases.Manifest(typeof(Kernels), nameof(Kernels.RecursiveTypeArgument));
+        int length = CompilerExports.CompileBundleDetailed(bundle, entries, output, location);
+        if (length < 1)
+            throw new InvalidOperationException($"Recursive base returned {length} at [{string.Join(", ", location)}].");
         cases.Add(new
         {
-            module = "BootstrapLibrary", method = "CompileBundle", fixture = "generic base " + unsupported.Name,
+            module = "BootstrapLibrary", method = "CompileBundle", fixture = "generic base " + nameof(Kernels.RecursiveTypeArgument),
             inputs = new[] { encoded, Encode(entries) },
-            generated = new { capacity, bundle = true, arguments = Array.Empty<int>(), reject = true, diagnostic = expectedLocation },
-            expected = status
+            generated = new { capacity, bundle = true, arguments = Array.Empty<int>(),
+                hex = Convert.ToHexString(output.AsSpan(0, length)).ToLowerInvariant() },
+            expected = Kernels.RecursiveTypeArgument()
         });
 
         void Check(string name, Func<int, int> oracle)

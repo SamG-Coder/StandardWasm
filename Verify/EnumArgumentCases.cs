@@ -36,14 +36,17 @@ internal static class EnumArgumentCases
         var read = typeof(Kernels).GetMethod(nameof(Kernels.Read))!;
         int access = IlOffsets.Find(read.GetMethodBody()!.GetILAsByteArray()!, OpCodes.Ldfld);
         if (access < 0) throw new InvalidOperationException("Missing linked field access.");
-        entries = Manifest(read);
-        int[] diagnostic = [0, Row(read), access];
-
         foreach (bool usePrimitive in new[] { false, true })
         {
             string label = usePrimitive ? "underlying primitive" : "distinct enum";
             byte[] changed = ChangeArgument(consumer, usePrimitive);
             AssertClrFieldMismatch(changed, dependency);
+            // A Cecil rewrite may renumber MethodDefs (ImageRows), so the row comes from it.
+            int row = ImageRows.Find(changed, typeof(Kernels), read.Name);
+            if (IlOffsets.Find(ImageRows.Body(changed, typeof(Kernels), read.Name), OpCodes.Ldfld) != access)
+                throw new InvalidOperationException("The rewrite moved the linked field access.");
+            entries = Manifest(row);
+            int[] diagnostic = [0, row, access];
             byte[] mismatch = BundleCases.Pack(changed, dependency);
             Array.Fill(output, (byte)0xa5);
             int status = CompilerExports.CompileBundleDetailed(mismatch, entries, output, location);
@@ -93,10 +96,12 @@ internal static class EnumArgumentCases
 
     private static int Row(MethodInfo method) => method.MetadataToken & 0xffffff;
 
-    private static byte[] Manifest(MethodInfo method)
+    private static byte[] Manifest(MethodInfo method) => Manifest(Row(method));
+
+    private static byte[] Manifest(int row)
     {
         byte[] entries = new byte[11];
-        BinaryPrimitives.WriteInt32LittleEndian(entries, Row(method));
+        BinaryPrimitives.WriteInt32LittleEndian(entries, row);
         entries[4] = 3;
         "run"u8.CopyTo(entries.AsSpan(8));
         return entries;

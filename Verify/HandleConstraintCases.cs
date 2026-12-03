@@ -29,8 +29,9 @@ internal static class HandleConstraintCases
         Accept(inheritedBundle, runEntries, [-123], inheritedResult,
             Compile(inheritedBundle, runEntries, run), "transitive interface");
 
-        byte[] entries = Manifest(read);
+        // A Cecil rewrite may renumber MethodDefs (ImageRows), so each manifest names its own row.
         byte[] referenceArgument = ChangeArgument(app, typeof(ReferenceHandle));
+        byte[] entries = Manifest(ImageRows.Find(referenceArgument, typeof(Kernels), read));
         int accepted = InvokeClr(referenceArgument, dependency, read, [null]);
         byte[] referenceBundle = BundleCases.Pack(referenceArgument, dependency);
         Accept(referenceBundle, entries, [null], accepted, Compile(referenceBundle, entries, read), "compiled unmanaged marker");
@@ -47,7 +48,9 @@ internal static class HandleConstraintCases
             catch (TargetInvocationException error) when (error.InnerException is TypeLoadException) { }
 
             byte[] rejected = BundleCases.Pack(changed, dependency);
-            int[] diagnostic = [0, Row(read), -1];
+            int row = ImageRows.Find(changed, typeof(Kernels), read);
+            entries = Manifest(row);
+            int[] diagnostic = [0, row, -1];
             Array.Fill(output, (byte)0xa5);
             int status = CompilerExports.CompileBundleDetailed(rejected, entries, output, location);
             if (status != -2 || !location.SequenceEqual(diagnostic) || output.Any(value => value != 0xa5))
@@ -117,10 +120,12 @@ internal static class HandleConstraintCases
 
     private static int Row(string method) => typeof(Kernels).GetMethod(method)!.MetadataToken & 0xffffff;
 
-    private static byte[] Manifest(string method)
+    private static byte[] Manifest(string method) => Manifest(Row(method));
+
+    private static byte[] Manifest(int row)
     {
         byte[] entries = new byte[11];
-        BinaryPrimitives.WriteInt32LittleEndian(entries, Row(method));
+        BinaryPrimitives.WriteInt32LittleEndian(entries, row);
         entries[4] = 3;
         "run"u8.CopyTo(entries.AsSpan(8));
         return entries;
