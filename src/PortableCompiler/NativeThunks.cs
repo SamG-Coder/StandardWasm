@@ -34,6 +34,9 @@ namespace PortableCompiler
         // its underlying integer, and a one-word Win32 wrapper (HWND, BOOL, WPARAM, LRESULT) as
         // its single int or nint field. Any other value type is a located -2 there.
         internal const byte ValueWord = 0x40;
+        // Decision 0164: any other by-value value type parameter defined outside CoreLib. LinkNativeThunk
+        // expands it into the i32 words of its native bytes (NativeValueWords), or diagnoses it.
+        internal const byte ValueWords = 0x41;
         private const int StaticMethod = 0x10, PinvokeImpl = 0x2000, PreserveSig = 0x80, InternalCallFlag = 0x1000;
         private const int SupportsLastError = 0x40;
 
@@ -114,7 +117,7 @@ namespace PortableCompiler
                 int status = Blittable(image, heaps, layout, row, types, shape, bundle, owner);
                 if (status < 0) return status;
                 bool words = shape[1] == ValueWord;
-                for (int i = 0; i < shape[0]; i++) words |= types[i] == ValueWord;
+                for (int i = 0; i < shape[0]; i++) words |= types[i] == ValueWord || types[i] == ValueWords;
                 if (words && kind != PlatformInvoke) return -2;
             }
             int moduleLength, nameLength;
@@ -209,7 +212,7 @@ namespace PortableCompiler
                 int coded = ImageBytes.CompressedUnsigned(image, cursor[0], end, read);
                 if (coded < 0) return -1;
                 cursor[0] = read[0];
-                if ((coded & 3) == 0) return IsWordDefinition(image, heaps, layout, coded >> 2) ? ValueWord : -2;
+                if ((coded & 3) == 0) return ValueKind(image, heaps, layout, coded >> 2, result);
                 if ((coded & 3) != 1 || bundle == null) return -2;
                 var identity = new int[2];
                 if (AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, coded, identity) < 0 ||
@@ -218,7 +221,7 @@ namespace PortableCompiler
                 var targetLayout = new int[4];
                 var targetHeaps = new int[8];
                 if (target == null || CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps) < 0) return -2;
-                return IsWordDefinition(target, targetHeaps, targetLayout, identity[1]) ? ValueWord : -2;
+                return ValueKind(target, targetHeaps, targetLayout, identity[1], result);
             }
             if (element == 0x1b)
             {
@@ -235,6 +238,15 @@ namespace PortableCompiler
             }
             int pointee = Pointee(image, end, cursor, 0);
             return pointee < 0 ? pointee : 0x7f;
+        }
+
+        // ValueWord for a one-word definition; ValueWords for another value-type parameter outside
+        // CoreLib (decision 0164: CoreLib's QCall handle structs address managed references); else -2.
+        // A by-value struct result keeps -2: the x86 ABI returns it through a hidden buffer or EDX:EAX.
+        private static int ValueKind(byte[] image, int[] heaps, int[] layout, int type, bool result)
+        {
+            if (IsWordDefinition(image, heaps, layout, type)) return ValueWord;
+            return result || type < 1 || IsCoreLib(image, heaps, layout) ? -2 : ValueWords;
         }
 
         // A TypeDef that may cross by value as one word (decision 0107): exactly one instance field,

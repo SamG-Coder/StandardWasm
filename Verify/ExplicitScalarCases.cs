@@ -48,7 +48,9 @@ internal static class ExplicitScalarCases
             throw new InvalidOperationException("CLR did not accept the explicit layout fixture types.");
         foreach (int initial in new[] { 0, 1, -7, 123 })
             Check(nameof(Kernels.LargeCopy), [initial], Kernels.LargeCopy(initial));
-        Reject(nameof(Kernels.RejectNested));
+        // Decision 0137: a nested value member of an explicit layout is unrepresented. Every access
+        // to it is a located -2, so a method that never touches it (this null test) compiles exactly.
+        Check(nameof(Kernels.RejectNested), [null], Kernels.RejectNested(null));
         Reject(nameof(Kernels.RejectWidePartial));
 
         void Check(string name, object[] arguments, object expected)

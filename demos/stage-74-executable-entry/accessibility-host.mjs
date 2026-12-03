@@ -35,7 +35,8 @@ export function createAccessibilityRegistry() {
         // Decision 0157 (Stage 492): the entries lane F's interaction capture (#474) shows WinForms binding when text
         // changes and when a window closes. A null provider or window gets Windows' recorded codes. A launch hands out no
         // UIA providers, so a real provider or a host provider for a live window is diagnosed.
-        // UiaRaiseAutomationPropertyChangedEvent(pProvider, id, oldValue, newValue): the VARIANTs are not read.
+        // UiaRaiseAutomationPropertyChangedEvent(pProvider, id, oldValue, newValue): each VARIANT arrives as four words
+        // (decision 0164) and is not read.
         "uiautomationcore!UiaRaiseAutomationPropertyChangedEvent": (state, provider, propertyId) => {
             if ((provider >>> 0) === 0) return eInvalidArg;
             throw new Error("StandardWasm: uiautomationcore UiaRaiseAutomationPropertyChangedEvent " + propertyId +
