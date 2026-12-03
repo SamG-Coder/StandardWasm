@@ -19,7 +19,9 @@ and Edge must return its value for every kernel:
 - `Equals(object)` on `uint`, where a boxed `int` is not equal
 - the same shapes on `int` (controls)
 
-`RejectWideCompare` (`Int64`) must be diagnosed (-2): only the four-byte scalars share the cell.
+`WideCompare` (`Int64`) was diagnosed (-2) here, because only the four-byte scalars share the `Int32Location` cell.
+[Stage 671](../stage-671-constrained-wide-receivers/README.md) passes Int64 and UInt64 receivers as Stage 650's
+`Int64Location` cell, so it now compiles and matches the CLR too.
 
 The same change set also lets CoreLib copy characters into a freshly allocated string with
 `Buffer.Memmove<char>`, as `String.Insert` and similar builders do (`FreshStringMoves`). Stage 641
