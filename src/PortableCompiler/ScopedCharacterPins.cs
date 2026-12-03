@@ -16,6 +16,10 @@ namespace PortableCompiler
     // Decision 0186: a pinned int32&, int64& or native int& (`fixed (int* p = &value)` in a
     // LibraryImport stub for `out int value`) takes the same thunk-mode path. ScopedScalarPinWasm
     // lends the cell, or the owner array's suffix, around the one P/Invoke call.
+    //
+    // Decision 0186's struct amendment (lane C2, #329): a pinned valuetype& of a blittable struct
+    // (`fixed (MSG* p = &msg)` in a LibraryImport or CsWin32 stub for `ref MSG msg`) takes the same
+    // path when it is stored from a managed value cell. ScopedValuePinWasm lends exactly one T.
     internal static class ScopedCharacterPins
     {
         // The linked functions a thunk-mode call can name.
@@ -23,9 +27,15 @@ namespace PortableCompiler
         {
             internal readonly BundleImages Bundle;
             internal readonly int[] Owners, Rows, Arities, Offsets, Signatures;
+            // The struct amendment's layouts and native aggregate plans; null disables value pins.
+            internal readonly int[] Objects;
+            internal readonly NativeAggregatePlans Plans;
 
-            internal Thunks(BundleImages bundle, int[] owners, int[] rows, int[] arities, int[] offsets, int[] signatures)
+            internal Thunks(BundleImages bundle, int[] owners, int[] rows, int[] arities, int[] offsets, int[] signatures,
+                int[] objects = null, NativeAggregatePlans plans = null)
             {
+                Objects = objects;
+                Plans = plans;
                 Bundle = bundle;
                 Owners = owners;
                 Rows = rows;
@@ -42,10 +52,11 @@ namespace PortableCompiler
             bool lowered = false;
             for (int i = 0; i < locals; i++)
             {
-                bool scalar = pinned[i] == PinnedLocals.Scalar;
-                if (pinned[i] != PinnedLocals.Character && !scalar) continue;
+                int mode = pinned[i] == PinnedLocals.Character ? CharacterMode : pinned[i] == PinnedLocals.Scalar ? ScalarMode :
+                    pinned[i] == PinnedLocals.Value ? ValueMode : -1;
+                if (mode < 0) continue;
                 if (LowerLocal(records, frame, parameters, parameters + i, clauses, frameCells, imports, nativeBase,
-                    thunks, scalar)) lowered = true;
+                    thunks, mode)) lowered = true;
             }
             return lowered;
         }
@@ -54,12 +65,15 @@ namespace PortableCompiler
         internal static bool IsScalarCell(int location) =>
             location == Int32Location || location == Int64Location || location == NativeIntLocation;
 
+        private const int CharacterMode = 0, ScalarMode = 1, ValueMode = 2;
+
         private static bool LowerLocal(int[] records, int[] frame, int parameters, int local, int[] clauses, int[] frameCells, NativeImportTable imports, int nativeBase,
-            Thunks thunks, bool scalar)
+            Thunks thunks, int mode)
         {
-            // The pinned local's managed cell type: char& for decision 0145, else the scalar cell
-            // of the location it is stored from.
-            int cell = scalar ? 0 : CharacterLocation;
+            bool scalar = mode == ScalarMode, value = mode == ValueMode;
+            // The pinned local's managed cell type: char& for decision 0145, else the scalar or
+            // value cell of the location it is stored from.
+            int cell = mode == CharacterMode ? CharacterLocation : 0;
             if (frameCells[local] != 0) return false;
             int start = -1, load = -1, clear = -1, zero = -1, clearConvert = -1;
             int previous = -1, beforePrevious = -1;
@@ -71,7 +85,8 @@ namespace PortableCompiler
                     if (kind == Load && load < 0)
                         load = slot;
                     else if (kind == Store && start < 0 && previous >= 0 && records[previous] == Load &&
-                        (scalar ? IsScalarCell(frame[records[previous + 1]]) : frame[records[previous + 1]] == CharacterLocation))
+                        (scalar ? IsScalarCell(frame[records[previous + 1]]) :
+                            value ? IsValueLocation(frame[records[previous + 1]]) : frame[records[previous + 1]] == CharacterLocation))
                     {
                         start = slot;
                         cell = frame[records[previous + 1]];
@@ -110,8 +125,8 @@ namespace PortableCompiler
             int call = -1, position = -1;
             if (token < records.Length && records[token] == Load && IsNativeInteger(frame[records[token + 1]]))
                 call = Next(records, token);
-            // A scalar pin has no dynamic-export form: only thunk mode below applies.
-            if (scalar || call < 0 || call >= records.Length || records[call] != CallDynamicNative)
+            // A scalar or value pin has no dynamic-export form: only thunk mode below applies.
+            if (scalar || value || call < 0 || call >= records.Length || records[call] != CallDynamicNative)
             {
                 // Thunk mode: after the pointer, only argument pushes, then a P/Invoke thunk call
                 // whose parameter at the pointer's position is a native pointer.
@@ -132,13 +147,23 @@ namespace PortableCompiler
                     else if (kind != ConvertInteger && kind != Nop) return false;
                 }
                 if (call < 0 || records[call] == Call && records[call + 3] != 0) return false;
+                // One value pin per call: it never joins a call that another pin already rewrote.
+                if (value && records[call] != Call) return false;
                 int function = records[call + 1];
                 if (function < 0 || function >= thunks.Arities.Length) return false;
                 position = thunks.Arities[function] - 1 - pushes;
-                if (position < 0 || scalar && position >= 31 || thunks.Signatures[thunks.Offsets[function] + 1 + position] != Native ||
+                if (position < 0 || (scalar || value) && position >= 31 || thunks.Signatures[thunks.Offsets[function] + 1 + position] != Native ||
                     !IsPlatformInvoke(thunks, function)) return false;
             }
             if (clear >= 0 && clear <= call) return false;
+            // The struct's native layout (Stage 143) is the lent block; a struct without one keeps the -2.
+            int plan = 0;
+            if (value)
+            {
+                if (thunks.Objects == null || thunks.Plans == null) return false;
+                plan = NativeAggregates.Plan(thunks.Bundle, thunks.Objects, LocatedValue(cell), thunks.Plans);
+                if (plan <= 0 || NativeAggregates.Size(thunks.Plans.Plans, plan) <= 0 || plan > int.MaxValue >> 5) return false;
+            }
 
             int last = clear >= 0 ? clear : call;
             for (int slot = start; slot <= last; slot = Next(records, slot))
@@ -152,10 +177,12 @@ namespace PortableCompiler
             records[start + 3] = 0;
             if (pointer >= 0) frame[pointer] = cell;
             records[conversion] = Nop;
-            records[call] = scalar ? CallPinnedScalarNative : CallPinnedCharacterNative;
+            records[call] = scalar ? CallPinnedScalarNative : value ? CallPinnedValueNative : CallPinnedCharacterNative;
             // Thunk mode keeps the function operand. A scalar call records the set of pinned
-            // argument positions as a bit mask; a character call records one position + 1.
+            // argument positions as a bit mask; a value call its one position and the plan; a
+            // character call records one position + 1.
             if (scalar) records[call + 3] |= 1 << position;
+            else if (value) records[call + 3] = position | plan << 5;
             else if (position >= 0) records[call + 3] = position + 1;
             else records[call + 1] = nativeBase + NativeIndirectImports.RegisterScopedUtf16(imports);
             if (clear >= 0)

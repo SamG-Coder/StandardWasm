@@ -358,7 +358,8 @@ namespace PortableCompiler
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
-                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallUnmanagedIndirect ||
+                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallPinnedValueNative ||
+                    kind == CallUnmanagedIndirect ||
                     // #273: the overlap check may call ThrowHelper, which allocates the exception.
                     kind == AsciiChangeCase && (operand & AsciiCaseConversions.InPlace) == 0 ||
                     // Decision 0104: Collect marks from the root stack; finalizers can allocate and collect.
@@ -1407,6 +1408,39 @@ namespace PortableCompiler
                             Spill(spills, maximum, spillFlags, CellValue(cell), first + i), lend[0], lend[1], lend[2],
                             index, lend[3], stackPointer, stackLimit, frameShape[7], projections);
                     }
+                    int returned = signatures[shape];
+                    if (returned != Void)
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
+                }
+                else if (kind == CallPinnedValueNative)
+                {
+                    // Decision 0186 (struct amendment): argument records[slot + 3] & 31 is a pinned value
+                    // cell. The thunk gets a shadow-stack copy of exactly one T, published back to the
+                    // cell before the result (still on the Wasm stack) is stored and before managed IL
+                    // resumes.
+                    int arity = arities[operand], shape = offsets[operand], first = depth - arity;
+                    int position = records[slot + 3] & 31, plan = records[slot + 3] >> 5, pinnedAt = first + position;
+                    int cell = states[state + pinnedAt], value = LocatedValue(cell);
+                    int location = Spill(spills, maximum, spillFlags, cell, pinnedAt);
+                    int address = scopedPinLocals + 3, saved = scopedPinLocals + 6, pinScratchLocal = scopedPinLocals + 7;
+                    used = ScopedValuePinWasm.Lend(code, used, objects, nativePlans, plan, value, location, address, saved,
+                        pinScratchLocal, temporaries, stackPointer, stackBase, stackLimit, spills, maximum, spillFlags, pinnedAt,
+                        projections, frameShape[7]);
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        if (i == position)
+                        {
+                            used = Local(code, used, 0x20, address);
+                            continue;
+                        }
+                        int source = states[state + argument];
+                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
+                    }
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, hostImports + operand);
+                    used = ScopedValuePinWasm.Publish(code, used, nativePlans, plan, value, location, address, saved,
+                        stackPointer, stackLimit, projections, frameShape[7]);
                     int returned = signatures[shape];
                     if (returned != Void)
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));

@@ -331,6 +331,9 @@ namespace PortableCompiler
                         if (storage != Native) return storage < 0 ? storage : -2;
                         cursor = next[0];
                         types[target] = Native;
+                        // Decision 0186 (struct amendment): a managed value cell stored here may be lent
+                        // to one P/Invoke thunk call; every other store keeps its located -2.
+                        pinned[i] = PinnedLocals.Value;
                         continue;
                     }
                     if (kind == 0 && locals && pinned != null && end - cursor > 2 &&
