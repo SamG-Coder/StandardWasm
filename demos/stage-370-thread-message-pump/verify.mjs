@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 370 (#329 lane C, decision 0107): the thread message pump. The Windows x86 CLR runs the
 // fixture against real user32 and two hidden popups, recording every result and the scripted
@@ -189,16 +188,8 @@ async function exercise(compilerBytes, images, operations, instantiateManagedMod
     return { results, pointImport, ticks, broadcast, missing: guest.MissingEntry() };
 }
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    const assets = new Map([["/fixture.dll", fixture], ...companions.map((bytes, i) => ["/companion-" + i + ".dll", bytes])]);
-    await page.route("**/*.dll", route => {
-        const bytes = assets.get(new URL(route.request().url()).pathname);
-        return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
-    });
-    await page.goto(server.url);
+const assets = new Map([["/fixture.dll", fixture], ...companions.map((bytes, i) => ["/companion-" + i + ".dll", bytes])]);
+await withLaunchPage(compilerPath, assets, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, operations, paths }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -225,7 +216,4 @@ try {
     }, null, 2) + "\n");
     console.log(`The message pump matched ${oracle.operations.length} Windows x86 operations in Edge ` +
         `${browser.version()} (${edge.ticks} page tasks ran while GetMessageW waited).`);
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

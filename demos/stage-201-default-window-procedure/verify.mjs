@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import binaryen from "binaryen";
-import { chromium } from "playwright-core";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
 import { createWindowState } from "../stage-74-executable-entry/window-state.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 const stage = join(root, "demos/stage-201-default-window-procedure");
 const evidence = join(root, "artifacts/stage-201-default-window-procedure");
@@ -124,12 +123,7 @@ assert.deepEqual({ ...node, observed: undefined }, {
     observed: undefined, residentSurvivesRelease: true, manualTitleEmpty: true, rejectedMessage: true,
     rejectedPointer: true, nonDesktop: true, explicitProviderRetained: true, isolatedToken: true
 });
-const server = await serveLaunch(0, new Uint8Array());
-let browser;
-try {
-    browser = await chromium.launch({ channel: "msedge" });
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(new Uint8Array(), null, async (page, browser) => {
     const edge = await page.evaluate(async ({ code, bytes }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -140,7 +134,4 @@ try {
         clr: runtime.version, nodeVersion: process.version, edgeVersion: browser.version(), oracle, node, edge
     }, null, 2) + "\n");
     console.log("Node and Edge matched the Windows x86 default window procedure for hidden popup creation.");
-} finally {
-    await browser?.close();
-    await server.close();
-}
+});

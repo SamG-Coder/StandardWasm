@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 const stage = join(root, "demos/stage-239-checked-native-integer-construction");
 const evidence = join(root, "artifacts/stage-239-checked-native-integer-construction");
@@ -54,12 +53,7 @@ async function verify({ compiler, image, cases }) {
 const input = { compiler: compiler.toString("base64"), image: image.toString("base64"), cases: oracle.cases };
 const node = await verify(input);
 assert.deepEqual(node, oracle.cases.map(test => test.expected));
-const server = await serveLaunch(0, new Uint8Array());
-let browser;
-try {
-    browser = await chromium.launch({ channel: "msedge" });
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(new Uint8Array(), null, async (page, browser) => {
     const edge = await page.evaluate(({ input, source }) => (0, eval)("(" + source + ")")(input), { input, source: verify.toString() });
     assert.deepEqual(edge, node);
     const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -68,7 +62,4 @@ try {
         nodeVersion: process.version, edgeVersion: browser.version(), node, edge
     }, null, 2) + "\n");
     console.log("Node and Edge matched Windows x86 CLR on " + oracle.cases.length + " native integer constructor cases.");
-} finally {
-    await browser?.close();
-    await server.close();
-}
+});
