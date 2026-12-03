@@ -161,9 +161,11 @@ const steps = [
     ["size", async page => page.mouse.move(399, 299), size, [50, 50, 400, 300]],
     ["size below the minimum track size (136 x 39)", async page => page.mouse.move(60, 60), size, [50, 50, 186, 89]],
     ["release", async page => page.mouse.up(), ["214 8", "215", "232"], [50, 50, 186, 89]],
-    ["click the close box: tracked, then SC_CLOSE, WM_CLOSE and destruction", async page => {
+    // DestroyWindow hides the shown window first with SWP_HIDEWINDOW (0x97, then 0x1897), as Stage
+    // 520 recorded (decision 0166).
+    ["click the close box: tracked, then SC_CLOSE, WM_CLOSE, the hide and destruction", async page => {
         await page.mouse.move(160, 65); await page.mouse.down(); await page.mouse.up(); },
-        ["a1 20", "215", "112 f060", "10", "2", "82"], null]
+        ["a1 20", "215", "112 f060", "10", "46 97", "47 1897", "2", "82"], null]
 ];
 
 const server = await serveLaunch(0, compilerPath);

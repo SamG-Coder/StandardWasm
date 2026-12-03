@@ -69,8 +69,8 @@ export function createWindowGeometry(windows) {
     }
 
     // Stage 445: visible and framed top-level windows move and size (the frame's WM_NCCALCSIZE is
-    // window-frame.mjs's); a visible or framed child still needs sibling clipping and stays a
-    // diagnostic.
+    // window-frame.mjs's). Moving or sizing a visible child would have to repaint what it uncovers
+    // (Stage 520 paints shows and hides only), so it stays a diagnostic, as do framed children.
     // Stage 494: hidden children with WS_BORDER, WS_EX_CLIENTEDGE or WS_EX_STATICEDGE (edgeInset).
     function requireSupported(entry, hwnd) {
         if (isChild(hwnd) && (windows.isWindowVisible(hwnd) || (style(hwnd) & borderStyles & ~0x00800000) !== 0 ||
@@ -166,6 +166,7 @@ export function createWindowGeometry(windows) {
     // DestroyWindow: WM_UAHDESTROYWINDOW to the target, WM_PARENTNOTIFY to its immediate parent
     // (unless WS_EX_NOPARENTNOTIFY), WM_DESTROY down the tree, then WM_NCDESTROY children first.
     // Siblings go in creation order.
+    let hideForDestroy;
     function destroyWindow(state, hwnd) {
         hwnd >>>= 0;
         if (!windows.hasWindow(hwnd)) {
@@ -183,6 +184,9 @@ export function createWindowGeometry(windows) {
             const id = windows.getWindowLong(hwnd, -12, () => {});
             windows.dispatchWindowMessage(parent, parentNotify, packPair(destroyMessage, id), hwnd);
         }
+        // Stage 520: a visible window is hidden before WM_DESTROY, and its parent repaints the area.
+        if (windows.hasWindow(hwnd)) hideForDestroy?.(state, hwnd);
+        if (!windows.hasWindow(hwnd)) return 1;
         const tree = [];
         (function collect(window) {
             tree.push(window);
@@ -226,6 +230,8 @@ export function createWindowGeometry(windows) {
     };
     return {
         entries,
+        // Stage 520: window-show.mjs's hide of a visible window that DestroyWindow destroys.
+        useHideForDestroy(hide) { hideForDestroy = hide; },
         // The default procedure for the geometry and destruction messages. Returns undefined for
         // other messages, which the caller passes on.
         defaultGeometryMessage(state, hwnd, message, wParam, lParam) {
