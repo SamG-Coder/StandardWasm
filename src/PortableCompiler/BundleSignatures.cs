@@ -5,6 +5,68 @@ namespace PortableCompiler
 {
     internal static class BundleSignatures
     {
+        // Compares the custom modifiers (CMOD_REQD 0x1f, CMOD_OPT 0x20) at caller[left] and target[right]:
+        // the same kinds in the same order, naming types with the same namespace and name (a modifier
+        // type such as IsExternalInit need not be in the bundle). Returns the target position after
+        // them, with next[0] the caller position, or 0 for a mismatch, or -1 for a malformed blob.
+        private static int MatchModifiers(byte[] caller, int[] callerLayout, int[] callerHeaps,
+            byte[] target, int[] targetLayout, int[] targetHeaps, int left, int leftEnd, int right, int rightEnd, int[] next)
+        {
+            while (left < leftEnd && (caller[left] == 0x1f || caller[left] == 0x20))
+            {
+                if (right >= rightEnd || target[right] != caller[left]) return 0;
+                int leftToken = CompressedUnsigned(caller, left + 1, leftEnd, next);
+                if (leftToken < 0) return -1;
+                left = next[0];
+                int rightToken = CompressedUnsigned(target, right + 1, rightEnd, next);
+                if (rightToken < 0) return 0;
+                right = next[0];
+                if (!SameTypeName(caller, callerLayout, callerHeaps, leftToken, target, targetLayout, targetHeaps, rightToken))
+                    return 0;
+            }
+            if (right < rightEnd && (target[right] == 0x1f || target[right] == 0x20)) return 0;
+            next[0] = left;
+            return right;
+        }
+
+        // Whether two TypeDefOrRef coded indices name a type with the same namespace and name.
+        private static bool SameTypeName(byte[] leftImage, int[] leftLayout, int[] leftHeaps, int leftToken,
+            byte[] rightImage, int[] rightLayout, int[] rightHeaps, int rightToken)
+        {
+            var leftNames = new int[2];
+            var rightNames = new int[2];
+            return TypeNames(leftImage, leftLayout, leftHeaps, leftToken, leftNames) &&
+                TypeNames(rightImage, rightLayout, rightHeaps, rightToken, rightNames) &&
+                SameString(leftImage, leftHeaps, leftNames[0], rightImage, rightHeaps, rightNames[0]) &&
+                SameString(leftImage, leftHeaps, leftNames[1], rightImage, rightHeaps, rightNames[1]);
+        }
+
+        // names[0] = name, names[1] = namespace (#Strings indexes) of a TypeDef or TypeRef coded index.
+        private static bool TypeNames(byte[] image, int[] layout, int[] heaps, int coded, int[] names)
+        {
+            int row = coded >> 2;
+            if ((coded & 3) == 0) return ObjectLayouts.TypeDefinitionNames(image, heaps, layout, row, names) >= 0;
+            if ((coded & 3) != 1) return false;
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadType(image, heaps, layout, row, reference) < 0) return false;
+            names[0] = reference[2];
+            names[1] = reference[3];
+            return true;
+        }
+
+        private static bool SameString(byte[] leftImage, int[] leftHeaps, int leftIndex, byte[] rightImage, int[] rightHeaps, int rightIndex)
+        {
+            if (leftIndex < 0 || leftIndex >= leftHeaps[3] || rightIndex < 0 || rightIndex >= rightHeaps[3]) return false;
+            int a = leftHeaps[2] + leftIndex, b = rightHeaps[2] + rightIndex;
+            int aEnd = leftHeaps[2] + leftHeaps[3], bEnd = rightHeaps[2] + rightHeaps[3];
+            for (; a < aEnd && b < bEnd; a++, b++)
+            {
+                if (leftImage[a] != rightImage[b]) return false;
+                if (leftImage[a] == 0) return true;
+            }
+            return false;
+        }
+
         internal static int Match(BundleImages bundle,
             byte[] caller, int[] callerLayout, int[] callerHeaps, int callerOwner, int callerSignature,
             byte[] target, int[] targetLayout, int[] targetHeaps, int targetOwner, int targetSignature, bool field, int[] objects, int context = 0,
@@ -47,6 +109,14 @@ namespace PortableCompiler
             var rightClass = new int[2];
             for (int i = 0; i <= count; i++)
             {
+                // ECMA-335 II.23.2.7: custom modifiers before a return or parameter type are part of the
+                // signature's identity (an init accessor's `modreq(IsExternalInit) void`). Compare them
+                // pairwise; skipping them misaligned the rest and reported the method as missing (-6).
+                int modifiers = MatchModifiers(caller, callerLayout, callerHeaps, target, targetLayout, targetHeaps,
+                    left, leftEnd, right, rightEnd, next);
+                if (modifiers <= 0) return modifiers;
+                left = next[0];
+                right = modifiers;
                 if (left >= leftEnd || right >= rightEnd) return 0;
                 int element = caller[left++];
                 int other = target[right++];
