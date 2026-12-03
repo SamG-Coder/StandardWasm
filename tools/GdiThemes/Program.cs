@@ -18,10 +18,12 @@ using System.Text.Json;
 // Run on Windows: dotnet run --project tools/GdiThemes -- <output.json>
 if (args.Length != 1) throw new ArgumentException("usage: GdiThemes <output.json>");
 
-// class -> (part, highest state). BUTTON: push button, radio button, check box, group box.
+// class -> (part, highest state). BUTTON: push button, radio button, check box, group box. EDIT (lane C3,
+// decision 0167): EP_EDITTEXT and EP_EDITBORDER_NOSCROLL, the border a WS_EX_CLIENTEDGE edit draws.
 var classes = new (string Name, (int Part, int States)[] Parts)[]
 {
     ("BUTTON", new[] { (1, 6), (2, 8), (3, 20), (4, 2) }),
+    ("EDIT", new[] { (1, 6), (6, 4) }),
 };
 
 // Property ids (vssym32.h) and the query function that reads each kind.
@@ -188,6 +190,9 @@ static class Model
             {
                 // A tiled part smaller than its margins is not modelled (the host raises an error).
                 if (sizingType == 2 && (width < sizing[0] + sizing[1] || height < sizing[2] + sizing[3])) continue;
+                // Neither is an EDIT part smaller than its margins: uxtheme draws those differently from
+                // BUTTON's, and the host's EDIT class raises an error for them (decision 0167).
+                if (name == "EDIT" && (width < sizing[0] + sizing[1] || height < sizing[2] + sizing[3])) continue;
                 target.Fill(background);
                 int[] drawn = target.DrawBackground(theme, part, state, 3, 4, width, height);
                 // A DPI-selected glyph that does not fit falls back to the 96-DPI glyph.
