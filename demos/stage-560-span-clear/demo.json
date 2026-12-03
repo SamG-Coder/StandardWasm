@@ -1,1 +1,1 @@
-{"runner":"demos/stage-560-span-clear/verify.mjs"}
+{"runner": "demos/stage-560-span-clear/verify.mjs", "index": {"expected": "`Span<T>.Clear()` on stackalloc and array-backed byte, bool, char and int spans (CoreLib's `SearchValues.TryGetSingleRange` shape) zeroes exactly the view, matching the x86 CLR in Edge"}}

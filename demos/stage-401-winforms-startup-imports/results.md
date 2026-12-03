@@ -343,9 +343,9 @@ Bindings after the first idle, while the hook types `Ada`, clicks Apply and clos
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (322, 310, 420 ms). App SHA-256 `4396f631001e4bd5…`.
 
-32 bindings of 32 distinct entries: 20 answered by a browser host, **12 missing**, of which **8** come from the app's type, click and close steps.
+32 bindings of 32 distinct entries: 24 answered by a browser host, **8 missing**, of which **4** come from the app's type, click and close steps.
 
-Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup), `uiautomationcore!UiaRaiseAutomationPropertyChangedEvent` (type), `user32!GetDlgItem` (click), `user32!UpdateWindow` (click), `user32!WindowFromPoint` (click), `uiautomationcore!UiaReturnRawElementProvider` (close), `uiautomationcore!UiaDisconnectProvider` (close), `uiautomationcore!UiaHostProviderFromHwnd` (close), `user32!SetClassLongPtrW` (close).
+Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup), `user32!GetDlgItem` (click), `user32!UpdateWindow` (click), `user32!WindowFromPoint` (click), `user32!SetClassLongPtrW` (close).
 
 | # | Entry | Found on Windows | Browser host | Step |
 | ---: | --- | --- | --- | --- |
@@ -361,7 +361,7 @@ Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `ker
 | 10 | `kernel32!InitializeCriticalSection` | yes | registry | hook setup |
 | 11 | `kernel32!InitializeConditionVariable` | yes | registry | hook setup |
 | 12 | `oleaut32!SysAllocStringLen` | yes | compiler | type |
-| 13 | `uiautomationcore!UiaRaiseAutomationPropertyChangedEvent` | yes | **missing** | type |
+| 13 | `uiautomationcore!UiaRaiseAutomationPropertyChangedEvent` | yes | registry | type |
 | 14 | `user32!IsWindowVisible` | yes | registry | click |
 | 15 | `user32!IsWindowEnabled` | yes | registry | click |
 | 16 | `user32!GetDlgItem` | yes | **missing** | click |
@@ -372,10 +372,10 @@ Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `ker
 | 21 | `user32!ReleaseCapture` | yes | registry | click |
 | 22 | `user32!DestroyIcon` | yes | registry | close |
 | 23 | `user32!DestroyWindow` | yes | registry | close |
-| 24 | `uiautomationcore!UiaReturnRawElementProvider` | yes | **missing** | close |
+| 24 | `uiautomationcore!UiaReturnRawElementProvider` | yes | registry | close |
 | 25 | `user32!PostThreadMessageW` | yes | win32 | close |
-| 26 | `uiautomationcore!UiaDisconnectProvider` | yes | **missing** | close |
-| 27 | `uiautomationcore!UiaHostProviderFromHwnd` | yes | **missing** | close |
+| 26 | `uiautomationcore!UiaDisconnectProvider` | yes | registry | close |
+| 27 | `uiautomationcore!UiaHostProviderFromHwnd` | yes | registry | close |
 | 28 | `user32!EnumThreadWindows` | yes | win32 | close |
 | 29 | `ole32!OleUninitialize` | yes | registry | close |
 | 30 | `kernel32!CloseHandle` | yes | registry | close |
@@ -388,9 +388,9 @@ Bindings after the first idle, while the hook types `Ada`, clicks Apply and clos
 
 Recorded 2026-12-02 on Windows 10.0.26300 Windows 11 Home, SDK 10.0.302, .NET 10.0.10, 3 identical runs (403, 353, 370 ms). App SHA-256 `8b538358a8e17849…`.
 
-31 bindings of 31 distinct entries: 20 answered by a browser host, **11 missing**, of which **7** come from the app's type, click and close steps.
+31 bindings of 31 distinct entries: 24 answered by a browser host, **7 missing**, of which **3** come from the app's type, click and close steps.
 
-Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup), `uiautomationcore!UiaRaiseAutomationPropertyChangedEvent` (type), `user32!GetDlgItem` (click), `user32!UpdateWindow` (click), `user32!WindowFromPoint` (click), `uiautomationcore!UiaReturnRawElementProvider` (close), `uiautomationcore!UiaDisconnectProvider` (close), `uiautomationcore!UiaHostProviderFromHwnd` (close).
+Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `kernel32!GetSystemTimeAsFileTime` (hook setup), `kernel32!GetSystemTimePreciseAsFileTime` (hook setup), `kernel32!GetCurrentProcessorNumberEx` (hook setup), `user32!GetDlgItem` (click), `user32!UpdateWindow` (click), `user32!WindowFromPoint` (click).
 
 | # | Entry | Found on Windows | Browser host | Step |
 | ---: | --- | --- | --- | --- |
@@ -405,7 +405,7 @@ Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `ker
 | 9 | `kernel32!InitializeCriticalSection` | yes | registry | hook setup |
 | 10 | `kernel32!InitializeConditionVariable` | yes | registry | hook setup |
 | 11 | `oleaut32!SysAllocStringLen` | yes | compiler | type |
-| 12 | `uiautomationcore!UiaRaiseAutomationPropertyChangedEvent` | yes | **missing** | type |
+| 12 | `uiautomationcore!UiaRaiseAutomationPropertyChangedEvent` | yes | registry | type |
 | 13 | `user32!IsWindowVisible` | yes | registry | click |
 | 14 | `user32!IsWindowEnabled` | yes | registry | click |
 | 15 | `user32!GetDlgItem` | yes | **missing** | click |
@@ -416,10 +416,10 @@ Missing, in first-use order: `ntdll!NtQuerySystemInformation` (hook setup), `ker
 | 20 | `user32!ReleaseCapture` | yes | registry | click |
 | 21 | `user32!DestroyIcon` | yes | registry | close |
 | 22 | `user32!DestroyWindow` | yes | registry | close |
-| 23 | `uiautomationcore!UiaReturnRawElementProvider` | yes | **missing** | close |
+| 23 | `uiautomationcore!UiaReturnRawElementProvider` | yes | registry | close |
 | 24 | `user32!PostThreadMessageW` | yes | win32 | close |
-| 25 | `uiautomationcore!UiaDisconnectProvider` | yes | **missing** | close |
-| 26 | `uiautomationcore!UiaHostProviderFromHwnd` | yes | **missing** | close |
+| 25 | `uiautomationcore!UiaDisconnectProvider` | yes | registry | close |
+| 26 | `uiautomationcore!UiaHostProviderFromHwnd` | yes | registry | close |
 | 27 | `user32!EnumThreadWindows` | yes | win32 | close |
 | 28 | `ole32!OleUninitialize` | yes | registry | close |
 | 29 | `kernel32!CloseHandle` | yes | registry | close |

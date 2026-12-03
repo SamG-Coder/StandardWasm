@@ -14,11 +14,11 @@ self.addEventListener("message", async ({ data }) => {
         const response = await fetch("/StandardWasm.Compiler.wasm");
         if (!response.ok) throw Error("The self-hosted compiler is unavailable.");
         // Workers do not expose the top-level window's display information.
-        const { displayCapabilities, ...selection } = data;
+        const { displayCapabilities, traps, ...selection } = data;
         const onWinEvent = event => self.postMessage({ winEvent: event });
         // The presenter (decision 0128) posts window scenes and transferred frames to the page.
         const present = (message, transfer) => self.postMessage(message, transfer);
-        self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection, { displayCapabilities, onWinEvent, present }) });
+        self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection, { displayCapabilities, onWinEvent, present, traps }) });
     } catch (error) {
         self.postMessage({ error: error.message });
     }
