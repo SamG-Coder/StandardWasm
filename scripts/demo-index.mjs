@@ -28,13 +28,16 @@ function heading(directory) {
     const path = join(demos, directory, "README.md");
     if (!existsSync(path)) return undefined;
     const line = readFileSync(path, "utf8").split(/\r?\n/u).find(text => text.startsWith("# "));
-    return line?.replace(/^#\s+/u, "").replace(/^Stage\s+\S+\s+·\s+/u, "").trim();
+    // Stage READMEs separate the number from the title with "·", "-", "–" or "—".
+    return line?.replace(/^#\s+/u, "").replace(/^Stage\s+\S+\s+[·\-–—]\s+/u, "").trim();
 }
 
 export function indexRows() {
     const rows = [];
     for (const directory of readdirSync(demos, { withFileTypes: true })) {
         if (!directory.isDirectory() || !/^stage-\d+/u.test(directory.name)) continue;
+        // A directory left behind by a build on another branch holds only bin/obj; a stage has a manifest.
+        if (!existsSync(join(demos, directory.name, "demo.json"))) continue;
         const name = directory.name;
         const number = /^stage-(\d+)/u.exec(name)[1];
         const manifest = readJson(join(demos, name, "demo.json")).index ?? {};
@@ -65,7 +68,7 @@ export function indexMarkdown() {
         "",
         "## Adding a stage",
         "",
-        "Choose a stable stage number in the tracking issue. Add a stage-NN-name directory containing its project, C# sources, demo.json and README.md. Give each assembly a unique name because it identifies both the artifact and the test module. Copy an existing manifest and specify the assembly, export type, method, inputs and expected value. Library stages build for netstandard2.0 unless the manifest sets `targetFramework` (for example `net10.0`). Document the capability, command and expected result. Add the project reference to Verify/Verify.csproj and CLR comparison cases in Verify/Program.cs, then run the stage command and npm test. Keep generated files under ignored bin, obj and artifacts directories.",
+        "Choose a stable stage number in the tracking issue. Add a stage-NN-name directory containing its project, C# sources, demo.json and README.md. Give each assembly a unique name because it identifies both the artifact and the test module. Copy an existing manifest and specify the assembly, export type, method, inputs and expected value. Library stages build for netstandard2.0 unless the manifest sets `targetFramework` (for example `net10.0`). Document the capability, command and expected result. Add the project reference to Verify/Verify.csproj and CLR comparison cases in Verify/Program.cs, then run the stage command and the focused checks in AGENTS.md step 4. Keep generated files under ignored bin, obj and artifacts directories.",
         "",
         "Don't edit this index in a stage PR. Give the stage's index row in its own demo.json as an `\"index\"` object: `\"expected\"` (the Expected result column, required for a new stage), and optionally `\"title\"` (defaults to the README heading after `Stage NN ·`) and `\"command\"` (defaults to `npm run demo -- <directory>`). For example `\"index\": { \"expected\": \"Sum(3) = 6\" }`. The coordinator regenerates this file after merges ([decision 0206](../docs/decisions/0206-generated-demo-index.md)).",
         "",
