@@ -1022,9 +1022,8 @@ namespace PortableCompiler
                         if (location.Length != 0) { location[0] = owner; location[1] = source; }
                         { methodFailure = status; goto MethodFailed; }
                     }
+                    // Decision 0105 and #528: the Array helpers, Array.Resize, Array.Copy, then pointer span fills.
                     CoreLibCallLowering.LowerArrayCalls(coreLibCalls);
-                    ArrayCopyElements.Lower(bundle, image, layout, heaps, records, catchRegion);
-                    CoreLibCallLowering.LowerPointerSpans(coreLibCalls);
                     // Decision 0111: 1 + the record of a fresh-string pin whose evaluation stack was rewritten.
                     int freshStringPin = 0;
                     // Decision 0105: proved alias-free pins of primitive arrays.
