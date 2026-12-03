@@ -432,6 +432,7 @@ namespace PortableCompiler
             var coreLibFound = new int[1];
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
+            if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);
@@ -2158,8 +2159,12 @@ namespace PortableCompiler
                     reflection.RuntimeAssemblyTest[2]);
                 return -2;
             }
+            // Decision 0196: trapped dispatch sites record their trap in the "\0trapMethod" global.
+            int dispatchTrapGlobal = dispatch.HasTraps
+                ? StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, SignatureTypes.I32) : 0;
+            if (dispatchTrapGlobal < 0) return dispatchTrapGlobal;
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
-                hostImports, location, reflection, primitiveArrays);
+                hostImports, location, reflection, primitiveArrays, dispatchTrapGlobal);
             if (length < 0) return length;
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
