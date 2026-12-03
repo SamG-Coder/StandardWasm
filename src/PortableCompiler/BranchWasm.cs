@@ -1947,6 +1947,14 @@ namespace PortableCompiler
                     }
                     else used = ManagedLocationWasm.TakeCell(code, used, cellLocals[operand], target, type);
                 }
+                else if (kind == StringTryGetSpan)
+                {
+                    int text = Spill(spills, maximum, spillFlags, String, top - 2);
+                    int start = Spill(spills, maximum, spillFlags, I32, top - 1);
+                    int count = Spill(spills, maximum, spillFlags, I32, top);
+                    int found = Spill(spills, maximum, spillFlags, I32, top - 2);
+                    used = StringTryGetSpanWasm.Emit(code, used, text, start, count, operand, found);
+                }
                 else if (kind == LoadSingleFrameSpan)
                 {
                     int type = records[slot + 3];

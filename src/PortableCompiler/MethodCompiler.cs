@@ -1992,6 +1992,12 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.Overflow;
                             else if (kind == BranchIl.ArrayDataReference)
                                 tags = ExceptionTypes.NullReference; // GetArrayDataReference(null)
+                            else if (kind == BranchIl.StringTryGetSpan)
+                            {
+                                tags = ExceptionTypes.NullReference; // callvirt on a null string
+                                if (capacity > int.MaxValue - StringTryGetSpanWasm.Capacity) return -3;
+                                capacity += StringTryGetSpanWasm.Capacity;
+                            }
                             else if (kind == BranchIl.ThrowFrameworkArgument)
                                 tags = operation == PlatformExceptionThrows.Trap ? 0 :
                                     operation == ExceptionTagsWasm.ArgumentTag ? ExceptionTypes.Argument :
@@ -3075,6 +3081,18 @@ namespace PortableCompiler
                         records[slot + 3] = type == Native ? NativeIntLocation :
                             type == I32 ? booleanSlot ? BooleanLocation : Int32Location : type == I64 ? Int64Location :
                             characterSlot ? CharacterLocation : referenceLocation;
+                        continue;
+                    }
+                    // Swarm G1 (#329): CoreLib's `str.TryGetSpan(start, count, out span)` only stores the
+                    // out span, so the record writes the span local and no managed address exists.
+                    if (type == CharacterSpan && next < records.Length && records[next] == BranchIl.Call &&
+                        frameCells[local] == 0 && !ValueOperands.Entry(records, next / BranchIl.Width, clauses) &&
+                        StringTryGetSpanWasm.IsTryGetSpan(image, heaps, layout, records[next + 1]))
+                    {
+                        records[slot] = BranchIl.Nop;
+                        records[next] = BranchIl.StringTryGetSpan;
+                        records[next + 1] = local;
+                        records[next + 3] = CharacterSpan;
                         continue;
                     }
                     if (IsSpan(type))

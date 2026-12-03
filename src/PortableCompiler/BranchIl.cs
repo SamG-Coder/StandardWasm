@@ -185,6 +185,10 @@ namespace PortableCompiler
         // A stackalloc initializer's RVA bytes: [native destination, I32 count] -> [] (memory.init from the
         // static data segment at operand). StackallocInitializers proves the count is within the field's data.
         internal const int StaticDataCopy = 621;
+        // Swarm G1 (#329): `<string>; <start>; <count>; ldloca span; callvirt String::TryGetSpan`,
+        // [String, I32, I32] -> [I32]. The operand is the ReadOnlySpan<char> local the record writes
+        // (StringTryGetSpanWasm); operand 3 is CharacterSpan.
+        internal const int StringTryGetSpan = 701;
         // [string] -> [StaticByteLocation]: Unsafe.As<char, byte>(ref s._firstChar) as a read-only byte view
         // over a fresh little-endian copy of the characters (String.GetHashCode's Marvin input). Lane A's
         // records continue at 600-619 (#329).
