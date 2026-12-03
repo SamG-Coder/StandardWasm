@@ -1649,7 +1649,7 @@ namespace PortableCompiler
                             capacity += Utf16MemoryWasm.ConstructionCapacity;
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
-                            kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.PinScopedValue ||
+                            kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
                             kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
@@ -1675,6 +1675,7 @@ namespace PortableCompiler
                             }
                             int allocationBytes = kind == BranchIl.PinString ? Utf16MemoryWasm.PinCapacity :
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
+                                kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.Capacity :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
                             if (kind == BranchIl.PinScopedValue)
                             {
@@ -2083,7 +2084,8 @@ namespace PortableCompiler
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans) frameShape[5] |= 1;
-                        if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
+                        if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
+                            kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||

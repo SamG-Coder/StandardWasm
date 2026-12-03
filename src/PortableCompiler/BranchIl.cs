@@ -179,6 +179,10 @@ namespace PortableCompiler
         internal const int RuntimeTypeIsGenericDefinition = 478;
         // #315: static Type.GetTypeCode(Type) on a descriptor or null, [canonical Type] -> [TypeCode].
         internal const int RuntimeTypeCode = 479;
+        // Swarm G3 records are 740-759 (#329).
+        // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
+        // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
+        internal const int CallPinnedScalarNative = 740;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

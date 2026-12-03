@@ -354,7 +354,7 @@ namespace PortableCompiler
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
-                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallUnmanagedIndirect ||
+                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallUnmanagedIndirect ||
                     // Decision 0104: Collect marks from the root stack; finalizers can allocate and collect.
                     kind == GarbageCollectorCall && operand != GarbageCollectorMembers.KeepAlive ||
                     TypeInitializerWasm.HasFieldTrigger(kind, operand, fieldInitializers));
@@ -1309,6 +1309,40 @@ namespace PortableCompiler
                     if (IsPacked16ReadLocation(type))
                         used = ManagedLocationWasm.TestCharacterAddress(code, used, address);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
+                }
+                else if (kind == CallPinnedScalarNative)
+                {
+                    // Decision 0186: argument records[slot + 3] - 1 is the pinned scalar location; the
+                    // thunk gets a shadow-stack copy of its value (or of its array suffix), published
+                    // back before the result is stored. The result waits on the operand stack.
+                    int arity = arities[operand], shape = offsets[operand], first = depth - arity;
+                    int pinned = first + records[slot + 3] - 1;
+                    int cell = states[state + pinned];
+                    int pinLocation = Spill(spills, maximum, spillFlags, cell, pinned);
+                    int pinValue = Spill(spills, maximum, spillFlags, CellValue(cell), pinned);
+                    int start = scopedPinLocals + 1, count = scopedPinLocals + 2, address = scopedPinLocals + 3,
+                        index = scopedPinLocals + 4, size = scopedPinLocals + 5, saved = scopedPinLocals + 6,
+                        pinScratchLocal = scopedPinLocals + 7;
+                    used = ScopedScalarPinWasm.Prepare(code, used, pinLocation, cell, pinValue, start, count, address,
+                        index, size, saved, pinScratchLocal, stackPointer, stackBase, stackLimit, frameShape[7], projections);
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        if (argument == pinned)
+                        {
+                            used = Local(code, used, 0x20, address);
+                            continue;
+                        }
+                        int source = states[state + argument];
+                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
+                    }
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, hostImports + operand);
+                    used = ScopedScalarPinWasm.Finish(code, used, pinLocation, cell, pinValue, start, count, address,
+                        index, saved, stackPointer, stackLimit, frameShape[7], projections);
+                    int returned = signatures[shape];
+                    if (returned != Void)
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
                 }
                 else if (kind == CallPinnedCharacterNative && records[slot + 3] != 0)
                 {

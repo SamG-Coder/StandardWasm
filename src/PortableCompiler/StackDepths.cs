@@ -760,6 +760,15 @@ namespace PortableCompiler
                 stack[position] = Native;
                 return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
             }
+            if (kind == CallPinnedScalarNative)
+            {
+                // Decision 0186: argument extra - 1 is the pinned scalar cell; the thunk receives a
+                // native address of its value (int*, long* or nint*).
+                int count = arities[operand], position = depth - count + extra - 1;
+                if (extra == 0 || position < 0 || position >= depth || !ScopedCharacterPins.IsScalarCell(stack[position])) return -2;
+                stack[position] = Native;
+                return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
+            }
             if (kind == CallDynamicNative || kind == CallPinnedCharacterNative)
             {
                 if (depth < 3 || !IsNativeInteger(stack[depth - 1]) || stack[depth - 3] != I32) return -2;
