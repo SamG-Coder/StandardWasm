@@ -36,6 +36,10 @@ namespace BootstrapLibrary
         public static int CompileBundleTrapping(byte[] bundle, byte[] entries, byte[] output, int[] location,
             int[] warnings, byte[] messages) =>
             PortableCompiler.MethodCompiler.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
+        // Decision 0180 amendment (census discovery only): every failure but -3 is recorded as a trap.
+        public static int CompileBundleCollectingStops(byte[] bundle, byte[] entries, byte[] output, int[] location,
+            int[] warnings, byte[] messages) =>
+            PortableCompiler.MethodCompiler.CompileBundleCollectingStops(bundle, entries, output, location, warnings, messages);
         public static int BundleModuleOrigins() => 1;
         // The low 32 bits identify the original file offset. The high bits
         // hold the byte length. A negative result is a reader diagnostic.

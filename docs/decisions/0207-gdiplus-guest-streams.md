@@ -21,16 +21,16 @@ streams it had made itself (`SHCreateMemStream`); any other stream was a named e
    current position, seeks to 0, and reads the whole stream with `ISequentialStream::Read` until a short read. It
    then picks the codec from the signature at the remembered position and decodes the bytes from offset 0. A stream
    positioned past a prefix therefore fails with `InvalidParameter`, as on Windows.
-3. **Seek's 64-bit move** crosses as two x86 stack words (decision 0164's word rule), so the host calls a guest
-   `Seek` declared with the split words (`uint low, int high`).
+3. **Seek's 64-bit move** crosses as two x86 stack words, low then high (decision 0164's word rule), and the host
+   passes them as such. Decision 0148's vtable dispatchers are keyed by x86 stack words: a target with a `long`/`ulong`
+   parameter, such as CsWin32's `IStream.Seek(long dlibMove, ...)` behind WinForms' `ComManagedStream`, takes two
+   words, which the dispatcher recombines into the i64 its managed signature expects. A `Seek` declared with split
+   words (`uint low, int high`) shares that dispatcher. Stage 518 covers both declarations.
 
 ## Semantics that differ from Windows
 
 - The host doesn't call `Stat`. It leaves the stream positioned at its end, while Windows leaves it after its last
   read. Neither position is documented, and Stage 518 doesn't observe it.
-- A guest `Seek` declared with a `long` move (WinForms' `ComManagedStream`, CsWin32's `IStream.Vtbl`) needs an i64
-  word in the decision 0148 dispatcher ABI. Until that exists, the host's Seek call through such a slot is a named
-  error ("the guest has no … callback").
 
 ## Not covered
 

@@ -103,7 +103,7 @@ namespace PortableCompiler
         // row, site IL offset, message length) per trapped method, while they fit]; messages
         // receives each trap's ASCII message, concatenated, while it fits.
         internal static int CompileBundleTrapping(byte[] bundle, byte[] entries, byte[] output, int[] location,
-            int[] warnings, byte[] messages)
+            int[] warnings, byte[] messages, bool collectStops = false)
         {
             if (location.Length < CompileLocation.Size || warnings.Length < 1) return -3;
             CompileLocation.Clear(location);
@@ -111,6 +111,7 @@ namespace PortableCompiler
             if (images == null) return -1;
             var stubs = new MissingAssemblyStubs();
             stubs.Trapping = true;
+            stubs.CollectStops = collectStops;
             int status = CompileProgram(images, entries, output, location, 0, stubs);
             int capacity = (warnings.Length - 1) / TrapWarningWidth;
             warnings[0] = stubs.Count;
@@ -133,6 +134,14 @@ namespace PortableCompiler
         }
 
         internal const int TrapWarningWidth = 6;
+
+        // Decision 0180 amendment (discovery only, for the census): as CompileBundleTrapping, but a
+        // method that fails with any status other than -3 is recorded as a trap too (its message names
+        // the status), so one pass lists every remaining stop. The module is a report artefact, not a
+        // build: -1 (malformed) stays a build failure everywhere else.
+        internal static int CompileBundleCollectingStops(byte[] bundle, byte[] entries, byte[] output, int[] location,
+            int[] warnings, byte[] messages) =>
+            CompileBundleTrapping(bundle, entries, output, location, warnings, messages, true);
 
         // The stub body (decision for #299): ldstr message; ldstr fileName; newobj CoreLib
         // FileNotFoundException::.ctor(string, string); throw. Pre-linked, so it bypasses IL decode.
@@ -522,7 +531,7 @@ namespace PortableCompiler
                     }
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
-                    if (reflection.TypeRelations.AssignableFromFixups[0] != 0)
+                    if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
                     {
                         int registered = reflection.TypeRelations.RegisterDescriptorLayouts(bundle, objects, globals);
                         if (registered < 0) return registered;
@@ -561,7 +570,7 @@ namespace PortableCompiler
                     layout = new int[4];
                     heaps = new int[8];
                     count = CompressedTables.FindWithHeaps(image, layout, heaps);
-                    if (count < 0) return -1;
+                    if (count < 0) { methodFailure = -1; goto MethodFailed; }
                     activeOwner = owner;
                 }
                 int compatibility = FrameworkPacks.CheckBodyOwner(image, layout, heaps, coreLibWidths, owner);
@@ -573,12 +582,12 @@ namespace PortableCompiler
                 if (MethodNames.IsInitializer(image, layout, heaps, source))
                 {
                     initializerGuard = initializers.Guard(current);
-                    if (initializerGuard < 0) return -1;
+                    if (initializerGuard < 0) { methodFailure = -1; goto MethodFailed; }
                 }
                 else if (stub < 0)
                 {
                     int declaringType = ObjectLayouts.Owner(image, heaps, layout, source, false);
-                    if (declaringType < 1) return -1;
+                    if (declaringType < 1) { methodFailure = -1; goto MethodFailed; }
                     var initializerFlags = new int[1];
                     int initializer = TypeInitializers.Find(image, layout, heaps, declaringType, initializerFlags);
                     if (initializer < 0) { methodFailure = initializer; goto MethodFailed; }
@@ -868,9 +877,9 @@ namespace PortableCompiler
                             int filtered = ExceptionFilters.Bind(bundle, image, layout, heaps, owner,
                                 body[0] + start, body[0] + end, objects, filters, clause / ExceptionRegions.Width * ExceptionFilters.Width);
                             if (filtered < 0) { methodFailure = filtered; goto MethodFailed; }
-                            if (start == 0) return -1;
+                            if (start == 0) { methodFailure = -1; goto MethodFailed; }
                             for (int offset = 0; offset < end; offset++)
-                                if (filterEnds[offset] > start) return -1;
+                                if (filterEnds[offset] > start) { methodFailure = -1; goto MethodFailed; }
                             filterEnds[start] = end;
                             catchRegion[clause] = 0;
                             catchRegion[clause + 5] = filtered;
@@ -927,7 +936,7 @@ namespace PortableCompiler
                 {
                     localBlob = StandaloneSignatures.BlobIndex(image, heaps, layout, count, body[3]);
                     if (localBlob < 0)
-                        return -1;
+                        { methodFailure = -1; goto MethodFailed; }
                     unresolvedLocals = new bool[frame.Length];
                     locals = SignatureTypes.Read(bundle, image, heaps, localBlob, frame, parameters, -1, layout, objects, owner, context, methodArguments, pinned, filters, localElements,
                         unresolvedLocals);
@@ -1495,7 +1504,7 @@ namespace PortableCompiler
                             byte[] finalizerImage = bundle.Get(finalizerOwner);
                             var finalizerLayout = new int[4];
                             var finalizerHeaps = new int[8];
-                            if (CompressedTables.FindWithHeaps(finalizerImage, finalizerLayout, finalizerHeaps) < 0) return -1;
+                            if (CompressedTables.FindWithHeaps(finalizerImage, finalizerLayout, finalizerHeaps) < 0) { methodFailure = -1; goto MethodFailed; }
                             int declaringRow = ObjectLayouts.Owner(finalizerImage, finalizerHeaps, finalizerLayout, finalizerRow, false);
                             int declaring = type;
                             while (declaring >= FirstClass && (AssemblyOf(objects, declaring) != finalizerOwner ||
@@ -2066,7 +2075,7 @@ namespace PortableCompiler
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition ||
                                 kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeEnumUnderlying ||
-                                kind == BranchIl.RuntimeTypeAssignableFrom ||
+                                kind == BranchIl.RuntimeTypeAssignableFrom || kind == BranchIl.RuntimeTypeSubclassOf ||
                                 kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
                                 kind == BranchIl.SetField || kind == BranchIl.ClearInteriorField || kind == BranchIl.TakeProjectedFieldAddress ||
                                 kind == BranchIl.NativeFieldPointer ||
@@ -2191,7 +2200,11 @@ namespace PortableCompiler
                 // pass compiles it again as that stub. Its abandoned attempt only added callees,
                 // literals and globals; none of its code reached moduleCode. Anything else (-1
                 // malformed, -3 workspace, -4 missing assembly, Reemit) ends the pass as before.
-                if (methodFailure != -2 || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location)) return methodFailure;
+                // Decision 0180 amendment: the census's discovery mode (CollectStops) also records any other
+                // failure but workspace exhaustion as a trap, so one pass reports every stop. Never set for
+                // a real build, where -1 stays a build failure.
+                bool trappable = methodFailure == -2 || stubs.CollectStops && methodFailure != -3;
+                if (!trappable || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location, methodFailure)) return methodFailure;
                 // The attempt may have registered callees and then lost the count (`functions = Link...`
                 // returned the status). Registration appends and always writes a nonzero signature
                 // offset, and this pass's tables start zeroed, so the registered count is recovered
@@ -2295,8 +2308,11 @@ namespace PortableCompiler
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
-            if (reflection.TypeRelations.AssignableFromFixups[0] != 0)
+            for (int relation = 0; relation < 2; relation++)
             {
+                // Decision 0188: IsAssignableFrom (0) and IsSubclassOf (1) relation tables.
+                int[] relationFixups = relation == 0 ? reflection.TypeRelations.AssignableFromFixups : reflection.TypeRelations.SubclassOfFixups;
+                if (relationFixups[0] == 0) continue;
                 if (functions >= owners.Length) return -3;
                 int offset = NextSignature(offsets, arities, functions);
                 if (offset + 2 >= signatures.Length) return -3;
@@ -2306,10 +2322,10 @@ namespace PortableCompiler
                 arities[functions] = 2;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
-                length = reflection.TypeRelations.WriteAssignableFrom(bundle, moduleCode, length, objects, globals,
-                    literals, literalSize);
+                length = reflection.TypeRelations.WriteRelation(bundle, moduleCode, length, objects, globals,
+                    literals, literalSize, relation == 1, hostImports);
                 if (length < 0) return length;
-                WasmIndexFixups.Resolve(moduleCode, reflection.TypeRelations.AssignableFromFixups[0], hostImports + functions);
+                WasmIndexFixups.Resolve(moduleCode, relationFixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
@@ -5257,7 +5273,8 @@ namespace PortableCompiler
             if (arity < 1) return arity < 0 ? arity : -1;
             // Descriptor getters take only the receiver; decision 0188's IsAssignableFrom also takes one Type argument.
             int operation = arity <= 2 ? RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, row) : 0;
-            if (arity == 2 && operation != RuntimeTypeMetadata.AssignableFromKind) operation = 0;
+            if (arity == 2 && operation != RuntimeTypeMetadata.AssignableFromKind &&
+                operation != RuntimeTypeMetadata.SubclassOfKind) operation = 0;
             if (operation != RuntimeTypeMetadata.GenericDefinition && RuntimeTypeLocals.IsLinkedSystemType(bundle, objects, types[shape]))
                 types[shape] = RuntimeTypeMetadata.Type;
             typeCalls.ApplyVirtualArguments(bundle, owner, row, types, shape, objects);
@@ -5277,6 +5294,8 @@ namespace PortableCompiler
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeEnumUnderlying;
             if (operation == RuntimeTypeMetadata.AssignableFromKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeAssignableFrom;
+            if (operation == RuntimeTypeMetadata.SubclassOfKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeSubclassOf;
             if (operation == RuntimeTypeMetadata.EnumKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsEnum;
             if (operation == RuntimeTypeMetadata.GenericDefinitionKind)
@@ -5322,10 +5341,11 @@ namespace PortableCompiler
                     !RuntimeTypeGenericKind.IsDescriptorReceiver(actual) && !ObjectLayouts.IsDescriptorReference(objects, actual))
                     return -2;
                 // Decision 0188: IsAssignableFrom takes the descriptor table only when its argument is a Type value too.
-                if (operation == BranchIl.RuntimeTypeAssignableFrom &&
+                if ((operation == BranchIl.RuntimeTypeAssignableFrom || operation == BranchIl.RuntimeTypeSubclassOf) &&
                     !StackDepths.RelationArgument(objects, states[receiver + 1], operation)) operation = 0;
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
                     operation == BranchIl.RuntimeTypeEnumUnderlying || operation == BranchIl.RuntimeTypeAssignableFrom ||
+                    operation == BranchIl.RuntimeTypeSubclassOf ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
                     (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
@@ -5343,6 +5363,13 @@ namespace PortableCompiler
                             bases, indices, arities, offsets, signatures, objects, functions);
                         if (functions < 0) return functions;
                         dispatch.AddAllocation(reflection.GenericDefinitions.ExceptionType);
+                    }
+                    if (operation == BranchIl.RuntimeTypeSubclassOf)
+                    {
+                        // Decision 0188: IsSubclassOf(null) runs CoreLib's own ArgumentNullException.Throw("type").
+                        functions = reflection.TypeRelations.BindSubclassFailure(bundle, owner, owners, rows, contexts,
+                            bases, indices, arities, offsets, signatures, objects, functions);
+                        if (functions < 0) return functions;
                     }
                     if (operation == BranchIl.RuntimeTypeEnumUnderlying)
                     {
@@ -6063,7 +6090,7 @@ namespace PortableCompiler
                 offsets[functions] = offset;
                 if (moduleCode.Length - length < VtableDispatchers.Capacity(count, dispatcherArity)) return -3;
                 bodyOffsets[functions] = length;
-                length = VtableDispatchers.Write(moduleCode, length, objects, key, candidates, chains, count, offsets,
+                length = VtableDispatchers.Write(moduleCode, length, objects, key, candidates, chains, count, arities, offsets,
                     signatures, pointers);
                 sizes[functions] = length - bodyOffsets[functions];
                 pointers.AddDispatcher(functions, key);

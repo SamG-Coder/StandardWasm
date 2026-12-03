@@ -40,6 +40,24 @@ namespace DescriptorAssignability
             Bit(typeof(Shape), typeof(Box<int>), 0) | Bit(typeof(Shape), typeof(Box<string>), 1) |
             Bit(typeof(IShape), typeof(Box<Unrelated>), 2) | Bit(typeof(Unrelated), typeof(Box<int>), 3);
 
+        // Type.IsSubclassOf (decision 0188): a strict base-class walk; Object is a superclass of everything but itself,
+        // interfaces included; a null argument throws ArgumentNullException("type").
+        private static bool Sub(Type type, Type candidate) => type.IsSubclassOf(candidate);
+
+        private static int SubBit(Type type, Type candidate, int bit) => Sub(type, candidate) ? 1 << bit : 0;
+
+        public static int SubclassChains() =>
+            SubBit(typeof(Square), typeof(Shape), 0) | SubBit(typeof(Shape), typeof(Shape), 1) | SubBit(typeof(Polygon), typeof(Square), 2) |
+            SubBit(typeof(IShape), typeof(object), 3) | SubBit(typeof(object), typeof(object), 4) | SubBit(typeof(IPolygon), typeof(IShape), 5) |
+            SubBit(typeof(Square), typeof(IShape), 6) | SubBit(typeof(Box<int>), typeof(Shape), 7) | SubBit(typeof(Square), typeof(object), 8) |
+            SubBit(typeof(Unrelated), typeof(Shape), 9);
+
+        public static int SubclassNull()
+        {
+            try { return Sub(typeof(Shape), null) ? 1 : 2; }
+            catch (ArgumentNullException error) { return error.ParamName == "type" ? 3 : 4; }
+        }
+
         // IsAssignableFrom(null) is false.
         public static int NullSource() => (Check(typeof(Shape), null) ? 1 : 0) + (Check(typeof(object), null) ? 2 : 0) + 4;
 

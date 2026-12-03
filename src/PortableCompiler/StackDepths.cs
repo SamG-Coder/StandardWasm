@@ -145,7 +145,7 @@ namespace PortableCompiler
                 {
                     int arity = records[slot + 3];
                     int operation = records[slot + Width + 2];
-                    if (operation == RuntimeTypeAssignableFrom && depth >= 2 &&
+                    if ((operation == RuntimeTypeAssignableFrom || operation == RuntimeTypeSubclassOf) && depth >= 2 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 2]) ||
                             MethodCompiler.TypeClassDescriptor(objects, stack[depth - 2], operation)) &&
                         RelationArgument(objects, stack[depth - 1], operation))
