@@ -432,6 +432,7 @@ namespace PortableCompiler
             var coreLibFound = new int[1];
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
+            if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);
@@ -821,6 +822,14 @@ namespace PortableCompiler
                     status = MethodBodies.Read(image, rva, body);
                     if (status != 0)
                         { methodFailure = status == MethodBodies.Malformed ? -1 : -2; goto MethodFailed; }
+                    // Decision 0180: in trapping mode a CoreLib Unsafe JIT-intrinsic placeholder that a
+                    // call still reaches becomes a located trap, not a PlatformNotSupportedException.
+                    int placeholder = stubs.Trapping && stub < 0 ? UnsafePlaceholders.Find(image, layout, heaps, source, body) : -1;
+                    if (placeholder >= 0)
+                    {
+                        CompileLocation.Set(location, owner, source, placeholder);
+                        { methodFailure = -2; goto MethodFailed; }
+                    }
                 }
                 int[] catchRegion = noCatch;
                 int[] filterEnds = null, filters = noCatch;
@@ -1605,6 +1614,16 @@ namespace PortableCompiler
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
+                        if (kind == BranchIl.BorrowNativeValue && frameCells[operation] < 0 && depths[pc] != 0)
+                        {
+                            // Decision 0158: the lent cell loads the whole slot, and the consuming call
+                            // stores it back, so reserve both sequences at the bound above. Without this, a
+                            // large nested slot (NONCLIENTMETRICSW: five LOGFONTWs with their fixed char
+                            // buffers) overran the function's code buffer instead of returning -3.
+                            long bytes = 2 * (128L + 768L * NativeAggregates.Size(nativePlans.Plans, -frameCells[operation]));
+                            if (bytes > int.MaxValue - capacity) return -3;
+                            capacity += (int)bytes;
+                        }
                         if (kind == BranchIl.CallNative && depths[pc] != 0)
                         {
                             // Decision 0164: each word ORs in its leaves; a leaf reloads its nesting path
@@ -1829,6 +1848,11 @@ namespace PortableCompiler
                             {
                                 if (capacity > int.MaxValue - ProcessExit.FailFastCapacity) return -3;
                                 capacity += ProcessExit.FailFastCapacity;
+                            }
+                            if (kind == BranchIl.SpanClear)
+                            {
+                                if (capacity > int.MaxValue - SpanClearWasm.Capacity) return -3;
+                                capacity += SpanClearWasm.Capacity;
                             }
                             if (kind == BranchIl.NativeSpanFill)
                             {
@@ -2158,8 +2182,12 @@ namespace PortableCompiler
                     reflection.RuntimeAssemblyTest[2]);
                 return -2;
             }
+            // Decision 0196: trapped dispatch sites record their trap in the "\0trapMethod" global.
+            int dispatchTrapGlobal = dispatch.HasTraps
+                ? StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, SignatureTypes.I32) : 0;
+            if (dispatchTrapGlobal < 0) return dispatchTrapGlobal;
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
-                hostImports, location, reflection, primitiveArrays);
+                hostImports, location, reflection, primitiveArrays, dispatchTrapGlobal);
             if (length < 0) return length;
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
@@ -2995,7 +3023,10 @@ namespace PortableCompiler
                         }
                     }
                     int singleSpan = type == ObjectReference ? ObjectSpan :
-                        type == Character && local >= parameterCount ? CharacterSpan : 0;
+                        // Swarm G1 (#329): a char parameter too (String.Split(char separator, ...) builds
+                        // `new ReadOnlySpan<char>(ref separator)`). Its cell starts as the argument, and every
+                        // later ldarg/starg uses the cell, so the view and the parameter stay one location.
+                        type == Character ? CharacterSpan : 0;
                     if (singleSpan != 0 && next < records.Length &&
                         records[next] == BranchIl.MemberCall && records[next + 3] == 0x73 &&
                         !ValueOperands.Entry(records, next / BranchIl.Width, clauses) &&
@@ -3572,7 +3603,10 @@ namespace PortableCompiler
                             type = BundleLayouts.RegisterValue(bundle, image, layout, heaps, owner, fieldOwner, objects);
                         if (type < 0) return type;
                         int fieldIndex = ObjectLayouts.FieldOrdinal(objects, type, field);
-                        if (fieldIndex < 0) return fieldIndex == -2 ? -2 : -1; // -2: an unrepresented explicit member
+                        // The field's own row names fieldOwner, so the IL is valid: a field the layout does
+                        // not represent (FieldOrdinal -1, as for ProbabilisticMapState._slowContainsValuesPtr)
+                        // or an unrepresented explicit member (-2) is unsupported, not malformed (#401).
+                        if (fieldIndex < 0) return -2;
                         if (initializesField && !ValueOperands.IsWritableInteriorField(image, layout, heaps, field,
                             initializesConstructorField && frame[0] == type)) return -2;
                         records[slot + 1] = fieldIndex;
@@ -5185,7 +5219,7 @@ namespace PortableCompiler
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
-                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || ObjectLayouts.IsDescriptorReference(objects, actual) ||
+                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
                         operation == BranchIl.RuntimeTypeCode && actual == NullValue))
                 {
                     // Select the descriptor path only after dataflow has seen
@@ -5312,6 +5346,15 @@ namespace PortableCompiler
             }
             return functions;
         }
+
+        // Whether a Type-class value (not a proven descriptor) takes a descriptor predicate. Decision 0110:
+        // such a value holds a descriptor only once descriptors are widened (MayHoldDescriptor). Before that,
+        // it is always a real Type subclass instance, so its virtual call dispatches to the override, as a
+        // TypeDelegator overriding IsEnum or IsValueTypeImpl does (Stages 280, 287; regressed by #471). The
+        // static GetTypeCode has no virtual body, so any Type-class argument takes its descriptor table.
+        internal static bool TypeClassDescriptor(int[] objects, int actual, int operation) =>
+            operation == BranchIl.RuntimeTypeCode ? ObjectLayouts.IsDescriptorReference(objects, actual) :
+                ObjectLayouts.MayHoldDescriptor(objects, actual);
 
         internal static int BindVirtualBody(BundleImages bundle, int[] objects, int actual, bool allocated,
             int declared, int owner, int row, int[] owners, int[] rows, int[] contexts, int[] bases,
