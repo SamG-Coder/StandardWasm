@@ -27,6 +27,15 @@ namespace BootstrapLibrary
         public static int ReadWarning(int[] warnings, int index) => warnings[index];
         public static int CompileBundleDeferred(byte[] bundle, byte[] entries, byte[] output, int[] location, int[] warnings) =>
             PortableCompiler.MethodCompiler.CompileBundleDeferred(bundle, entries, output, location, warnings);
+        // Decision 0180 (opt in): a method whose compile is a located -2 becomes a run-time trap that
+        // throws InvalidProgramException naming it and the unsupported site. warnings receives
+        // [count, then (assembly, MethodDef row, site assembly, site MethodDef row, site IL offset,
+        // message length) per trap]; messages receives the traps' ASCII messages, concatenated.
+        public static int[] CreateTrapWarnings(int capacity) =>
+            new int[1 + PortableCompiler.MethodCompiler.TrapWarningWidth * capacity];
+        public static int CompileBundleTrapping(byte[] bundle, byte[] entries, byte[] output, int[] location,
+            int[] warnings, byte[] messages) =>
+            PortableCompiler.MethodCompiler.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
         public static int BundleModuleOrigins() => 1;
         // The low 32 bits identify the original file offset. The high bits
         // hold the byte length. A negative result is a reader diagnostic.
