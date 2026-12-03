@@ -1,0 +1,1 @@
+{"assembly":"OverloadedEntry","exportType":"OverloadedEntry.EntryDemo","method":"Compile","inputs":[{"file":"self"},{"name":"Sum"}],"generated":{"capacity":8192,"arguments":[20]},"expected":102}
