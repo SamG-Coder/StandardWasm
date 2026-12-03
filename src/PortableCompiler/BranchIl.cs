@@ -203,6 +203,7 @@ namespace PortableCompiler
         // MemoryMarshal.GetArrayDataReference<T>: [T[]] -> [location of element 0]; the operand is the vector.
         internal const int ArrayDataReference = 431;
         // Unsafe.Add<T>(ref T, int): [location, offset] -> [location]; the operand is the vector.
+        // Operand 3 is 1 for Unsafe.Subtract, which moves the index back by the offset.
         internal const int OffsetLocation = 432;
         // Math.BigMul(ulong, ulong, out ulong low): [a, b, low location] -> [high].
         internal const int MultiplyHighUInt64 = 433;
@@ -210,6 +211,9 @@ namespace PortableCompiler
         internal const int NativeConstant = 434;
         // BitOperations.LeadingZeroCount/TrailingZeroCount/PopCount: [value] -> [int32]; see BitOperationMembers.
         internal const int BitCount = 435;
+        // Unsafe.IsAddressLessThan/GreaterThan<T>(ref T, ref T): [location, location] -> [int32]; the
+        // operand is the vector and operand 3 is 1 for GreaterThan. See UnsafeCalls.CoreLocationCall.
+        internal const int LocationCompare = 483;
         internal const int Vector128WordCall = 260;
         internal const int OffsetCharacterLocation = 168; // 167 is reserved for the constrained span integration.
         internal const int ProvenNativeZero = 2;

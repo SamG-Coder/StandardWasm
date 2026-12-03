@@ -60,23 +60,31 @@ namespace PortableCompiler
         internal static int Arity(byte[] image, int[] layout, int[] heaps, int row, bool member)
         {
             int signature, parent;
+            uint name;
             if (member)
             {
                 var reference = new int[AssemblyReferences.SymbolWidth];
-                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference) < 0 ||
-                    !MatchesAscii(image, heaps, (uint)reference[4], "Copy")) return 0;
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference) < 0) return 0;
+                name = (uint)reference[4];
                 parent = reference[AssemblyReferences.ParentType];
                 signature = reference[5];
             }
             else
             {
-                if (!MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3), "Copy")) return 0;
+                name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
                 int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
                 if (owner < 1) return 0;
                 parent = owner << 2;
                 signature = MethodDefinitions.ReadColumn(image, layout, row, 4);
             }
             if (!IsArray(image, layout, heaps, parent)) return 0;
+            // Array.ConstrainedCopy(Array, int, Array, int, int) runs Copy's checks in the same order
+            // (CoreLib: CopyImpl(..., reliable: true)) and differs only where elements need a
+            // conversion, which it rejects. ArrayCopyWasm lowers only simple same-element copies,
+            // which both accept, and diagnoses the rest.
+            if (MatchesAscii(image, heaps, name, "ConstrainedCopy"))
+                return Matches(image, layout, heaps, signature, 5) ? 5 : 0;
+            if (!MatchesAscii(image, heaps, name, "Copy")) return 0;
             if (Matches(image, layout, heaps, signature, 3)) return 3;
             return Matches(image, layout, heaps, signature, 5) ? 5 : 0;
         }

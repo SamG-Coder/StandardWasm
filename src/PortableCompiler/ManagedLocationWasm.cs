@@ -81,8 +81,17 @@ namespace PortableCompiler
             return used;
         }
 
-        internal static int OffsetCharacterElements(byte[] code, int used, int location, int offset)
+        internal static int OffsetCharacterElements(byte[] code, int used, int location, int offset, bool back = false)
         {
+            if (back)
+            {
+                // Unsafe.Subtract: the same bounds-checked move by the negated element count. The
+                // offset is the consumed operand's spill, so it is overwritten in place.
+                used = Const(code, used, 0);
+                used = Local(code, used, 0x20, offset);
+                code[used++] = 0x6b; // i32.sub
+                used = Local(code, used, 0x21, offset);
+            }
             used = Local(code, used, 0x20, offset);
             code[used++] = 0x45;
             code[used++] = 0x04;
