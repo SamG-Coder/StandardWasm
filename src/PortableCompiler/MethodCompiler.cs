@@ -1295,6 +1295,9 @@ namespace PortableCompiler
                     // Decision 0110 retries: 0 = strict, 1 = descriptors widened, 2 = verification-only probe.
                     // Each retry reruns the whole loop below, including readonly local retyping.
                     int retry = 0, firstStatus = 0, firstAt = -1, strictWidening = 0;
+                    // Decision 0110 (#329 swarm G4): a widened retry that stops at a located -2 proves the body is valid
+                    // IL needing an unsupported conversion, so the strict pass's -1 is not reported as malformed.
+                    bool retryUnsupported = false;
                 analyze:
                     while (true)
                     {
@@ -1397,13 +1400,20 @@ namespace PortableCompiler
                             firstAt = location.Length != 0 ? location[2] : -1;
                             retry = ObjectLayouts.HasDescriptorReference(objects) ? 1 : 2;
                         }
-                        else if (retry == 1) retry = 2;
                         else
                         {
-                            // Neither retry verifies: report the original failure where it occurred.
-                            ObjectLayouts.SetDescriptorWidening(objects, strictWidening);
-                            if (location.Length != 0) location[2] = firstAt;
-                            { methodFailure = resourceOpen && firstStatus == -1 ? -2 : firstStatus; goto MethodFailed; }
+                            // A retry under widening got past the strict failure and stopped at an unsupported
+                            // operation (-2), such as a refused descriptor return demand: a Type[] element returned
+                            // where a caller compares the result as a descriptor (WinForms' FindClosestStockType).
+                            if (status == -2) retryUnsupported = true;
+                            if (retry == 1) retry = 2;
+                            else
+                            {
+                                // Neither retry verifies: report the original failure where it occurred.
+                                ObjectLayouts.SetDescriptorWidening(objects, strictWidening);
+                                if (location.Length != 0) location[2] = firstAt;
+                                { methodFailure = retryUnsupported || resourceOpen && firstStatus == -1 ? -2 : firstStatus; goto MethodFailed; }
+                            }
                         }
                         ObjectLayouts.SetDescriptorWidening(objects, strictWidening | (retry == 1 ? ObjectLayouts.WideningAllowed :
                             ObjectLayouts.ArrayCovarianceProbe |

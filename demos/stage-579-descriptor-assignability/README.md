@@ -25,7 +25,7 @@ This is the second member of decision 0188 (#329, swarm G4). Stage 231 answers `
 
 ## Fixture
 
-An ordinary net10.0 library whose receivers are parameters, static fields and `GetType()` results. The x86 CLR runs it as the oracle, and Edge must return the same 6 values.
+An ordinary net10.0 library whose receivers are parameters, static fields and `GetType()` results. The x86 CLR runs it as the oracle. Edge must return the same 6 values, and the compiler must report the `Reject*` kernel as a located -2.
 
 | Kernel | Shape |
 | --- | --- |
@@ -35,6 +35,11 @@ An ordinary net10.0 library whose receivers are parameters, static fields and `G
 | `ClosedGenericSource` | `Box<int>`, `Box<string>` and `Box<Unrelated>` deriving from `Shape` |
 | `NullSource` | a null argument |
 | `FieldsAndGetType` | receivers and sources from static fields and `GetType()` |
+| `RejectStockTypeComparison` | WinForms' `Form.FindClosestStockType`: a `Type[]` element is returned where the caller compares results with `Type.op_Equality`. That demands a descriptor return, which decision 0110 never narrows from a `Type`-class value (#560). It must be -2, not -1. |
+
+## Decision 0110 retry verdict
+
+Previously such a body failed the strict pass with -1. The widening retry then got further and stopped at the refused return demand with a located -2, but the final "neither retry verifies" branch still reported the strict pass's -1. A -1 stops a trapping build. `MethodCompiler` now reports -2 whenever a widened retry ended at a located -2: the body is valid IL that needs an unsupported conversion, as decision 0110 already says for its other probe case. Issue #560 tracks the representation for lane B.
 
 ## Not included
 

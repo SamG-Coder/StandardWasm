@@ -43,6 +43,29 @@ namespace DescriptorAssignability
         // IsAssignableFrom(null) is false.
         public static int NullSource() => (Check(typeof(Shape), null) ? 1 : 0) + (Check(typeof(object), null) ? 2 : 0) + 4;
 
+        // WinForms' Form.FindClosestStockType: a Type[] of typeof values, the first element assignable from the
+        // argument is returned, and Form.UpdateToolStrip compares two results with Type.op_Equality. That comparison
+        // demands a descriptor from the return, but the returned value is a Type[] element (a Type-class value),
+        // which decision 0110 never narrows. It must stay a located diagnostic (-2), not a malformed verdict.
+        private static Type ClosestStockType(Type type)
+        {
+            Type[] stock = { typeof(IPolygon), typeof(Shape) };
+            for (int i = 0; i < stock.Length; i++)
+            {
+                Type candidate = stock[i];
+                if (candidate.IsAssignableFrom(type)) return candidate;
+            }
+            return null;
+        }
+
+        public static int RejectStockTypeComparison()
+        {
+            object first = new Square(), second = new Box<int>();
+            Type a = ClosestStockType(first.GetType());
+            Type b = ClosestStockType(second.GetType());
+            return a != null && b != null && a == b ? 1 : 2;
+        }
+
         // Receivers and sources from fields and GetType().
         public static int FieldsAndGetType()
         {
