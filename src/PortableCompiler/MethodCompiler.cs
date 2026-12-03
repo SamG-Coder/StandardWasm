@@ -3808,7 +3808,14 @@ namespace PortableCompiler
                         if (classScalar != 0 || valueOwner && !ObjectLayouts.IsExplicitValue(objects, fieldOwner) &&
                             !ObjectLayouts.IsByRefLikeValue(objects, fieldOwner))
                         {
-                            int projected = ValueFieldProjections.Bind(bundle, objects, fieldOwner, field, classScalar);
+                            // ECMA-335 II.16.1.2: an init-only field's address may be taken in
+                            // an instance constructor of its own declaring type (SafeHandle's
+                            // Volatile.Write(ref _fullyInitialized, true)).
+                            bool ownConstructor = classScalar != 0 && !linked &&
+                                ObjectLayouts.IsConstructor(image, heaps, layout, callerRow) &&
+                                ObjectLayouts.AssemblyOf(objects, fieldOwner) == owner &&
+                                ObjectLayouts.TypeDef(objects, fieldOwner) == ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
+                            int projected = ValueFieldProjections.Bind(bundle, objects, fieldOwner, field, classScalar, ownConstructor);
                             if (projected != -2)
                             {
                                 if (projected < 0) return projected;
