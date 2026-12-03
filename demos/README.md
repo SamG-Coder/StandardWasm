@@ -456,6 +456,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [497 · BUTTON and STATIC behaviour](stage-497-button-control/README.md) | `npm run demo -- stage-497-button-control` | Create hidden comctl32 v6 BUTTON and STATIC controls and drive them as WinForms does (clicks, keyboard, notifications, owner-draw, text, class queries), matching Windows x86 in Edge |
 | [498 · Themed push-button and STATIC painting](stage-498-button-painting/README.md) | `npm run demo -- stage-498-button-painting` | Print themed push buttons in every state and text statics into memory DCs, matching Windows x86 pixel for pixel in Edge |
 | [500 · Generic type definitions](stage-500-generic-type-definitions/README.md) | `npm run demo -- stage-500-generic-type-definitions` | Answer `Type.IsGenericTypeDefinition` from runtime type descriptors, as `Nullable.GetUnderlyingType` does, matching the x86 CLR in Edge |
+| [510 · Span ordinal compare](stage-510-span-ordinal-compare/README.md) | `npm run demo -- stage-510-span-ordinal-compare` | `MemoryExtensions.SequenceCompareTo<char>` returns the first differing units' difference or the length difference over managed and native views, matching the x86 CLR in Edge |
 
 ## Adding a stage
 
