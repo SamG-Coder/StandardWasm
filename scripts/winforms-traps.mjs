@@ -75,7 +75,8 @@ try {
     report = { url, edge: browser.version(), compiler: compilerPath, seconds: Math.round((Date.now() - started) / 1000),
         framework: framework.map(file => file.name), state, result };
 } finally {
-    if (!serve) await browser.close();
+    // Never leave headless Edge running (#329, 2026-12-03); --serve keeps only the local server.
+    await browser.close();
 }
 writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
 writeFileSync(join(output, "report.html"), html(report));
