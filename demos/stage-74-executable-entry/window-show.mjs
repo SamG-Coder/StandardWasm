@@ -78,10 +78,12 @@ export function createWindowShow(windows) {
         return !!outer && outer[2] > 0 && outer[3] > 0 && outer[0] < width && outer[1] < height && windows.isWindowVisible(hwnd);
     }
 
-    // A window on the virtual screen gets its client invalidated (window-paint.mjs registers the
-    // invalidator; without one the launch has no painting to schedule).
-    function invalidateIfOnScreen(hwnd) {
-        if (onScreen(hwnd)) windows.invalidateShownWindow?.(hwnd);
+    // Whether a window's top-level ancestor is on the virtual screen. A top-level window parked off
+    // every monitor (Stage 442's recordings at -32000) has nothing to paint.
+    function treeOnScreen(hwnd) {
+        let top = hwnd;
+        while (isChild(top)) top = parentOf(top);
+        return onScreen(top) && windows.isWindowVisible(hwnd);
     }
 
     // Flips WS_VISIBLE and tells the presenter (window-adapter.mjs) about a top-level window.
@@ -119,13 +121,23 @@ export function createWindowShow(windows) {
             if (request.some((value, index) => view.getInt32(frame + 4 * index, true) !== value))
                 throw diagnostic("a WM_WINDOWPOSCHANGING handler that changes a show or hide");
             if (!change) return;
-            setVisible(hwnd, (flags & showFlag) !== 0);
+            const showing = (flags & showFlag) !== 0;
+            const painter = windows.visibilityPainter?.();
+            // Stage 520: what a child about to disappear covers, for its parent to repaint.
+            const covered = !showing && painter && treeOnScreen(hwnd) ? painter.hiding(hwnd) : null;
+            setVisible(hwnd, showing);
             activate?.();
             if (!windows.hasWindow(hwnd)) return;
-            // Stage 443: a window that appears on the screen paints its frame before
-            // WM_WINDOWPOSCHANGED (documented order; off-screen windows have nothing to paint).
-            if ((flags & showFlag) !== 0 && onScreen(hwnd)) {
-                windows.dispatchWindowMessage(hwnd, 0x0085, 1, 0); // WM_NCPAINT, whole window
+            // Stage 520 (Stage 443 documented the frame): the paint happens before
+            // WM_WINDOWPOSCHANGED. A shown top-level window gets WM_NCPAINT and WM_ERASEBKGND; a
+            // child that appears or disappears has its parent repaint the area (window-paint.mjs).
+            // Without a painter (a launch without window-paint) the frame alone is painted.
+            if (showing && treeOnScreen(hwnd)) {
+                if (painter) painter.shown(hwnd);
+                else if (!isChild(hwnd)) windows.dispatchWindowMessage(hwnd, 0x0085, 1, 0); // WM_NCPAINT, whole window
+                if (!windows.hasWindow(hwnd)) return;
+            } else if (covered) {
+                painter.hidden(hwnd, covered);
                 if (!windows.hasWindow(hwnd)) return;
             }
             // SWP_NOZORDER is reported when the z-order was already as requested.
@@ -133,10 +145,7 @@ export function createWindowShow(windows) {
             writeWindowPos(memory, frame, [hwnd, 0, ...relativeOuter(hwnd), flags | clientUnchanged | extra | (zOrderKept ? noZOrder : 0)]);
             windows.dispatchWindowMessage(hwnd, windowPosChanged, 0, frame);
             if (!windows.hasWindow(hwnd)) return;
-            if ((flags & showFlag) !== 0) {
-                firstShow(hwnd);
-                invalidateIfOnScreen(hwnd);
-            }
+            if ((flags & showFlag) !== 0) firstShow(hwnd);
         } finally {
             depth--;
         }
@@ -220,7 +229,21 @@ export function createWindowShow(windows) {
         return 1;
     }
 
+    // Stage 520: CreateWindowExW has sent WM_SHOWWINDOW to a WS_VISIBLE child of a shown window;
+    // the rest is ShowWindow's.
+    windows.setCreatedChildShower?.((hwnd, memory) =>
+        positionChange({ memory, system: 0 }, hwnd, showNoActivateFlags, { change: true }));
+
+    // Stage 520: DestroyWindow hides a visible window first: ShowWindow(SW_HIDE) for a child,
+    // SetWindowPos(SWP_HIDEWINDOW) for a top-level window (no WM_SHOWWINDOW).
+    function hideForDestroy(state, hwnd) {
+        if (!windows.isWindowVisible(hwnd)) return;
+        if (isChild(hwnd)) showWindow(state, hwnd, 0);
+        else setWindowPosVisibility(state, hwnd, hideFlags);
+    }
+
     return {
+        hideForDestroy,
         entries: {
             "user32!ShowWindow": showWindow,
             "user32!IsIconic": (_state, hwnd) => (style(hwnd >>> 0) & minimizeStyle) !== 0 && windows.hasWindow(hwnd >>> 0) ? 1 : 0,

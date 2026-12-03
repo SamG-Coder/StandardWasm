@@ -1,0 +1,933 @@
+{
+ "operations": [
+  {
+   "call": "Init",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Form",
+   "args": [
+    -2046820352,
+    0,
+    40,
+    40,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    0,
+    1,
+    1409351680,
+    0,
+    101,
+    10,
+    10,
+    75,
+    23,
+    1
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    1,
+    1,
+    1409286144,
+    0,
+    102,
+    10,
+    45,
+    100,
+    20,
+    3
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    2,
+    12
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    3,
+    12
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Show",
+   "args": [
+    1,
+    4
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    1,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    1,
+    -1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    1,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    2,
+    -1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    1,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "Form",
+   "args": [
+    -2080374784,
+    0,
+    40,
+    200,
+    200,
+    120
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    2,
+    4,
+    1342177280,
+    0,
+    201,
+    10,
+    10,
+    80,
+    50,
+    0
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    2,
+    4,
+    1409286144,
+    0,
+    202,
+    50,
+    30,
+    80,
+    50,
+    0
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    2,
+    4,
+    1342177280,
+    0,
+    203,
+    110,
+    60,
+    60,
+    40,
+    0
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    0,
+    4,
+    1409351680,
+    0,
+    204,
+    10,
+    90,
+    75,
+    23,
+    2
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    8,
+    12
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Show",
+   "args": [
+    4,
+    4
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    4,
+    200,
+    120
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    4,
+    -1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    4,
+    200,
+    120
+   ]
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    6,
+    -1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    4,
+    200,
+    120
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    4,
+    0,
+    0,
+    60,
+    40,
+    0
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    4,
+    200,
+    120
+   ]
+  },
+  {
+   "call": "Show",
+   "args": [
+    6,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    4,
+    200,
+    120
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Show",
+   "args": [
+    6,
+    5
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    4,
+    200,
+    120
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    2,
+    4,
+    1409286144,
+    0,
+    205,
+    140,
+    5,
+    50,
+    30,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    4,
+    200,
+    120
+   ]
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    4,
+    200,
+    120
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Child",
+   "args": [
+    2,
+    1,
+    1409286144,
+    0,
+    206,
+    120,
+    30,
+    60,
+    40,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    1,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "Show",
+   "args": [
+    10,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    1,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "Show",
+   "args": [
+    10,
+    5
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    1,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "Show",
+   "args": [
+    3,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    1,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "UpdateRect",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    1,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Form",
+   "args": [
+    114229248,
+    0,
+    300,
+    40,
+    240,
+    160
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    0,
+    11,
+    1409351680,
+    0,
+    301,
+    12,
+    12,
+    75,
+    23,
+    1
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    1,
+    11,
+    1409286144,
+    0,
+    302,
+    12,
+    48,
+    100,
+    20,
+    3
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    12,
+    12
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    13,
+    12
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Show",
+   "args": [
+    11,
+    4
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    11,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  }
+ ]
+}
