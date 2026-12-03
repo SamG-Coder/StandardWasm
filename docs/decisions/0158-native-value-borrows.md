@@ -25,7 +25,9 @@ An `ldloca` of a native-frame struct local is **lent** to one call (`BorrowNativ
   call's result is stored and before any managed IL resumes.
 
 The consumer's pc is kept in the `ldloca` operand byte's record, which has no IL entry. After
-linking, the consumer must be a direct `Call`; anything else is -2 at the `ldloca`.
+linking, the consumer must be a direct `Call`; anything else is -2 at the `ldloca`. A consumer
+that does not link at all (for example, a value constructor whose receiver is the borrowed address,
+Stage 213's `SideEffectDiagnostic`) is also reported at the `ldloca`, not at the call.
 
 It is admitted only where the copy is exact:
 - **Shape:** the address reaches the call through argument pushes only (loads, constants, other
