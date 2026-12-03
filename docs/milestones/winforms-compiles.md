@@ -24,3 +24,4 @@ The coordinator checks the branch head about every 30 minutes (build, Verify, ke
 
 | Commit | Lane | Stop or sites cleared |
 |---|---|---|
+| 1666e9e4 | G (Claude) | `ProbabilisticWithAsciiCharSearchValues<T>::.ctor` @0x2B `stfld _map` plus the 3 `ldflda _map` sites: a `ReadOnlySpan<char>*` field now has a null-only layout. MemoryStream, UnmanagedMemoryStream and SearchValues move on to `Ordinal.EqualsIgnoreCase_Scalar` @0x0E (`Unsafe.AddByteOffset`, lane A). Stage 557; 470 and 641 updated. |
