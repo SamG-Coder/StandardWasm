@@ -23,7 +23,7 @@ In trapping mode (`CompileBundleTrapping`) the unit is the site's dispatcher fun
   - With only a host-object receiver in reach (EventArgs, a delegate, Module, Assembly), the root
     `Object` fallback is dropped, but allocated classes still bind their cases.
   - With a boxed enum in reach, the whole site traps: an enum box must never reach a primitive
-    box arm.
+    box arm. (The amendment below narrows this to the enum receivers.)
 - **The dispatcher.** It keeps every case that bound. Its fallthrough, previously a bare
   `unreachable` for receivers no allocation could produce, first stores the site trap's ordinal
   in the exported `\0trapMethod` global, then traps.
@@ -81,3 +81,11 @@ trap's ordinal in `\0trapMethod` and runs `unreachable`. `AddNameTrap` records i
 (owner, -1 - descriptor, -1), and the message names the type:
 `StandardWasm cannot format the FullName of the generic type 'Ns.Box`1[System.Int32]' (StandardWasm status -2). Type.FullName on it fails.`
 The table's other descriptors keep their names, and strict mode still returns -2 at the read site.
+
+## Amendment: enum boxes trap per receiver (lane C2, #329, Stage 643)
+
+A boxed enum in reach no longer makes the whole site trap. Only enum receivers reach the trap.
+- **Interface sites (`IConvertible`, `IFormattable`, `ISpanFormattable`, `IComparable`):** the site keeps its class, String and primitive box cases. No arm accepts an enum box: box arms compare the element tag exactly, and an enum's tag (`BoxedEnums`) is never a primitive element. So an enum box falls through to the site's trap.
+- **Root `Object` sites:** the site keeps its root arm. `VirtualDispatch` sets `EnumGuard`, and the dispatcher starts with a test that stores the trap's ordinal and runs `unreachable` for an enum box. That test runs ahead of the root arm, which would otherwise print the integer where the CLR prints the name.
+
+Strict mode is unchanged: each such site is a located -2.
