@@ -96,17 +96,21 @@ namespace PortableCompiler
             return ConstraintMarkers.IsValueType(image, layout, heaps, value) ? 1 : -2;
         }
 
-        internal static int Implements(BundleImages bundle, int[] objects, int argument, int[] required, int depth)
+        // Decision 0159: with variant set, an implemented instance of the required interface's
+        // definition also matches when every differing argument converts by that parameter's
+        // declared variance (VariantSame), as the CLR's cast does. Constraints stay nominal.
+        internal static int Implements(BundleImages bundle, int[] objects, int argument, int[] required, int depth,
+            bool variant = false)
         {
             if (argument == SignatureTypes.String)
-                return ImplementsCoreReference(bundle, objects, required, "String", "System", depth);
+                return ImplementsCoreReference(bundle, objects, required, "String", "System", depth, false, variant);
             if (argument == SimdValueStorage.Vector128Word)
             {
                 if (!Vector128Layouts.ProvesWordStorage(bundle)) return -2;
                 var vector = new int[2];
                 int status = RuntimeTypeTokens.FindCoreType(bundle, "Vector128`1", vector, "System.Runtime.Intrinsics");
                 return status < 0 ? status : Search(bundle, objects, required, vector[0], vector[1],
-                    new[] { GenericScalar.Key(7) }, 0, depth);
+                    new[] { GenericScalar.Key(7) }, 0, depth, false, variant);
             }
             var noParameters = new int[0];
             if (GenericScalar.IsScalar(argument))
@@ -116,19 +120,26 @@ namespace PortableCompiler
                 var definition = new int[2];
                 int status = FindPrimitive(bundle, argument, definition);
                 return status <= 0 ? status :
-                    Search(bundle, objects, required, definition[0], definition[1], noParameters, 0, depth);
+                    Search(bundle, objects, required, definition[0], definition[1], noParameters, 0, depth, false, variant);
             }
             if (argument < ObjectLayouts.FirstClass || argument - ObjectLayouts.FirstClass >= objects[0]) return 0;
             // An interface satisfies its own constraint without an InterfaceImpl edge.
             // Match the arguments as well as the definition to preserve closed identity.
-            if (ObjectLayouts.IsInterface(objects, argument) && MatchesLayout(objects, argument, required))
-                return 1;
+            if (ObjectLayouts.IsInterface(objects, argument))
+            {
+                if (MatchesLayout(objects, argument, required)) return 1;
+                if (variant)
+                {
+                    int converts = VariantSame(bundle, objects, LayoutIdentity(objects, argument), required, depth);
+                    if (converts != 0) return converts;
+                }
+            }
             for (int source = argument; source != 0; source = ObjectLayouts.Parent(objects, source))
             {
                 int row = ObjectLayouts.TypeDef(objects, source);
                 if (row <= 0) break;
                 int status = Search(bundle, objects, required, ObjectLayouts.AssemblyOf(objects, source),
-                    row, noParameters, source, depth);
+                    row, noParameters, source, depth, false, variant);
                 if (status != 0) return status;
             }
             return 0;
@@ -188,7 +199,7 @@ namespace PortableCompiler
         // Runtime representations such as String do not have nominal layouts.
         // Walk the metadata hierarchy without reserving an unused class layout.
         internal static int ImplementsCoreReference(BundleImages bundle, int[] objects, int[] required,
-            string name, string space, int depth = 0, bool requireComplete = false)
+            string name, string space, int depth = 0, bool requireComplete = false, bool variant = false)
         {
             if (depth >= ObjectLayouts.MaxTypeDepth) return -2;
             var identity = new int[2];
@@ -202,7 +213,7 @@ namespace PortableCompiler
             {
                 int owner = identity[0], row = identity[1];
                 if (owner == AssemblyBundle.ObjectOwner) return 0;
-                status = Search(bundle, objects, required, owner, row, arguments, 0, depth, requireComplete);
+                status = Search(bundle, objects, required, owner, row, arguments, 0, depth, requireComplete, variant);
                 if (status != 0) return status;
                 byte[] image = bundle.Get(owner);
                 if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
@@ -267,7 +278,8 @@ namespace PortableCompiler
         }
 
         private static int Search(BundleImages bundle, int[] objects, int[] required,
-            int owner, int row, int[] substitutions, int context, int depth, bool requireComplete = false)
+            int owner, int row, int[] substitutions, int context, int depth, bool requireComplete = false,
+            bool variant = false)
         {
             if (depth >= ObjectLayouts.MaxTypeDepth) return -2;
             byte[] image = bundle.Get(owner);
@@ -295,6 +307,18 @@ namespace PortableCompiler
                         continue;
                     }
                     if (Same(edge, required)) return 1;
+                    if (variant)
+                    {
+                        int converts = VariantSame(bundle, objects, edge, required, depth + 1);
+                        if (converts == -1) return -1;
+                        if (converts > 0) return 1;
+                        if (converts < 0)
+                        {
+                            if (!requireComplete) return converts;
+                            incomplete = true;
+                            continue;
+                        }
+                    }
                     if (pass == 0) continue;
                     int valid = ValidateInterface(bundle, objects, edge, depth + 1);
                     if (valid == -1) return -1;
@@ -305,7 +329,7 @@ namespace PortableCompiler
                     }
                     var args = new int[edge.Length - 2];
                     for (int a = 0; a < args.Length; a++) args[a] = edge[2 + a];
-                    int status = Search(bundle, objects, required, edge[0], edge[1], args, 0, depth + 1, requireComplete);
+                    int status = Search(bundle, objects, required, edge[0], edge[1], args, 0, depth + 1, requireComplete, variant);
                     if (status > 0 || status == -1 || !requireComplete && status < 0) return status;
                     if (status < 0) incomplete = true;
                 }
@@ -458,6 +482,99 @@ namespace PortableCompiler
             int limit = heaps[0] + heaps[1];
             int size = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
             return size > 0 && size <= limit - cursor[0] ? cursor[0] + size : -1;
+        }
+
+        // Decision 0159: `implemented` (an interface identity [owner, row, args...]) converts to
+        // `required` by generic variance: the same definition and arity, and each argument either
+        // equal or, in a covariant (out) slot, a reference conversion from the implemented argument
+        // to the required one, or in a contravariant (in) slot the reverse. Value-type arguments never
+        // vary. 1 converts, 0 does not, -2 when an argument's conversion is outside what is modelled.
+        internal static int VariantSame(BundleImages bundle, int[] objects, int[] implemented, int[] required, int depth)
+        {
+            if (depth >= ObjectLayouts.MaxTypeDepth) return -2;
+            if (implemented.Length != required.Length || implemented.Length < 3 ||
+                implemented[0] != required[0] || implemented[1] != required[1]) return 0;
+            int[] variance = ReadVariance(bundle, required[0], required[1], required.Length - 2);
+            if (variance == null) return -1;
+            for (int i = 0; i < variance.Length; i++)
+            {
+                int from = implemented[i + 2], to = required[i + 2];
+                if (from == to) continue;
+                if (variance[i] == 2)
+                {
+                    from = required[i + 2];
+                    to = implemented[i + 2];
+                }
+                else if (variance[i] != 1) return 0;
+                int converts = ReferenceConverts(bundle, objects, from, to, depth + 1);
+                if (converts <= 0) return converts;
+            }
+            return 1;
+        }
+
+        // An implicit reference conversion between two generic arguments (ECMA-335 I.8.7): identity,
+        // to Object, a class to a base class, or a class, interface or String to an interface it
+        // implements (itself variance-aware). Arrays, delegates and generic parameters stay -2.
+        internal static int ReferenceConverts(BundleImages bundle, int[] objects, int from, int to, int depth)
+        {
+            if (depth >= ObjectLayouts.MaxTypeDepth) return -2;
+            if (from == to) return 1;
+            bool fromReference = IsPlainReference(objects, from), toReference = IsPlainReference(objects, to);
+            if (!fromReference || !toReference)
+            {
+                // Variance never applies to value-type arguments; anything else is not modelled.
+                return IsInvariantValue(objects, from) || IsInvariantValue(objects, to) ? 0 : -2;
+            }
+            if (to == ObjectLayouts.ObjectReference) return 1;
+            if (from == ObjectLayouts.ObjectReference || to == SignatureTypes.String) return 0;
+            if (from == SignatureTypes.String)
+                return ObjectLayouts.IsInterface(objects, to)
+                    ? ImplementsCoreReference(bundle, objects, LayoutIdentity(objects, to), "String", "System", depth, false, true)
+                    : 0;
+            if (!ObjectLayouts.IsInterface(objects, from))
+                for (int parent = ObjectLayouts.Parent(objects, from); parent != 0; parent = ObjectLayouts.Parent(objects, parent))
+                    if (parent == to) return 1;
+            return ObjectLayouts.IsInterface(objects, to)
+                ? Implements(bundle, objects, from, LayoutIdentity(objects, to), depth, true)
+                : 0;
+        }
+
+        // Object, String, or a registered non-array class or interface layout that is not a delegate.
+        private static bool IsPlainReference(int[] objects, int key)
+        {
+            if (key == ObjectLayouts.ObjectReference || key == SignatureTypes.String) return true;
+            if (key < ObjectLayouts.FirstClass || key - ObjectLayouts.FirstClass >= objects[0]) return false;
+            return !ObjectLayouts.IsValueType(objects, key) && ObjectLayouts.ArrayElement(objects, key) == 0 &&
+                !DelegateShapes.IsKey(key) && key != ObjectLayouts.EventHandlerReference;
+        }
+
+        private static bool IsInvariantValue(int[] objects, int key) =>
+            GenericScalar.IsScalar(key) || ObjectLayouts.IsEnumKey(key) ||
+            key >= ObjectLayouts.FirstClass && key - ObjectLayouts.FirstClass < objects[0] && ObjectLayouts.IsValueType(objects, key);
+
+        // [owner, TypeDef row, arguments...] of a registered layout, the shape `required` uses.
+        internal static int[] LayoutIdentity(int[] objects, int type)
+        {
+            int arity = ObjectLayouts.ArgumentCount(objects, type);
+            var identity = new int[2 + arity];
+            identity[0] = ObjectLayouts.AssemblyOf(objects, type);
+            identity[1] = ObjectLayouts.TypeDef(objects, type);
+            for (int i = 0; i < arity; i++) identity[i + 2] = ObjectLayouts.Argument(objects, type, i);
+            return identity;
+        }
+
+        // The declared variance (0 none, 1 out, 2 in) of each generic parameter of a TypeDef.
+        internal static int[] ReadVariance(BundleImages bundle, int owner, int row, int arity)
+        {
+            if (owner < 0 || owner >= bundle.Count) return null;
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            var counts = new int[45];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return null;
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return null;
+            var variance = new int[arity];
+            return GenericParameters.TypeParameterNames(image, heaps, layout, counts, row, variance) == null ? null : variance;
         }
 
         internal static bool Same(int[] left, int[] right)
