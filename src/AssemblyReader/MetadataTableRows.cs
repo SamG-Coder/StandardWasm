@@ -9,7 +9,10 @@ namespace PeLibrary
         // millions of times, most from the interface and constraint checks), and the image never changes.
         // Entries are immutable and published whole, so threads compiling in parallel (the census) share the
         // slots safely; a lost or replaced slot only means parsing again. Images are never written after
-        // loading, so an entry stays true; the 16 slots can keep up to 16 images alive after their compile.
+        // loading, so an entry stays true. The slots are hashed per image and start (MetadataMemo.Slot): a
+        // bundle can hold more images than a small round-robin table (WinForms has 58), and readers that loop
+        // over every image would otherwise miss on every read. The 256 slots can keep up to 256 images alive
+        // after their compile.
         private sealed class CountsEntry
         {
             internal readonly byte[] Image;
@@ -23,7 +26,6 @@ namespace PeLibrary
         // Allocated on first use: a field initializer would give the class a static constructor, whose
         // initialization check then runs on every call into the class (measured in the self-hosted compiler).
         private static CountsEntry[] counted;
-        private static int nextCounted;
 
         internal static int ReadCounts(byte[] image, int start, int size, int[] counts)
         {
@@ -31,12 +33,19 @@ namespace PeLibrary
             // or more sees every present table and the same cursor; a shorter one stops early and is not cached.
             bool whole = counts.Length >= 45;
             CountsEntry[] slots = counted;
-            if (slots == null) counted = slots = new CountsEntry[16];
+            if (slots == null) counted = slots = new CountsEntry[MetadataMemo.Slots];
+            int index = MetadataMemo.Slot(image, start), free = index;
             if (whole)
-                for (int slot = 0; slot < slots.Length; slot++)
+                for (int probe = 0; probe < MetadataMemo.Probe; probe++)
                 {
+                    int slot = (index + probe) & (MetadataMemo.Slots - 1);
                     CountsEntry entry = slots[slot];
-                    if (entry == null || entry.Image != image || entry.Start != start || entry.Size != size) continue;
+                    if (entry == null)
+                    {
+                        if (free == index && slots[free] != null) free = slot;
+                        continue;
+                    }
+                    if (entry.Image != image || entry.Start != start || entry.Size != size) continue;
                     // As a parse would: only the present tables are written.
                     for (int i = 0; i < entry.Tables.Length; i++) counts[entry.Tables[i]] = entry.Values[i];
                     return entry.Cursor;
@@ -57,9 +66,7 @@ namespace PeLibrary
                     values[at] = counts[table];
                     at++;
                 }
-            int index = nextCounted & 15;
-            nextCounted = index + 1;
-            slots[index] = new CountsEntry(image, start, size, cursor, tables, values);
+            slots[free] = new CountsEntry(image, start, size, cursor, tables, values);
             return cursor;
         }
 

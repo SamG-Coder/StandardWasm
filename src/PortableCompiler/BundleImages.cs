@@ -28,6 +28,13 @@ namespace PortableCompiler
         // int.MinValue when not yet looked up. One cache per compile, so parallel compiles share nothing.
         internal byte[][] CoreDefinitionImages = new byte[0][];
         internal int[][] CoreDefinitionRows = new int[0][];
+        // BundleConstraints.FindPrimitive's answer per CLI primitive element: [status, owner, row] at 3 * element,
+        // status int.MinValue when not yet found. It depends only on the bundle's images and the element, and the
+        // interface and constraint checks ask again for every primitive argument in every demand pass.
+        internal int[] PrimitiveDefinitions;
+        // AssemblyBundle.FindOwner's memo, per caller image (owner-indexed when the caller is a bundle image).
+        private int[][] knownOwners;
+        private readonly int[] noOwners = new int[0]; // an instance field: a static one would add a class initializer
         internal int Vector128Layout; // Lazily proved against the chosen CoreLib image.
         // Issue #299 (deferred missing assemblies): a reference-typed field whose class lives in
         // an assembly missing from the bundle is stored as an opaque object reference. The CLR
@@ -55,6 +62,107 @@ namespace PortableCompiler
         private const uint ModuleOrigins = 0x314f4d53; // SMO1
 
         internal byte[] Get(int owner) => images[owner].Bytes;
+
+        internal int[] KnownOwners(byte[] caller)
+        {
+            int owner = IndexOf(caller);
+            return owner < 0 || knownOwners == null || knownOwners[owner] == null ? noOwners : knownOwners[owner];
+        }
+
+        internal void SetKnownOwners(byte[] caller, int[] known)
+        {
+            int owner = IndexOf(caller);
+            if (owner < 0) return;
+            if (knownOwners == null) knownOwners = new int[Count][];
+            knownOwners[owner] = known;
+        }
+
+        // BundleConstraints.ValidateInterface's answers in the pass that owns `validatedFor` (its objects table):
+        // open addressing over [identity..., depth] keys. A new pass has a new objects table and starts empty.
+        private int[] validatedFor;
+        private int[][] validatedKeys;
+        private int[] validatedResults;
+        private int validatedCount;
+
+        internal int ValidatedInterface(int[] objects, int[] identity, int depth)
+        {
+            if (validatedFor != objects) return int.MinValue;
+            int mask = validatedKeys.Length - 1;
+            for (int slot = ValidatedHash(identity, depth) & mask; ; slot = (slot + 1) & mask)
+            {
+                int[] key = validatedKeys[slot];
+                if (key == null) return int.MinValue;
+                if (SameValidatedKey(key, identity, depth)) return validatedResults[slot];
+            }
+        }
+
+        internal void KeepValidatedInterface(int[] objects, int[] identity, int depth, int result)
+        {
+            if (validatedFor != objects || 2 * (validatedCount + 1) > validatedKeys.Length)
+            {
+                int[][] oldKeys = validatedFor == objects ? validatedKeys : null;
+                int[] oldResults = validatedResults;
+                int size = oldKeys == null ? 1024 : 2 * oldKeys.Length;
+                validatedFor = objects;
+                validatedKeys = new int[size][];
+                validatedResults = new int[size];
+                validatedCount = 0;
+                if (oldKeys != null)
+                    for (int i = 0; i < oldKeys.Length; i++)
+                        if (oldKeys[i] != null) Insert(oldKeys[i], oldResults[i]);
+            }
+            var stored = new int[identity.Length + 1];
+            for (int i = 0; i < identity.Length; i++) stored[i] = identity[i];
+            stored[identity.Length] = depth;
+            Insert(stored, result);
+        }
+
+        private void Insert(int[] key, int result)
+        {
+            int mask = validatedKeys.Length - 1;
+            int slot = ValidatedHash(key, key.Length - 1, key[key.Length - 1]) & mask;
+            while (validatedKeys[slot] != null)
+            {
+                if (SameKey(validatedKeys[slot], key)) { validatedResults[slot] = result; return; }
+                slot = (slot + 1) & mask;
+            }
+            validatedKeys[slot] = key;
+            validatedResults[slot] = result;
+            validatedCount++;
+        }
+
+        private static int ValidatedHash(int[] identity, int depth) => ValidatedHash(identity, identity.Length, depth);
+
+        private static int ValidatedHash(int[] values, int length, int depth)
+        {
+            uint hash = (uint)depth * 2654435761u;
+            for (int i = 0; i < length; i++) hash = (hash ^ (uint)values[i]) * 16777619u;
+            return (int)(hash ^ hash >> 15);
+        }
+
+        private static bool SameValidatedKey(int[] key, int[] identity, int depth)
+        {
+            if (key.Length != identity.Length + 1 || key[identity.Length] != depth) return false;
+            for (int i = 0; i < identity.Length; i++) if (key[i] != identity[i]) return false;
+            return true;
+        }
+
+        private static bool SameKey(int[] a, int[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        // The bundle index of an image array, or -1 for an array that is not one of them.
+        private int lastIndex;
+        private int IndexOf(byte[] image)
+        {
+            if (lastIndex < Count && images[lastIndex].Bytes == image) return lastIndex;
+            for (int owner = 0; owner < Count; owner++)
+                if (images[owner].Bytes == image) { lastIndex = owner; return owner; }
+            return -1;
+        }
 
         // A supplied basename is UTF-16 little endian. A null name denotes a
         // module loaded from bytes, with no physical file path.
