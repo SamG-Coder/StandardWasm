@@ -1,6 +1,6 @@
-# Stage 630 · Unrepresented generic arguments
+# Stage 750 · Unrepresented generic arguments
 
-Run `npm run demo -- stage-630-unrepresented-generic-arguments` on Windows with the .NET 10 SDK, the x86 runtime, Node
+Run `npm run demo -- stage-750-unrepresented-generic-arguments` on Windows with the .NET 10 SDK, the x86 runtime, Node
 and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set
 `STANDARDWASM_COMPILER_PATH`.
 

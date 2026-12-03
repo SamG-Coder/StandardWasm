@@ -1,6 +1,6 @@
-# Stage 634 · Pinned constructor receivers
+# Stage 753 · Pinned constructor receivers
 
-Run `npm run demo -- stage-634-pinned-constructor-receivers` on Windows with the .NET 10 SDK, the x86 runtime, Node
+Run `npm run demo -- stage-753-pinned-constructor-receivers` on Windows with the .NET 10 SDK, the x86 runtime, Node
 and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set
 `STANDARDWASM_COMPILER_PATH`.
 

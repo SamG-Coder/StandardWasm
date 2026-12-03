@@ -5,10 +5,10 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 633 (#329 lane A): a value-type constructor whose last IL is a void call (WinForms' SuspendLayoutScope..ctor:
+// Stage 752 (#329 lane A): a value-type constructor whose last IL is a void call (WinForms' SuspendLayoutScope..ctor:
 // `_control?.SuspendLayout(); ret`). Its Wasm result is the receiver, so that call must not become return_call; the
 // first WinForms module failed validation there. The x86 CLR runs the same DLL; Node and Edge must match it.
-const stage = join(root, "demos", "stage-633-value-constructor-tail-calls");
+const stage = join(root, "demos", "stage-752-value-constructor-tail-calls");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
 const output = join(root, "artifacts", "value-constructor-tail-calls");

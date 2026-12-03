@@ -5,19 +5,19 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 630 (#329 lane A): Type.GetGenericArguments() is emitted for every generic descriptor in the module. A generic
-// over System.Reflection.Assembly has an argument with no runtime descriptor, which used to fail the whole build with
-// -2 at [module]. That descriptor now has no branch: Trap* kernels compile and trap (unreachable) when they ask for
-// its arguments, and every other kernel in the same module must match the x86 CLR in Node and Edge.
-const stage = join(root, "demos", "stage-630-unrepresented-generic-arguments");
+// Stage 753 (#329 lane A): a value-type constructor that pins its own receiver (`fixed (T* to = &this)`, CoreLib's
+// TIME_ZONE_INFORMATION..ctor) has no representation, so the store to the pinned local is a located -2 that a trapping
+// build turns into a run-time trap (decision 0180). It was -1 (malformed) and ended the native WinForms build. The x86
+// CLR runs the same DLL; Reject* kernels stay -2.
+const stage = join(root, "demos", "stage-753-pinned-constructor-receivers");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
-const output = join(root, "artifacts", "unrepresented-generic-arguments");
+const output = join(root, "artifacts", "pinned-constructor-receivers");
 mkdirSync(output, { recursive: true });
 const evidence = mkdtempSync(join(output, "run-"));
 
 run("dotnet", ["build", "-c", "Release", join(stage, "Fixture")]);
-const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "UnrepresentedGenericArguments.dll");
+const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "PinnedConstructorReceivers.dll");
 runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
     [evidence, fixture]);
 const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
@@ -52,7 +52,20 @@ async function runCases(compiler, images, cases) {
         const status = build.CompileBundleDetailed(bundle, upload(bytes), output, location);
         if (test.rejected) {
             if (status !== -2) throw Error(test.name + " must be diagnosed (-2) but returned " + status);
-            results.push({ name: test.name, value: "diagnosed" });
+            // A trapping build (decision 0180) turns the -2 into a trap whose message names the byref field.
+            const warnings = build.CreateTrapWarnings(16), messages = build.CreateBytes(1 << 14);
+            const length = build.CompileBundleTrapping(bundle, upload(bytes), output, location, warnings, messages);
+            if (length < 1) throw Error(test.name + " trapping build returned " + length);
+            let at = 0, named = false;
+            for (let i = 0; i < build.ReadWarning(warnings, 0); i++) {
+                const size = build.ReadWarning(warnings, 1 + 6 * i + 5);
+                const text = String.fromCharCode(...Array.from({ length: size }, (_, k) => build.ReadByte(messages, at + k)));
+                at += size;
+                if (text.includes("'PinnedConstructorReceivers.ZoneInformation::.ctor'") && text.includes("uses an unsupported operation at IL_")) named = true;
+            }
+            // Every Reject kernel constructs ZoneInformation, whose pinned receiver must be a located trap.
+            if (!named) throw Error(test.name + ": no trap names ZoneInformation::.ctor at its pinned receiver");
+            results.push({ name: test.name, value: "diagnosed; ZoneInformation::.ctor traps" });
             continue;
         }
         if (status < 1 || status > capacity)
@@ -67,14 +80,6 @@ async function runCases(compiler, images, cases) {
         }
         const instance = await WebAssembly.instantiate(module, imports);
         let value;
-        if (test.name.startsWith("Trap")) {
-            // Valid IL whose descriptor has no representation: it must compile and trap where it runs.
-            let trapped = false;
-            try { instance.exports.run(); } catch (error) { trapped = error instanceof WebAssembly.RuntimeError; }
-            if (!trapped) throw Error(test.name + " must trap at run time");
-            results.push({ name: test.name, value: "traps" });
-            continue;
-        }
         try { value = String(instance.exports.run()); }
         catch (error) { throw Error(test.name + " trapped: " + error.message); }
         if (value !== test.expected) throw Error(test.name + " returned " + value + ", the CLR " + test.expected);
@@ -102,6 +107,6 @@ try {
         runtime: oracle.runtime, clrProcess: oracle.process, node: process.version, edge: browser.version(), results: node
     }, null, 2) + "\n");
     console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
-        " generic-argument results from the x86 CLR " + oracle.runtime +
-        " (GetGenericArguments next to an unrepresented Assembly argument, which traps only where it is read).");
+        " pinned-receiver results from the x86 CLR " + oracle.runtime +
+        " (field-by-field copies compile; a constructor pinning its own receiver is a located -2 that traps).");
 } finally { await browser.close(); }

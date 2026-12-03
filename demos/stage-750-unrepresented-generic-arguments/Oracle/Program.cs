@@ -1,6 +1,6 @@
 using System.Reflection;
 
-// Stage 630 (#329 lane A). Run on the 32-bit CLR: its runtime directory supplies the
+// Stage 750 (#329 lane A). Run on the 32-bit CLR: its runtime directory supplies the
 // CoreLib and facades the Wasm runner bundles, and its results are the expected values.
 OracleSupport.RequireX86();
 string evidence = args[0], fixture = Path.GetFullPath(args[1]);
