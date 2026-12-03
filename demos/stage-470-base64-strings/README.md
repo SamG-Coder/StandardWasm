@@ -27,9 +27,10 @@ not -1. The body compiles, including decision 0111's proof for the pin of its fr
 argument checks format messages through `SR.Format`. Its static constructor reads an AppContext
 switch with `bool.TryParse`. That path now compiles through culture-aware comparison and the
 ordinal span compare (`SpanHelpers.SequenceCompareTo`, the previous stop) down to `SearchValues`.
-Compilation stops at `ProbabilisticWithAsciiCharSearchValues<T>..ctor` (CoreLib MethodDef 14991,
-IL 0x2B). Its `stfld _map` stores a `ProbabilisticMapState`, whose `ReadOnlySpan<char>*` member is a
-field no layout represents: a located unsupported -2 since #511 (Stage 557). When that compiles,
-drop the `rejection` entries and the three cases compare their CLR hashes.
+It passes `ProbabilisticWithAsciiCharSearchValues<T>..ctor` (CoreLib MethodDef 14991, IL 0x2B), whose
+`ReadOnlySpan<char>*` field now has a null-only layout (Stage 557), and stops at
+`Ordinal.EqualsIgnoreCase_Scalar` (CoreLib MethodDef 14333, IL 0x0E): `Unsafe.AddByteOffset<ushort>`,
+a located unsupported -2. When that compiles, drop the `rejection` entries and the three cases
+compare their CLR hashes.
 
 All five kernels match the CLR in Edge, and the three Base64 cases stop at the expected location.
