@@ -520,6 +520,13 @@ namespace PortableCompiler
                             bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
                         if (expanded < 0) return expanded;
                     }
+                    // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
+                    // including types only named by typeof (never allocated), before the table is written.
+                    if (reflection.TypeRelations.AssignableFromFixups[0] != 0)
+                    {
+                        int registered = reflection.TypeRelations.RegisterDescriptorLayouts(bundle, objects, globals);
+                        if (registered < 0) return registered;
+                    }
                     // Newly selected overrides can allocate additional runtime
                     // classes. Compile them and revisit only the new allocations.
                     expanded = dispatch.Expand(bundle, objects, owners, rows, contexts, bases, indices,
@@ -2044,6 +2051,7 @@ namespace PortableCompiler
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition ||
                                 kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeEnumUnderlying ||
+                                kind == BranchIl.RuntimeTypeAssignableFrom ||
                                 kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
                                 kind == BranchIl.SetField || kind == BranchIl.ClearInteriorField || kind == BranchIl.TakeProjectedFieldAddress ||
                                 kind == BranchIl.NativeFieldPointer ||
@@ -2269,6 +2277,24 @@ namespace PortableCompiler
                 length = reflection.EnumUnderlyingTypes.Write(bundle, moduleCode, length, objects, globals, hostImports);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.EnumUnderlyingTypes.Fixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            if (reflection.TypeRelations.AssignableFromFixups[0] != 0)
+            {
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 2 >= signatures.Length) return -3;
+                signatures[offset] = I32;
+                signatures[offset + 1] = RuntimeTypeMetadata.Type;
+                signatures[offset + 2] = RuntimeTypeMetadata.Type;
+                arities[functions] = 2;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = reflection.TypeRelations.WriteAssignableFrom(bundle, moduleCode, length, objects, globals,
+                    literals, literalSize);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.TypeRelations.AssignableFromFixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
@@ -5207,7 +5233,9 @@ namespace PortableCompiler
             int arity = SignatureTypes.Read(bundle, image, heaps, blob, types, shape,
                 staticMethod ? 0 : receiver, layout, objects, owner, closed);
             if (arity < 1) return arity < 0 ? arity : -1;
-            int operation = arity == 1 ? RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, row) : 0;
+            // Descriptor getters take only the receiver; decision 0188's IsAssignableFrom also takes one Type argument.
+            int operation = arity <= 2 ? RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, row) : 0;
+            if (arity == 2 && operation != RuntimeTypeMetadata.AssignableFromKind) operation = 0;
             if (operation != RuntimeTypeMetadata.GenericDefinition && RuntimeTypeLocals.IsLinkedSystemType(bundle, objects, types[shape]))
                 types[shape] = RuntimeTypeMetadata.Type;
             typeCalls.ApplyVirtualArguments(bundle, owner, row, types, shape, objects);
@@ -5225,6 +5253,8 @@ namespace PortableCompiler
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeGenericDefinition;
             if (operation == RuntimeTypeMetadata.EnumUnderlyingKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeEnumUnderlying;
+            if (operation == RuntimeTypeMetadata.AssignableFromKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeAssignableFrom;
             if (operation == RuntimeTypeMetadata.EnumKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsEnum;
             if (operation == RuntimeTypeMetadata.GenericDefinitionKind)
@@ -5269,8 +5299,11 @@ namespace PortableCompiler
                 if (operation == BranchIl.RuntimeTypeCode && actual != NullValue &&
                     !RuntimeTypeGenericKind.IsDescriptorReceiver(actual) && !ObjectLayouts.IsDescriptorReference(objects, actual))
                     return -2;
+                // Decision 0188: IsAssignableFrom takes the descriptor table only when its argument is a Type value too.
+                if (operation == BranchIl.RuntimeTypeAssignableFrom &&
+                    !StackDepths.RelationArgument(objects, states[receiver + 1], operation)) operation = 0;
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
-                    operation == BranchIl.RuntimeTypeEnumUnderlying ||
+                    operation == BranchIl.RuntimeTypeEnumUnderlying || operation == BranchIl.RuntimeTypeAssignableFrom ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
                     (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||

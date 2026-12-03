@@ -58,7 +58,8 @@ namespace TypeAssignability
         public static int VariantTargetDiagnostic() =>
             typeof(IEnumerable<object>).IsAssignableFrom(typeof(IEnumerable<string>)) ? 751 : 0;
 
-        public static int UnprovedReceiverDiagnostic() =>
+        // Decision 0188 (Stage 579): a receiver that is not a literal reads the linker's relation table.
+        public static int UnprovedReceiver() =>
             ViaReceiver(typeof(IRoot), new Derived().GetType()) ? 757 : 0;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
