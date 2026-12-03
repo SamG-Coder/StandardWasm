@@ -25,6 +25,6 @@ The fixture is an ordinary net10.0 library:
 
 All six match the x86 CLR in Edge.
 
-**FrameworkNameParse, FrameworkNameProfile** get past `Contains` and stop where `MemoryExtensions.Split`
-does ([Stage 647](../stage-647-string-spans/README.md)). That's the located -2 at
-`ProbabilisticMap..ctor` [CoreLib MethodDef 15178, IL_003b], lane G1b's site.
+**FrameworkNameParse, FrameworkNameProfile** get past `Contains` and, with the separator `ProbabilisticMap`
+removed ([Stage 655](../stage-655-split-separator-sets/README.md)), stop at the located -2 in
+`Ordinal.EqualsIgnoreCase_Scalar` [CoreLib MethodDef 14333, IL_000e], lane A's `Unsafe.AddByteOffset` site.

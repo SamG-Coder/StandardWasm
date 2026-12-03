@@ -21,12 +21,12 @@ namespace PortableCompiler
         internal const int IsaFold = 1, WideMultiplyDivide = 2, PlatformThrows = 3, UnsafeCall = 4, VolatileCall = 5,
             Simd = 6, ArrayCloneCall = 7, Tuples = 8, ArraySort = 9, ArrayBinarySearchCall = 10, ArrayFill = 11,
             ArrayResize = 12, PointerFill = 13, FreshMoves = 14, ByteViews = 15, StringAllocation = 16,
-            CopyBlock = 17, AsciiCase = 18, ArrayCopyCall = 19, StringJoin = 20;
+            CopyBlock = 17, AsciiCase = 18, ArrayCopyCall = 19, StringJoin = 20, ProbabilisticMaps = 21;
 
         // Right after decoding: feature-query folding first, then the call-shape rewrites.
         private static readonly int[] Decoded =
         {
-            IsaFold, 0, WideMultiplyDivide, 0, PlatformThrows, 0, UnsafeCall, 0,
+            IsaFold, 0, WideMultiplyDivide, 0, PlatformThrows, 0, ProbabilisticMaps, 0, UnsafeCall, 0,
             VolatileCall, Simd, ArrayCloneCall, 0, Tuples, 0,
         };
 
@@ -90,6 +90,7 @@ namespace PortableCompiler
                 case IsaFold: IsaFolding.Visit(scan, slot); break;
                 case WideMultiplyDivide: PortableCompiler.WideMultiplyDivide.Visit(scan, slot); break;
                 case PlatformThrows: PlatformExceptionThrows.Visit(scan, slot); break;
+                case ProbabilisticMaps: ProbabilisticMapCalls.Visit(scan, slot); break;
                 case UnsafeCall: UnsafeCalls.Visit(scan, slot); break;
                 case VolatileCall: VolatileCalls.Visit(scan, slot); break;
                 case Simd: SimdVectors.Visit(scan, slot); break;

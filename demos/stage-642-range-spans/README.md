@@ -31,9 +31,13 @@ The other cases still stop at a located -2 that isn't about value spans, and the
 
 - **SplitArray, SplitStack, SplitOverflow:** `MemoryExtensions.Split(ReadOnlySpan<char>, Span<Range>,
   char, StringSplitOptions)` gets past its `ReadOnlySpan<string>` and `ValueListBuilder<int>` with
-  [Stage 647](../stage-647-string-spans/README.md). It stops in `ProbabilisticMap..ctor` [CoreLib,
-  MethodDef 15178, IL_003b], a value-type field `ldflda` stored to a byref local (lane G1b).
+  [Stage 647](../stage-647-string-spans/README.md), and past the separator `ProbabilisticMap` with
+  [Stage 655](../stage-655-split-separator-sets/README.md), and past the span substring search with
+  [Stage 665](../stage-665-span-substring-search/README.md). It stops returning its pooled buffer, in
+  `SharedArrayPool<int>.Return` [CoreLib, MethodDef 14890, IL_0062], the value-type `newobj` of
+  `SharedArrayPoolThreadLocalArray`.
 - **FrameworkNameParse, FrameworkNameProfile:** `FrameworkName..ctor` now compiles its whole body:
   its `Span<Range>` (IL_0029), the element reads and, with Stage 644, `span[ranges[i]]` (IL_006c).
   It gets past `MemoryExtensions.Contains` with [Stage 652](../stage-652-span-contains/README.md) and
-  stops at the same site.
+  stops at `Ordinal.EqualsIgnoreCase_Scalar` [CoreLib, MethodDef 14333, IL_000e], lane A's
+  `Unsafe.AddByteOffset` site.

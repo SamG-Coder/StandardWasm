@@ -256,14 +256,17 @@ namespace PortableCompiler
                 // #273: SequenceCompareTo<char>, as CompareInfo.Compare's ordinal path and MemoryExtensions.Equals reach it.
                 MatchesAscii(image, heaps, (uint)name, "SequenceCompareTo") ? CharacterSpanCompareWasm.SequenceCompareTo :
                 MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanCompareWasm.StartsWith :
-                MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanCompareWasm.EndsWith : -1;
+                MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanCompareWasm.EndsWith :
+                // #232: int IndexOf<T>(ReadOnlySpan<T>, ReadOnlySpan<T>), as String.MakeSeparatorList finds string separators.
+                MatchesAscii(image, heaps, (uint)name, "IndexOf") ? CharacterSpanCompareWasm.IndexOf : -1;
             if (mode < 0 || blob < 1 || blob >= heaps[1]) return 0;
             var cursor = new int[1];
             int limit = heaps[0] + heaps[1];
             int size = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
             int at = cursor[0];
             // static bool M<T>(ReadOnlySpan<T>, ReadOnlySpan<T>), or static int SequenceCompareTo<T>(...)
-            uint header = mode == CharacterSpanCompareWasm.SequenceCompareTo ? 0x08020110u : 0x02020110u;
+            uint header = mode == CharacterSpanCompareWasm.SequenceCompareTo || mode == CharacterSpanCompareWasm.IndexOf
+                ? 0x08020110u : 0x02020110u;
             if (size < 12 || size > limit - at || U32(image, (uint)at) != header) return 0;
             cursor[0] = at + 4;
             int end = at + size;
