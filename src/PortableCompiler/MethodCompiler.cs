@@ -5057,7 +5057,7 @@ namespace PortableCompiler
                     int declaring = ObjectLayouts.Owner(image, heaps, layout, target, false);
                     if (declaring < 1) return -1;
                     if (!PrimitiveReceivers.IsNominalContext(objects, context, owner, declaring))
-                        localPrimitiveReceiver = PrimitiveReceivers.DirectInt32(image, layout, heaps, declaring, target);
+                        localPrimitiveReceiver = PrimitiveReceivers.DirectReceiver(image, layout, heaps, declaring, target);
                     if (localPrimitiveReceiver == 0)
                     {
                         int receiver = ObjectLayouts.Find(objects, owner, declaring, new int[0]);

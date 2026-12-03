@@ -30,8 +30,8 @@ reaches them through `Marshal` and `NativeMemory`. No case returns a raw address
 
 All of these match the x86 CLR in Edge. `MarshalBstr` (`Marshal.StringToBSTR`) gets past its
 allocation, but its closure reaches string comparison and stops at a located -2 in
-`SpanHelpers.SequenceCompareTo` (IL 0xC9), the ordinal compare under the now-compiling ICU path. The
-oracle records that location.
+`Ordinal.EqualsIgnoreCase_Scalar` (IL 0x0E), at `Unsafe.AddByteOffset` on a char reference. The oracle
+records that location, which moves deeper as earlier stops in the closure are cleared (#603).
 
 Not modelled, so located or trapped rather than approximated:
 - Heap exhaustion traps, where Windows returns NULL and CoreLib throws `OutOfMemoryException`
