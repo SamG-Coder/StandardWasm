@@ -208,7 +208,7 @@ namespace PortableCompiler
 
             int accessor = SpanMetadata.Accessor(bundle, image, layout, heaps, owner,
                 records[call + 1], context, methodArguments, spanType, objects);
-            int element = SignatureTypes.IsWritableSpan(spanType) ? SpanAddress : SpanRead;
+            int element = SignatureTypes.IsWritableSpan(spanType) || SignatureTypes.IsValueSpan(spanType) ? SpanAddress : SpanRead;
             // Swarm G1 (#329): Fill(value) takes its one argument where an indexed accessor takes the index.
             if (indexed ? accessor != element && accessor != SpanFill :
                 accessor != SpanLength && accessor != SpanIsEmpty && accessor != SpanClear) return 0;

@@ -124,6 +124,17 @@ namespace PortableCompiler
             return type == CharacterSpan || type == ReadOnlyByteSpan;
         }
 
+        // The span stack type of a member's declaring Span<T>/ReadOnlySpan<T> instantiation, or 0.
+        internal static int DeclaringSpanType(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
+            int owner, int member, int context, int[] methodArguments, int[] objects)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0) return 0;
+            int parent = reference[AssemblyReferences.GenericParent];
+            return parent == 0 ? 0 : ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps,
+                owner, parent, objects, context, methodArguments);
+        }
+
         internal static int ClassifySpanCall(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int member, int context, int[] methodArguments, int[] objects, bool constructor)
         {
@@ -137,7 +148,8 @@ namespace PortableCompiler
                 owner, parent, objects, context, methodArguments);
             // ReadOnlySpan<char> is admitted for its (void*, int) native-view constructor and (#273) for
             // its char[] conversions (ReadOnlyCharacterArraySpan).
-            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && type != CharacterSpan) return 0;
+            bool value = IsValueSpan(type); // decision 0211
+            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && type != CharacterSpan && !value) return 0;
 
             int blob = reference[5];
             if (blob < 1 || blob >= heaps[1]) return 0;
@@ -152,6 +164,11 @@ namespace PortableCompiler
                 bool ranged = size == 8 && U32(image, (uint)start) == 0x1d010320 &&
                     U32(image, (uint)(start + 4)) == 0x08080013;
                 bool native = size == 6 && U32(image, (uint)start) == 0x0f010220 && U16(image, (uint)(start + 4)) == 0x0801;
+                // Decision 0211: a value span over T[], or over this method's own stackalloc (proved by the caller).
+                if (value)
+                    return native ? BranchIl.StackValueSpan :
+                        size == 6 && U32(image, (uint)start) == 0x1d010120 && U16(image, (uint)(start + 4)) == 0x0013
+                            ? BranchIl.ValueArrayAsSpan : 0;
                 // #273: instance void .ctor(void*, int) gives a native byte view, as for characters;
                 // .ctor(!0[]) falls through to the array conversion below.
                 if (type == WritableByteSpan && (ranged || native))
@@ -172,7 +189,7 @@ namespace PortableCompiler
 
             if (image[start] != 0 || image[start + 1] != 1) return 0;
             int end = start + size;
-            int arrayParameter = OpenSpan(image, layout, heaps, start + 2, end, next, IsWritableSpan(type));
+            int arrayParameter = OpenSpan(image, layout, heaps, start + 2, end, next, IsWritableSpan(type) || value);
             if (arrayParameter >= 0 && end - arrayParameter == 3 && image[arrayParameter] == 0x1d &&
                 image[arrayParameter + 1] == 0x13 && image[arrayParameter + 2] == 0)
                 return type == ReadOnlyByteSpan ? BranchIl.ByteArrayAsSpan :
@@ -182,8 +199,9 @@ namespace PortableCompiler
                     // #273: Span<int>.op_Implicit(int[]), as NumberToStringFormat grows thousandsSepPos.
                     type == WritableInt32Span ? BranchIl.Int32ArrayAsSpan :
                     // #273: Span<byte>/Span<bool>.op_Implicit(byte[]/bool[]), as TryGetSingleRange's new bool[range].
-                    type == WritableByteSpan ? BranchIl.WritableByteArrayAsSpan : 0;
-            if (type == ReadOnlyByteSpan || type == CharacterSpan) return 0;
+                    type == WritableByteSpan ? BranchIl.WritableByteArrayAsSpan :
+                    value ? BranchIl.ValueArrayAsSpan : 0;
+            if (type == ReadOnlyByteSpan || type == CharacterSpan || value) return 0;
 
             int parameter = OpenSpan(image, layout, heaps, start + 2, end, next, false);
             if (parameter < 0) return 0;
@@ -402,7 +420,7 @@ namespace PortableCompiler
             int end = SignatureReader.ReadInstance(image, heaps, reference[5], arity, cursor);
             if (end < 0) return false;
             int result = SignatureReader.ReadGenericValue(image, cursor, end, parameter: 0);
-            if (result < 1 || !IsDefinition(image, layout, heaps, result, IsWritableSpan(spanType)))
+            if (result < 1 || !IsDefinition(image, layout, heaps, result, IsWritableSpan(spanType) || IsValueSpan(spanType)))
                 return false;
             for (int argument = 0; argument < arity; argument++)
                 if (!SignatureReader.TakeElement(image, cursor, end, SignatureReader.Int32)) return false;
@@ -474,7 +492,8 @@ namespace PortableCompiler
             int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
             int at = next[0];
             if (size < 3 || size > limit - at || image[at] != 0x20) return 0;
-            if (IsWritableSpan(spanType))
+            // Decision 0211: a value span's get_Item gives the element cell, as a writable span's does.
+            if (IsWritableSpan(spanType) || IsValueSpan(spanType))
                 return size == 6 && U32(image, (uint)at) == 0x13100120 &&
                     U16(image, (uint)(at + 4)) == 0x0800 ? BranchIl.SpanAddress : 0;
             if (image[at + 1] != 1 || image[at + 2] != 0x1f) return 0;
