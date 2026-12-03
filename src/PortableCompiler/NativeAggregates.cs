@@ -21,13 +21,22 @@ namespace PortableCompiler
         private const int Header = 3, Entry = 3;
 
         // Returns the plan's index, or a negative diagnostic. The table grows by copying.
-        internal static int Plan(BundleImages bundle, int[] objects, int type, NativeAggregatePlans holder, int depth = 0, bool scopedFrame = false)
+        //
+        // Decision 0164: a word view (NativeValueWords) is keyed by type | WordView, so a lookup by type
+        // never returns it. It differs in one rule: an explicit value with no represented member
+        // (decision 0137) gets an entry-free plan, because its managed value is always zero. Only the
+        // managed-to-native direction may use that plan; a load from memory would drop native bytes.
+        internal const int WordView = 0x40000000;
+
+        internal static int Plan(BundleImages bundle, int[] objects, int type, NativeAggregatePlans holder, int depth = 0,
+            bool scopedFrame = false, bool wordView = false)
         {
-            if (depth > 16 || !IsValueType(objects, type) || IsExplicitValue(objects, type) ||
+            if (depth > 16 || !IsValueType(objects, type) || IsExplicitValue(objects, type) && !wordView ||
                 !scopedFrame && IsByRefLikeValue(objects, type)) return -2;
+            int key = wordView ? type | WordView : type;
             int[] plans = holder.Plans;
             for (int at = 1; at < plans[0]; at += Header + plans[at + 2] * Entry)
-                if (plans[at] == type) return at;
+                if (plans[at] == key) return at;
 
             int owner = AssemblyOf(objects, type), definition = TypeDef(objects, type);
             var measured = new int[2];
@@ -37,6 +46,8 @@ namespace PortableCompiler
 
             int fields = FieldCount(objects, type), stored = 0;
             for (int i = 0; i < fields; i++) if (FieldTypeAt(objects, type, i) != 0) stored++;
+            // An explicit value in a word view: only one with no represented member (always zero).
+            if (IsExplicitValue(objects, type) && stored != 0) return -2;
             var entries = new int[stored * Entry];
             int first = FirstRow(objects, type), ordinal = 0;
             bool repeated = IsInlineArray(objects, type);
@@ -55,7 +66,7 @@ namespace PortableCompiler
                 int nested = 0;
                 if (field[1] == 0)
                 {
-                    nested = Plan(bundle, objects, storage, holder, depth + 1);
+                    nested = Plan(bundle, objects, storage, holder, depth + 1, false, wordView);
                     if (nested < 0) return nested;
                     nested++;
                 }
@@ -78,7 +89,7 @@ namespace PortableCompiler
                 plans = grown;
                 holder.Plans = plans;
             }
-            plans[start] = type;
+            plans[start] = key;
             plans[start + 1] = measured[0];
             plans[start + 2] = stored;
             for (int i = 0; i < entries.Length; i++) plans[start + Header + i] = entries[i];
@@ -162,7 +173,7 @@ namespace PortableCompiler
             return used;
         }
 
-        private static int StoredStorage(int[] objects, int type, int stored)
+        internal static int StoredStorage(int[] objects, int type, int stored)
         {
             int seen = 0;
             for (int i = 0; i < FieldCount(objects, type); i++)
