@@ -212,6 +212,20 @@ namespace PortableCompiler
             return -1;
         }
 
+        // Stage 640: the direct call that consumes the constructor field address at `at` (BorrowingCall's straight-line
+        // shape), or -1 when there is none or it lies in a protected region or handler.
+        internal static int ConstructorFieldCall(byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] records, int at, int[] clauses)
+        {
+            int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
+            if (call < 0) return -1;
+            int callPc = call / BranchIl.Width;
+            for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
+                if (ExceptionClauses.InHandler(clauses, clause, callPc) || ExceptionClauses.InProtectedRange(clauses, clause, callPc))
+                    return -1;
+            return call;
+        }
+
         // True when the address at `at` is the receiver of an instance call reached after a straight
         // run of argument pushes (the call's explicit arguments).
         internal static bool ReceiverCall(byte[] image, int[] layout, int[] heaps, int methodCount,
