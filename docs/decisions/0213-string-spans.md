@@ -24,6 +24,11 @@ element's vector, so a `string[]` value is always that vector.
 - **`string[]` conversion:** `newobj ReadOnlySpan<string>(string[])` and `op_Implicit(string[])` view
   the whole array. This is decision 0211's `ValueArrayAsSpan` record with a string-span operand. A
   null array gives the empty span, as on the CLR.
+- **`(string[], int start, int length)`:** `String.JoinCore`'s form. It takes the whole-array view and
+  slices it with the CLR's checks: `ArgumentOutOfRangeException` unless `start <= length` and
+  `count <= length - start`. A null array admits only `(0, 0)`, which gives the default span. The same
+  record (`ValueArrayRangeSpan`) serves decision 0211's value spans. It covers `newobj`, and
+  `ldloca; array; start; length; call .ctor` on a span local, which initializes the local in place.
 - **`default`:** a null descriptor, as for every span.
 - **`get_Item`:** the existing read-only `SpanRead` fusion (`get_Item` then `ldind.ref`). It checks
   `(uint)index < (uint)length`, reads the vector element, and gives a `string`. An out-of-range index

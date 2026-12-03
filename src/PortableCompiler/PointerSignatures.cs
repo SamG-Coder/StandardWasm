@@ -51,6 +51,22 @@ namespace PortableCompiler
             {
                 int tag = SimdVectors.ReadSignatureTag(image, layout, heaps, position, end, next);
                 if (SimdVectors.IsVector(tag)) return SignatureTypes.Native;
+                // A pointer to any other generic instantiation (CoreLib's ProbabilisticMapState holds a
+                // ReadOnlySpan<char>*, Stage 646) gets the null-only representation of an opaque named
+                // pointee: the definition must bind, its layout is not needed, and storing a non-null
+                // address stays diagnosed.
+                int after = SignatureExtents.Type(image, position, end);
+                if (after < 0) return -1;
+                var definition = new int[1];
+                if (position + 1 < end && (image[position + 1] == 0x11 || image[position + 1] == 0x12))
+                {
+                    int coded = ImageBytes.CompressedUnsigned(image, position + 2, end, definition);
+                    if (coded <= 0) return -1;
+                    int status = AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, coded, new int[2]);
+                    if (status < 0) return status;
+                }
+                next[0] = after;
+                return PointerStorage.NullPointer;
             }
             int pointee = PointerStorage.ReadPointee(image, position, end, next);
             if (pointee < 0) return pointee;

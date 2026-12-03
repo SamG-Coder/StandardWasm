@@ -3,21 +3,24 @@ using static PortableCompiler.BranchIl;
 
 namespace PortableCompiler
 {
-    // Decision 0104: `newobj <platform exception>::.ctor(...)` immediately followed by `throw`.
+    // Decision 0104: `newobj <platform exception>::.ctor(...)` immediately followed by `throw`,
+    // when no CoreLib is bundled (the exception classes cannot be constructed then).
     //
     // The constructor arguments are still evaluated in order. The newobj becomes a nop and the
     // throw becomes the fixed typed throw of decision 0054's tags, discarding the arguments:
     //   ArgumentException -> Argument, ArgumentNullException -> ArgumentNull,
-    //   ArgumentOutOfRangeException -> ArgumentOutOfRange.
+    //   ArgumentOutOfRangeException -> ArgumentOutOfRange, InvalidCastException -> InvalidCast.
     // The message and parameter name are not carried. A typed catch observes the same type,
-    // but not Message or ParamName.
+    // but not Message or ParamName. InvalidOperationException and OutOfMemoryException have no
+    // fixed tag, so the throw traps (`unreachable`): the CLR terminates the process on an
+    // unhandled exception without running finally blocks, which is the same outcome unless a
+    // caller would catch it.
     //
-    // InvalidOperationException and OutOfMemoryException have no fixed tag. Without a bundled
-    // CoreLib their classes cannot be constructed, so the throw traps (`unreachable`): the CLR
-    // terminates the process on an unhandled exception without running finally blocks, which is
-    // the same outcome unless a caller would catch it. With a bundled CoreLib the newobj and throw
-    // stay ordinary managed code, so a catch (including the TypeInitializationException that
-    // wraps a failing static constructor) observes the exception exactly as on the CLR.
+    // With a bundled CoreLib every one of these stays an ordinary managed newobj and throw, so a
+    // catch observes the exception object exactly as on the CLR: a handler that binds it
+    // (`catch (ArgumentException e)`, Stage 155, #590) gets the object, and a failing static
+    // constructor's TypeInitializationException wraps it (Stage 222). A fixed tag carries no
+    // object, and a bound handler reached by one traps.
     internal static class PlatformExceptionThrows
     {
         internal const int Trap = -1;
@@ -36,7 +39,7 @@ namespace PortableCompiler
             if (next >= records.Length || records[next] != ThrowNull ||
                 ValueOperands.Entry(records, next / Width, clauses)) return;
             int tag = Tag(image, layout, heaps, records[slot + 1]);
-            if (tag == 0 || tag == Trap && coreLibBundled) return;
+            if (tag == 0 || coreLibBundled) return;
             // [arguments...] stays on the stack, never deeper than before the newobj (so the
             // body's maxstack still holds); ThrowFrameworkArgument ends the block and drops it.
             records[slot] = Nop;

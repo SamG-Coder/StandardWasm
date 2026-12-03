@@ -166,6 +166,8 @@ namespace PortableCompiler
                     U32(image, (uint)(start + 4)) == 0x08080013;
                 bool native = size == 6 && U32(image, (uint)start) == 0x0f010220 && U16(image, (uint)(start + 4)) == 0x0801;
                 // Decision 0211: a value span over T[], or over this method's own stackalloc (proved by the caller).
+                // Decisions 0211/0213: .ctor(!0[], int, int) views part of the array (String.JoinCore).
+                if ((value || strings) && ranged) return BranchIl.ValueArrayRangeSpan;
                 if (value)
                     return native ? BranchIl.StackValueSpan :
                         size == 6 && U32(image, (uint)start) == 0x1d010120 && U16(image, (uint)(start + 4)) == 0x0013
@@ -311,7 +313,8 @@ namespace PortableCompiler
             int direction = arity & SearchModes;
             arity &= ~SearchModes;
             int mode = direction >> 8;
-            uint result = mode == CharacterSpanSearchWasm.EndsWith || mode == CharacterSpanSearchWasm.StartsWith
+            uint result = mode == CharacterSpanSearchWasm.EndsWith || mode == CharacterSpanSearchWasm.StartsWith ||
+                mode == CharacterSpanSearchWasm.Contains
                 ? 0x02000110u : 0x08000110u;
             if (size < 8 + 2 * arity || size > limit - at ||
                 U32(image, (uint)at) != (result | (uint)arity << 16)) return 0;
@@ -340,7 +343,11 @@ namespace PortableCompiler
                 MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanSearchWasm.EndsWith << 8 | 2 :
                 MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanSearchWasm.StartsWith << 8 | 2 :
                 // #273: IndexOfAnyInRange(span, low, high), as TextInfo.ToLowerAsciiInvariant searches for 'A'..'Z'.
-                MatchesAscii(image, heaps, (uint)name, "IndexOfAnyInRange") ? CharacterSpanSearchWasm.InRange << 8 | 3 : 0;
+                MatchesAscii(image, heaps, (uint)name, "IndexOfAnyInRange") ? CharacterSpanSearchWasm.InRange << 8 | 3 :
+                // #593: bool Contains<T>(ReadOnlySpan<T>, T) and ContainsAny<T>(ReadOnlySpan<T>, T, T), as FrameworkName..ctor
+                // tests its argument for ','. Their generic bodies reinterpret the span (Unsafe.As<char, short>).
+                MatchesAscii(image, heaps, (uint)name, "Contains") ? CharacterSpanSearchWasm.Contains << 8 | 2 :
+                MatchesAscii(image, heaps, (uint)name, "ContainsAny") ? CharacterSpanSearchWasm.Contains << 8 | 3 : 0;
 
         // tryCopy (Stage 621): bool TryCopyTo(Span<T>) instead of void CopyTo(Span<T>).
         internal static bool IsCharacterCopyTo(BundleImages bundle, byte[] image, int[] layout, int[] heaps,

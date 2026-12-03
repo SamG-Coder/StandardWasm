@@ -1981,6 +1981,7 @@ namespace PortableCompiler
                             else if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan ||
                                 kind == BranchIl.NativeInt32Span || kind == BranchIl.SpanSlice ||
                                 kind == BranchIl.WritableByteArraySpan || kind == BranchIl.ReadOnlyByteArraySpan ||
+                                kind == BranchIl.ValueArrayRangeSpan ||
                                 kind == BranchIl.StringAsSpan && operation != 0)
                                 tags = ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.TryCopyCharacterSpan)
@@ -4360,7 +4361,8 @@ namespace PortableCompiler
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                             continue;
                         }
-                        if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan)
+                        if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan ||
+                            span == BranchIl.ValueArrayRangeSpan && opcode == 0x73)
                         {
                             // Decision 0211: Span<T> of a value type, over T[] or this frame's stackalloc.
                             // Decision 0213: ReadOnlySpan<string> over string[] (never a stackalloc).
@@ -5051,7 +5053,7 @@ namespace PortableCompiler
                     int declaring = ObjectLayouts.Owner(image, heaps, layout, target, false);
                     if (declaring < 1) return -1;
                     if (!PrimitiveReceivers.IsNominalContext(objects, context, owner, declaring))
-                        localPrimitiveReceiver = PrimitiveReceivers.DirectInt32(image, layout, heaps, declaring, target);
+                        localPrimitiveReceiver = PrimitiveReceivers.DirectReceiver(image, layout, heaps, declaring, target);
                     if (localPrimitiveReceiver == 0)
                     {
                         int receiver = ObjectLayouts.Find(objects, owner, declaring, new int[0]);

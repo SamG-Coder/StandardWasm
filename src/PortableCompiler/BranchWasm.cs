@@ -2145,6 +2145,24 @@ namespace PortableCompiler
                     int target = records[slot + 3] - 1;
                     used = Local(code, used, 0x21, target >= 0 ? target : Spill(spills, maximum, spillFlags, type, top));
                 }
+                else if (kind == ValueArrayRangeSpan)
+                {
+                    // Decisions 0211/0213: view the whole vector (null gives the default span), then slice it. Slice
+                    // throws ArgumentOutOfRangeException unless start <= length and count <= length - start, as the
+                    // CLR constructor does, and keeps a default view for (0, 0).
+                    int type = operand, first = top - 2, target = records[slot + 3] - 1;
+                    int view = target >= 0 ? target : Spill(spills, maximum, spillFlags, type, first);
+                    if (states[state + first] == NullValue)
+                    {
+                        code[used++] = 0xd0; // ref.null
+                        used = WasmBinary.Signed(code, used, WasmBinary.HeapType(type));
+                    }
+                    else used = SpanWasm.FromOwner(code, used, Spill(spills, maximum, spillFlags, states[state + first], first), type, false);
+                    used = Local(code, used, 0x21, view);
+                    used = SpanWasm.Slice(code, used, type, view, Spill(spills, maximum, spillFlags, I32, first + 1),
+                        Spill(spills, maximum, spillFlags, I32, top), false);
+                    used = Local(code, used, 0x21, view);
+                }
                 else if (kind == StackValueSpan)
                 {
                     // Decision 0211: stackalloc T[n] -> a fresh vector of n default (null) cells, viewed whole.

@@ -12,10 +12,21 @@ namespace PortableCompiler
             ObjectLayouts.AssemblyOf(objects, context) == owner && ObjectLayouts.TypeDef(objects, context) == declaring;
 
         // The CLI this of a primitive value is a managed address. CoreLib's
-        // signed Int32 body can use the existing cell without creating a
-        // nominal struct or changing the boxed virtual dispatch ABI.
-        internal static int DirectInt32(byte[] image, int[] layout, int[] heaps, int declaring, int method) =>
-            DirectScalar32(image, layout, heaps, declaring, method, SignatureReader.Int32);
+        // signed Int32 body, and the Int64 and UInt64 bodies, can use the
+        // existing cell without creating a nominal struct or changing the boxed
+        // virtual dispatch ABI. The receiver's location type is the cell's.
+        // Int64Location admits ldind.i8 only, the one read Int64 and UInt64
+        // bodies make of `this` (JapaneseCalendar.CompareEraRanges calls
+        // Int64.CompareTo on the address of a class field, #232 G1b).
+        internal static int DirectReceiver(byte[] image, int[] layout, int[] heaps, int declaring, int method)
+        {
+            int direct = DirectScalar32(image, layout, heaps, declaring, method, SignatureReader.Int32);
+            if (direct != 0) return direct;
+            int flags = MethodDefinitions.ReadColumn(image, layout, method, 2);
+            if ((flags & 0x2410) != 0 || MethodDefinitions.ReadColumn(image, layout, method, 0) == 0) return 0;
+            int element = ArrayTypeRefs.PrimitiveElement(image, heaps, layout, declaring << 2);
+            return element == 0x0a || element == 0x0b ? SignatureTypes.Int64Location : 0;
+        }
 
         // Int32 and UInt32 bodies both read their receiver through the four-byte Int32Location cell.
         private static int DirectScalar32(byte[] image, int[] layout, int[] heaps, int declaring, int method, int element)
