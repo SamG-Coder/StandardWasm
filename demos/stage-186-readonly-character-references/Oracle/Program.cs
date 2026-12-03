@@ -17,7 +17,7 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         string name = run.Method.Name;
         var rejected = name == nameof(Probe.UnverifiedWriter) ? nameof(Probe.WriteThrough) :
             name == nameof(Probe.UnverifiedEscape) ? nameof(Probe.Escape) :
-            name == nameof(Probe.UnverifiedRefCall) ? nameof(Probe.CallThrough) : null;
+            null; // UnverifiedRefCall compiles now and is compared with the CLR.
         return new
         {
             name,

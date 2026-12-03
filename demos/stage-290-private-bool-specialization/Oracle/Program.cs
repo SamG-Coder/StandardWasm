@@ -15,7 +15,7 @@ int unsupportedRow = unsupported.MetadataToken & 0xffffff;
 var cases = inputs.Select(run =>
 {
     object? rejection = run.Method.Name is nameof(Probe.TruePathRequiresUnsupported) or nameof(Probe.DynamicPathRequiresUnsupported)
-        ? new { status = -2, location = new[] { 0, unsupportedRow, 2 } }
+        ? new { status = -2, location = new[] { 0, unsupportedRow, 3 } }
         : null;
     return new { name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(), rejection };
 });

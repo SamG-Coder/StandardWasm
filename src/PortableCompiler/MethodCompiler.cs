@@ -934,7 +934,8 @@ namespace PortableCompiler
                     IsaFolding.Lower(image, layout, heaps, records, catchRegion, parameters);
                     WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
                     PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion, coreLibBundled);
-                    UnsafeCalls.Lower(image, layout, heaps, records, catchRegion);
+                    UnsafeCalls.Lower(image, layout, heaps, records, catchRegion,
+                        new UnsafeCalls.Context(bundle, owner, context, methodArguments, objects));
                     VolatileCalls.Lower(image, layout, heaps, records, catchRegion);
                     SimdVectors.Lower(image, layout, heaps, records);
                     ArrayClone.Lower(image, layout, heaps, records);
@@ -1045,6 +1046,9 @@ namespace PortableCompiler
                         return status;
                     status = ArrayInitializers.LowerRankTwo(image, heaps, layout, records, catchRegion, literals, literalSize, location);
                     if (status < 0) return status;
+                    // #273: before the static span passes, which would take a stackalloc initializer's field.
+                    status = StackallocInitializers.Lower(image, layout, heaps, records, catchRegion, literals, literalSize, location);
+                    if (status < 0) return status;
                     status = StaticByteSpans.Lower(bundle, image, layout, heaps, owner, context, methodArguments,
                         records, objects, catchRegion, literals, literalSize, location);
                     if (status < 0) return status;
@@ -1115,6 +1119,17 @@ namespace PortableCompiler
                             reflection.MonoAssemblyNameBodies != null &&
                             reflection.MonoAssemblyNameBodies[bases[owner] + source] == current + 1, nativeUtf8, byteTransfer, dispatch,
                             handlerSlots);
+                        // Decision 0158: a borrowed native-frame value is written back by a direct call only.
+                        for (int borrow = 0; functions >= 0 && borrow + BranchIl.Width < records.Length; borrow += BranchIl.Width)
+                        {
+                            if (records[borrow] != BranchIl.BorrowNativeValue) continue;
+                            int consumer = (records[borrow + BranchIl.Width + 1] - 1) * BranchIl.Width;
+                            if (consumer < 0 || consumer >= records.Length || records[consumer] != BranchIl.Call)
+                            {
+                                if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = borrow / BranchIl.Width; }
+                                return -2;
+                            }
+                        }
                         if (functions == Reemit)
                         {
                             // Allocation can precede the first reachable suppression call.
@@ -1547,7 +1562,8 @@ namespace PortableCompiler
                                 capacity += bytes;
                             }
                         }
-                        if (kind == BranchIl.CopyBlockUnaligned && depths[pc] != 0) linearMemory = true;
+                        if ((kind == BranchIl.CopyBlockUnaligned || kind == BranchIl.InitializeBlock ||
+                            kind == BranchIl.StaticDataCopy) && depths[pc] != 0) linearMemory = true;
                         if ((kind == BranchIl.LoadIndirect || kind == BranchIl.StoreIndirect) && depths[pc] != 0)
                         {
                             int address = pc * maximum + depths[pc] - (kind == BranchIl.LoadIndirect ? 2 : 3);
@@ -2156,7 +2172,7 @@ namespace PortableCompiler
                 functions++;
             }
             var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue,
-                BranchIl.RuntimeTypeIsGenericDefinition };
+                BranchIl.RuntimeTypeIsGenericDefinition, BranchIl.RuntimeTypeCode };
             for (int index = 0; index < predicates.Length; index++)
             {
                 int predicate = predicates[index];
@@ -2275,6 +2291,15 @@ namespace PortableCompiler
                 if (length < 0) return length;
                 sizes[helper] = length - bodyOffsets[helper];
             }
+            // Decision 0148: one exported dispatcher per word ABI among the address-taken targets.
+            var dispatchEmission = new int[2];
+            dispatchEmission[0] = functions;
+            dispatchEmission[1] = length;
+            int dispatchStatus = RegisterVtableDispatchers(pointers, objects, owners, rows, contexts, arities, offsets,
+                signatures, bodyOffsets, sizes, moduleCode, dispatchEmission);
+            if (dispatchStatus < 0) return dispatchStatus;
+            functions = dispatchEmission[0];
+            length = dispatchEmission[1];
             for (int c = 0; c < pointers.CarrierCount; c++)
             {
                 int carrier = pointers.Carriers[c];
@@ -3541,6 +3566,15 @@ namespace PortableCompiler
                             records[slot] = BranchIl.GetField;
                             continue;
                         }
+                        // An explicit-layout value's methods take their receiver by value (decision 0049:
+                        // they never write it). `ldflda F; <args>; call S::M` then passes F's current value,
+                        // as `ldloca s; call S::M` already does (EventMetadata.Descriptor.Opcode).
+                        if (ObjectLayouts.IsExplicitValue(objects, fieldStorage) &&
+                            NativeFrameWasm.ReceiverCall(image, layout, heaps, bases[owner + 1] - bases[owner], records, slot, clauses))
+                        {
+                            records[slot] = BranchIl.GetField;
+                            continue;
+                        }
                         if (ObjectLayouts.IsValueType(objects, fieldOwner) &&
                             (fieldStorage == Character || fieldStorage == Unsigned16) &&
                             nextSlot < records.Length && records[nextSlot] == BranchIl.LoadIndirect &&
@@ -4063,7 +4097,7 @@ namespace PortableCompiler
                             span == BranchIl.NativeInt32Span) && opcode == 0x73)
                         {
                             // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (CoreLib's Kernel32.GetMessage).
-                            bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
+                            bool readOnlyView = SpanMetadata.IsReadOnlyViewInstantiation(bundle, image, layout, heaps,
                                 owner, member, context, methodArguments, objects);
                             records[slot] = span;
                             records[slot + 1] = readOnlyView ? 1 : 0;
@@ -4471,16 +4505,18 @@ namespace PortableCompiler
                         bool finalClosedMethod = targetContext > 0 && (symbol[4] & 0x20) != 0;
                         bool deferred = opcode == 0x6f && virtualMethod && !finalClosedMethod;
                         bool valueKindCandidate = !addressed && (opcode == 0x28 || opcode == 0x6f) &&
-                            RuntimeTypeMetadata.IsValueKindCandidate(symbol[4]);
+                            RuntimeTypeMetadata.IsValueKindCandidate(symbol[4]) ||
+                            // Only an unlinked static call is examined, so linked static calls pay no metadata read.
+                            opcode == 0x28 && linked < 0 && RuntimeTypeMetadata.IsTypeCodeCandidate(symbol[4]);
                         if (deferred || valueKindCandidate || linked < 0)
                         {
                             byte[] targetImage = bundle.Get(targetOwner);
                             var targetLayout = new int[4];
                             var targetHeaps = new int[8];
                             if (CompressedTables.FindWithHeaps(targetImage, targetLayout, targetHeaps) < 0) return -1;
-                            if (deferred || valueKindCandidate &&
-                                RuntimeTypeMetadata.CoreTypeDescriptorOperation(targetImage, targetHeaps, targetLayout, targetRow) ==
-                                    RuntimeTypeMetadata.ValueKind)
+                            int candidate = valueKindCandidate ?
+                                RuntimeTypeMetadata.CoreTypeDescriptorOperation(targetImage, targetHeaps, targetLayout, targetRow) : 0;
+                            if (deferred || candidate == RuntimeTypeMetadata.ValueKind || candidate == RuntimeTypeMetadata.TypeCodeKind)
                             {
                                 int staged = StageVirtualCall(bundle, targetImage, targetLayout, targetHeaps,
                                     targetOwner, targetRow, objects, records, slot, virtualTypes, virtualUsed, typeCalls, targetContext);
@@ -4991,8 +5027,11 @@ namespace PortableCompiler
             if (ObjectLayouts.IsValueType(objects, receiver)) return -2;
             int shape = used[0];
             int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            // #315: static Type.GetTypeCode(Type) is staged like a descriptor getter; its Type argument
+            // takes the receiver's place, so its signature is read without an implicit this.
+            bool staticMethod = (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) != 0;
             int arity = SignatureTypes.Read(bundle, image, heaps, blob, types, shape,
-                receiver, layout, objects, owner, closed);
+                staticMethod ? 0 : receiver, layout, objects, owner, closed);
             if (arity < 1) return arity < 0 ? arity : -1;
             int operation = arity == 1 ? RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, row) : 0;
             if (operation != RuntimeTypeMetadata.GenericDefinition && RuntimeTypeLocals.IsLinkedSystemType(bundle, objects, types[shape]))
@@ -5014,6 +5053,9 @@ namespace PortableCompiler
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsEnum;
             if (operation == RuntimeTypeMetadata.GenericDefinitionKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsGenericDefinition;
+            if (operation == RuntimeTypeMetadata.TypeCodeKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeCode;
+            else if (staticMethod) return -2;
             if (operation == RuntimeTypeMetadata.ValueKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsValue;
             if (operation == RuntimeTypeMetadata.GenericArguments)
@@ -5047,10 +5089,15 @@ namespace PortableCompiler
                 int bound = actual == NullValue ? declared : actual;
                 int owner = records[slot + BranchIl.Width + 1], row = records[slot + BranchIl.Width + 3];
                 int operation = records[slot + BranchIl.Width + 2];
+                // A static GetTypeCode staged as a descriptor read has no virtual body to fall back to.
+                if (operation == BranchIl.RuntimeTypeCode && actual != NullValue &&
+                    !RuntimeTypeGenericKind.IsDescriptorReceiver(actual) && !ObjectLayouts.IsDescriptorReference(objects, actual))
+                    return -2;
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
-                    operation == BranchIl.RuntimeTypeIsGenericDefinition) &&
-                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || ObjectLayouts.IsDescriptorReference(objects, actual)))
+                    operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
+                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || ObjectLayouts.IsDescriptorReference(objects, actual) ||
+                        operation == BranchIl.RuntimeTypeCode && actual == NullValue))
                 {
                     // Select the descriptor path only after dataflow has seen
                     // every predecessor. Nominal receivers keep virtual dispatch.
@@ -5699,6 +5746,68 @@ namespace PortableCompiler
             int type = BundleLayouts.Register(bundle, image, layout, heaps, assembly, definition, objects);
             if (type == -2) type = BundleLayouts.RegisterValue(bundle, image, layout, heaps, assembly, definition, objects);
             return type;
+        }
+
+        // Decision 0148: for each word ABI among table-2 targets, a synthetic dispatcher (VtableDispatchers)
+        // with one candidate per distinct target signature. Registers the candidates' carriers (their
+        // bodies are written by the carrier loop that follows). emission holds [functions, code length].
+        private static int RegisterVtableDispatchers(FunctionPointerPlan pointers, int[] objects, int[] owners, int[] rows,
+            int[] contexts, int[] arities, int[] offsets, int[] signatures, int[] bodyOffsets, int[] sizes, byte[] moduleCode,
+            int[] emission)
+        {
+            int functions = emission[0], length = emission[1], targets = pointers.TargetCount;
+            var keys = new int[targets];
+            for (int i = 0; i < targets; i++)
+                keys[i] = VtableDispatchers.Key(objects, arities, offsets, signatures, pointers.Targets[i]);
+            for (int i = 0; i < targets; i++)
+            {
+                int key = keys[i];
+                if (key == 0) continue;
+                bool first = true;
+                for (int j = 0; j < i; j++) if (keys[j] == key) first = false;
+                if (!first) continue;
+                // Distinct signatures of this ABI, each with its carrier chain.
+                var candidates = new int[targets];
+                var chains = new int[targets];
+                int count = 0;
+                for (int j = i; j < targets; j++)
+                {
+                    if (keys[j] != key) continue;
+                    int f = pointers.Targets[j], arity = arities[f];
+                    var types = new int[arity + 1];
+                    for (int t = 0; t <= arity; t++) types[t] = signatures[offsets[f] + t];
+                    int chain = RegisterPointerCarrier(pointers, types, arity, owners[f], 0, owners, rows, contexts,
+                        arities, offsets, signatures, functions);
+                    if (chain < 0) return chain;
+                    if (pointers.Carriers[chain] == functions) functions++;
+                    bool seen = false;
+                    for (int c = 0; c < count; c++) if (chains[c] == chain) seen = true;
+                    if (seen) continue;
+                    candidates[count] = f;
+                    chains[count++] = chain;
+                }
+                int dispatcherArity = VtableDispatchers.Arity(key) + 1;
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (dispatcherArity >= signatures.Length - offset) return -3;
+                signatures[offset] = VtableDispatchers.Returns(key) ? I32 : Void;
+                for (int p = 1; p <= dispatcherArity; p++) signatures[offset + p] = I32;
+                owners[functions] = owners[candidates[0]];
+                rows[functions] = 0; // synthetic dispatcher
+                contexts[functions] = 0;
+                arities[functions] = dispatcherArity;
+                offsets[functions] = offset;
+                if (moduleCode.Length - length < VtableDispatchers.Capacity(count, dispatcherArity)) return -3;
+                bodyOffsets[functions] = length;
+                length = VtableDispatchers.Write(moduleCode, length, objects, key, candidates, chains, count, offsets,
+                    signatures, pointers);
+                sizes[functions] = length - bodyOffsets[functions];
+                pointers.AddDispatcher(functions, key);
+                functions++;
+            }
+            emission[0] = functions;
+            emission[1] = length;
+            return 0;
         }
 
         internal static int NextSignature(int[] offsets, int[] arities, int functions) =>

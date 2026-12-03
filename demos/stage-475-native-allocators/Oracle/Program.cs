@@ -14,7 +14,7 @@ Func<int>[] checks = [Probe.MallocZero, Probe.MallocWriteRead, Probe.CallocZeroe
     Probe.CoTaskMem, Probe.LocalMemory, Probe.BstrLayout, Probe.MarshalHGlobal, Probe.MarshalCoTaskMem, Probe.MarshalBstr,
     Probe.SharedHeap, Probe.MoveableFlags];
 // Marshal.StringToBSTR gets past its allocation but its closure reaches culture-aware comparison:
-// CompareInfo.IcuCompareString (CoreLib MethodDef 13336, IL 0x06; ICU, #365).
+// SpanHelpers.SequenceCompareTo (CoreLib MethodDef 7874, IL 0xC9), the ordinal compare under it.
 string[] rejected = ["MarshalBstr"];
 // Decision 0138: a constant LMEM_MOVEABLE request is a located -2 at the LocalAlloc call.
 var il = typeof(Probe).GetMethod("MoveableFlags")!.GetMethodBody()!.GetILAsByteArray()!;
@@ -25,7 +25,7 @@ var cases = checks.Select(run => new
     // The heap lives in the instance's linear memory (decisions 0104 and 0138).
     memory = true,
     rejection = run.Method.Name == "MoveableFlags" ? new { status = -2, location = new[] { 0, run.Method.MetadataToken & 0xffffff, moveableCall } } :
-        rejected.Contains(run.Method.Name) ? new { status = -2, location = new[] { 3, 13336, 6 } } : null
+        rejected.Contains(run.Method.Name) ? new { status = -2, location = new[] { 3, 7874, 201 } } : null
 }).ToList();
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
