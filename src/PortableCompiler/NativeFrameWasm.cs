@@ -43,7 +43,7 @@ namespace PortableCompiler
                 int local = records[at + 1], type = frame[local];
                 if (cells[local] != 0) continue;
                 int element = local >= parameters ? localElements[local - parameters] : 0;
-                // #448: an enum local has its underlying integer's frame type. Declared as a value type
+                // Decision 0165 (#448): an enum local has its underlying integer's frame type. Declared as a value type
                 // (0x11), an I32 one is an int32/uint32 enum, never a Boolean, so `&imageType` passed to
                 // GDI+'s GdipGetImageType gets the same four-byte cell as an int.
                 if (type == I32 && element == 0x11) element = 8;

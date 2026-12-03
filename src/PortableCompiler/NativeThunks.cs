@@ -360,7 +360,7 @@ namespace PortableCompiler
                     status = NativeValueLayouts.Measure(BundleImages.Single(image), 0, coded >> 2, measured);
                 else
                 {
-                    // A TypeRef resolves through the bundle to its definition, measured there (#448:
+                    // Decision 0165: a TypeRef resolves through the bundle to its definition, measured there (#448:
                     // System.Private.Windows.GdiPlus declares GdipGetImageWidth(GpImage*, uint*) with
                     // CsWin32's GpImage through a TypeRef). A TypeSpec stays -2.
                     if ((coded & 3) != 1 || bundle == null) return -2;

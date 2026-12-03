@@ -34,7 +34,7 @@ namespace PortableCompiler
                 int proof = records[call] == NativeFieldPointer ? BorrowsField :
                     ProveCall(bundle, image, layout, heaps, owner, callerType, context, methodArguments, objects, globals,
                         records, call, type, false);
-                // #448: a static member of the scoped type taking it as its only `in`/`ref` parameter, such as
+                // Decision 0165 (#448): a static member of the scoped type taking it as its only `in`/`ref` parameter, such as
                 // ComScope<T>.op_Implicit(in ComScope<T>) => (T*)scope._value, that only reads its fields. If
                 // the local also gets a native cell, decision 0158 lends the slot's value to this call.
                 bool readOnly = proof == 0 && records[call] != NativeFieldPointer &&
