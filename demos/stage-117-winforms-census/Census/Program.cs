@@ -167,6 +167,11 @@ string Location(Verdict v) => v.Site is null ? "[module]" : $"[{set.All[v.Site.V
 
 MethodLevelEvidence evidence = null!; // Built once every verdict is known.
 const string OpenGenericExport = "open generic definition (judged at closed instantiations)";
+// Decision 0110 gives a non-exported System.Type parameter the runtime-type descriptor ABI that
+// Type.op_Equality and op_Inequality compare. An export keeps the linked Type class, which only the
+// host could supply, so a Type comparison reached from an exported Type parameter is -2 at the
+// call although every real caller passes a descriptor. Other uses of the parameter compile.
+const string TypeParameterExport = "export ABI (System.Type parameter at a Type comparison)";
 var siteCache = new Dictionary<(MethodId, int, bool), (string Category, string Detail)>();
 (string Category, string Detail) ClassifySite(MethodId site, int offset, MethodId export)
 {
@@ -314,11 +319,14 @@ foreach ((MethodId method, Reason reason) in graph.Reached.OrderBy(p => p.Key.As
     {
         (category, detail) = ClassifySite(s, verdict.Offset, method);
         site = Location(verdict);
-        if (category == "export ABI (no body verdict)") { status = category; exportShape++; }
+        if (detail is "System.Type::op_Equality" or "System.Type::op_Inequality" && category.EndsWith(" (linked target or signature)") &&
+            verdicts.HasTypeParameter(method))
+            category = TypeParameterExport;
+        if (category is "export ABI (no body verdict)" or TypeParameterExport) { status = category; exportShape++; }
         else if (category == OpenGenericExport) { status = category; openGeneric++; }
         else if (s == method) { status = "blocked in own body"; ownBlocked++; categoryOwn[category] = categoryOwn.GetValueOrDefault(category) + 1; }
         else { status = "blocked in closure"; closureBlocked++; }
-        if (status is not ("export ABI (no body verdict)" or OpenGenericExport))
+        if (status is not ("export ABI (no body verdict)" or TypeParameterExport or OpenGenericExport))
         {
             categoryClosure[category] = categoryClosure.GetValueOrDefault(category) + 1;
             if (!siteGroups.TryGetValue((s, verdict.Offset), out var group)) siteGroups[(s, verdict.Offset)] = group = (new(), false);
