@@ -22,9 +22,30 @@ namespace PortableCompiler
             {
                 if (records[at] != FrameAddress || records[at + 1] < parameters) continue;
                 int local = records[at + 1], type = frame[local];
-                if (!ObjectLayouts.IsByRefLikeValue(objects, type)) continue;
                 int call = Following(records, at, clauses);
                 if (call < 0) continue;
+                if (!ObjectLayouts.IsByRefLikeValue(objects, type))
+                {
+                    // Lane C3b (Stage 637): `ldloca s; call S::get_F()` on an ordinary struct local whose getter is exactly
+                    // `ldarg.0; ldfld F; ret`, such as WINDOWPLACEMENT.showCmd read after GetWindowPlacement(hwnd, &placement).
+                    // The getter makes no call and writes nothing, so when the local lives in a native frame slot,
+                    // decision 0158 can lend it the slot's current value even after the slot's address went to native code.
+                    if (!ObjectLayouts.IsValueType(objects, type) || ObjectLayouts.IsExplicitValue(objects, type) ||
+                        (records[call] != MemberCall || records[call + 3] != 0x28) && (records[call] != Call || records[call + 3] != 0))
+                        continue;
+                    if (callerType == 0) callerType = ObjectLayouts.Owner(image, heaps, layout, caller, false);
+                    if (callerType < 1) continue;
+                    var trivial = new int[1];
+                    if (ProveCall(bundle, image, layout, heaps, owner, callerType, context, methodArguments, objects, globals,
+                        records, call, type, false, trivial) != ReadsField || trivial[0] == 0) continue;
+                    if (sites == null)
+                    {
+                        sites = new int[records.Length / Width];
+                        promoted = new bool[frame.Length];
+                    }
+                    sites[call / Width] = -(local + 1) - PureGetterMark;
+                    continue;
+                }
                 if (records[call] != NativeFieldPointer &&
                     (records[call] != MemberCall || records[call + 3] != 0x28) &&
                     (records[call] != Call || records[call + 3] != 0)) continue;
@@ -63,14 +84,22 @@ namespace PortableCompiler
         // as a static method's only `in`/`ref` argument. Such a callee never writes the borrowed value, so
         // decision 0158's write-back stores the bytes the slot already holds, even when the call throws.
         internal static bool ReadsOnly(int[] calls, int call, int local) =>
-            calls != null && call / Width < calls.Length && calls[call / Width] == -(local + 1);
+            calls != null && call / Width < calls.Length &&
+            (calls[call / Width] == -(local + 1) || calls[call / Width] == -(local + 1) - PureGetterMark);
+
+        // True when the call at `call` is a field getter of `local`'s ordinary struct type whose whole body is
+        // `ldarg.0; ldfld F; ret` (Stage 637): it reads the lent value and nothing else, and no code runs during it.
+        internal static bool PureGetter(int[] calls, int call, int local) =>
+            calls != null && call / Width < calls.Length && calls[call / Width] == -(local + 1) - PureGetterMark;
+
+        private const int PureGetterMark = 1 << 24;
 
         // ReadsField or BorrowsField when every use of the scoped value in the callee is proven: `this`
         // of an instance method, or (staticArgument) the only parameter of a static method, passed as
         // a managed location of `type`.
         private static int ProveCall(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int callerType, int context, int[] methodArguments, int[] objects, int[] globals, int[] records, int call,
-            int type, bool staticArgument)
+            int type, bool staticArgument, int[] trivial = null)
         {
             int row = records[call + 1];
             int targetOwner = ObjectLayouts.AssemblyOf(objects, type);
@@ -115,6 +144,19 @@ namespace PortableCompiler
             var body = new int[6];
             uint rva = unchecked((uint)MethodDefinitions.ReadColumn(image, layout, row, 0));
             if (MethodBodies.Read(image, rva, body) != 0 || body[1] == 0 || body[1] > 256 || body[2] == 0 || body[5] != 0) return 0;
+            // ldarg.0; ldfld <field>; ret, with no locals.
+            if (trivial != null)
+            {
+                trivial[0] = 0;
+                if (body[1] != 7 || body[3] != 0 || image[body[0]] != 2 || image[body[0] + 1] != 0x7b ||
+                    image[body[0] + 6] != 0x2a) return 0;
+                // The field is one of the struct's own: a FieldDef of the getter's declaring type.
+                uint token = ImageBytes.U32(image, (uint)(body[0] + 2));
+                if (token >> 24 != 4 || ObjectLayouts.Owner(image, heaps, layout, (int)(token & 0xffffff), true) != definition)
+                    return 0;
+                trivial[0] = 1;
+                return ReadsField;
+            }
             int locals = 0;
             if (body[3] != 0)
             {
