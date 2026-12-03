@@ -1,0 +1,1 @@
+{"runner":"demos/stage-633-reference-close/verify.mjs","index":{"expected":"ReferenceForm closed (WM_CLOSE after typing and clicking): the rebuilt form's window-lifetime messages, exit code and destroyed windows equal the real Stage 72 app's Windows x86 recording and replay in Edge"}}

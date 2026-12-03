@@ -215,15 +215,35 @@ public static unsafe class ReferenceFrame
         Append(5, (uint)(any != 0 ? rect->left | rect->top << 16 : -1), any != 0 ? (nint)(rect->right | rect->bottom << 16) : 0);
     }
 
+    // Stage 633: while closing, the window-lifetime messages each of the six windows receives, as (window,
+    // message, wParam) with windows numbered as the recorded tree (0 the form, 1 the panel, 2 "Name", 3 the
+    // TextBox, 4 Apply, 5 the preview) and wParam kept for flags only (0 for the focus messages' HWNDs).
+    // Messages the app sends itself (WinForms' TextBox asks EM_GETMODIFY and EM_GETSEL on WM_DESTROY) are
+    // outside the set.
+    private static bool closing;
+    private static bool Lifetime(uint message) => message == 0x0010 || message == 0x0090 || message == 0x0046 || message == 0x0047 ||
+        message == 0x0281 || message == 0x0282 || message == 0x0002 || message == 0x0082 || message == 0x0006 || message == 0x0086 ||
+        message == 0x0007 || message == 0x0008 || message == 0x001c || message == 0x0018;
+    private static void LogClosing(nint hwnd, uint message, WPARAM wParam)
+    {
+        if (!closing || !Lifetime(message)) return;
+        int index = hwnd == form ? 0 : hwnd == panel ? 1 : hwnd == prompt ? 2 : hwnd == edit ? 3 : hwnd == button ? 4 : hwnd == preview ? 5 : -1;
+        Append(index, message, message == 0x0007 || message == 0x0008 ? 0 : (nint)wParam.Value);
+    }
+
     private static LRESULT EditProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
     {
-        if (Logged(message)) Append(2, message, message == 0x0018 ? (nint)wParam.Value : 0);
+        LogClosing(hwnd.Value, message, wParam);
+        if (Logged(message) && !closing) Append(2, message, message == 0x0018 ? (nint)wParam.Value : 0);
         return CallWindowProcW(editOriginal, hwnd, message, wParam, lParam);
     }
 
     private static LRESULT FormProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
     {
-        if (Logged(message)) Append(1, message, message == 0x0006 || message == 0x0018 ? (nint)(wParam.Value & 0xffff) : 0);
+        LogClosing(hwnd.Value, message, wParam);
+        if (Logged(message) && !closing) Append(1, message, message == 0x0006 || message == 0x0018 ? (nint)(wParam.Value & 0xffff) : 0);
+        // WinForms' application context ends the message loop when the main form's handle is destroyed.
+        if (message == 0x0002) PostQuitMessage(0);
         // WM_ACTIVATE: WinForms' Form focuses its active control, the TextBox.
         if (message == 0x0006 && (wParam.Value & 0xffff) != 0)
         {
@@ -238,7 +258,11 @@ public static unsafe class ReferenceFrame
         return Container(hwnd, message, wParam, lParam);
     }
 
-    private static LRESULT PanelProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam) => Container(hwnd, message, wParam, lParam);
+    private static LRESULT PanelProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
+    {
+        LogClosing(hwnd.Value, message, wParam);
+        return Container(hwnd, message, wParam, lParam);
+    }
 
     // Paints through a 32-bpp top-down DIB section the size of the client area, as WinForms'
     // BufferedGraphics does, then copies it onto the paint DC.
@@ -309,6 +333,7 @@ public static unsafe class ReferenceFrame
 
     private static LRESULT LabelProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
     {
+        LogClosing(hwnd.Value, message, wParam);
         if (message == 0x0014) return new LRESULT(1);
         if (message == 0x000f) { Buffered(hwnd, 0); return new LRESULT(0); }
         return DefWindowProcW(hwnd, message, wParam, lParam);
@@ -320,6 +345,7 @@ public static unsafe class ReferenceFrame
     // button keeps its defaulted look (no mouse-move was posted, and focus cues stay hidden after a click).
     private static LRESULT ButtonProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
     {
+        LogClosing(hwnd.Value, message, wParam);
         if (message == 0x0014) return new LRESULT(1);
         if (message == 0x000f) { Buffered(hwnd, 1); return new LRESULT(0); }
         if (message == 0x0201)
@@ -356,6 +382,36 @@ public static unsafe class ReferenceFrame
     {
         foreach (char c in "Ada") PostMessageW(edit, 0x0102, c, 0);
         return Pump();
+    }
+
+    // Stage 401's third step (Stage 633): WM_CLOSE posted to the form; DefWindowProc destroys it, and the
+    // loop runs until the WM_QUIT the form's WM_DESTROY posts. Returns WM_QUIT's exit code, or -1 if the
+    // loop never saw it.
+    public static int Close()
+    {
+        editOriginal = SetWindowLongW(edit, -4, Marshal.GetFunctionPointerForDelegate(editProcedure));
+        logCount = 0;
+        closing = true;
+        PostMessageW(form, 0x0010, 0, 0);
+        int* message = stackalloc int[7];
+        int result = -1;
+        for (int count = 0; count < 500 && PeekMessageW(message, 0, 0, 0, 1) != 0; count++)
+        {
+            if (message[1] == 0x0012) { result = message[2]; break; }   // WM_QUIT
+            TranslateMessage(message);
+            DispatchMessageW(message);
+        }
+        closing = false;
+        return result;
+    }
+
+    // Which of the six windows still exist: bit i for window i (numbered as the close log).
+    public static int Alive()
+    {
+        nint[] all = { form, panel, prompt, edit, button, preview };
+        int mask = 0;
+        for (int i = 0; i < all.Length; i++) if (IsWindow(all[i]) != 0) mask |= 1 << i;
+        return mask;
     }
 
     public static int Click()
@@ -479,6 +535,8 @@ public static unsafe class ReferenceFrame
     [DllImport("user32")] private static extern int ShowWindow(nint hwnd, int command);
     [DllImport("user32")] private static extern nint SetFocus(nint hwnd);
     [DllImport("user32")] private static extern nint SetCapture(nint hwnd);
+    [DllImport("user32")] private static extern void PostQuitMessage(int code);
+    [DllImport("user32")] private static extern int IsWindow(nint hwnd);
     [DllImport("user32")] private static extern int ReleaseCapture();
     // The compiler's named PostMessageW import takes CsWin32's shape (Stage 326).
     [DllImport("USER32.dll", ExactSpelling = true)] private static extern int PostMessageW(nint hwnd, uint message, nuint wParam, nint lParam);

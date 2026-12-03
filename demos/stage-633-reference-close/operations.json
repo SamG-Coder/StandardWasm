@@ -1,0 +1,18 @@
+{
+ "operations": [
+  { "call": "Init", "args": [] },
+  { "call": "Build", "args": [] },
+  { "call": "Show", "args": [] },
+  { "call": "Capture", "args": [] },
+  { "call": "pixels", "args": [] },
+  { "call": "Type", "args": [] },
+  { "call": "Capture", "args": [] },
+  { "call": "pixels", "args": [] },
+  { "call": "Click", "args": [] },
+  { "call": "Capture", "args": [] },
+  { "call": "pixels", "args": [] },
+  { "call": "Close", "args": [] },
+  { "call": "log", "args": [] },
+  { "call": "Alive", "args": [] }
+ ]
+}

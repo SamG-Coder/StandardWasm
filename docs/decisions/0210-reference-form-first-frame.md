@@ -1,6 +1,6 @@
-# 0210 · ReferenceForm's first frame and interaction
+# 0210 · ReferenceForm's first frame, interaction and close
 
-Status: accepted for #329 (Claude, lane C3b). The number was assigned by the coordinator. Stages 631 and 632 are the evidence.
+Status: accepted for #329 (Claude, lane C3b). The number was assigned by the coordinator. Stages 631, 632 and 633 are the evidence.
 
 ## Problem
 
@@ -34,6 +34,12 @@ The unchanged Stage 72 reference app can't run on the browser host yet, so it wa
   4. **`SetWindowPos` sizes a visible child in place**, as WinForms' AutoSize labels do. The whole child is invalidated, as for a top-level window (decision 0134), and the parent repaints what a shrinking child uncovers. Moving or restacking a visible child remains a named error.
   5. **`DefWindowProcW(WM_NCCALCSIZE)`** accepts a visible child.
 
+- **Close (Stage 633).** After those steps, `WM_CLOSE` is posted. The fixture's window-lifetime messages, its exit code and the windows left must equal the real app's, recorded on a private desktop with thread message hooks.
+  - **Destroying the shown active window:** the window is hidden first. Its activation and focus are then cleared without `WM_NCACTIVATE`, `WM_ACTIVATE`, `WM_ACTIVATEAPP` or `WM_KILLFOCUS`; the focus window gets only `WM_IME_SETCONTEXT(FALSE)` and, through `DefWindowProc`, `IMN_CLOSESTATUSWINDOW`.
+  - Stage 441's deactivation before `WM_DESTROY` still applies to windows that aren't shown.
+  - Another visible window that could take the activation remains a named error.
+- **x64.** The x64 app's frames, pixels and window tree, equal the win-x86 ones. Stage 632's capture checks this each time it records.
+
 ## Result
 
 ReferenceForm's first frame has 51,840 pixels, alpha included. The browser host draws it exactly as Windows does:
@@ -42,11 +48,10 @@ ReferenceForm's first frame has 51,840 pixels, alpha included. The browser host 
 - the focused TextBox with its themed border, alpha-0 line and caret
 - the default Apply button
 
-The frames after typing "Ada" and after clicking Apply (Stage 632) match too.
+The frames after typing "Ada" and after clicking Apply match too (Stage 632). So does the close: its messages, the exit code and the destroyed windows (Stage 633).
 
 ## Not covered
 
 - The app's own code. The fixture stands in for it; the label margins and the button's text rectangle were matched to the recording, not derived from WinForms' layout.
 - The non-client frame and other DPIs and themes.
 - Hover and mouse-move: inputs are posted, as Stage 401 posts them.
-- Closing the form.

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -56,13 +57,19 @@ internal static unsafe class StartupHook
                 foreach (object f in (IEnumerable)application.GetProperty("OpenForms")!.GetValue(null)!) { form = f; break; }
                 if (form == null) throw new InvalidOperationException("No open form at the first idle.");
                 frames.Add(Frame("first"));
-                if (Environment.GetEnvironmentVariable("STANDARDWASM_TRACE_SCRIPT") != "interaction") { Finish(null); return; }
+                string script = Environment.GetEnvironmentVariable("STANDARDWASM_TRACE_SCRIPT") ?? "";
+                if (script != "interaction" && script != "close") { Finish(null); return; }
                 name = Find("name"); submit = Find("submit"); preview = Find("preview");
                 Advance();
                 return;
             }
             if (step == 1 && Text(name!) == "Ada") { frames.Add(Frame("typed")); Advance(); }
-            else if (step == 2 && Text(preview!) == "Hello, Ada") { frames.Add(Frame("clicked")); Finish(null); }
+            else if (step == 2 && Text(preview!) == "Hello, Ada")
+            {
+                frames.Add(Frame("clicked"));
+                if (Environment.GetEnvironmentVariable("STANDARDWASM_TRACE_SCRIPT") == "interaction") Finish(null);
+                else StartClose();   // "close" (Stage 633)
+            }
         }
         catch (Exception exception) { Finish(exception.ToString()); }
     }
@@ -100,6 +107,65 @@ internal static unsafe class StartupHook
         }));
         Environment.Exit(error != null ? 1 : 0);
     }
+
+    // Stage 633: STANDARDWASM_TRACE_SCRIPT=close goes on after the clicked frame with Stage 401's third step,
+    // WM_CLOSE posted to the form. Thread hooks log what the form's windows receive from then on: sent
+    // messages (WH_CALLWNDPROC) and messages the loop retrieves (WH_GETMESSAGE), as (window, message,
+    // wParam) with windows numbered by the recorded tree (0 the form) and wParam kept only where it is a
+    // flag. The trace is written when the process exits: the log, then which windows still exist.
+    private delegate nint HookProcedure(int code, nint wParam, nint lParam);
+    private static HookProcedure? callHook, getHook;
+    private static nint callHandle, getHandle;
+    private static readonly List<int[]> closeLog = new();
+    private static readonly List<nint> tracked = new();
+
+    private static void StartClose()
+    {
+        step = 3;
+        deadline?.Dispose();
+        tracked.Clear();
+        Collect(Handle(form!));
+        callHook = (code, wParam, lParam) =>
+        {
+            if (code >= 0) { var m = (CallMessage*)lParam; Log(m->hwnd, m->message, m->wParam); }
+            return CallNextHookEx(0, code, wParam, lParam);
+        };
+        getHook = (code, wParam, lParam) =>
+        {
+            if (code >= 0 && wParam == 1) { var m = (int*)lParam; Log(*(nint*)m, (uint)m[1], *(nint*)(m + 2)); }
+            return CallNextHookEx(0, code, wParam, lParam);
+        };
+        callHandle = SetWindowsHookExW(4, Marshal.GetFunctionPointerForDelegate(callHook), 0, GetCurrentThreadId());
+        getHandle = SetWindowsHookExW(3, Marshal.GetFunctionPointerForDelegate(getHook), 0, GetCurrentThreadId());
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            UnhookWindowsHookEx(callHandle); UnhookWindowsHookEx(getHandle);
+            var alive = tracked.Select(hwnd => IsWindow(hwnd) != 0).ToArray();
+            File.WriteAllText(output, JsonSerializer.Serialize(new
+            {
+                pointerSize = IntPtr.Size, runtime = RuntimeInformation.FrameworkDescription,
+                windows = Environment.OSVersion.VersionString, dpi = 96, frames, close = closeLog, alive
+            }));
+        };
+        idleSeen = 2;   // the remaining idles belong to the close
+        PostMessageW(Handle(form!), 0x0010, 0, 0);
+    }
+
+    private static void Collect(nint hwnd)
+    {
+        tracked.Add(hwnd);
+        for (nint child = GetWindow(hwnd, 5); child != 0; child = GetWindow(child, 2)) Collect(child);
+    }
+
+    private static void Log(nint hwnd, uint message, nint wParam)
+    {
+        int index = tracked.IndexOf(hwnd);
+        if (index < 0 || closeLog.Count >= 4096) return;
+        closeLog.Add(new[] { index, (int)message, (int)wParam });
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CallMessage { public nint lParam, wParam; public uint message; public nint hwnd; }
 
     private static object Find(string controlName)
     {
@@ -170,6 +236,11 @@ internal static unsafe class StartupHook
         return runs.ToArray();
     }
 
+    [DllImport("user32")] private static extern nint SetWindowsHookExW(int kind, nint procedure, nint module, uint thread);
+    [DllImport("user32")] private static extern int UnhookWindowsHookEx(nint hook);
+    [DllImport("user32")] private static extern nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
+    [DllImport("user32")] private static extern int IsWindow(nint hwnd);
+    [DllImport("kernel32")] private static extern uint GetCurrentThreadId();
     [DllImport("user32")] private static extern bool PostMessageW(nint hwnd, uint message, nint wParam, nint lParam);
     [DllImport("user32")] private static extern int ClientToScreen(nint hwnd, int* point);
     [DllImport("user32")] private static extern int GetClientRect(nint hwnd, int* rect);
