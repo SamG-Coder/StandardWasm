@@ -1,0 +1,1 @@
+{"runner":"demos/stage-632-unformattable-type-names/verify.mjs","index":{"expected":"FullName and ToString of a generic over System.Reflection.Assembly are -2, and a trapping build gives that descriptor a name trap instead of failing the module; names that format match the x86 CLR in Node and Edge"}}

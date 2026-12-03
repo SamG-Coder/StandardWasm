@@ -32,12 +32,16 @@ namespace PortableCompiler
                 int end = form == Namespace ? AppendNamespace(bundle, objects, module, row, literals, start, 0) :
                     form == FullName ? AppendFullName(bundle, objects, module, row, literals, start, 0) :
                     AppendIdentity(bundle, objects, module, row, literals, start, 0, form == Simple);
-                // A FullName that still cannot be formatted (decision 0196) traps, named by its display text.
-                if (end == -2 && form == FullName)
+                // A name that still cannot be formatted (decision 0196) traps, named by the best text that formats:
+                // FullName falls back to the display text, and any form to the simple name. A generic over an
+                // argument with no runtime identity (System.Reflection.Assembly in the WinForms build) formats
+                // neither its FullName nor its display text, only its simple name ("List`1").
+                if (end == -2)
                 {
-                    end = AppendIdentity(bundle, objects, module, row, literals, start, 0, false);
+                    end = form == FullName ? AppendIdentity(bundle, objects, module, row, literals, start, 0, false) : -2;
+                    if (end == -2) end = AppendIdentity(bundle, objects, module, row, literals, start, 0, true);
                     if (end < 0) return end;
-                    int ordinal = traps == null ? 0 : traps.AddNameTrap(module, index, literals, start, end);
+                    int ordinal = traps == null ? 0 : traps.AddNameTrap(module, index, literals, start, end, MemberName(form));
                     if (ordinal == 0) return -2;
                     // Decision 0196: this descriptor's case names its trap in "\0trapMethod" and traps. The other
                     // descriptors keep their names. The display text is not kept as a literal.
@@ -96,6 +100,10 @@ namespace PortableCompiler
             code[used++] = 0x0b;
             return used;
         }
+
+        // The Type member each form implements, for a name trap's message.
+        private static string MemberName(int form) =>
+            form == FullName ? "FullName" : form == Namespace ? "Namespace" : form == Simple ? "Name" : "ToString()";
 
         // #580: Type.FullName as the CLR formats it. A generic type definition prints without its parameter
         // list (System.Collections.Generic.List`1); a closed generic lists every argument as
