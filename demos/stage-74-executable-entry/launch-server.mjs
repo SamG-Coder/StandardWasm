@@ -9,6 +9,8 @@ export function launchAssets(compiler, route) {
     return [
         ["/StandardWasm.Compiler.wasm", ["application/wasm", compiler]],
         ["/scripts/native-imports.mjs", ["text/javascript", join(root, "scripts/native-imports.mjs")]],
+        // Decisions 0162/0163: resource-host imports the runtime hash host.
+        ["/scripts/runtime-hash-host.mjs", ["text/javascript", join(root, "scripts/runtime-hash-host.mjs")]],
         ["/stage-73-executable-intake/loader/pe.mjs", ["text/javascript",
             join(root, "demos/stage-73-executable-intake/loader/pe.mjs")]],
         ...["launch", "launch-worker", "companions", "resource-host", "fatal-host", "com-host",

@@ -12,9 +12,9 @@ var cases = new[] { nameof(Probe.SignedValues), nameof(Probe.BoxIdentity), nameo
 {
     var method = guest.GetMethod(name)!;
     int row = method.MetadataToken & 0xffffff;
-    var rejection = name == nameof(Probe.UnsignedBoundary)
-        ? new { status = -2, location = new[] { 0, referenceRow, 2 } }
-        : null;
+    // UnsignedBoundary compiles since decision 0163: the boxed uint reaches the root Equals slot and
+    // runs UInt32.Equals(object). No case is diagnosed now.
+    object? rejection = null;
     return new { name, row, expected = (int)method.Invoke(null, null)!, rejection };
 });
 string coreLib = typeof(object).Assembly.Location;

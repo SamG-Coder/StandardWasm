@@ -57,7 +57,9 @@ object ExpectedDiagnostic(string fixture)
     {
         nameof(Probe.Strings) => ("GenericEqualityComparer", "Equals", -1, 19),
         nameof(Probe.NullableValues) => ("ObjectEqualityComparer", "Equals", -2, 1),
-        nameof(Probe.EnumValues) => ("ObjectEqualityComparer", "Equals", -2, 16),
+        // Decision 0163: the root Equals slot now binds, so the stop moves from the ldarga (IL 16) to
+        // the constrained call itself (IL 24): a boxed-enum receiver is still a root diagnostic.
+        nameof(Probe.EnumValues) => ("ObjectEqualityComparer", "Equals", -2, 24),
         nameof(Probe.ObjectFallback) => ("ObjectEqualityComparer", "GetHashCode", -2, 37),
         _ => (null, null, 0, 0)
     };

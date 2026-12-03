@@ -24,7 +24,7 @@ foreach (string name in new[]
     "ReachedOnce", "CallAfterArgument", "StoreAfterRightHand", "BeforeFieldInitOnce", "ConstructorTriggers",
     "InheritedField", "Recursion", "CatchInsideInitializer", "BundledDependency", "RelaxedGenericCall",
     "DistinctObjects", "StaticFieldAlias", "NotNominalClass", "Locked", "RuntimeTypeLock", "StaticAutoProperty",
-    "LinkedRuntimeTypeArgument", "RootGetType", "RootToString", "PreciseGenericCall",
+    "LinkedRuntimeTypeArgument", "RootGetType", "RootToString", "RootHashCode", "RootEquals", "PreciseGenericCall",
     "ObjectFailureCaught", "NestedObjectFailure", "NonAsciiNameFailure"
 })
 {
@@ -85,17 +85,7 @@ Failure("ReadGenericFailures", [("int", "ReadIntFailure"), ("string", "ReadStrin
     context.Unload();
 }
 
-// Object members without a supported root layout still report the original call.
-foreach (string name in new[] { "RootHashCode", "RootEquals" })
-{
-    var (kernels, context) = Load(name);
-    MethodInfo method = kernels.GetMethod(name)!;
-    string clr = ((int)method.Invoke(null, null)!).ToString();
-    byte[] il = method.GetMethodBody()!.GetILAsByteArray()!;
-    int offset = IlOffset(il, OpCodes.Callvirt);
-    cases.Add(new { name, row = Row(method), images, clr, status = -2, diagnostic = new[] { 0, Row(method), offset } });
-    context.Unload();
-}
+// RootHashCode and RootEquals dispatch the root Object slots (decisions 0162/0163) and run above.
 
 File.WriteAllText(Path.Combine(evidence, "oracle.json"), JsonSerializer.Serialize(new
 {
