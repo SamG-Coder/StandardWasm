@@ -31,8 +31,9 @@ result:
 `Probe.All` folds the nine values in order. The x86 CLR runs every case and `All`.
 
 Whole-program compilation still stops later, inside the argument checks' exception path: `SR.Format`
-reaches `ProbabilisticWithAsciiCharSearchValues<T>..ctor` [CoreLib, MethodDef 14991, IL_002b], Stage
-470's located -2 for the `ReadOnlySpan<char>*` field. So the runner checks two things:
+passes SearchValues (Stage 557 gave its `ReadOnlySpan<char>*` field a null-only layout) and reaches
+`Ordinal.EqualsIgnoreCase_Scalar` [CoreLib, MethodDef 14333, IL_000e], Stage 470's located -2 for
+`Unsafe.AddByteOffset`. So the runner checks two things:
 
 - **Strict builds** of `InsertMiddle` and `RemoveMiddle` stop at that site, past `String.Insert` and
   `String.Remove` (before this change, at [CoreLib, 2591, IL_003e]).
