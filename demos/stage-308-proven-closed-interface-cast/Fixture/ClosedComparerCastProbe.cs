@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 public static class ClosedComparerCastProbe
@@ -41,7 +42,13 @@ public static class ClosedComparerCastProbe
     }
 
     public static int Null() => CastText(null) == null ? 107 : -1;
-    public static int WrongArgument() => CastWrong(new NumberComparer()) == null ? 0 : 1;
+    // The CLR's castclass throws InvalidCastException: NumberComparer has no variant-compatible
+    // IEqualityComparer<string>.
+    public static int WrongArgument()
+    {
+        try { return CastWrong(new NumberComparer()) == null ? 0 : 1; }
+        catch (InvalidCastException) { return 113; }
+    }
 
     public static int Widened()
     {

@@ -99,6 +99,7 @@ while (compile && entryVerdict.Status <= 0 && entryVerdict.Site is { Row: 0 } mo
 Console.WriteLine($"Entry verdict: {entryVerdict.Status} at {Location(entryVerdict)} ({entryVerdict.Milliseconds:F0} ms)");
 
 var results = new ConcurrentDictionary<MethodId, Verdict>();
+var crashes = new ConcurrentDictionary<MethodId, string>();
 var packIndices = pack.Select(a => a.Index).ToHashSet();
 List<MethodId> judged = graph.Reached.Keys
     .Where(m => set.Definition(m).RelativeVirtualAddress != 0 && packIndices.Contains(m.Assembly))
@@ -147,7 +148,15 @@ else if (compile && trapEntry == null) // a trap build judges only the entry
     var clock = System.Diagnostics.Stopwatch.StartNew();
     Parallel.ForEach(judged, new ParallelOptions { MaxDegreeOfParallelism = parallel }, method =>
     {
-        results[method] = verdicts.Compile(method);
+        try { results[method] = verdicts.Compile(method); }
+        catch (Exception error)
+        {
+            // A compiler crash is a compiler bug (lane G's -1 class), not a verdict on the body.
+            // Record it as a located method-level -1 with the exception, instead of losing the run.
+            crashes[method] = error.GetType().Name + " " + (error.StackTrace?.Split('\n')[0].Trim() ?? "");
+            results[method] = new Verdict(-1, method, -1, 0);
+            Console.Error.WriteLine($"Compiler exception on {set.Display(method)}: {error.GetType().Name}: {error.Message}");
+        }
         int count = Interlocked.Increment(ref done);
         if (count % 500 == 0) Console.WriteLine($"  {count}/{judged.Count} verdicts ({clock.Elapsed.TotalSeconds:F0} s)");
     });
@@ -157,6 +166,12 @@ else if (compile && trapEntry == null) // a trap build judges only the entry
 string Location(Verdict v) => v.Site is null ? "[module]" : $"[{set.All[v.Site.Value.Assembly].Name}, MethodDef {v.Site.Value.Row}, IL {(v.Offset < 0 ? "-1" : $"0x{v.Offset:x4}")}]";
 
 MethodLevelEvidence evidence = null!; // Built once every verdict is known.
+const string OpenGenericExport = "open generic definition (judged at closed instantiations)";
+// Decision 0110 gives a non-exported System.Type parameter the runtime-type descriptor ABI that
+// Type.op_Equality and op_Inequality compare. An export keeps the linked Type class, which only the
+// host could supply, so a Type comparison reached from an exported Type parameter is -2 at the
+// call although every real caller passes a descriptor. Other uses of the parameter compile.
+const string TypeParameterExport = "export ABI (System.Type parameter at a Type comparison)";
 var siteCache = new Dictionary<(MethodId, int, bool), (string Category, string Detail)>();
 (string Category, string Detail) ClassifySite(MethodId site, int offset, MethodId export)
 {
@@ -174,12 +189,20 @@ var siteCache = new Dictionary<(MethodId, int, bool), (string Category, string D
     MethodDefinition definition = set.Definition(site);
     if (offset < 0)
     {
+        if (crashes.TryGetValue(site, out string? crash)) return ("compiler exception", crash);
         if (site == export && verdicts.ExportShapeRejected(site)) return ("export ABI (no body verdict)", "");
         if ((definition.Attributes & MethodAttributes.PinvokeImpl) != 0) return ("P/Invoke target", "");
         if ((definition.ImplAttributes & MethodImplAttributes.InternalCall) != 0) return ("runtime internal call", "");
         if ((definition.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.Runtime) return ("runtime-implemented (delegate) method", "");
         if (definition.RelativeVirtualAddress == 0) return ("no IL body (abstract or extern)", "");
         if (definition.Name is var n && set.MethodName(site) == ".cctor") return ("static constructor body/header", "");
+        // MethodCompiler.MethodShape reports -2 for an open generic body without a closed declaring
+        // or method instantiation (decisions 0037 and 0064). Compiled as its own export, such a body
+        // has no verdict: callers judge each closed instantiation, and a failure there is located in
+        // this definition's row. Only the export itself is unjudged; the same row reached from a
+        // caller's closure is a real blocker of that instantiation.
+        if (site == export && (definition.GetGenericParameters().Count > 0 || set.TypeOf(site).IsGenericDefinition))
+            return (OpenGenericExport, "");
         if (evidence.Explain(site) is { } suspect) return ("method-level: " + suspect.Kind, suspect.Type);
         return ("method-level: no distinguishing signature or local type", "");
     }
@@ -285,7 +308,7 @@ var methods = new List<object>();
 var siteGroups = new Dictionary<(MethodId Site, int Offset), (List<MethodId> Methods, bool Own)>();
 var categoryOwn = new Dictionary<string, int>();
 var categoryClosure = new Dictionary<string, int>();
-int compiled = 0, ownBlocked = 0, closureBlocked = 0, exportShape = 0, notJudged = 0;
+int compiled = 0, ownBlocked = 0, closureBlocked = 0, exportShape = 0, openGeneric = 0, notJudged = 0;
 foreach ((MethodId method, Reason reason) in graph.Reached.OrderBy(p => p.Key.Assembly).ThenBy(p => p.Key.Row))
 {
     results.TryGetValue(method, out Verdict? verdict);
@@ -296,10 +319,14 @@ foreach ((MethodId method, Reason reason) in graph.Reached.OrderBy(p => p.Key.As
     {
         (category, detail) = ClassifySite(s, verdict.Offset, method);
         site = Location(verdict);
-        if (category == "export ABI (no body verdict)") { status = "export ABI (no body verdict)"; exportShape++; }
+        if (detail is "System.Type::op_Equality" or "System.Type::op_Inequality" && category.EndsWith(" (linked target or signature)") &&
+            verdicts.HasTypeParameter(method))
+            category = TypeParameterExport;
+        if (category is "export ABI (no body verdict)" or TypeParameterExport) { status = category; exportShape++; }
+        else if (category == OpenGenericExport) { status = category; openGeneric++; }
         else if (s == method) { status = "blocked in own body"; ownBlocked++; categoryOwn[category] = categoryOwn.GetValueOrDefault(category) + 1; }
         else { status = "blocked in closure"; closureBlocked++; }
-        if (status != "export ABI (no body verdict)")
+        if (status is not ("export ABI (no body verdict)" or TypeParameterExport or OpenGenericExport))
         {
             categoryClosure[category] = categoryClosure.GetValueOrDefault(category) + 1;
             if (!siteGroups.TryGetValue((s, verdict.Offset), out var group)) siteGroups[(s, verdict.Offset)] = group = (new(), false);
@@ -421,6 +448,7 @@ var report = new
         blockedInOwnBody = ownBlocked,
         blockedInClosure = closureBlocked,
         exportAbiNoVerdict = exportShape,
+        openGenericNoVerdict = openGeneric,
         notJudged,
         methodLevelSuspects = evidence.TopSuspects(60),
         categoriesByOwnBody = categoryOwn.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal).Select(x => new { category = x.Key, methods = x.Value }),
@@ -446,7 +474,7 @@ File.WriteAllText(jsonPath, JsonSerializer.Serialize(report, options));
 // The compact summary omits the per-method list and keeps the 300 sites that
 // block the most reached methods, so it is small enough to record with the stage.
 var compactCompiler = new { report.compiler.entry, report.compiler.judged, report.compiler.compiles, report.compiler.blockedInOwnBody,
-    report.compiler.blockedInClosure, report.compiler.exportAbiNoVerdict, report.compiler.notJudged, report.compiler.methodLevelSuspects,
+    report.compiler.blockedInClosure, report.compiler.exportAbiNoVerdict, report.compiler.openGenericNoVerdict, report.compiler.notJudged, report.compiler.methodLevelSuspects,
     report.compiler.categoriesByOwnBody, report.compiler.categoriesByFirstBlocker, siteCount = sites.Count, sites = sites.Take(300) };
 var compact = new { report.schema, report.entry, report.inputs, report.unresolvedAssemblies, report.excludedFromCompilerPack, report.verdictIdentity,
     report.graph, compiler = compactCompiler, report.features, report.pinvoke };

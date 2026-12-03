@@ -26,7 +26,7 @@ namespace ProvenInterfaceCasts
 
         public static int Null() => (object)Cast<string>(null) == null ? 971 : 0;
 
-        public static int UnknownDiagnostic()
+        public static int UnknownSource()
         {
             object comparer = new TextComparer();
             return (object)CastUnknown<string>(comparer) == comparer ? 977 : 0;

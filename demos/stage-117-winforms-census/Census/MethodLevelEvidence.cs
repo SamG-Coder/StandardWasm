@@ -38,6 +38,10 @@ internal sealed class MethodLevelEvidence
             // emission, so it is no evidence that those stages accept its features.
             bool passedHere = verdict.Status > 0 || verdict.Site is { } site && site != method;
             if (!failedHere && !passedHere) continue;
+            // An open generic definition compiled as its own export always fails at method level
+            // (it has no closed instantiation), so its types are no evidence against anything.
+            if (failedHere && tags.TryGetValue(method, out SortedSet<string>? features) &&
+                (features.Contains("generic method definition") || features.Contains("member of generic type"))) continue;
             string[] atoms = Atoms(method);
             _atoms[method] = atoms;
             Dictionary<string, int> counts = failedHere ? _failed : _passed;
