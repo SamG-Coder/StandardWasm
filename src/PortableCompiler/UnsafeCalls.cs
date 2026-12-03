@@ -44,7 +44,40 @@ namespace PortableCompiler
                 (from == 0x0a || from == 0x0b) && (to == 0x0a || to == 0x0b);
         }
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
+        // The caller's generic context, to resolve CoreLib's own `GetArrayDataReference<T>` over T.
+        internal sealed class Context
+        {
+            internal readonly BundleImages Bundle;
+            internal readonly int Owner, Type;
+            internal readonly int[] MethodArguments, Objects;
+
+            internal Context(BundleImages bundle, int owner, int type, int[] methodArguments, int[] objects)
+            {
+                Bundle = bundle;
+                Owner = owner;
+                Type = type;
+                MethodArguments = methodArguments;
+                Objects = objects;
+            }
+        }
+
+        // `static ref T GetArrayDataReference<T>(T[])` declared by CoreLib's MemoryMarshal.
+        private static bool IsCoreArrayDataReference(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
+        {
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
+            return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
+                CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, "System.Runtime.InteropServices",
+                    "MemoryMarshal", "GetArrayDataReference", new byte[] { 0x10, 1, 1, 0x10, 0x1e, 0, 0x1d, 0x1e, 0 }, true);
+        }
+
+        // The element vector of a resolved type argument that has a lowered element location.
+        private static int ResolvedDataVector(int type) =>
+            type == GenericScalar.Key(0x08) || type == GenericScalar.Key(0x09) ? Ints :
+            type == GenericScalar.Key(0x0a) || type == GenericScalar.Key(0x0b) ? Longs :
+            type == GenericScalar.Key(0x03) ? Chars : 0;
+
+        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses,
+            Context context = null)
         {
             int[] counts = null;
             for (int slot = 0; slot < records.Length; slot += Width)
@@ -71,6 +104,25 @@ namespace PortableCompiler
                     {
                         records[slot] = Nop;
                         records[slot + 1] = 0;
+                    }
+                    // CoreLib's own MemoryMarshal.GetArrayDataReference<T>(T[]) (Array.IndexOf<T>, ArrayPool,
+                    // SpanHelpers): its IL calls itself, so it is lowered here like the MemberRef form, with
+                    // T resolved in the caller's generic context. Other element types keep lane G's -2.
+                    else if (context != null && spec[MethodSpecifications.Arity] == 1 &&
+                        IsCoreArrayDataReference(image, layout, heaps, counts, target >> 1))
+                    {
+                        var types = new int[1];
+                        if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
+                            context.Type, context.Objects, context.MethodArguments, spec, types) >= 0)
+                        {
+                            int vector = ResolvedDataVector(types[0]);
+                            if (vector != 0)
+                            {
+                                records[slot] = ArrayDataReference;
+                                records[slot + 1] = vector;
+                                records[slot + 3] = 0;
+                            }
+                        }
                     }
                     continue;
                 }
