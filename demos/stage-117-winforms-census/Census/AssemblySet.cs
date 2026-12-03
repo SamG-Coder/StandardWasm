@@ -112,6 +112,9 @@ internal sealed class AssemblySet
         return null;
     }
 
+    /// <summary>The nested type `name` of `parent`, or null.</summary>
+    public TypeId? FindNestedType(TypeId parent, string name) => FindNested(All[parent.Assembly], parent, name);
+
     private static TypeId? FindNested(LoadedAssembly assembly, TypeId parent, string name)
     {
         MetadataReader md = assembly.Metadata;
