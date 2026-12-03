@@ -15,7 +15,7 @@
 //   DLGC_STATIC (0x100) for STATIC.
 // - BM_GETSTATE: BST_PUSHED 4, BST_FOCUS 8 and BST_HOT 0x200, plus two tracking bits it reports
 //   too: 0x20 while pressed by the mouse or Space, 0x40 while the mouse holds capture.
-// - The left button presses: focus, capture, pushed. Moving outside clears pushed; releasing
+// - The left button presses: capture, pushed, then focus. Moving outside clears pushed; releasing
 //   inside clicks. Space presses and its release clicks; Enter does nothing. BM_CLICK sends the
 //   button WM_LBUTTONDOWN and WM_LBUTTONUP at (0, 0), so it clicks even a disabled button.
 // - A click is WM_COMMAND(MAKEWPARAM(id, BN_CLICKED), hwnd) to the parent. BS_NOTIFY adds
@@ -25,7 +25,9 @@
 // - BS_OWNERDRAW paints by sending WM_CTLCOLORBTN twice, then WM_DRAWITEM (ODT_BUTTON,
 //   ODA_DRAWENTIRE, itemID 0xFF000000, the ODS_* state with ODS_NOACCEL | ODS_NOFOCUSRECT).
 // - STATIC answers WM_NCHITTEST with HTTRANSPARENT unless SS_NOTIFY.
-// Anything outside these (other button types, native themed painting) is a named error.
+// Stage 499 adds check boxes, three-state boxes, radio buttons and group boxes (see autoCheck,
+// paintCheck and paintGroupBox, and decision 0170). Anything outside these (other button types,
+// layout styles on check boxes and radio buttons) is a named error.
 
 import { systemCursorHandle } from "./window-cursor.mjs";
 
@@ -44,14 +46,25 @@ const BN_CLICKED = 0, BN_DOUBLECLICKED = 5, BN_SETFOCUS = 6, BN_KILLFOCUS = 7, B
 const HICF_MOUSE = 0x1, HICF_ENTERING = 0x10, HICF_LEAVING = 0x20;
 const NM_CUSTOMDRAW = -12, CDDS_PREPAINT = 1, CDDS_PREERASE = 3, CDRF_DODEFAULT = 0;
 const CDIS_SELECTED = 0x1, CDIS_DISABLED = 0x4, CDIS_FOCUS = 0x10, CDIS_HOT = 0x40;
+const BP_RADIOBUTTON = 2, BP_CHECKBOX = 3, BP_GROUPBOX = 4, GBS_NORMAL = 1, GBS_DISABLED = 2, CDIS_SHOWKEYBOARDCUES = 0x200;
+// Check-box and radio glyph size and text offset, and the group-box caption offset (96 DPI, measured).
+// BS_LEFTTEXT, BS_ICON, BS_BITMAP, the BS_LEFT..BS_VCENTER alignments, BS_PUSHLIKE, BS_MULTILINE, BS_FLAT.
+const CHECK_LAYOUT_STYLES = 0x20 | 0x40 | 0x80 | 0xf00 | 0x1000 | 0x2000 | 0x8000;
+const CHECK_GLYPH = 13, CHECK_TEXT_LEFT = 16, GROUP_TEXT_LEFT = 9;
 const BP_PUSHBUTTON = 1, PBS_NORMAL = 1, PBS_HOT = 2, PBS_PRESSED = 3, PBS_DISABLED = 4, PBS_DEFAULTED = 5;
 const TMT_TEXTCOLOR = 3803, TRANSPARENT = 1, WM_CTLCOLORSTATIC = 0x0138;
 const DT_CENTER = 0x1, DT_RIGHT = 0x2, DT_VCENTER = 0x4, DT_WORDBREAK = 0x10, DT_SINGLELINE = 0x20, DT_EXPANDTABS = 0x40,
-    DT_NOPREFIX = 0x800, DT_HIDEPREFIX = 0x100000;
+    DT_CALCRECT = 0x400, DT_NOPREFIX = 0x800, DT_HIDEPREFIX = 0x100000;
 const COLOR_3DSHADOW = 16, COLOR_3DHILIGHT = 20;
 const SS_TYPEMASK = 0x1f, SS_LEFT = 0, SS_CENTER = 1, SS_RIGHT = 2, SS_NOPREFIX = 0x80;
-const BS_PUSHBUTTON = 0, BS_DEFPUSHBUTTON = 1, BS_OWNERDRAW = 0xb, BS_NOTIFY = 0x4000, BS_TYPEMASK = 0xf;
-const DLGC_DEFPUSHBUTTON = 0x10, DLGC_UNDEFPUSHBUTTON = 0x20, DLGC_STATIC = 0x100, DLGC_BUTTON = 0x2000;
+const BS_PUSHBUTTON = 0, BS_DEFPUSHBUTTON = 1, BS_CHECKBOX = 2, BS_AUTOCHECKBOX = 3, BS_RADIOBUTTON = 4, BS_3STATE = 5,
+    BS_AUTO3STATE = 6, BS_GROUPBOX = 7, BS_AUTORADIOBUTTON = 9, BS_OWNERDRAW = 0xb, BS_NOTIFY = 0x4000, BS_TYPEMASK = 0xf;
+const DLGC_DEFPUSHBUTTON = 0x10, DLGC_RADIOBUTTON = 0x40, DLGC_UNDEFPUSHBUTTON = 0x20, DLGC_STATIC = 0x100, DLGC_BUTTON = 0x2000;
+const BST_CHECKMASK = 0x3, WS_GROUP = 0x00020000, WS_TABSTOP = 0x00010000;
+const implementedTypes = new Set([BS_PUSHBUTTON, BS_DEFPUSHBUTTON, BS_CHECKBOX, BS_AUTOCHECKBOX, BS_RADIOBUTTON, BS_3STATE,
+    BS_AUTO3STATE, BS_GROUPBOX, BS_AUTORADIOBUTTON, BS_OWNERDRAW]);
+const isCheckBox = type => type === BS_CHECKBOX || type === BS_AUTOCHECKBOX || type === BS_3STATE || type === BS_AUTO3STATE;
+const isRadio = type => type === BS_RADIOBUTTON || type === BS_AUTORADIOBUTTON;
 const SS_NOTIFY = 0x100, HTTRANSPARENT = -1, VK_SPACE = 0x20;
 const ODT_BUTTON = 4, ODA_DRAWENTIRE = 1, ODS_SELECTED = 0x1, ODS_DISABLED = 0x4, ODS_FOCUS = 0x10,
     ODS_NOACCEL = 0x100, ODS_NOFOCUSRECT = 0x200;
@@ -142,11 +155,35 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
     }
     function buttonType(hwnd) {
         const type = style(hwnd) & BS_TYPEMASK;
-        if (type !== BS_PUSHBUTTON && type !== BS_DEFPUSHBUTTON && type !== BS_OWNERDRAW)
-            throw fail("BUTTON", typeNames[type] + " buttons are not implemented");
+        if (!implementedTypes.has(type)) throw fail("BUTTON", typeNames[type] + " buttons are not implemented");
         return type;
     }
     function setState(hwnd, bits) { buttons.set(hwnd >>> 0, bits); }
+
+    // A click's effect on automatic buttons, before BN_CLICKED: an automatic check box toggles, an
+    // automatic three-state box cycles unchecked, checked, indeterminate, and an automatic radio
+    // button checks itself and unchecks the other radio buttons of its group (the
+    // siblings from the nearest WS_GROUP at or before it up to the next WS_GROUP). Each change is a
+    // BM_SETCHECK sent through the window's procedure, so subclasses see it (Stage 499).
+    function autoCheck(hwnd) {
+        const type = buttonType(hwnd), check = stateOf(hwnd) & BST_CHECKMASK;
+        if (type === BS_AUTOCHECKBOX) send(hwnd, BM_SETCHECK, check ? 0 : 1, 0);
+        else if (type === BS_AUTO3STATE) send(hwnd, BM_SETCHECK, (check + 1) % 3, 0);
+        else if (type === BS_AUTORADIOBUTTON) {
+            const siblings = windows.childWindows(parentOf(hwnd)) ?? [], at = siblings.indexOf(hwnd >>> 0);
+            let first = at;
+            while (first > 0 && !(style(siblings[first]) & WS_GROUP)) first--;
+            let last = at;
+            while (last + 1 < siblings.length && !(style(siblings[last + 1]) & WS_GROUP)) last++;
+            // As user32's group walk: siblings that answer DLGC_RADIOBUTTON are unchecked.
+            for (let i = first; i <= last; i++) {
+                const sibling = siblings[i];
+                if (sibling !== (hwnd >>> 0) && send(sibling, WM_GETDLGCODE, 0, 0) & DLGC_RADIOBUTTON)
+                    send(sibling, BM_SETCHECK, 0, 0);
+            }
+            send(hwnd, BM_SETCHECK, 1, 0);
+        }
+    }
     const stateOf = hwnd => buttons.get(hwnd >>> 0) ?? 0;
     function release(hwnd) {
         const state = stateOf(hwnd);
@@ -239,6 +276,102 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
         });
     }
 
+    // Draws the button's text in `rect` with the window's font: in the part state's TMT_TEXTCOLOR when
+    // the theme defines one (the disabled states), else in the DC colour the parent's WM_CTLCOLOR*
+    // answer set; transparently, prefixes hidden. `scratch` is guest space for the colour and text.
+    function drawButtonText(hwnd, hdc, theme, part, partState, rect, format, scratch) {
+        const text = windows.getWindowTitle(hwnd) ?? "";
+        if (!text) return;
+        const saved = call("gdi32!SaveDC", hdc);
+        try {
+            const font = fonts.get(hwnd >>> 0);
+            if (font) call("gdi32!SelectObject", hdc, font);
+            if (call("uxtheme!GetThemeColor", theme, part, partState, TMT_TEXTCOLOR, scratch) === 0)
+                call("gdi32!SetTextColor", hdc, view().getUint32(scratch, true));
+            call("gdi32!SetBkMode", hdc, TRANSPARENT);
+            call("user32!DrawTextW", hdc, writeString(scratch + 16, text), -1, rect, format);
+        } finally {
+            call("gdi32!RestoreDC", hdc, saved);
+        }
+    }
+    function withButtonTheme(hwnd, body) {
+        return withFrame(frame => {
+            const theme = call("uxtheme!OpenThemeData", hwnd, writeString(frame, "Button"));
+            if (!theme) throw fail("BUTTON", "themed painting needs the Button theme class");
+            try { return body(theme); } finally { call("uxtheme!CloseThemeData", theme); }
+        });
+    }
+
+    // Native themed check boxes and radio buttons, as comctl32 v6 paints them (Stage 499):
+    //   DrawThemeParentBackground, WM_CTLCOLORSTATIC (its brush fills the client area), NM_CUSTOMDRAW
+    //   at CDDS_PREERASE and CDDS_PREPAINT with CDIS_SHOWKEYBOARDCUES in uItemState, the 13x13
+    //   BP_CHECKBOX or BP_RADIOBUTTON glyph at the left edge, centred vertically, then the text from
+    //   x 16, centred vertically on one line. Glyph states: unchecked, checked, indeterminate (check
+    //   boxes only) in blocks of four, each normal, hot, pressed, disabled. Focus draws nothing while
+    //   keyboard cues are hidden.
+    function paintCheck(hwnd, hdc, type) {
+        const layout = style(hwnd) & CHECK_LAYOUT_STYLES;
+        if (layout) throw fail("BUTTON", "painting a check box or radio button with style bits 0x" + layout.toString(16) +
+            " (text placement, multiline, push-like, image or flat) is not implemented");
+        const parent = parentOf(hwnd), state = stateOf(hwnd), [width, height] = clientSize(hwnd);
+        const enabled = windows.isWindowEnabled(hwnd);
+        withButtonTheme(hwnd, theme => withFrame(frame => {
+            const client = [0, 0, width, height];
+            call("uxtheme!DrawThemeParentBackground", hwnd, hdc, 0);
+            const brush = parent ? send(parent, WM_CTLCOLORSTATIC, hdc, hwnd) : 0;
+            if (brush) call("user32!FillRect", hdc, writeRect(frame, client), brush);
+            const itemState = CDIS_SHOWKEYBOARDCUES | (state & BST_PUSHED ? CDIS_SELECTED : 0) | (enabled ? 0 : CDIS_DISABLED) |
+                (state & BST_HOT ? CDIS_HOT : 0);
+            for (const stage of [CDDS_PREERASE, CDDS_PREPAINT]) {
+                const result = customDraw(hwnd, parent, stage, hdc, client, itemState);
+                if (result !== CDRF_DODEFAULT)
+                    throw fail("BUTTON", "NM_CUSTOMDRAW result 0x" + (result >>> 0).toString(16) + " is not implemented");
+            }
+            const part = isRadio(type) ? BP_RADIOBUTTON : BP_CHECKBOX;
+            const partState = 1 + 4 * (state & BST_CHECKMASK) +
+                (!enabled ? 3 : state & BST_PUSHED ? 2 : state & BST_HOT ? 1 : 0);
+            const top = Math.floor((height - CHECK_GLYPH) / 2);
+            call("uxtheme!DrawThemeBackground", theme, hdc, part, partState,
+                writeRect(frame, [0, top, CHECK_GLYPH, top + CHECK_GLYPH]), 0);
+            drawButtonText(hwnd, hdc, theme, part, partState, writeRect(frame, [CHECK_TEXT_LEFT, 0, width, height]),
+                DT_VCENTER | DT_SINGLELINE | DT_HIDEPREFIX, frame + 16);
+        }));
+    }
+
+    // Native themed group boxes (Stage 499): WM_CTLCOLORSTATIC first, then DrawThemeParentBackground;
+    // no custom draw, and the interior is left unpainted. The BP_GROUPBOX frame runs from half the
+    // caption's height to the bottom (its image leaves the last row clear); the caption (text at x 9) sits on the
+    // WM_CTLCOLORSTATIC brush widened by two pixels each side and two below. Enabled and disabled
+    // draw the same pixels.
+    function paintGroupBox(hwnd, hdc) {
+        const parent = parentOf(hwnd), [width, height] = clientSize(hwnd);
+        const enabled = windows.isWindowEnabled(hwnd);
+        const brush = parent ? send(parent, WM_CTLCOLORSTATIC, hdc, hwnd) : 0;
+        withButtonTheme(hwnd, theme => withFrame(frame => {
+            call("uxtheme!DrawThemeParentBackground", hwnd, hdc, 0);
+            const partState = enabled ? GBS_NORMAL : GBS_DISABLED;
+            const caption = writeRect(frame, [GROUP_TEXT_LEFT, 0, width, height]);
+            const text = windows.getWindowTitle(hwnd) ?? "";
+            let captionHeight = 0;
+            if (text) {
+                // Measure first: the frame's top depends on the caption height.
+                const saved = call("gdi32!SaveDC", hdc);
+                const font = fonts.get(hwnd >>> 0);
+                if (font) call("gdi32!SelectObject", hdc, font);
+                call("user32!DrawTextW", hdc, writeString(frame + 64, text), -1, caption, DT_SINGLELINE | DT_HIDEPREFIX | DT_CALCRECT);
+                call("gdi32!RestoreDC", hdc, saved);
+                captionHeight = view().getInt32(caption + 12, true);
+            }
+            const top = Math.floor(captionHeight / 2);
+            call("uxtheme!DrawThemeBackground", theme, hdc, BP_GROUPBOX, partState,
+                writeRect(frame + 16, [0, top, width, height]), 0);
+            if (!text) return;
+            const data = view(), right = data.getInt32(caption + 8, true);
+            if (brush) call("user32!FillRect", hdc, writeRect(frame + 16, [GROUP_TEXT_LEFT - 2, 0, right + 2, captionHeight + 2]), brush);
+            drawButtonText(hwnd, hdc, theme, BP_GROUPBOX, partState, caption, DT_SINGLELINE | DT_HIDEPREFIX, frame + 32);
+        }));
+    }
+
     // NMCUSTOMDRAW to the parent: NMHDR, dwDrawStage, hdc, rc, dwItemSpec (the control ID),
     // uItemState, lItemlParam. Returns the parent's answer.
     function customDraw(hwnd, parent, stage, hdc, rect, itemState) {
@@ -277,18 +410,22 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
             // comctl32 v6 asks the parent for its notify format and keyboard-cue state, then
             // initializes its own cue state (Stage 497).
             case WM_CREATE: {
-                buttonType(hwnd);
+                const type = buttonType(hwnd);
                 const parent = parentOf(hwnd);
                 if (parent) {
                     send(parent, WM_NOTIFYFORMAT_MESSAGE, hwnd, 3);
                     send(parent, WM_QUERYUISTATE, 0, 0);
                 }
-                send(hwnd, WM_CHANGEUISTATE, UIS_INITIALIZE, 0);
+                // Only push and owner-draw buttons initialize their cue state: check boxes, radio
+                // buttons and group boxes created under a fresh parent leave its UI state alone (Stage 499).
+                if (!isCheckBox(type) && !isRadio(type) && type !== BS_GROUPBOX) send(hwnd, WM_CHANGEUISTATE, UIS_INITIALIZE, 0);
                 return defWindowProc(hwnd, message, wparam, lparam);
             }
             case WM_GETDLGCODE: {
                 const type = buttonType(hwnd);
-                return DLGC_BUTTON | (type === BS_PUSHBUTTON ? DLGC_UNDEFPUSHBUTTON : type === BS_DEFPUSHBUTTON ? DLGC_DEFPUSHBUTTON : 0);
+                if (type === BS_GROUPBOX) return DLGC_STATIC;
+                return DLGC_BUTTON | (type === BS_PUSHBUTTON ? DLGC_UNDEFPUSHBUTTON : type === BS_DEFPUSHBUTTON ? DLGC_DEFPUSHBUTTON :
+                    isRadio(type) ? DLGC_RADIOBUTTON : 0);
             }
             case BM_GETSTATE: buttonType(hwnd); return stateOf(hwnd);
             case BM_SETSTATE: {
@@ -297,9 +434,24 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
                 setState(hwnd, wparam ? state | BST_PUSHED : state & ~BST_PUSHED);
                 return 0;
             }
-            // Push buttons have no check state: BM_SETCHECK changes nothing and BM_GETCHECK is 0.
-            case BM_GETCHECK: buttonType(hwnd); return 0;
-            case BM_SETCHECK: buttonType(hwnd); return 0;
+            // Check boxes and radio buttons keep BST_CHECKED/BST_INDETERMINATE in the state's low bits
+            // (BM_GETSTATE reports them too). A two-state button takes any non-zero BM_SETCHECK as
+            // checked; an automatic radio button also gains or loses WS_TABSTOP with its check.
+            // Push buttons and group boxes have no check state (measured, Stage 499).
+            case BM_GETCHECK: {
+                const type = buttonType(hwnd);
+                return isCheckBox(type) || isRadio(type) ? stateOf(hwnd) & BST_CHECKMASK : 0;
+            }
+            case BM_SETCHECK: {
+                const type = buttonType(hwnd);
+                if (!isCheckBox(type) && !isRadio(type)) return 0;
+                const threeState = type === BS_3STATE || type === BS_AUTO3STATE;
+                const check = threeState ? wparam & BST_CHECKMASK : wparam ? 1 : 0;
+                setState(hwnd, (stateOf(hwnd) & ~BST_CHECKMASK) | check);
+                if (type === BS_AUTORADIOBUTTON)
+                    windows.setWindowStyle(hwnd, (check ? style(hwnd) | WS_TABSTOP : style(hwnd) & ~WS_TABSTOP) >>> 0);
+                return 0;
+            }
             case BM_SETSTYLE:
                 windows.setWindowStyle(hwnd, ((style(hwnd) & 0xffff0000) | (wparam & 0xffff)) >>> 0);
                 return 0;
@@ -307,10 +459,15 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
                 buttonProcedure(hwnd, WM_LBUTTONDOWN, 0, 0);
                 buttonProcedure(hwnd, WM_LBUTTONUP, 0, 0);
                 return 0;
-            case WM_SETFOCUS:
+            case WM_SETFOCUS: {
                 setState(hwnd, stateOf(hwnd) | BST_FOCUS);
                 if (style(hwnd) & BS_NOTIFY) notify(hwnd, BN_SETFOCUS);
+                // A radio button that gains focus other than by a press (keyboard navigation, SetFocus)
+                // tells the parent it was clicked while unchecked, but does not check itself (Stage 499).
+                if (isRadio(buttonType(hwnd)) && mouse.getCapture() !== (hwnd >>> 0) && !(stateOf(hwnd) & BST_CHECKMASK))
+                    notify(hwnd, BN_CLICKED);
                 return 0;
+            }
             case WM_KILLFOCUS: {
                 const state = stateOf(hwnd);
                 if (state & PRESSED) release(hwnd);
@@ -323,10 +480,11 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
                 // fall through: without BS_NOTIFY a double click presses like a single one
             case WM_LBUTTONDOWN: {
                 buttonType(hwnd);
-                if (windows.getFocus() !== (hwnd >>> 0)) windows.setFocus(hwnd, () => {});
-                if (!windows.hasWindow(hwnd)) return 0;
+                // Capture before focus: a radio button's WM_SETFOCUS sees the capture and does not
+                // report a click of its own (Stage 499).
                 mouse.setCapture({ system: 0 }, hwnd);
                 setState(hwnd, stateOf(hwnd) | PRESSED | CAPTURED | BST_PUSHED);
+                if (windows.getFocus() !== (hwnd >>> 0)) windows.setFocus(hwnd, () => {});
                 return 0;
             }
             case WM_MOUSEMOVE: {
@@ -340,7 +498,7 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
                 if (!(state & CAPTURED)) return 0;
                 const click = (state & BST_PUSHED) !== 0 && inside(hwnd, lparam);
                 release(hwnd);
-                if (click) notify(hwnd, BN_CLICKED);
+                if (click) { autoCheck(hwnd); notify(hwnd, BN_CLICKED); }
                 return 0;
             }
             case WM_CAPTURECHANGED: {
@@ -366,16 +524,20 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
                 const state = stateOf(hwnd);
                 if (!(state & PRESSED)) return 0;
                 setState(hwnd, state & ~(PRESSED | BST_PUSHED));
-                if (state & BST_PUSHED) notify(hwnd, BN_CLICKED);
+                if (state & BST_PUSHED) { autoCheck(hwnd); notify(hwnd, BN_CLICKED); }
                 return 0;
             }
             case WM_ENABLE: return 0;
             // Characters do nothing to a button (DefWindowProc answers WM_CHAR with 0).
             case WM_CHAR: return 0;
-            case WM_PRINTCLIENT:
-                if (buttonType(hwnd) === BS_OWNERDRAW) { drawOwner(hwnd, wparam); return 0; }
-                paintPushButton(hwnd, wparam);
+            case WM_PRINTCLIENT: {
+                const type = buttonType(hwnd);
+                if (type === BS_OWNERDRAW) drawOwner(hwnd, wparam);
+                else if (type === BS_GROUPBOX) paintGroupBox(hwnd, wparam);
+                else if (isCheckBox(type) || isRadio(type)) paintCheck(hwnd, wparam, type);
+                else paintPushButton(hwnd, wparam);
                 return 0;
+            }
             case WM_PAINT:
                 if (buttonType(hwnd) === BS_OWNERDRAW) throw fail("BUTTON", "WM_PAINT of owner-draw buttons needs the window paint path (BeginPaint) and is not implemented yet");
                 throw fail("BUTTON", "native themed push-button painting is not implemented yet (decision 0170)");

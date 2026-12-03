@@ -1,0 +1,124 @@
+// Decision 0180: run the WinForms reference app (Stage 72) as a trapping build in hidden Edge.
+//
+//   npm run winforms:traps              build, run startup headless, write the report and exit
+//   npm run winforms:traps -- --serve   also keep the launcher page open for an interactive run
+//
+// The self-hosted compiler builds the original framework-dependent publish with
+// CompileBundleTrapping: every method it cannot compile (a located -2) becomes a run-time trap
+// instead of failing the build. The launcher then runs startup in a hidden Edge page (no desktop
+// window) until the app finishes or a trap fires. The report names every trap, the trap that fired
+// (the module's "\0trapMethod" export), or the build's stop when a -1 or another status remains.
+// Results: artifacts/winforms-traps/report.json and report.html.
+import { readdirSync, readFileSync, mkdirSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { chromium } from "playwright-core";
+import { root, run } from "./toolchain.mjs";
+import { wasm32Runtime, win32DesktopRuntime } from "./runtime-packs.mjs";
+import { serveLaunch } from "../demos/stage-74-executable-entry/launch-server.mjs";
+
+const serve = process.argv.includes("--serve");
+const output = join(root, "artifacts", "winforms-traps");
+const publish = join(output, "publish");
+mkdirSync(output, { recursive: true });
+const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
+if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first, or set STANDARDWASM_COMPILER_PATH.");
+
+run("dotnet", ["publish", join(root, "demos/stage-72-winforms-windows-reference/App/WinFormsReference.csproj"), "-c", "Release",
+    "--no-self-contained", "-o", publish]);
+const files = [];
+(function collect(directory) {
+    for (const name of readdirSync(directory)) {
+        const path = join(directory, name);
+        if (statSync(path).isDirectory()) collect(path);
+        else files.push({ name: relative(publish, path).replaceAll("\\", "/"), path });
+    }
+})(publish);
+
+// The framework DLLs the census found reachable from Program.Main (Stage 117), or Stage 148's
+// startup set when no census has run.
+const runtime = wasm32Runtime();
+const desktop = win32DesktopRuntime(runtime.version);
+const censusPath = join(root, "artifacts", "winforms-census", "census.json");
+const stage148 = ["System.Windows.Forms", "System.Windows.Forms.Primitives", "System.Private.Windows.Core", "System.Drawing.Common",
+    "System.Private.Windows.GdiPlus", "System.Private.CoreLib", "System.Runtime", "System.ComponentModel.Primitives", "System.Collections",
+    "System.Threading", "System.Drawing.Primitives", "System.ComponentModel", "System.ComponentModel.TypeConverter",
+    "System.Collections.Concurrent", "System.Collections.Specialized", "System.ObjectModel", "System.Threading.Thread"];
+const names = existsSync(censusPath)
+    ? JSON.parse(readFileSync(censusPath, "utf8")).inputs.map(input => input.file.replace(/\.dll$/u, ""))
+    : stage148;
+const framework = [...new Set(names)].flatMap(name => {
+    for (const directory of [desktop.desktop, desktop.shared]) {
+        const path = join(directory, name + ".dll");
+        if (existsSync(path)) return [{ name: name + ".dll", path }];
+    }
+    return [];
+});
+
+const server = await serveLaunch(serve ? 5174 : 0, compilerPath);
+const url = server.url + "/?run&traps";
+const browser = await chromium.launch({ channel: "msedge" }); // headless: no desktop window
+let report;
+try {
+    const page = await browser.newPage();
+    await page.goto(url);
+    await page.locator("#framework").setInputFiles(framework.map(file => file.path));
+    await page.locator("#files").setInputFiles(files.filter(file => !file.name.includes("/")).map(file => file.path));
+    await page.waitForFunction(() => document.querySelector("#status").dataset.state === "ready", null, { timeout: 120000 });
+    const started = Date.now();
+    await page.getByRole("button", { name: "Run managed entry" }).click();
+    await page.waitForFunction(() => ["finished", "unsupported", "error", "trapped"].includes(
+        document.querySelector("#status").dataset.state), null, { timeout: 65 * 60000 });
+    const state = await page.locator("#status").evaluate(element => element.dataset.state);
+    const text = await page.locator("#status").textContent();
+    let result;
+    try { result = JSON.parse(text); } catch { result = { state, message: text }; }
+    report = { url, edge: browser.version(), compiler: compilerPath, seconds: Math.round((Date.now() - started) / 1000),
+        framework: framework.map(file => file.name), state, result };
+} finally {
+    // Never leave headless Edge running (#329, 2026-12-03); --serve keeps only the local server.
+    await browser.close();
+}
+writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
+writeFileSync(join(output, "report.html"), html(report));
+
+const { result } = report;
+console.log(`WinForms reference app, trapping build in Edge ${report.edge} (${report.seconds} s): ${report.state}.`);
+if (result.traps) console.log(`  ${result.traps.length} trapped methods.`);
+if (result.trap) console.log(`  First trap hit: #${result.trap.ordinal} ${result.trap.message}`);
+if (result.diagnostic) console.log(`  Build stop: status ${result.compilerStatus} at [${result.diagnostic.join(", ")}].`);
+if (result.exitCode !== undefined) console.log(`  Exit code ${result.exitCode}.`);
+console.log("Report: " + join(output, "report.html"));
+if (serve) console.log("Launcher page (drop the publish folder and the framework DLLs, then Run): " + url);
+else await server.close();
+
+function html(report) {
+    const escape = text => String(text).replace(/[&<>"]/gu, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const { result } = report;
+    const fired = result.trap?.ordinal;
+    const rows = (result.traps ?? []).map(trap =>
+        `<tr${trap.ordinal === fired ? ' class="fired"' : ""}><td>${trap.ordinal}</td><td>${escape(trap.message)}</td></tr>`).join("\n");
+    const summary = result.trap ? `First trap hit: #${fired}, ${escape(result.trap.message)}` :
+        result.diagnostic ? `The build stops at status ${result.compilerStatus}, located at [${result.diagnostic.join(", ")}].` :
+        result.exitCode !== undefined ? `Startup finished with exit code ${result.exitCode}.` : escape(result.message ?? report.state);
+    return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WinForms trapping build</title>
+<style>
+:root { color-scheme: light dark; --fg: #1d1d1f; --bg: #fff; --muted: #6e6e73; --line: #d2d2d7; --hit: #fff4d6; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f5f5f7; --bg: #1c1c1e; --muted: #a1a1a6; --line: #3a3a3c; --hit: #4a3b12; } }
+body { font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0 auto; max-width: 72rem; padding: 1.5rem 16px; }
+h1 { font-size: 1.4rem; margin: 0 0 .25rem; } p.meta { color: var(--muted); margin: 0 0 1.25rem; }
+.state { font-size: 1.1rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 1.25rem; }
+table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:first-child { width: 3rem; color: var(--muted); } tr.fired td { background: var(--hit); font-weight: 600; }
+</style></head><body>
+<h1>WinForms reference app: trapping build</h1>
+<p class="meta">Decision 0180. Edge ${escape(report.edge)}, hidden page, ${report.seconds} s. State: <b>${escape(report.state)}</b>.</p>
+<div class="state">${summary}</div>
+<h2>${(result.traps ?? []).length} trapped methods</h2>
+<table><thead><tr><th>#</th><th>Trap message</th></tr></thead><tbody>
+${rows}
+</tbody></table>
+</body></html>
+`;
+}
