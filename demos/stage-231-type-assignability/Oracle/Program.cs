@@ -9,7 +9,7 @@ using TypeAssignability;
 if (IntPtr.Size != 4) throw new InvalidOperationException("Expected Windows x86 CLR.");
 Func<int>[] cases = [Probe.DynamicInterface, Probe.DynamicBase, Probe.LiteralDescendant, Probe.ClosedSourceTypes, Probe.IdentityAndNull,
     Probe.ArrayDiagnostic, Probe.NullableDiagnostic, Probe.OpenTypeDiagnostic, Probe.VariantTargetDiagnostic,
-    Probe.UnprovedReceiverDiagnostic];
+    Probe.UnprovedReceiver];
 string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
 {
@@ -19,16 +19,14 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         typeof(object).Assembly.Location },
     cases = cases.Select(run =>
     {
-        bool unproved = run.Method.Name == nameof(Probe.UnprovedReceiverDiagnostic);
-        int row = (unproved ? typeof(Probe).GetMethod("ViaReceiver",
-            BindingFlags.NonPublic | BindingFlags.Static)! : run.Method).MetadataToken & 0xffffff;
+        int row = run.Method.MetadataToken & 0xffffff;
         return new
         {
             name = run.Method.Name,
             row = run.Method.MetadataToken & 0xffffff,
             expected = run(),
             rejection = run.Method.Name.EndsWith("Diagnostic", StringComparison.Ordinal)
-                ? new { status = -2, location = new[] { 0, row, unproved ? 2 : 20 } } : null
+                ? new { status = -2, location = new[] { 0, row, 20 } } : null
         };
     })
 }));
