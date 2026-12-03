@@ -122,7 +122,9 @@ namespace PortableCompiler
             int count = InterfaceImplementations.ReadTable(image, heaps, layout, table);
             if (count < 0) return count;
             int owner = TypeDef(objects, type), declared = 0;
-            for (int i = 0; i < count; i++)
+            var rows = new int[2];
+            InterfaceImplementations.Range(image, heaps, table, count, owner, rows);
+            for (int i = rows[0]; i < rows[1]; i++)
             {
                 int coded = InterfaceImplementations.Read(image, table, i, owner);
                 if (coded < 0) return coded;

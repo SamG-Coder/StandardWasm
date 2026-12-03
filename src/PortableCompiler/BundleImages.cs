@@ -23,6 +23,11 @@ namespace PortableCompiler
         // and Field row. A trap message names the field only when its site is exactly that access.
         internal int ByRefFieldCaller = -1, ByRefFieldMember, ByRefFieldOwner, ByRefFieldType, ByRefFieldRow;
         internal int ArrayCopyProfile; // Lazily bound to the linked CoreLib.
+        // CoreLib's TypeDef row for each CLI primitive element (ArrayTypeRefs.CoreDefinition), per image:
+        // the answer depends only on the image, and finding it scans every TypeDef. Indexed by element,
+        // int.MinValue when not yet looked up. One cache per compile, so parallel compiles share nothing.
+        internal byte[][] CoreDefinitionImages = new byte[0][];
+        internal int[][] CoreDefinitionRows = new int[0][];
         internal int Vector128Layout; // Lazily proved against the chosen CoreLib image.
         // Issue #299 (deferred missing assemblies): a reference-typed field whose class lives in
         // an assembly missing from the bundle is stored as an opaque object reference. The CLR
