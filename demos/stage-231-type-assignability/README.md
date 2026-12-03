@@ -13,6 +13,10 @@ A dynamically supplied descriptor outside the proven graph traps
 explicitly. A negative interface result requires every reachable
 interface map to be present.
 
+A receiver that is not a literal (`UnprovedReceiver`: a `Type` parameter) was diagnosed until decision 0188.
+It now reads the linker's relation table over reached descriptors (Stage 579) and is compared with the CLR
+like the other value cases.
+
 Run with the Windows x86 runtime, Node and Edge after building the compiler.
 
 ```powershell

@@ -30,8 +30,11 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 // to createGdiplusHost({ extensions }). registries lists other host modules whose export returns
 // { registry } (decision 0083 entries of other DLLs, such as memory-streams.mjs's shlwapi entry),
 // merged into each kernel's imports. assets lists the further host files they import.
+// framework is the fixture's target (netstandard2.0 unless a stage needs net10.0, such as Stage 518's
+// [UnmanagedCallersOnly] IStream). Every kernel gets guest callbacks (decision 0148), bound after instantiation, so
+// the host can call a guest COM object's vtable (decision 0207).
 export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExpected = {}, tolerances = {}, summary,
-    extensions = [], registries = [], assets = [] }) {
+    extensions = [], registries = [], assets = [], framework = "netstandard2.0" }) {
     const stageDirectory = join(root, "demos", stage);
     const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
     if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
@@ -40,7 +43,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
     const evidence = mkdtempSync(join(output, "run-"));
 
     run("dotnet", ["build", "-c", "Release", join(stageDirectory, fixture)]);
-    const dll = join(stageDirectory, fixture, "bin", "Release", "netstandard2.0", assemblyFile);
+    const dll = join(stageDirectory, fixture, "bin", "Release", framework, assemblyFile);
     const oracleProject = join(root, "demos", "stage-380-gdi-device-contexts", "Oracle");
     runOn32BitClr(wasm32Runtime(), oracleProject, join(oracleProject, "bin", "Release", "net10.0", "GdiOracle.dll"), [evidence, dll]);
     const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
@@ -61,6 +64,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
         "/host/gdi-glyphs.json": join(hostDirectory, "gdi-glyphs.json"),
         "/host/gdi-drawtext.mjs": join(hostDirectory, "gdi-drawtext.mjs"),
         "/host/gdiplus-host.mjs": join(hostDirectory, "gdiplus-host.mjs"),
+        "/host/guest-callbacks.mjs": join(hostDirectory, "guest-callbacks.mjs"),
         "/host/gdiplus-raster.mjs": join(hostDirectory, "gdiplus-raster.mjs"),
         "/host/gdiplus-images.mjs": join(hostDirectory, "gdiplus-images.mjs"),
         "/host/gdiplus-halftone.mjs": join(hostDirectory, "gdiplus-halftone.mjs"),
@@ -90,6 +94,7 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
             const native = await import("/native-imports.mjs");
             const { createGdiHost } = await import("/host/gdi-host.mjs");
             const { createGdiplusHost } = await import("/host/gdiplus-host.mjs");
+            const { createGuestCallbacks } = await import("/host/guest-callbacks.mjs");
             const { createGdiPalettes } = await import("/host/gdi-palettes.mjs");
             const { createIconHost } = await import("/host/icon-host.mjs");
             // Lane C3's system cursors (decision 0126); the window state only keys its cursor state.
@@ -143,7 +148,8 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                     }
                 };
                 const icons = createIconHost({ gdi, moduleImage: handle => handle === fixtureModule ? parts[0] : undefined });
-                const gdiplus = createGdiplusHost({ gdi, extensions, iconImage: icons.iconImage });
+                const callbacks = createGuestCallbacks();
+                const gdiplus = createGdiplusHost({ gdi, extensions, iconImage: icons.iconImage, callbacks });
                 const memory = new WebAssembly.Memory({ initial: 1 });
                 const state = { system: 0, pinvoke: 0, memory };
                 const others = Object.assign({}, ...registryFactories.map(create => create().registry));
@@ -152,6 +158,9 @@ export async function runGdiPlusStage({ stage, fixture, assemblyFile, browserExp
                 if (WebAssembly.Module.imports(module).some(entry => entry.module === "standardwasm:resources" && entry.name === "memory"))
                     imports["standardwasm:resources"] = { memory };
                 const instance = await WebAssembly.instantiate(module, imports);
+                callbacks.bind(instance.exports, token => {
+                    throw Error("StandardWasm stage harness: no host object behind native pointer 0x" + (token >>> 0).toString(16));
+                });
                 let value;
                 try { value = String(instance.exports.run()); } catch (error) { value = "threw " + error; }
                 const pixels = gdi.debug.lastDIBits;

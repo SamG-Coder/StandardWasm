@@ -1,0 +1,1 @@
+{"runner":"demos/stage-543-type-constructor-constraints/verify.mjs","index":{"expected":"Generic classes with new()-constrained parameters lay out for class, struct, Object and Int32 arguments, matching the x86 CLR in Node and Edge"}}
