@@ -11,6 +11,7 @@ import { planJobs, verifyConcurrently } from "./verify-jobs.mjs";
 import { startNodePool } from "./verify-node.mjs";
 import { verifyBrowserSuite } from "./verify-browser-suite.mjs";
 import { compareRuntimeVersions } from "./runtime-packs.mjs";
+import { checkRecordKinds, recordKindCount } from "./record-kinds.mjs";
 
 process.chdir(root);
 // Whole-suite watchdog: several agents share one machine, and a hung suite blocks the rest.
@@ -46,6 +47,9 @@ const lanes = Number(process.env.STANDARDWASM_TEST_LANES) ||
 assert.deepEqual(["10.0.10", "10.0.9", "10.0.0", "10.0.0-rc.2.25502.107", "10.0.0-rc.10.1", "10.0.0-preview.7.1", "10.0.11-alpha"]
     .sort(compareRuntimeVersions),
     ["10.0.0-preview.7.1", "10.0.0-rc.2.25502.107", "10.0.0-rc.10.1", "10.0.0", "10.0.9", "10.0.10", "10.0.11-alpha"]);
+// Two BranchIl record kinds must never share a number (the check itself is tested both ways).
+assert.throws(() => checkRecordKinds("internal const int A = 7;\ninternal const int B = 8, C = 7;"), /C and A are both 7/);
+recordKindCount();
 // Development aid: --verify-only reuses the oracle and modules of an earlier full run and
 // repeats only the verification phases. A gate always runs the whole suite.
 const verifyOnly = process.argv.includes("--verify-only");
