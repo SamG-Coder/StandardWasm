@@ -354,6 +354,22 @@ namespace PortableCompiler
             return symbol[0] == AssemblyBundle.ObjectOwner ? 1 : 0;
         }
 
+        // Whether a field signature's type, after any custom modifiers, is a managed byref (`ref T`,
+        // ELEMENT_TYPE_BYREF 0x10). The compiler has no representation for byref fields.
+        internal static bool IsByRefField(byte[] image, int[] heaps, int index)
+        {
+            var next = new int[1];
+            int at = Start(image, heaps, index, next, true);
+            if (at < 0) return false;
+            int end = next[0];
+            while (at < end && (image[at] == 0x1f || image[at] == 0x20))
+            {
+                if (CompressedUnsigned(image, at + 1, end, next) < 0) return false;
+                at = next[0];
+            }
+            return at < end && image[at] == 0x10;
+        }
+
         private static int Start(byte[] image, int[] heaps, int index, int[] next, bool field)
         {
             if (index < 1 || index >= heaps[1]) return -1;
