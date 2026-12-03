@@ -327,7 +327,8 @@ namespace PortableCompiler
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
-                        PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ? -2 : -1;
+                        PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
+                        DelegateAsClass(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
@@ -354,6 +355,18 @@ namespace PortableCompiler
         // String arm. So the call is unsupported, not malformed: a located -2, never a silent approximation.
         private static bool StringAsInterface(int argument, int parameter, int[] objects) =>
             argument == String && PeLibrary.ObjectLayouts.IsInterface(objects, parameter);
+
+        // A delegate passed where its CoreLib class layout (System.Delegate or MulticastDelegate) is expected, as
+        // the receiver of Delegate::DynamicInvoke in Microsoft.Win32.SystemEvents.InvokeMarshaledCallbacks. Verified IL
+        // can pass a delegate only to Delegate, MulticastDelegate or Object (already assignable), so this is valid IL.
+        // Delegates are compiler-owned references (DelegateReference, EventHandlerReference, DelegateShapes keys), not
+        // instances of those class layouts, so the call is unsupported (a located -2, a trap in trapping mode), not
+        // malformed.
+        private static bool DelegateAsClass(int argument, int parameter, int[] objects) =>
+            (argument == PeLibrary.ObjectLayouts.DelegateReference || argument == PeLibrary.ObjectLayouts.EventHandlerReference ||
+                PeLibrary.DelegateShapes.IsKey(argument)) &&
+            parameter >= PeLibrary.ObjectLayouts.FirstClass && !PeLibrary.ObjectLayouts.IsValueType(objects, parameter) &&
+            !PeLibrary.ObjectLayouts.IsInterface(objects, parameter);
 
         // #401: an array passed where System.Array or an interface it implements is expected, as in
         // Array.ConstrainedCopy(uint[], ...), ICollection.CopyTo(object[], int) or WinForms'

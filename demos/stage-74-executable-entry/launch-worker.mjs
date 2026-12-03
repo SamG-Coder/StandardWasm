@@ -14,11 +14,19 @@ self.addEventListener("message", async ({ data }) => {
         const response = await fetch("/StandardWasm.Compiler.wasm");
         if (!response.ok) throw Error("The self-hosted compiler is unavailable.");
         // Workers do not expose the top-level window's display information.
-        const { displayCapabilities, traps, ...selection } = data;
+        const { displayCapabilities, traps, prebuilt: usePrebuilt, ...selection } = data;
+        // A natively compiled module and its trap list (winforms:traps), instead of compiling in the page.
+        let prebuilt;
+        if (usePrebuilt) {
+            const [module, list] = await Promise.all(["/prebuilt/module.wasm", "/prebuilt/traps.json"].map(path => fetch(path)));
+            if (!module.ok || !list.ok) throw Error("The prebuilt module or its trap list is unavailable.");
+            prebuilt = { code: new Uint8Array(await module.arrayBuffer()), traps: await list.json() };
+        }
         const onWinEvent = event => self.postMessage({ winEvent: event });
         // The presenter (decision 0128) posts window scenes and transferred frames to the page.
         const present = (message, transfer) => self.postMessage(message, transfer);
-        self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection, { displayCapabilities, onWinEvent, present, traps }) });
+        self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection,
+            { displayCapabilities, onWinEvent, present, traps, prebuilt }) });
     } catch (error) {
         self.postMessage({ error: error.message });
     }

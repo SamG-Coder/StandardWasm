@@ -101,8 +101,17 @@ namespace PortableCompiler
                     {
                         if (opcode == 0x6f && (flags & 0x40) != 0)
                         {
-                            family = allowVirtual && closed == callerReceiver &&
-                                !ObjectLayouts.IsInterface(objects, closed);
+                            // A family virtual is accessible to a class derived from its declaring type, on a
+                            // receiver of that class (ECMA-335 II.10.4.6). The MemberRef may name the caller's own
+                            // class or the declaring base, as WinForms' Control.GetService<T>() does with
+                            // Component::GetService in System.ComponentModel.Primitives. Dispatch then selects the
+                            // receiver's override, as for any virtual call.
+                            int declaringLayout = closed;
+                            if (declaringLayout == 0)
+                                declaringLayout = ObjectLayouts.Find(objects, matched, declaring, new int[0]);
+                            family = allowVirtual && !ObjectLayouts.IsInterface(objects, callerReceiver) &&
+                                (closed == callerReceiver || declaringLayout != 0 &&
+                                    ObjectLayouts.Inherits(objects, callerReceiver, declaringLayout));
                         }
                         else if (opcode == 0x28 || opcode == 0x6f)
                         {

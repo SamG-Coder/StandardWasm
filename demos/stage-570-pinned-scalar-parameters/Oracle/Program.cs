@@ -1,17 +1,11 @@
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Text.Json;
 
 // Stage 570 (#329 swarm G3, decision 0186). Run on the 32-bit CLR: its runtime directory supplies the
 // CoreLib and facades the Wasm runner bundles, and its results (against the real kernel32) are the
 // expected values.
-if (Environment.Is64BitProcess || IntPtr.Size != 4)
-    throw new InvalidOperationException("Run the oracle on a 32-bit CLR.");
+OracleSupport.RequireX86();
 string evidence = args[0], fixture = Path.GetFullPath(args[1]);
-string runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-var files = new List<string> { fixture };
-foreach (string name in new[] { "System.Runtime", "System.Runtime.InteropServices", "System.Private.CoreLib" })
-    files.Add(Path.Combine(runtimeDirectory, name + ".dll"));
+var files = OracleSupport.BundleFiles(fixture, "System.Runtime", "System.Runtime.InteropServices", "System.Private.CoreLib");
 Type kernels = Assembly.LoadFrom(fixture).GetType("PinnedScalarParameters.Kernels", throwOnError: true)!;
 var cases = new List<object>();
 foreach (MethodInfo method in kernels.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.DeclaredOnly)
@@ -22,7 +16,4 @@ foreach (MethodInfo method in kernels.GetMethods(BindingFlags.Static | BindingFl
     cases.Add(new { name = method.Name, row = method.MetadataToken & 0xffffff, rejected,
         expected = method.Invoke(null, null)!.ToString() });
 }
-File.WriteAllText(Path.Combine(evidence, "oracle.json"), JsonSerializer.Serialize(new
-{
-    files, cases, runtime = Environment.Version.ToString(), process = RuntimeInformation.ProcessArchitecture.ToString()
-}));
+OracleSupport.WriteOracle(evidence, files, cases);

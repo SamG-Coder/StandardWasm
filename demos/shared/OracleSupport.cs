@@ -45,10 +45,21 @@ internal static class OracleSupport
         return cases;
     }
 
-    // evidence/oracle.json: the bundle files, the cases, and the CLR version and process architecture.
-    public static void WriteOracle(string evidence, List<string> files, List<object> cases) =>
-        File.WriteAllText(Path.Combine(evidence, "oracle.json"), JsonSerializer.Serialize(new
+    // evidence/oracle.json: the bundle files, the cases, and the CLR version and process architecture, followed by
+    // the properties of `extra` (an anonymous object a stage records besides, such as the OS description). The
+    // serializer writes compact JSON, so joining the two objects gives the same bytes as one object with every
+    // property in this order.
+    public static void WriteOracle(string evidence, IEnumerable<string> files, List<object> cases, object? extra = null)
+    {
+        string json = JsonSerializer.Serialize(new
         {
             files, cases, runtime = Environment.Version.ToString(), process = RuntimeInformation.ProcessArchitecture.ToString()
-        }));
+        });
+        if (extra != null)
+        {
+            string more = JsonSerializer.Serialize(extra);
+            if (more != "{}") json = json.Substring(0, json.Length - 1) + "," + more.Substring(1);
+        }
+        File.WriteAllText(Path.Combine(evidence, "oracle.json"), json);
+    }
 }

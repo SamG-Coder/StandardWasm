@@ -80,7 +80,8 @@ namespace PortableCompiler
                     stack[depth - 1] = receiver == Fresh ? FreshLocation : SourceLocation;
                     rewrite[at / Width] = stack[depth - 1];
                 }
-                else if (kind == MethodSpecCall && records[at + 3] == 0 && IsAddCharacters(image, layout, heaps, counts, first, operand))
+                else if (kind == MethodSpecCall && records[at + 3] == 0 && IsAddCharacters(image, layout, heaps, counts, first, operand) ||
+                    IsCharacterOffset(records, at))
                 {
                     if (depth < 2 || stack[depth - 1] != Other ||
                         stack[depth - 2] != FreshLocation && stack[depth - 2] != SourceLocation) return;
@@ -174,6 +175,13 @@ namespace PortableCompiler
             CoreStringRange.IsClosedMethod(image, layout, heaps, counts, first, 0x2b000000u | (uint)row,
                 "System.Runtime.CompilerServices", "Unsafe", "Add", new byte[] { 3 },
                 new byte[] { 0x10, 1, 2, 0x10, 0x1e, 0, 0x10, 0x1e, 0, 8 });
+
+        // UnsafeCalls runs earlier (CoreLibCallLowering.Decoded) and already lowers Unsafe.Add<char> and
+        // Unsafe.Subtract<char> to the bounds-checked element offset. Stack effect [location, int] ->
+        // [location], the same as the call it replaced, so the location stays tracked.
+        private static bool IsCharacterOffset(int[] records, int at) =>
+            records[at] == OffsetCharacterLocation && (records[at + 3] == StaticByteIntrinsics.CharacterElementOffset ||
+                records[at + 3] == StaticByteIntrinsics.CharacterElementBack);
 
         // Every pc that a branch, conditional or switch can enter other than by falling through.
         private static bool[] BranchTargets(int[] records)

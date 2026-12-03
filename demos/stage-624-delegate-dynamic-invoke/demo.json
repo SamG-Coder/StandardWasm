@@ -1,0 +1,1 @@
+{"runner":"demos/stage-624-delegate-dynamic-invoke/verify.mjs","index":{"expected":"Delegate.DynamicInvoke on a delegate value is a located -2 that a trapping build traps (not -1), while direct delegate invocation matches the x86 CLR in Node and Edge"}}
