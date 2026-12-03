@@ -127,6 +127,15 @@ export function createWindowFrame(windows) {
         return frameFamily(style(hwnd), extendedStyle(hwnd));
     }
 
+    // The recording: the first hit test (Stage 445) or frame paint (Stage 520) of a captioned window
+    // with a system menu, other than a tool window, asks for its icons; later ones do not.
+    function queryIconsOnce(hwnd, family, windowStyle, attributes) {
+        if (family !== "tool" && (windowStyle & systemMenuStyle) !== 0 && !attributes.iconsQueried) {
+            attributes.iconsQueried = true;
+            for (const kind of [2, 0, 1]) send(hwnd, getIcon, kind, 0);
+        }
+    }
+
     // DefWindowProc(WM_NCHITTEST) for a framed window, or undefined for any other window.
     function hitTest(hwnd, x, y) {
         const family = familyOf(hwnd);
@@ -136,12 +145,7 @@ export function createWindowFrame(windows) {
         const [left, top, right, bottom] = geometry.outer;
         const attributes = windows.getWindowAttributes(hwnd);
         const windowStyle = style(hwnd);
-        // The recording: the first hit test of a captioned window with a system menu, other than a
-        // tool window, asks for its icons; later ones do not.
-        if (family !== "tool" && (windowStyle & systemMenuStyle) !== 0 && !attributes.iconsQueried) {
-            attributes.iconsQueried = true;
-            for (const kind of [2, 0, 1]) send(hwnd, getIcon, kind, 0);
-        }
+        queryIconsOnce(hwnd, family, windowStyle, attributes);
         const client = geometry.client.map((value, index) => value - (index % 2 === 0 ? left : top));
         return frameHitCode(family, x - left, y - top, right - left, bottom - top, {
             systemMenu: (windowStyle & systemMenuStyle) !== 0 && (extendedStyle(hwnd) & modalFrame) === 0,
@@ -273,7 +277,10 @@ export function createWindowFrame(windows) {
         defaultMessage(state, hwnd, message, wParam, lParam, destroy) {
             if (message === ncCalcSize && wParam !== 0) return calculateClient(state.memory, hwnd, lParam);
             if (message === ncPaint) {
-                if (familyOf(hwnd)) {
+                const family = familyOf(hwnd);
+                if (family) {
+                    queryIconsOnce(hwnd, family, style(hwnd), windows.getWindowAttributes(hwnd));
+                    if (!windows.hasWindow(hwnd)) return 0;
                     paint(state.memory, hwnd, windows.getActiveWindow() === hwnd);
                     return 0;
                 }

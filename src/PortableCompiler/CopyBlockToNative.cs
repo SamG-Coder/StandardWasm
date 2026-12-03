@@ -20,23 +20,24 @@ namespace PortableCompiler
     {
         private static readonly byte[] Signature = { 0, 3, 1, 0x10, 5, 0x10, 5, 9 };
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        // CoreLibCallLowering precondition: readable metadata tables.
+        internal static bool Prepare(CoreLibCallScan scan) => scan.Counts() != null;
+
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            var counts = new int[45];
-            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
-            if (first < 0) return;
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                bool match = records[slot] == Call && records[slot + 3] == 0 &&
-                    CoreStringRange.IsMethod(image, layout, heaps, counts, first, records[slot + 1],
-                        "System.Runtime.CompilerServices", "Unsafe", "CopyBlockUnaligned", Signature, true) ||
-                    records[slot] == MemberCall && records[slot + 3] == 0x28 &&
-                        IsReference(image, layout, heaps, counts, records[slot + 1]);
-                if (!match) continue;
-                records[slot] = BranchIl.CopyBlockUnaligned;
-                records[slot + 1] = 0;
-                records[slot + 3] = 0;
-            }
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, counts = scan.Counts();
+            int first = scan.First;
+            bool match = records[slot] == Call && records[slot + 3] == 0 &&
+                CoreStringRange.IsMethod(image, layout, heaps, counts, first, records[slot + 1],
+                    "System.Runtime.CompilerServices", "Unsafe", "CopyBlockUnaligned", Signature, true) ||
+                records[slot] == MemberCall && records[slot + 3] == 0x28 &&
+                    IsReference(image, layout, heaps, counts, records[slot + 1]);
+            if (!match) return;
+            records[slot] = BranchIl.CopyBlockUnaligned;
+            records[slot + 1] = 0;
+            records[slot + 3] = 0;
         }
 
         private static bool IsReference(byte[] image, int[] layout, int[] heaps, int[] counts, int member)

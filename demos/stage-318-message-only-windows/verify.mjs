@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import binaryen from "binaryen";
-import { chromium } from "playwright-core";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
 import { createWindowState } from "../stage-74-executable-entry/window-state.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 const stage = join(root, "demos/stage-318-message-only-windows");
 const evidence = join(root, "artifacts/stage-318-message-only-windows");
@@ -121,11 +120,7 @@ assert.deepEqual(node.focus, oracle.focus);
 assert.equal(node.independent, true);
 assert.equal(node.title, "Parking");
 assert.deepEqual(node.defaultParking, { success: true, visible: false, messages: [0x24, 0x81, 0x83, 1] });
-const server = await serveLaunch(0, new Uint8Array());
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(new Uint8Array(), null, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, bytes, metrics }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -136,7 +131,4 @@ try {
         oracle, node, edge, nodeVersion: process.version, edgeVersion: browser.version()
     }, null, 2) + "\n");
     console.log("Windows x86, Node and Edge matched message-only creation and rejection.");
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

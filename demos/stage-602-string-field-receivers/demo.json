@@ -1,0 +1,1 @@
+{"runner": "demos/stage-602-string-field-receivers/verify.mjs", "index": {"expected": "`char.ToString()` reaches CoreLib's `String.CreateFromChar`, whose `stfld String::_firstChar` is a located unsupported -2 at the store instead of a malformed -1 (writable `_firstChar` is #502); other string use matches the x86 CLR in Edge"}}

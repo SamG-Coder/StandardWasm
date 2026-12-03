@@ -101,7 +101,14 @@ namespace PortableCompiler
                 }
                 if (selected == 0) continue;
                 int access = flags & 7;
-                if (access != 6 && !(familySlot && (access == 4 || access == 5))) return -2;
+                // An assembly (`internal`, 3) or FamANDAssem (`private protected`, 2) slot is
+                // overridden by an equally accessible method in the slot's own assembly: the slot
+                // is accessible there, so even a strict (0x200) slot is overridden (ECMA-335
+                // II.10.3.2). Elsewhere, whether a strict slot is reachable depends on
+                // InternalsVisibleTo, which is not modelled, so that stays -2.
+                bool assemblySlot = (declarationAccess == 2 || declarationAccess == 3) &&
+                    access == declarationAccess && targetOwner == owner;
+                if (access != 6 && !(familySlot && (access == 4 || access == 5)) && !assemblySlot) return -2;
                 // A new slot shadows the old name for later ordinary
                 // overrides. It does not change calls to the original slot.
                 if ((flags & 0x100) != 0)

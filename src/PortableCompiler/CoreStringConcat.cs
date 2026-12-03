@@ -31,7 +31,7 @@ namespace PortableCompiler
 
             for (int start = 0; start < records.Length; start += Width)
             {
-                if (!At(records, start, Load, 0)) continue;
+                if (!RecordWalk.At(records, start, Load, 0)) continue;
                 int allocation = SizingTail(image, layout, heaps, counts, first, records, clauses, start, parameters);
                 if (allocation < 0) continue;
                 var copies = new int[parameters];
@@ -65,24 +65,24 @@ namespace PortableCompiler
             at = Take(records, at, Constant, wide ? int.MaxValue : 0);
             if (wide) at = Take(records, at, ConvertInteger, 0x6a);
             int guard = at;
-            if (!At(records, guard, Conditional, -1) || records[guard + 3] != (wide ? 0x4c : 0x4e)) return -1;
-            at = Next(records, guard);
+            if (!RecordWalk.At(records, guard, Conditional, -1) || records[guard + 3] != (wide ? 0x4c : 0x4e)) return -1;
+            at = RecordWalk.NextOf(records, guard);
             if (!StaticCall(records, at) ||
                 !CoreStringRange.IsMethod(image, layout, heaps, counts, first, records[at + 1],
                     "System", "ThrowHelper", "ThrowOutOfMemoryException_StringTooLong", new byte[] { 0, 0, 1 }, true))
                 return -1;
 
-            int continuation = Next(records, at);
+            int continuation = RecordWalk.NextOf(records, at);
             if (continuation < 0 || records[guard + 1] != continuation / Width ||
                 !SingleBranch(records, continuation / Width, guard)) return -1;
             at = wide ? Take(records, continuation, ConvertInteger, 0x69) : continuation;
-            bool native = At(records, at, ConvertInteger, 0xd3);
-            if (native) at = Next(records, at);
+            bool native = RecordWalk.At(records, at, ConvertInteger, 0xd3);
+            if (native) at = RecordWalk.NextOf(records, at);
             if (!StaticCall(records, at) ||
                 !CoreStringRange.IsMethod(image, layout, heaps, counts, first, records[at + 1],
                     "System", "String", "FastAllocateString", new byte[] { 0, 1, 0x0e, native ? (byte)0x18 : (byte)8 }, true))
                 return -1;
-            for (int pc = Next(records, start); pc <= at; pc = Next(records, pc))
+            for (int pc = RecordWalk.NextOf(records, start); pc <= at; pc = RecordWalk.NextOf(records, pc))
                 if (pc != continuation && ValueOperands.Entry(records, pc / Width, clauses)) return -1;
             return at;
         }
@@ -104,7 +104,7 @@ namespace PortableCompiler
         private static bool CopyTail(byte[] image, int[] layout, int[] heaps, int[] counts, int first,
             int[] records, int[] clauses, int allocation, int[] copies)
         {
-            int at = Next(records, allocation), helper = 0;
+            int at = RecordWalk.NextOf(records, allocation), helper = 0;
             for (int input = 0; input < copies.Length; input++)
             {
                 at = Take(records, at, Dup, -1);
@@ -128,10 +128,10 @@ namespace PortableCompiler
                 }
                 if (target != helper) return false;
                 copies[input] = at;
-                at = Next(records, at);
+                at = RecordWalk.NextOf(records, at);
             }
-            if (!At(records, at, Return, -1) || Next(records, at) != records.Length) return false;
-            for (int pc = Next(records, allocation); pc < records.Length; pc = Next(records, pc))
+            if (!RecordWalk.At(records, at, Return, -1) || RecordWalk.NextOf(records, at) != records.Length) return false;
+            for (int pc = RecordWalk.NextOf(records, allocation); pc < records.Length; pc = RecordWalk.NextOf(records, pc))
                 if (ValueOperands.Entry(records, pc / Width, clauses)) return false;
             return true;
         }
@@ -165,20 +165,14 @@ namespace PortableCompiler
         private static int ReadLength(byte[] image, int[] layout, int[] heaps, int[] records, int at, int input)
         {
             int call = Take(records, at, Load, input);
-            return At(records, call, Call, -1) && records[call + 3] == 1 &&
+            return RecordWalk.At(records, call, Call, -1) && records[call + 3] == 1 &&
                 StringMetadata.AccessorDefinition(image, heaps, layout, records[call + 1]) == StringMetadata.Length
-                ? Next(records, call) : -1;
+                ? RecordWalk.NextOf(records, call) : -1;
         }
 
-        private static bool StaticCall(int[] records, int at) => At(records, at, Call, -1) && records[at + 3] == 0;
+        private static bool StaticCall(int[] records, int at) => RecordWalk.At(records, at, Call, -1) && records[at + 3] == 0;
 
         private static int Take(int[] records, int at, int kind, int operand) =>
-            At(records, at, kind, operand) ? Next(records, at) : -1;
-
-        private static int Next(int[] records, int at) =>
-            at >= 0 && at < records.Length ? records[at + 2] * Width : -1;
-
-        private static bool At(int[] records, int at, int kind, int operand) =>
-            at >= 0 && at < records.Length && records[at] == kind && (operand < 0 || records[at + 1] == operand);
+            RecordWalk.At(records, at, kind, operand) ? RecordWalk.NextOf(records, at) : -1;
     }
 }

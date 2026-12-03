@@ -8,7 +8,8 @@ namespace PortableCompiler
     internal sealed class VirtualDispatch
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
-            Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11, SiteWidth = 12;
+            Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
+            DescriptorText = 12, SiteWidth = 13;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
 
         private readonly byte[] known = new byte[MaxClasses];
@@ -20,6 +21,39 @@ namespace PortableCompiler
         private int allocationsCount, sitesUsed, casesUsed = CaseWidth, boxes;
         private int primitiveArrays;
         private bool typeDescriptors, unsupportedRootReceiver, enumBoxes;
+        // Decision 0196 (trapping mode, decision 0180): a site whose expansion fails with a located -2
+        // keeps the cases that bound, and its dispatcher's fallthrough records the trap in
+        // "\0trapMethod" before it traps. trapOrdinals[site / SiteWidth] is the trap's ordinal, or 0.
+        internal MissingAssemblyStubs Traps;
+        private int[] trapOrdinals = new int[0];
+
+        internal bool HasTraps
+        {
+            get
+            {
+                for (int i = 0; i < trapOrdinals.Length; i++) if (trapOrdinals[i] != 0) return true;
+                return false;
+            }
+        }
+
+        // In trapping mode, records the site's located failure as a trap and returns true; the caller
+        // then skips the receiver or site it could not expand. Otherwise false: the caller returns -2.
+        private bool TrapSite(BundleImages bundle, int site)
+        {
+            if (Traps == null) return false;
+            int ordinal = Traps.AddSiteTrap(bundle, sites[site + CallerOwner], sites[site + CallerRow],
+                sites[site + CallerOffset], sites[site + Owner], sites[site + Row]);
+            if (ordinal == 0) return false;
+            int index = site / SiteWidth;
+            if (index >= trapOrdinals.Length)
+            {
+                var grown = new int[sites.Length / SiteWidth + 1];
+                for (int i = 0; i < trapOrdinals.Length; i++) grown[i] = trapOrdinals[i];
+                trapOrdinals = grown;
+            }
+            trapOrdinals[index] = ordinal;
+            return true;
+        }
 
         internal VirtualDispatch(int capacity, RuntimeTypeCalls typeCalls)
         {
@@ -123,25 +157,50 @@ namespace PortableCompiler
             {
                 int receiver = sites[site + Receiver], dispatcher = sites[site + Function];
                 // Decision 0110: a widened descriptor has no Type subclass slot bodies to select.
-                if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver))
+                // Swarm G4 (#329): CoreLib's root Object.ToString is the exception. A descriptor answers it
+                // with its display text (decision 0053, as root ToString sites already do), so the site gets
+                // the descriptor arm (Write) ahead of the arms of any allocated Type subclass, which keeps
+                // its own override. Every other slot on a descriptor receiver stays a located -2.
+                if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver) &&
+                    sites[site + DescriptorText] == 0)
                 {
-                    CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
-                    return -2;
+                    int text = IsRootToString(bundle, sites[site + Owner], sites[site + Row]);
+                    if (text < 0) return text;
+                    if (text == 0)
+                    {
+                        // Lane G (decision 0180, #538): in trapping mode the site gets a located trap body.
+                        CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                        if (!TrapSite(bundle, site)) return -2;
+                        continue;
+                    }
+                    sites[site + DescriptorText] = 1;
                 }
                 if (receiver == ObjectReference)
                 {
                     CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
-                    if (unsupportedRootReceiver || enumBoxes) return -2;
-                    if (sites[site + RootTarget] == 0)
+                    // Decision 0196: with a boxed enum in reach the whole site traps (an enum box must not
+                    // reach a primitive box arm). With only a host-object receiver (EventArgs, a delegate,
+                    // Module, Assembly) the root Object fallback is dropped: allocated classes still bind
+                    // their cases, and any other receiver reaches the site's trap.
+                    bool rootTrapped = false;
+                    if (unsupportedRootReceiver || enumBoxes)
+                    {
+                        if (!TrapSite(bundle, site)) return -2;
+                        if (enumBoxes) continue;
+                        rootTrapped = true;
+                    }
+                    if (!rootTrapped && sites[site + RootTarget] == 0)
                     {
                         int root = MethodCompiler.BindVirtualBody(bundle, objects, ObjectReference, true, ObjectReference,
                             sites[site + Owner], sites[site + Row], owners, rows, contexts, bases, indices, arities, offsets, signatures, functions);
+                        if (root == -2 && TrapSite(bundle, site)) continue;
                         if (root < 0) return root;
                         if (root == functions) functions++;
                         sites[site + RootTarget] = root + 1;
 
                         int text = MethodCompiler.BindVirtualBody(bundle, objects, SignatureTypes.String, true, ObjectReference,
                             sites[site + Owner], sites[site + Row], owners, rows, contexts, bases, indices, arities, offsets, signatures, functions);
+                        if (text == -2 && TrapSite(bundle, site)) continue;
                         if (text < 0) return text;
                         if (text == functions) functions++;
                         int added = AddCase(site, SignatureTypes.String, text, 0);
@@ -157,6 +216,7 @@ namespace PortableCompiler
                     if (implements != 0)
                     {
                         CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                        if (implements > 0 && TrapSite(bundle, site)) continue;
                         return implements < 0 ? implements : -2;
                     }
                 }
@@ -166,19 +226,41 @@ namespace PortableCompiler
                     if (receiver != ObjectReference && ArrayElementKey(objects, type) != 0 &&
                         !IsExactArrayEnumerable(objects, type, sites[site + Declared]) &&
                         !IsExactArrayList(objects, type, sites[site + Declared])) continue;
-                    if (!SignatureTypes.Assignable(type, receiver, objects)) continue;
+                    int slotType = sites[site + Declared];
+                    if (!SignatureTypes.Assignable(type, receiver, objects))
+                    {
+                        // Decision 0159: a class that implements the receiver interface only by generic
+                        // variance (DogProducer : IProducer<Dog> reached as IProducer<Animal>) runs its
+                        // implementation of the one variant-compatible instance it does implement.
+                        CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                        int variantSlot = VariantInterfaceSlot(bundle, objects, type, receiver, slotType);
+                        if (variantSlot == -2 && TrapSite(bundle, site)) continue;
+                        if (variantSlot < 0) return variantSlot;
+                        if (variantSlot == 0) continue;
+                        slotType = variantSlot;
+                    }
                     CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
                     int shape = offsets[dispatcher];
-                    int target = MethodCompiler.BindVirtualBody(bundle, objects, type, true, sites[site + Declared],
+                    int target = MethodCompiler.BindVirtualBody(bundle, objects, type, true, slotType,
                         sites[site + Owner], sites[site + Row], owners, rows, contexts, bases, indices,
                         arities, offsets, signatures, functions, instantiations);
+                    // Decision 0196: in trapping mode this receiver type falls through to the site's trap.
+                    if (target == -2 && TrapSite(bundle, site)) continue;
                     if (target < 0) return target;
+                    // A target registered just now stays registered (and compiled) even if its case is dropped.
+                    if (target == functions) functions++;
                     int signatureStatus = BindShape(bundle, objects, signatures, shape, arities[dispatcher], signatures, offsets,
                         owners, rows, contexts, target);
+                    if (signatureStatus == -2 && TrapSite(bundle, site)) continue;
                     if (signatureStatus < 0) return signatureStatus;
-                    if (!MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target,
-                        signatures, shape, arities[dispatcher], type, objects)) return -2;
-                    if (target == functions) functions++;
+                    if (slotType == sites[site + Declared]
+                        ? !MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target,
+                            signatures, shape, arities[dispatcher], type, objects)
+                        : VariantSignaturesMatch(bundle, arities, offsets, signatures, target, shape, arities[dispatcher], type, objects) <= 0)
+                    {
+                        if (TrapSite(bundle, site)) continue;
+                        return -2;
+                    }
                     int added = AddCase(site, type, target, 0);
                     if (added < 0) return added;
                 }
@@ -194,12 +276,76 @@ namespace PortableCompiler
             return functions;
         }
 
+        // 1 when (owner, row) is CoreLib's Object.ToString, 0 otherwise, -1 for a malformed image.
+        private static int IsRootToString(BundleImages bundle, int owner, int row)
+        {
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            return RuntimeTypeMetadata.IsCoreObjectToString(image, heaps, layout, row) ? 1 : 0;
+        }
+
         internal void ObserveReceiverDemand(ReceiverBodyDemand demand, int[] contexts)
         {
             for (int site = 0; site < sitesUsed; site += SiteWidth)
                 if (sites[site + RootTarget] != 0) demand.Require(sites[site + RootTarget] - 1, contexts);
             for (int entry = CaseWidth; entry < casesUsed; entry += CaseWidth)
                 demand.Require(cases[entry + Target], contexts);
+        }
+
+        // Decision 0159: the interface layout through which `type` implements `receiver` by variance, 0 when
+        // it does not, -2 when it does but not through exactly one instance of the slot's own interface.
+        private static int VariantInterfaceSlot(BundleImages bundle, int[] objects, int type, int receiver, int declared)
+        {
+            if (!IsInterface(objects, receiver) || !HasArguments(objects, receiver) || IsValueType(objects, type) ||
+                ArrayElementKey(objects, type) != 0) return 0;
+            int[] wanted = BundleConstraints.LayoutIdentity(objects, receiver);
+            int found = 0;
+            for (int candidate = FirstClass; candidate - FirstClass < objects[0]; candidate++)
+            {
+                if (candidate == receiver || !IsInterface(objects, candidate) ||
+                    AssemblyOf(objects, candidate) != wanted[0] || TypeDef(objects, candidate) != wanted[1] ||
+                    !Implements(objects, type, candidate)) continue;
+                int converts = BundleConstraints.VariantSame(bundle, objects, BundleConstraints.LayoutIdentity(objects, candidate), wanted, 0);
+                if (converts < 0) return converts;
+                if (converts == 0) continue;
+                if (found != 0) return -2; // the CLR's choice among several variant matches is not modelled
+                found = candidate;
+            }
+            // A slot declared on a base interface of the receiver would need its own variant instance.
+            return found != 0 && declared != receiver ? -2 : found;
+        }
+
+        // Decision 0159: a variant implementation's signature may differ from the slot's only by reference
+        // types the variance makes compatible. Results of the body flow out (body result assignable to the
+        // slot's), arguments flow in (slot argument assignable to the body's); Wasm reference subtyping
+        // accepts the call unchanged. Everything else must match exactly. 1 matches, 0 or -2 does not.
+        private static int VariantSignaturesMatch(BundleImages bundle, int[] arities, int[] offsets, int[] signatures,
+            int function, int shape, int arity, int actual, int[] objects)
+        {
+            int bound = offsets[function];
+            if (arities[function] != arity || !SignatureTypes.Assignable(actual, signatures[bound + 1], objects)) return 0;
+            int status = VariantPosition(bundle, signatures[bound], signatures[shape], objects);
+            for (int arg = 2; arg <= arity && status > 0; arg++)
+                status = VariantPosition(bundle, signatures[shape + arg], signatures[bound + arg], objects);
+            return status;
+        }
+
+        // The same reference conversion the variance-aware cast proves (String to the CoreLib
+        // interfaces it implements included), limited to types Wasm represents as references.
+        private static int VariantPosition(BundleImages bundle, int from, int to, int[] objects)
+        {
+            if (from == to) return 1;
+            if (!IsVariantReference(from, objects) || !IsVariantReference(to, objects)) return 0;
+            return BundleConstraints.ReferenceConverts(bundle, objects, from, to, 0);
+        }
+
+        private static bool IsVariantReference(int key, int[] objects)
+        {
+            if (key == ObjectReference || key == SignatureTypes.String) return true;
+            return key >= FirstClass && key - FirstClass < objects[0] && !IsValueType(objects, key) &&
+                ArrayElementKey(objects, key) == 0 && !DelegateShapes.IsKey(key);
         }
 
         private int ExpandBoxes(BundleImages bundle, int[] objects, int[] owners, int[] rows, int[] contexts,
@@ -227,6 +373,8 @@ namespace PortableCompiler
                 CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
                 var identity = new int[2];
                 int found = BundleConstraints.FindPrimitive(bundle, primitive, identity);
+                // Decision 0196: in trapping mode an unsupported box falls through to the site's trap.
+                if (found == 0 && TrapSite(bundle, site)) continue;
                 if (found <= 0) return found < 0 ? found : -2;
                 byte[] image = bundle.Get(identity[0]);
                 var layout = new int[4];
@@ -234,30 +382,46 @@ namespace PortableCompiler
                 if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
                 int type = BundleLayouts.RegisterValue(bundle, image, layout, heaps, identity[0], identity[1], objects);
                 if (type < 0) return type;
-                if (!PrimitiveBoxing.HasPayloadField(objects, type, GenericScalar.Storage(primitive))) return -2;
+                if (!PrimitiveBoxing.HasPayloadField(objects, type, GenericScalar.Storage(primitive)))
+                {
+                    if (TrapSite(bundle, site)) continue;
+                    return -2;
+                }
                 var method = new int[3];
                 int selected = root
                     ? VirtualSlots.SelectVirtualBody(bundle, objects, type, true, declared, sites[site + Owner],
                         sites[site + Row], method, exactValue: true)
                     : InterfaceSlots.SelectBody(bundle, objects, type, declared, sites[site + Owner],
                         sites[site + Row], method, primitiveMap: true);
+                if (selected == -2 && TrapSite(bundle, site)) continue;
                 if (selected < 0) return selected;
-                if (method[0] != identity[0]) return -2;
+                if (method[0] != identity[0])
+                {
+                    if (TrapSite(bundle, site)) continue;
+                    return -2;
+                }
                 int target = MethodCompiler.Lookup(owners, rows, contexts, bases, indices, functions, method[0], method[1], type);
                 if (target < 0)
                 {
                     target = functions;
-                    functions = MethodCompiler.Register(bundle, image, layout, heaps, method[0], method[1],
+                    int registered = MethodCompiler.Register(bundle, image, layout, heaps, method[0], method[1],
                         type, owners, rows, contexts, bases, indices, arities, offsets, signatures,
                         objects, functions, allowVirtual: true, receiverOverride: type);
-                    if (functions < 0) return functions;
+                    if (registered == -2 && TrapSite(bundle, site)) continue;
+                    if (registered < 0) return registered;
+                    functions = registered;
                 }
                 int shape = offsets[dispatcher];
                 int result = BindShape(bundle, objects, signatures, shape, arities[dispatcher], signatures, offsets,
                     owners, rows, contexts, target);
+                if (result == -2 && TrapSite(bundle, site)) continue;
                 if (result < 0) return result;
                 if (!MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target,
-                    signatures, shape, arities[dispatcher], type, objects)) return -2;
+                    signatures, shape, arities[dispatcher], type, objects))
+                {
+                    if (TrapSite(bundle, site)) continue;
+                    return -2;
+                }
                 int added = AddCase(site, type, target, element);
                 if (added < 0) return added;
             }
@@ -289,7 +453,7 @@ namespace PortableCompiler
 
         internal int Write(byte[] code, int[] bodyOffsets, int[] sizes, int[] arities, int[] offsets,
             int[] signatures, int[] objects, int length, int hostImports, int[] location, RuntimeReflectionPlan reflection,
-            PrimitiveArrayWasm arrayHeaps)
+            PrimitiveArrayWasm arrayHeaps, int trapGlobal)
         {
             int boxLayout = boxes == 0 ? 0 : PrimitiveBoxing.FindLayout(objects);
             for (int site = 0; site < sitesUsed; site += SiteWidth)
@@ -299,6 +463,12 @@ namespace PortableCompiler
                 bodyOffsets[function] = length;
                 if (code.Length - length < 3) return -3;
                 code[length++] = 0; // no additional locals
+                if (sites[site + DescriptorText] != 0)
+                {
+                    // A descriptor is never a class instance, so this arm and the class arms are disjoint.
+                    if (code.Length - length < 32) return -3;
+                    length = VirtualDispatchWasm.DescriptorArm(code, length, reflection);
+                }
                 for (int entry = sites[site + Head]; entry != 0; entry = cases[entry + Next])
                 {
                     int type = cases[entry + Class], target = cases[entry + Target];
@@ -332,6 +502,16 @@ namespace PortableCompiler
                 // including objects that crossed an export (decision 0143).
                 // Only a receiver forged by a foreign Wasm instance with
                 // canonically equal types reaches this fail-fast trap.
+                // Decision 0196: a trapped site's unsupported receivers also end here, naming the trap.
+                int ordinal = site / SiteWidth < trapOrdinals.Length ? trapOrdinals[site / SiteWidth] : 0;
+                if (ordinal != 0)
+                {
+                    if (code.Length - length < 16) return -3;
+                    length = BranchWasm.Const(code, length, ordinal);
+                    code[length++] = 0x24; // global.set "\0trapMethod"
+                    length = WasmBinary.Unsigned(code, length, trapGlobal);
+                }
+                if (code.Length - length < 2) return -3;
                 code[length++] = 0x00; // unreachable
                 code[length++] = 0x0b; // end
                 sizes[function] = length - bodyOffsets[function];

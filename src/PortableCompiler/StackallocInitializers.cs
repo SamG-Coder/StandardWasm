@@ -31,9 +31,9 @@ namespace PortableCompiler
             for (int copy = 0; copy < records.Length; copy += Width)
             {
                 if (records[copy] != CopyBlockUnaligned || records[copy + 1] != 0) continue;
-                int length = Previous(records, copy);
+                int length = RecordWalk.Predecessor(records, copy);
                 if (length < 0 || records[length] != Constant || records[length + 1] < 0) continue;
-                int source = Previous(records, length);
+                int source = RecordWalk.Predecessor(records, length);
                 if (source < 0) continue;
                 if (counts == null)
                 {
@@ -50,10 +50,10 @@ namespace PortableCompiler
                 else
                 {
                     // ldtoken F; call CreateSpan<T>; stloc L; ldloca L; ldc.i4.0; call get_Item
-                    int item = source, index = Previous(records, item), address = index >= 0 ? Previous(records, index) : -1;
-                    int store = address >= 0 ? Previous(records, address) : -1;
-                    int create = store >= 0 ? Previous(records, store) : -1;
-                    int token = create >= 0 ? Previous(records, create) : -1;
+                    int item = source, index = RecordWalk.Predecessor(records, item), address = index >= 0 ? RecordWalk.Predecessor(records, index) : -1;
+                    int store = address >= 0 ? RecordWalk.Predecessor(records, address) : -1;
+                    int create = store >= 0 ? RecordWalk.Predecessor(records, store) : -1;
+                    int token = create >= 0 ? RecordWalk.Predecessor(records, create) : -1;
                     if (token < 0 || records[item] != MemberCall || records[index] != Constant || records[index + 1] != 0 ||
                         records[address] != FrameAddress || records[store] != Store || records[store + 1] != records[address + 1] ||
                         records[create] != MethodSpecCall || records[create + 3] != 0 || records[token] != FieldToken ||
@@ -77,7 +77,7 @@ namespace PortableCompiler
                 used[0] = offset + count;
 
                 // Everything between the dup and the count becomes a Nop; the count stays on the stack.
-                for (int at = first; at != length; at = Next(records, at))
+                for (int at = first; at != length; at = RecordWalk.Successor(records, at))
                 {
                     records[at] = Nop;
                     records[at + 1] = 0;
@@ -127,28 +127,12 @@ namespace PortableCompiler
         // True if any record after first, up to and including copy, is a branch target or handler entry.
         private static bool Entered(int[] records, int first, int copy, int[] clauses)
         {
-            for (int at = Next(records, first); at >= 0; at = Next(records, at))
+            for (int at = RecordWalk.Successor(records, first); at >= 0; at = RecordWalk.Successor(records, at))
             {
                 if (ValueOperands.Entry(records, at / Width, clauses)) return true;
                 if (at == copy) return false;
             }
             return true;
-        }
-
-        private static int Next(int[] records, int slot)
-        {
-            int next = records[slot + 2] * Width;
-            return next > slot && next < records.Length ? next : -1;
-        }
-
-        private static int Previous(int[] records, int slot)
-        {
-            for (int at = slot - Width; at >= 0; at -= Width)
-            {
-                if (records[at] == 0) continue;
-                return Next(records, at) == slot ? at : -1;
-            }
-            return -1;
         }
     }
 }

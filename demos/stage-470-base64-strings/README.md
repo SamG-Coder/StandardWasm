@@ -25,9 +25,11 @@ needs:
 not -1. The body compiles, including decision 0111's proof for the pin of its fresh
 `FastAllocateString` result, and main now lowers that allocation itself (#385, #412). The
 argument checks format messages through `SR.Format`. Its static constructor reads an AppContext
-switch with `bool.TryParse`, which reaches culture-aware comparison, so compilation stops at
-`SpanHelpers.SequenceCompareTo` (CoreLib MethodDef 7874, IL 0xC9), the ordinal compare under it, now that the ICU
-path compiles. When that compiles,
+switch with `bool.TryParse`. That path now compiles through culture-aware comparison and the
+ordinal span compare (`SpanHelpers.SequenceCompareTo`, the previous stop) down to `SearchValues`.
+Compilation stops at `ProbabilisticWithAsciiCharSearchValues<T>..ctor` (CoreLib MethodDef 14991,
+IL 0x2B). Its `stfld _map` stores a `ProbabilisticMapState`, whose `ReadOnlySpan<char>*` member is a
+field no layout represents: a located unsupported -2 since #511 (Stage 557). When that compiles,
 drop the `rejection` entries and the three cases compare their CLR hashes.
 
 All five kernels match the CLR in Edge, and the three Base64 cases stop at the expected location.

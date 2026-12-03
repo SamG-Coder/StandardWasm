@@ -43,49 +43,45 @@ namespace PortableCompiler
 
         // ---- identification --------------------------------------------------------------------
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            int[] counts = null;
-            for (int slot = 0; slot < records.Length; slot += Width)
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, clauses = scan.Clauses;
+            int kind = records[slot];
+            int op = 0;
+            if (kind == MemberCall && (records[slot + 3] == 0x28 || records[slot + 3] == 0x73))
+                op = Member(image, layout, heaps, records[slot + 1], records[slot + 3]);
+            else if (kind == NewArray)
+                op = IsTupleToken(image, layout, heaps, records[slot + 1]) ? NewTupleArray : 0;
+            else if (kind == ArraySet && records[slot + 1] == 0) // stelem <token>: the token is in aux
+                op = IsTupleToken(image, layout, heaps, records[slot + 3]) ? StoreElement : 0;
+            else if (kind == ObjectElementAddress && IsTupleCoded(image, layout, heaps, records[slot + 1]))
             {
-                int kind = records[slot];
-                int op = 0;
-                if (kind == MemberCall && (records[slot + 3] == 0x28 || records[slot + 3] == 0x73))
-                    op = Member(image, layout, heaps, records[slot + 1], records[slot + 3]);
-                else if (kind == NewArray)
-                    op = IsTupleToken(image, layout, heaps, records[slot + 1]) ? NewTupleArray : 0;
-                else if (kind == ArraySet && records[slot + 1] == 0) // stelem <token>: the token is in aux
-                    op = IsTupleToken(image, layout, heaps, records[slot + 3]) ? StoreElement : 0;
-                else if (kind == ObjectElementAddress && IsTupleCoded(image, layout, heaps, records[slot + 1]))
+                // ldelema (UInt128, int); ldfld Item2 -> one element read.
+                int next = records[slot + 2] * Width;
+                // ... or `ldflda Item2; call int32::ToString()`, which only reads the field (#326 fold).
+                bool read = next < records.Length && (records[next] == GetField ||
+                    records[next] == FieldAddress && PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records,
+                        records[next + 2] * Width, clauses, I32));
+                if (read && records[next + 3] == 1 &&
+                    !ValueOperands.Entry(records, next / Width, clauses) &&
+                    IsTupleItem2(image, layout, heaps, records[next + 1]))
                 {
-                    // ldelema (UInt128, int); ldfld Item2 -> one element read.
-                    int next = records[slot + 2] * Width;
-                    // ... or `ldflda Item2; call int32::ToString()`, which only reads the field (#326 fold).
-                    bool read = next < records.Length && (records[next] == GetField ||
-                        records[next] == FieldAddress && PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records,
-                            records[next + 2] * Width, clauses, I32));
-                    if (read && records[next + 3] == 1 &&
-                        !ValueOperands.Entry(records, next / Width, clauses) &&
-                        IsTupleItem2(image, layout, heaps, records[next + 1]))
-                    {
-                        records[next] = Nop;
-                        op = ElementItem2;
-                    }
+                    records[next] = Nop;
+                    op = ElementItem2;
                 }
-                else if (kind == MethodSpecCall && records[slot + 3] == 0)
-                {
-                    if (counts == null)
-                    {
-                        counts = new int[45];
-                        if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return;
-                    }
-                    op = IsSort(image, layout, heaps, counts, records[slot + 1]) ? SortRange : 0;
-                }
-                if (op == 0) continue;
-                records[slot] = WideOp;
-                records[slot + 1] = op;
-                records[slot + 3] = 0;
             }
+            else if (kind == MethodSpecCall && records[slot + 3] == 0)
+            {
+                int[] counts = scan.Counts();
+                if (counts == null) { scan.Stop(); return; }
+                op = IsSort(image, layout, heaps, counts, records[slot + 1]) ? SortRange : 0;
+            }
+            if (op == 0) return;
+            records[slot] = WideOp;
+            records[slot + 1] = op;
+            records[slot + 3] = 0;
         }
 
         private static int Member(byte[] image, int[] layout, int[] heaps, int row, int opcode)

@@ -1,1 +1,1 @@
-{"runner":"demos/stage-582-array-copy-locals/verify.mjs"}
+{"runner": "demos/stage-582-array-copy-locals/verify.mjs", "index": {"expected": "Packed `Array.Copy` (char, byte, bool, short) proves arrays held in locals and array initializers, and CoreLib's own calls, matching the x86 CLR in Edge; mismatched and unproved elements stay located -2"}}

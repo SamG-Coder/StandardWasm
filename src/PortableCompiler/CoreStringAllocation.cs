@@ -16,22 +16,27 @@ namespace PortableCompiler
     // exception.
     internal static class CoreStringAllocation
     {
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        // CoreLibCallLowering precondition: only CoreLib's own bodies, with readable tables.
+        internal static bool Prepare(CoreLibCallScan scan)
         {
-            var counts = new int[45];
-            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
-            if (first < 0 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return;
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                if (records[slot] != Call || records[slot + 3] != 0) continue;
-                int row = records[slot + 1];
-                if (!CoreStringRange.IsMethod(image, layout, heaps, counts, first, row,
-                        "System", "String", "FastAllocateString", new byte[] { 0, 1, 0x0e, 0x18 }, true) &&
-                    !CoreStringRange.IsMethod(image, layout, heaps, counts, first, row,
-                        "System", "String", "FastAllocateString", new byte[] { 0, 1, 0x0e, 8 }, true)) continue;
-                records[slot] = AllocateString;
-                records[slot + 1] = 0;
-            }
+            int[] counts = scan.Counts();
+            return counts != null && PlatformAssemblyIdentity.IsCoreLibDefinition(scan.Image, scan.Heaps, scan.Layout, counts);
+        }
+
+        internal static void Visit(CoreLibCallScan scan, int slot)
+        {
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, counts = scan.Counts();
+            int first = scan.First;
+            if (records[slot] != Call || records[slot + 3] != 0) return;
+            int row = records[slot + 1];
+            if (!CoreStringRange.IsMethod(image, layout, heaps, counts, first, row,
+                    "System", "String", "FastAllocateString", new byte[] { 0, 1, 0x0e, 0x18 }, true) &&
+                !CoreStringRange.IsMethod(image, layout, heaps, counts, first, row,
+                    "System", "String", "FastAllocateString", new byte[] { 0, 1, 0x0e, 8 }, true)) return;
+            records[slot] = AllocateString;
+            records[slot + 1] = 0;
         }
     }
 }

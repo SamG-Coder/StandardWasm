@@ -41,7 +41,9 @@ const aliasedFlatness = 1 / 4, antialiasedFlatness = 1 / 2;
 // ({ GdipName: (state, ...args) => status }). Lane D's GDI+ text module plugs in this way, so it
 // shares the handles, graphics state and pixel pipeline without editing this file. An extension
 // may not replace an entry this host defines.
-export function createGdiplusHost({ gdi, windowDC, iconImage, extensions = [], strictApproximations = false, onApproximation = kind =>
+// callbacks: guest-callbacks.mjs (decision 0148), so an extension can call a guest COM object's vtable,
+// such as the managed IStream behind Image.FromStream (decision 0207). Without it that is a named error.
+export function createGdiplusHost({ gdi, windowDC, iconImage, callbacks, extensions = [], strictApproximations = false, onApproximation = kind =>
     console.warn("StandardWasm GDI+: " + kind + " is approximate, not Windows-exact (decision 0135 tolerances).") } = {}) {
     if (!gdi || typeof gdi.drawingTarget !== "function")
         throw Error("StandardWasm GDI+ needs lane D's GDI host with drawingTarget (decision 0116).");
@@ -1007,7 +1009,7 @@ export function createGdiplusHost({ gdi, windowDC, iconImage, extensions = [], s
     // clips. Statuses are the GpStatus values.
     const context = {
         // iconImage(hicon) from icon-host.mjs (decision 0139), for GdipCreateBitmapFromHICON.
-        gdi, iconImage, Raster, Region, status: { Ok, GenericError, InvalidParameter, OutOfMemory, ObjectBusy, NotImplemented, WrongState },
+        gdi, iconImage, callbacks, Raster, Region, status: { Ok, GenericError, InvalidParameter, OutOfMemory, ObjectBusy, NotImplemented, WrongState },
         entry, withGraphics, objectOf, mint, release: handle => objects.delete(handle >>> 0),
         view, writeInt, writeUint, writeFloat, readFloats, readInts,
         deviceMatrix, antialiased, pixelShift, targetBounds, clipTest, shaderOf, approximate,

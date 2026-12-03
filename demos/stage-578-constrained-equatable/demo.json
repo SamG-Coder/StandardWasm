@@ -1,0 +1,1 @@
+{"runner":"demos/stage-578-constrained-equatable/verify.mjs","index":{"expected":"Call IEquatable<T>.Equals through `constrained. T` on an argument address (CoreLib GenericEqualityComparer<T>.Equals) for string, int, char, struct, class and virtual-Equals arguments, matching the x86 CLR in Edge"}}

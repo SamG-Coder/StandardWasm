@@ -39,6 +39,15 @@ export function createDisplayContexts(windows, windowClassStyle, capabilities, g
             contexts.set(handle, hwnd);
             return handle;
         },
+        // Stage 521: a DC over a child window's non-client area (window coordinates), released with
+        // releaseDC. 0 without the GDI host.
+        getWindowDC(hwnd) {
+            hwnd >>>= 0;
+            if (!gdi || !windows.hasWindow(hwnd)) return 0;
+            const handle = gdi.acquireWindowDC(surfaces.childFrameDC(hwnd)) >>> 0;
+            contexts.set(handle, hwnd);
+            return handle;
+        },
         releaseDC(hwnd, handle) {
             if (contexts.get(handle >>> 0) !== (hwnd >>> 0)) return 0;
             contexts.delete(handle >>> 0);
@@ -47,6 +56,22 @@ export function createDisplayContexts(windows, windowClassStyle, capabilities, g
             return 1;
         },
         windowSurface: hwnd => surfaces?.windowSurface(hwnd),
+        // Stage 520: a GDI region handle over screen-coordinate rectangles, for the region
+        // WM_NCPAINT carries, and its release once the message returns.
+        createRegion(rects) {
+            if (!gdi) throw Error("StandardWasm: WM_NCPAINT with a partial frame region needs the GDI host");
+            const entry = name => gdi.registry["gdi32!" + name];
+            const region = entry("CreateRectRgn")({}, 0, 0, 0, 0);
+            for (const rect of rects) {
+                const part = entry("CreateRectRgn")({}, ...rect);
+                entry("CombineRgn")({}, region, region, part, 2); // RGN_OR
+                entry("DeleteObject")({}, part);
+            }
+            return region;
+        },
+        deleteRegion(region) {
+            gdi.registry["gdi32!DeleteObject"]({}, region);
+        },
         getDeviceCaps(handle, selector) {
             if (!contexts.has(handle >>> 0)) return 0;
             const profile = capabilities ?? browserDisplayCapabilities();

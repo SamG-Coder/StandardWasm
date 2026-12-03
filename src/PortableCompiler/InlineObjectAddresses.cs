@@ -48,10 +48,10 @@ namespace PortableCompiler
         {
             if (!IsValueType(objects, type) || !IsInlineArray(objects, type) ||
                 AssemblyOf(objects, type) != owner || FieldTypeAt(objects, type, 0) != ObjectReference) return 0;
-            int offset = Next(records, receiver, clauses);
+            int offset = RecordWalk.Following(records, receiver, clauses);
             if (offset < 0) return 0;
             bool indexed = records[offset] == Constant;
-            int call = indexed ? Next(records, offset, clauses) : offset;
+            int call = indexed ? RecordWalk.Following(records, offset, clauses) : offset;
             if (call < 0 || records[call] != MethodSpecCall || records[call + 3] != 0) return 0;
             int kind = ClosedHelper(bundle, image, layout, heaps, owner, context, callerArguments,
                 records[call + 1], type, objects);
@@ -59,10 +59,10 @@ namespace PortableCompiler
             if (kind != (indexed ? ObjectElementAddress : FirstObjectElement)) return 0;
 
             int index = indexed ? records[offset + 1] : 0;
-            int value = Next(records, call, clauses);
+            int value = RecordWalk.Following(records, call, clauses);
             if ((uint)index >= (uint)FieldCount(objects, type) || value < 0 ||
                 records[value] != Load && records[value] != NullLiteral) return -2;
-            int store = Next(records, value, clauses);
+            int store = RecordWalk.Following(records, value, clauses);
             if (store < 0) return -2;
             if (records[store] == StoreObject)
             {
@@ -82,12 +82,6 @@ namespace PortableCompiler
             records[store + 1] = index;
             records[store + 3] = FieldAccess.Encode(type, ObjectReference);
             return 1;
-        }
-
-        private static int Next(int[] records, int slot, int[] clauses)
-        {
-            int next = records[slot + 2];
-            return next < records.Length / Width && !ValueOperands.Entry(records, next, clauses) ? next * Width : -1;
         }
 
         private static int ClosedHelper(BundleImages bundle, byte[] image, int[] layout, int[] heaps,

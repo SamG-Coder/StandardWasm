@@ -82,7 +82,7 @@ namespace PortableCompiler
                 if (element == 0) continue;
                 // Walk back over the index expression to the Unsafe.As call.
                 int cast = -1, depth = 0;
-                for (int at = Previous(records, clauses, add); at >= 0; at = Previous(records, clauses, at))
+                for (int at = RecordWalk.OnlyFallthroughPredecessor(records, clauses, add); at >= 0; at = RecordWalk.OnlyFallthroughPredecessor(records, clauses, at))
                 {
                     if (depth == 1 && records[at] == MethodSpecCall) { cast = at; break; }
                     int effect = Effect(records[at]);
@@ -94,7 +94,7 @@ namespace PortableCompiler
                 int inline = UnsafeMember(image, layout, heaps, counts, owner, objects, records[cast + 1], "As", 2, 0);
                 if (inline == 0 ||
                     UnsafeMember(image, layout, heaps, counts, owner, objects, records[cast + 1], "As", 2, 1) != element) continue;
-                int address = Previous(records, clauses, cast), receiver = address < 0 ? -1 : Previous(records, clauses, address);
+                int address = RecordWalk.OnlyFallthroughPredecessor(records, clauses, cast), receiver = address < 0 ? -1 : RecordWalk.OnlyFallthroughPredecessor(records, clauses, address);
                 if (receiver < 0 || records[address] != FieldAddress || records[address + 3] != 0 ||
                     records[receiver] != Load || records[receiver + 1] != 0 || parameters == 0) continue;
                 int store = records[add + 2] * Width;
@@ -135,19 +135,6 @@ namespace PortableCompiler
             for (int at = 0; at < records.Length; at += Width)
                 if ((records[at] == Store || records[at] == FrameAddress) && records[at + 1] == 0) return true;
             return false;
-        }
-
-        private static int Previous(int[] records, int[] clauses, int slot)
-        {
-            if (ValueOperands.Entry(records, slot / Width, clauses)) return -1;
-            int found = -1;
-            for (int at = 0; at < records.Length; at += Width)
-                if (records[at] != 0 && records[at] != Branch && records[at] != Return && records[at + 2] * Width == slot)
-                {
-                    if (found >= 0) return -1;
-                    found = at;
-                }
-            return found;
         }
 
         // For `!!1& Unsafe.As<A, E>(!!0&)` (arity 2) or `!!0& Unsafe.Add<E>(!!0&, int32)` (arity 1):

@@ -17,24 +17,23 @@ namespace PortableCompiler
         // Decision 0105 (G5 amendment, #329): CoreLib's own calls bind Array.Copy by MethodDef (Call, flags 0), and an array
         // held in a local is proved from every store to that local. `parameters` is the number of
         // argument slots, which come from the caller and are never proved.
-        internal static void Lower(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses,
-            int parameters = int.MaxValue)
+        // CoreLibCallLowering rule: `Array.Copy` between proven primitive arrays, at the call slot.
+        internal static void Visit(CoreLibCallScan scan, int call)
         {
-            for (int call = 0; call < records.Length; call += Width)
-            {
-                bool member = records[call] == MemberCall && records[call + 3] == 0x28;
-                if (!member && (records[call] != Call || records[call + 3] != 0)) continue;
-                int arity = ArrayCopyMetadata.Arity(image, layout, heaps, records[call + 1], member);
-                if (arity == 0) continue;
-                var producers = new int[arity];
-                if (!Producers(image, layout, heaps, records, clauses, call, producers)) continue;
-                int source = Element(image, layout, heaps, records, clauses, parameters, producers[0]);
-                int destination = Element(image, layout, heaps, records, clauses, parameters, producers[arity == 3 ? 1 : 2]);
-                if (source == 0 || source != destination) continue;
-                records[call] = ArrayCopy;
-                records[call + 1] = arity;
-                records[call + 3] = (arity == 5 && ArrayCopyMetadata.ChecksIndicesBeforeRanges(bundle) ? 1 : 0) | Exact;
-            }
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, clauses = scan.Clauses;
+            bool member = records[call] == MemberCall && records[call + 3] == 0x28;
+            if (!member && (records[call] != Call || records[call + 3] != 0)) return;
+            int arity = ArrayCopyMetadata.Arity(image, layout, heaps, records[call + 1], member);
+            if (arity == 0) return;
+            var producers = new int[arity];
+            if (!Producers(image, layout, heaps, records, clauses, call, producers)) return;
+            int source = Element(image, layout, heaps, records, clauses, scan.Parameters, producers[0]);
+            int destination = Element(image, layout, heaps, records, clauses, scan.Parameters, producers[arity == 3 ? 1 : 2]);
+            if (source == 0 || source != destination) return;
+            records[call] = ArrayCopy;
+            records[call + 1] = arity;
+            records[call + 3] = (arity == 5 && ArrayCopyMetadata.ChecksIndicesBeforeRanges(scan.UnsafeContext.Bundle) ? 1 : 0) | Exact;
         }
 
         // The record that produced each argument of `call`, found by simulating the straight-line
@@ -45,7 +44,7 @@ namespace PortableCompiler
             int start = call;
             for (int step = 0; step < 32; step++)
             {
-                start = Previous(records, clauses, start);
+                start = RecordWalk.OnlyFallthroughPredecessor(records, clauses, start);
                 if (start < 0) return false;
                 int result = Simulate(image, layout, heaps, records, start, call, producers);
                 if (result == producers.Length) return true;
@@ -100,18 +99,6 @@ namespace PortableCompiler
         }
 
         // The unique straight-line predecessor of `slot` that is not a branch target, or -1.
-        private static int Previous(int[] records, int[] clauses, int slot)
-        {
-            if (ValueOperands.Entry(records, slot / Width, clauses)) return -1;
-            int found = -1;
-            for (int at = 0; at < records.Length; at += Width)
-                if (records[at] != 0 && records[at] != Branch && records[at] != Return && records[at + 2] * Width == slot)
-                {
-                    if (found >= 0) return -1;
-                    found = at;
-                }
-            return found;
-        }
 
         // The packed primitive element (bool, char, sbyte, byte, short, ushort) of the SZARRAY a
         // producer pushes, or 0 when it is unknown or not packed. A local's element is proved when
@@ -130,7 +117,7 @@ namespace PortableCompiler
                 if (records[slot] == FrameAddress) return 0;
                 // The value the store consumes: its direct producer, or the array an initializer
                 // chain (`dup; index; value; stelem`) leaves.
-                int previous = Previous(records, clauses, slot);
+                int previous = RecordWalk.OnlyFallthroughPredecessor(records, clauses, slot);
                 int proved = previous < 0 || records[previous] == Load ? 0 : Element(image, layout, heaps, records, clauses, previous);
                 var stored = new int[1];
                 if (proved == 0 && Producers(image, layout, heaps, records, clauses, slot, stored) && records[stored[0]] != Load)
@@ -148,9 +135,9 @@ namespace PortableCompiler
         {
             if (records[producer] == MemberCall || records[producer] == Call)
             {
-                int token = Previous(records, clauses, producer);
-                int dup = token < 0 || records[token] != FieldToken ? -1 : Previous(records, clauses, token);
-                int created = dup < 0 || records[dup] != Dup ? -1 : Previous(records, clauses, dup);
+                int token = RecordWalk.OnlyFallthroughPredecessor(records, clauses, producer);
+                int dup = token < 0 || records[token] != FieldToken ? -1 : RecordWalk.OnlyFallthroughPredecessor(records, clauses, token);
+                int created = dup < 0 || records[dup] != Dup ? -1 : RecordWalk.OnlyFallthroughPredecessor(records, clauses, dup);
                 if (created < 0 || records[created] != NewArray || !IsInitializeArray(image, layout, heaps, records, producer))
                     return 0;
                 producer = created;

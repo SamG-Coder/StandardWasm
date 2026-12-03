@@ -1,4 +1,6 @@
 import { createCanvasBackend } from "./gdi-backend-canvas.mjs";
+import { intersectRegions, offsetRegion, subtractRegions } from "./gdi-region.mjs";
+import { createWindowClipping } from "./window-clipping.mjs";
 
 // Lane C's half of the decision 0116 window-DC handoff (#329). Lane D's gdi-host owns every HDC;
 // lane C resolves an HWND (and, for BeginPaint, its update region) into the three values
@@ -9,11 +11,11 @@ import { createCanvasBackend } from "./gdi-backend-canvas.mjs";
 //   origin   the window's client top-left within that surface
 //   visible  the drawable region in DC (client) coordinates: empty for a window that is not
 //            visible, as Windows reports NULLREGION for a hidden window's DC (Stage 420 oracle);
-//            otherwise the client area, or the update region for BeginPaint.
-// Clipping visible children (WS_CLIPCHILDREN) and siblings needs z-order and is a host
-// diagnostic until it is modeled.
+//            otherwise the client area as window-clipping.mjs clips it (ancestors, WS_CLIPSIBLINGS,
+//            WS_CLIPCHILDREN, CS_PARENTDC; Stage 520), intersected with the update region for
+//            BeginPaint.
 
-const childStyle = 0x40000000, clipChildrenStyle = 0x02000000;
+const childStyle = 0x40000000;
 
 const shared = new WeakMap();
 
@@ -28,6 +30,7 @@ export function sharedWindowSurfaces(windows) {
 
 export function createWindowSurfaces(windows, backend = createCanvasBackend()) {
     const surfaces = new Map();
+    const clipping = createWindowClipping(windows);
     let screen;
 
     const style = hwnd => windows.getWindowLong(hwnd, -16, () => {});
@@ -71,18 +74,12 @@ export function createWindowSurfaces(windows, backend = createCanvasBackend()) {
                 return { surface: surfaceOf(top, 1, 1), origin: [0, 0], visible: [] };
             }
             const [outerLeft, outerTop, outerRight, outerBottom] = topGeometry.outer;
-            const [left, topEdge, right, bottom] = geometry.client;
+            const [left, topEdge] = geometry.client;
             const surface = surfaceOf(top, outerRight - outerLeft, outerBottom - outerTop);
             const origin = [left - outerLeft, topEdge - outerTop];
             if (!shown) return { surface, origin, visible: [] };
-            if ((style(hwnd) & clipChildrenStyle) !== 0 &&
-                windows.childWindows(hwnd).some(child => windows.isWindowVisible(child)))
-                throw Error("StandardWasm: WS_CLIPCHILDREN with visible children needs z-order clipping in this host");
-            const width = Math.max(0, right - left), height = Math.max(0, bottom - topEdge);
-            const client = [0, 0, width, height];
-            const visible = (clip ?? [client]).map(([x0, y0, x1, y1]) =>
-                [Math.max(0, x0), Math.max(0, y0), Math.min(width, x1), Math.min(height, y1)])
-                .filter(([x0, y0, x1, y1]) => x0 < x1 && y0 < y1);
+            let visible = offsetRegion(clipping.clientRegion(hwnd), -left, -topEdge);
+            if (clip) visible = intersectRegions(visible, clip);
             return { surface, origin, visible };
         },
         // Stage 443: a DC over a top-level window's non-client area (the window rectangle minus the
@@ -99,6 +96,23 @@ export function createWindowSurfaces(windows, backend = createCanvasBackend()) {
             const visible = [[0, 0, width, ct], [0, ct, cl, cb], [cr, ct, width, cb], [0, cb, width, height]]
                 .filter(([x0, y0, x1, y1]) => x0 < x1 && y0 < y1);
             return { surface, origin: [0, 0], visible };
+        },
+        // Stage 521: a DC over a child window's non-client area (its window rectangle less its client
+        // area, clipped as window-clipping.mjs clips the window) in window coordinates, for WM_NCPAINT
+        // (EDIT's themed border). Empty for a window that is not visible.
+        childFrameDC(hwnd) {
+            hwnd >>>= 0;
+            if ((style(hwnd) & childStyle) === 0) throw Error("StandardWasm: childFrameDC is for child windows");
+            const top = topLevel(hwnd);
+            const topGeometry = windows.getWindowGeometry(top), geometry = windows.getWindowGeometry(hwnd);
+            if (!topGeometry || !geometry) throw Error("StandardWasm: a window DC for a window without geometry is not implemented");
+            const [outerLeft, outerTop, outerRight, outerBottom] = topGeometry.outer;
+            const surface = surfaceOf(top, outerRight - outerLeft, outerBottom - outerTop);
+            const [left, topEdge] = geometry.outer;
+            const origin = [left - outerLeft, topEdge - outerTop];
+            if (!windows.isWindowVisible(hwnd)) return { surface, origin, visible: [] };
+            const frame = subtractRegions(clipping.windowRegion(hwnd), [geometry.client]);
+            return { surface, origin, visible: offsetRegion(frame, -left, -topEdge) };
         },
         // The backing surface of a top-level window, for lane D's presenter.
         windowSurface(hwnd) {

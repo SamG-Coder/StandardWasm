@@ -21,17 +21,17 @@ namespace PortableCompiler
             if (!MatchesLocal(bundle, image, layout, heaps, owner, localBlob, objects, type)) return;
 
             int pin = Next(records, 0), load = Next(records, pin), convert = Next(records, load);
-            if (!At(records, 0, Load, 0) || !At(records, pin, Store, parameters) ||
-                !At(records, load, Load, parameters) || !At(records, convert, ConvertInteger, 0xe0)) return;
+            if (!RecordWalk.At(records, 0, Load, 0) || !RecordWalk.At(records, pin, Store, parameters) ||
+                !RecordWalk.At(records, load, Load, parameters) || !RecordWalk.At(records, convert, ConvertInteger, 0xe0)) return;
             int call = Next(records, convert);
             for (int argument = 1; argument < parameters; argument++)
             {
-                if (!At(records, call, Load, argument)) return;
+                if (!RecordWalk.At(records, call, Load, argument)) return;
                 call = Next(records, call);
             }
-            if (!At(records, call, Call, -1) || records[call + 3] != 0) return;
+            if (!RecordWalk.At(records, call, Call, -1) || records[call + 3] != 0) return;
             int after = Next(records, call);
-            if (!At(records, after, Return, -1) || Next(records, after) != records.Length) return;
+            if (!RecordWalk.At(records, after, Return, -1) || Next(records, after) != records.Length) return;
 
             int target = records[call + 1];
             int byrefSignature = MethodDefinitions.ReadColumn(image, layout, method, 4);
@@ -139,16 +139,16 @@ namespace PortableCompiler
         {
             if (parameters != 4 && parameters != 5) return false;
             int[] body = DecodeLeaf(image, layout, method, parameters);
-            if (body == null || !At(body, 0, Constant, 0)) return false;
+            if (body == null || !RecordWalk.At(body, 0, Constant, 0)) return false;
             int at = Next(body, 0);
             if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetSystem)) return false;
             at = Next(body, at);
             for (int argument = 0; argument < parameters; argument++)
             {
-                if (!At(body, at, Load, argument)) return false;
+                if (!RecordWalk.At(body, at, Load, argument)) return false;
                 at = Next(body, at);
             }
-            if (!At(body, at, Call, -1) || body[at + 3] != 0) return false;
+            if (!RecordWalk.At(body, at, Call, -1) || body[at + 3] != 0) return false;
             int leaf = body[at + 1];
             if (leaf < 1 || leaf > methods ||
                 ObjectLayouts.Owner(image, heaps, layout, leaf, false) != ObjectLayouts.Owner(image, heaps, layout, method, false) ||
@@ -166,7 +166,7 @@ namespace PortableCompiler
             at = Next(body, at);
             if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetPInvoke)) return false;
             at = Next(body, at);
-            return At(body, at, Return, -1) && Next(body, at) == body.Length;
+            return RecordWalk.At(body, at, Return, -1) && Next(body, at) == body.Length;
         }
 
         private static bool RectAbi(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int row,
@@ -216,7 +216,7 @@ namespace PortableCompiler
         }
 
         private static bool ErrorCall(byte[] image, int[] layout, int[] heaps, int[] body, int at, int member) =>
-            At(body, at, MemberCall, -1) && body[at + 3] == 0x28 &&
+            RecordWalk.At(body, at, MemberCall, -1) && body[at + 3] == 0x28 &&
             MarshalErrorMetadata.Identify(image, heaps, layout, body[at + 1]) == member;
 
         private static int[] DecodeLeaf(byte[] image, int[] layout, int row, int parameters)
@@ -231,8 +231,5 @@ namespace PortableCompiler
 
         private static int Next(int[] records, int at) =>
             at >= 0 && at < records.Length && records[at + 2] * Width > at ? records[at + 2] * Width : -1;
-
-        private static bool At(int[] records, int at, int kind, int operand) =>
-            at >= 0 && at < records.Length && records[at] == kind && (operand < 0 || records[at + 1] == operand);
     }
 }
