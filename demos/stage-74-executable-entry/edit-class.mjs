@@ -11,8 +11,7 @@ import fontMargins from "./edit-font-margins.json" with { type: "json" };
 // - Creation with text sends the parent EN_UPDATE then EN_CHANGE (without text, nothing), then (as BUTTON
 //   does) WM_NOTIFYFORMAT and WM_QUERYUISTATE. ES_PASSWORD starts with the password character U+25CF.
 // - Every text change (WM_SETTEXT, EM_REPLACESEL, EM_UNDO, typing, deletion) sends EN_UPDATE, then, for
-//   a visible edit, redraws at once through its own DC (WM_CTLCOLOREDIT; not implemented yet, see
-//   redraw), then EN_CHANGE. An insertion
+//   a visible edit, redraws at once through its own DC (WM_CTLCOLOREDIT), then EN_CHANGE. An insertion
 //   past the limit (30000 by default; EM_SETLIMITTEXT 0 means 0x7FFFFFFE) sends EN_MAXTEXT instead.
 // - WM_SETTEXT selects nothing at 0, clears the modified flag and the undo buffer. EM_REPLACESEL leaves
 //   the caret after the new text; with wParam TRUE it can be undone. EM_UNDO restores the replaced text,
@@ -27,7 +26,7 @@ import fontMargins from "./edit-font-margins.json" with { type: "json" };
 //   EM_SETMARGINS sets either margin, EC_USEFONTINFO (0xFFFF) meaning the font's. EM_POSFROMCHAR reports
 //   the character's x and y 0, and -1 at or past the end; EM_CHARFROMPOS the nearest character
 //   boundary, and -1 outside the client area.
-// - WM_SETFOCUS redraws (WM_CTLCOLOREDIT), creates and shows the caret at the caret's character, and
+// - WM_SETFOCUS redraws through a buffer (WM_CTLCOLOREDIT), creates and shows the caret at the caret's character, and
 //   sends EN_SETFOCUS; WM_KILLFOCUS sends EN_KILLFOCUS and destroys the caret. Both answer 1.
 // - Painting fills the client area with the parent's WM_CTLCOLOREDIT brush, or WM_CTLCOLORSTATIC's for a
 //   read-only or disabled edit, then draws the text with the DC's colours (COLOR_GRAYTEXT when
@@ -103,15 +102,24 @@ export function createEditClass(context) {
                 call("gdi32!GetTextMetricsW", dc, frame);
                 const lineHeight = view().getInt32(frame, true);
                 // Character boundaries with the font's kerning pairs, as comctl32 (Uniscribe) places them
-                // (recorded: "Te" is a pixel tighter): DrawTextW kerns, GetTextExtentPoint32W does not.
+                // (recorded: "Te" is a pixel tighter). A pair shortens its first character's advance, so
+                // character i starts at the kerned width of the first i + 1 characters less character i's
+                // own advance; the end is the kerned width of the whole text. DrawTextW kerns;
+                // GetTextExtentPoint32W measures one character's plain advance.
                 const shown = displayed(hwnd);
-                const positions = [0];
-                for (let i = 1; i <= shown.length; i++) {
+                const kernedWidth = count => {
                     writeRect(frame + 32, [0, 0, 0, 0]);
-                    call("user32!DrawTextW", dc, writeString(frame + 64, shown.slice(0, i)), i, frame + 32,
+                    call("user32!DrawTextW", dc, writeString(frame + 64, shown.slice(0, count)), count, frame + 32,
                         DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
-                    positions.push(view().getInt32(frame + 40, true));
-                }
+                    return view().getInt32(frame + 40, true);
+                };
+                const advance = index => {
+                    call("gdi32!GetTextExtentPoint32W", dc, writeString(frame + 64, shown[index]), 1, frame + 48);
+                    return view().getInt32(frame + 48, true);
+                };
+                const positions = [0];
+                for (let i = 1; i < shown.length; i++) positions.push(kernedWidth(i + 1) - advance(i));
+                if (shown.length) positions.push(kernedWidth(shown.length));
                 return { lineHeight, positions };
             } finally {
                 call("gdi32!DeleteDC", dc);
@@ -193,18 +201,23 @@ export function createEditClass(context) {
         notify(hwnd, EN_CHANGE);
     }
 
-    // Draws the client area at once through the edit's own DC, as the edit does after a change and on
-    // WM_SETFOCUS. For a hidden edit that only asks the parent for its colours (recorded). A shown edit's
-    // immediate redraw is a named error: Windows leaves every pixel of it opaque (alpha 0xFF), with ClearType
-    // edge levels (230, 247) that neither WM_PAINT's text nor GDI text on the window produce (alpha 0 there),
-    // and the host does not model that path yet (Stage 521).
-    function redraw(hwnd) {
-        if (windows.isWindowVisible(hwnd))
-            throw failEdit("the immediate redraw of a shown edit (after a change or on WM_SETFOCUS) is not implemented yet");
+    // Draws the client area at once through the edit's own DC. Recorded (Stage 521, a shown TextBox):
+    //   * after a change, straight onto the window: its text blends as on a window surface and keeps the
+    //     opaque default fill's alpha (decision 0209);
+    //   * on WM_SETFOCUS, through a buffer, as WM_PAINT is: its text blends as on a memory DC, and every
+    //     pixel it leaves has alpha 0, the default background included, so that background is the
+    //     brush's plain fill rather than the opaque theme fill. Only the line's rectangle (the format
+    //     rectangle's width, the line's height) is copied; the client's edges keep what they had.
+    // For a hidden edit the DC shows nothing and only the parent's colours are asked for.
+    function redraw(hwnd, buffered = false) {
         const contexts = context.windowDC();
         const hdc = contexts.getDC(hwnd);
         try {
-            draw(hwnd, hdc);
+            if (buffered) {
+                const { format, top, lineHeight } = stateOf(hwnd).font ? layout(hwnd) : { format: [0, 0, 0, 0], top: 0, lineHeight: 0 };
+                context.drawBuffered(hwnd, hdc, buffer => draw(hwnd, buffer, { themedFill: false }), [format[0], top, format[2], top + lineHeight]);
+            }
+            else draw(hwnd, hdc);
         } finally {
             contexts.releaseDC(hwnd, hdc);
         }
@@ -274,7 +287,7 @@ export function createEditClass(context) {
     }
 
     // ------------------------------------------------------------------ painting
-    function draw(hwnd, hdc) {
+    function draw(hwnd, hdc, { themedFill: themed = true } = {}) {
         const state = stateOf(hwnd), parent = parentOf(hwnd);
         const enabled = windows.isWindowEnabled(hwnd);
         const readOnly = (style(hwnd) & ES_READONLY) !== 0;
@@ -282,7 +295,7 @@ export function createEditClass(context) {
         withFrame(frame => {
             const colorMessage = readOnly || !enabled ? WM_CTLCOLORSTATIC : WM_CTLCOLOREDIT;
             const brush = parent ? send(parent, colorMessage, hdc, hwnd) : 0;
-            if (colorMessage === WM_CTLCOLOREDIT && brush !== 0 && brush === call("user32!GetSysColorBrush", COLOR_WINDOW))
+            if (themed && colorMessage === WM_CTLCOLOREDIT && brush !== 0 && brush === call("user32!GetSysColorBrush", COLOR_WINDOW))
                 themedFill(hwnd, hdc, width, height, frame);
             else if (brush) call("user32!FillRect", hdc, writeRect(frame, [0, 0, width, height]), brush);
             const shown = displayed(hwnd);
@@ -449,7 +462,7 @@ export function createEditClass(context) {
             case WM_SETFOCUS: {
                 const state = stateOf(hwnd);
                 state.focused = true;
-                redraw(hwnd);
+                redraw(hwnd, true);
                 const { lineHeight } = measure(hwnd);
                 call("user32!CreateCaret", hwnd, 0, 1, lineHeight);
                 moveCaret(hwnd);
