@@ -71,9 +71,11 @@ namespace PortableCompiler
             }
             else
             {
-                name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
+                // Owner validates the row first: a malformed MethodDef token (Verify's LinkCases "unresolved method
+                // token", 0x06ffffff) must stay the caller's -1, not index past the table here.
                 int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
                 if (owner < 1) return 0;
+                name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
                 parent = owner << 2;
                 signature = MethodDefinitions.ReadColumn(image, layout, row, 4);
             }
