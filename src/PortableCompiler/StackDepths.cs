@@ -145,7 +145,12 @@ namespace PortableCompiler
                 {
                     int arity = records[slot + 3];
                     int operation = records[slot + Width + 2];
-                    if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
+                    if (operation == RuntimeTypeAssignableFrom && depth >= 2 &&
+                        (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 2]) ||
+                            MethodCompiler.TypeClassDescriptor(objects, stack[depth - 2], operation)) &&
+                        RelationArgument(objects, stack[depth - 1], operation))
+                        next = Push(stack, allocated, depth - 2, I32);
+                    else if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
                         operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
                         operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
@@ -335,6 +340,12 @@ namespace PortableCompiler
         // only to a straight-line consumer, so this valid IL is unsupported, not malformed.
         private static bool ConstructorReceiver(int argument, int parameter) =>
             argument == ConstructorAddress && IsValueLocation(parameter);
+
+        // Decision 0188: the argument of a descriptor IsAssignableFrom is null, a descriptor or a Type-class value. A real
+        // Type subclass instance in that position has no table entry and reaches the helper's unestablished trap.
+        internal static bool RelationArgument(int[] objects, int argument, int operation) =>
+            argument == NullValue || RuntimeTypeGenericKind.IsDescriptorReceiver(argument) ||
+            PeLibrary.ObjectLayouts.IsDescriptorReference(objects, argument);
 
         // #329 swarm G4: a String passed where an interface is expected, as in CoreLib's
         // GenericEqualityComparer<string>.Equals: `constrained. !T callvirt IEquatable<T>::Equals` with T = string
