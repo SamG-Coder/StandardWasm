@@ -607,6 +607,10 @@ namespace PortableCompiler
                 int start = depth - operand;
                 if (start < 0 || !Match(stack, depth, I32)) return -1;
                 if (operand == 5 && (stack[start + 1] != I32 || stack[start + 3] != I32)) return -1;
+                // Buffer.BlockCopy counts bytes: only arrays of one-byte elements (the Bytes heap) have
+                // byte offsets that are element indices. Any other array stays diagnosed.
+                if ((extra & ArrayCopyMetadata.BlockCopy) != 0)
+                    return stack[start] == Bytes && stack[start + 2] == Bytes ? start : -2;
                 int vector = ArrayCopyWasm.Vector(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)],
                     (extra & ArrayCopyElements.Exact) != 0);
                 return vector == 0 ? -2 : start;
