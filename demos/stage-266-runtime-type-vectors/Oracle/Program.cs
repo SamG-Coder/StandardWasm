@@ -18,7 +18,8 @@ var cases = new[] { nameof(Probe.DescriptorCells), nameof(Probe.SharedIdentity),
     var rejection = name switch
     {
         nameof(Probe.MixedPath) => new { status = -1, location = new[] { 0, mixedRow, 22 } },
-        nameof(Probe.AddressedLocal) => new { status = -1, location = new[] { 0, row, 19 } },
+        // Valid IL: unsupported (-2) since #401's array-argument fix (Stage 556), not malformed.
+        nameof(Probe.AddressedLocal) => new { status = -2, location = new[] { 0, row, 19 } },
         _ => null
     };
     return new { name, row, expected = (int)method.Invoke(null, null)!, rejection };

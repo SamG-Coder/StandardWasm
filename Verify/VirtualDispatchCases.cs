@@ -23,21 +23,30 @@ internal static class VirtualDispatchCases
         if (Kernels.RejectOpen(new Inherited()) != 20 || Kernels.RejectOpen(new Root()) != 10)
             throw new InvalidOperationException("The CLR did not dispatch the open receiver.");
 
+        // #443 (issue 426) dispatches an open receiver over the bundle's allocated overrides, so this
+        // former -2 compiles; Stage 490 compares real receivers. Here a null receiver throws as on the CLR.
         MethodInfo open = typeof(Kernels).GetMethod(nameof(Kernels.RejectOpen))!;
-        byte[] rejected = Manifest(open);
-        int call = IlOffsets.Find(open.GetMethodBody()!.GetILAsByteArray()!, OpCodes.Callvirt);
-        int[] diagnostic = [0, Row(open), call];
-        Array.Fill(output, (byte)0xa5);
-        int status = CompilerExports.CompileBundleDetailed(bundle, rejected, output, location);
-        if (call < 0 || status != -2 || !location.SequenceEqual(diagnostic) || output.Any(value => value != 0xa5))
-            throw new InvalidOperationException($"Open receiver returned {status} at [{string.Join(", ", location)}].");
-        cases.Add(new
+        byte[] openEntries = Manifest(open);
+        int openLength = CompilerExports.CompileBundleDetailed(bundle, openEntries, output, location);
+        if (openLength < 1)
+            throw new InvalidOperationException($"Open receiver returned {openLength} at [{string.Join(", ", location)}].");
+        try
         {
-            module = "BootstrapLibrary", method = "CompileBundle", fixture = "exact virtual open receiver",
-            inputs = new[] { Encode(bundle), Encode(rejected) },
-            generated = new { capacity, bundle = true, arguments = Array.Empty<int>(), reject = true, diagnostic },
-            expected = status
-        });
+            Kernels.RejectOpen(null!);
+            throw new InvalidOperationException("The CLR did not check the open receiver.");
+        }
+        catch (NullReferenceException error)
+        {
+            string exception = error.GetType().FullName!;
+            cases.Add(new
+            {
+                module = "BootstrapLibrary", method = "CompileBundle", fixture = "exact virtual open receiver null",
+                inputs = new[] { Encode(bundle), Encode(openEntries) },
+                generated = new { capacity, bundle = true, arguments = new object[] { null },
+                    hex = Convert.ToHexString(output.AsSpan(0, openLength)).ToLowerInvariant(), exceptionType = exception },
+                expected = (int?)null, exception
+            });
+        }
 
         void Check(string name, Func<int, int> oracle)
         {

@@ -14,10 +14,12 @@ if (args.Length < 4)
 string appPath = Path.GetFullPath(args[0]), desktop = args[1], shared = args[2], output = args[3];
 int limit = int.MaxValue, parallel = Math.Max(1, Environment.ProcessorCount / 2);
 bool compile = true;
-string? reuse = null;
+string? reuse = null, trapEntry = null;
 for (int i = 4; i < args.Length; i++)
 {
     if (args[i] == "--reuse") { reuse = args[++i]; continue; }
+    // Decision 0180: compile Program.Main once in trapping mode, write the module and its trap summary, and stop.
+    if (args[i] == "--trap-entry") { trapEntry = args[++i]; continue; }
     if (args[i] == "--limit") limit = int.Parse(args[++i]);
     else if (args[i] == "--parallel") parallel = int.Parse(args[++i]);
     else if (args[i] == "--no-compile") compile = false;
@@ -139,7 +141,7 @@ if (reuse is not null)
     }
     Console.WriteLine($"Reused {results.Count} verdicts from {reuse}.");
 }
-else if (compile)
+else if (compile && trapEntry == null) // a trap build judges only the entry
 {
     int done = 0;
     var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -253,6 +255,29 @@ string Describe(LoadedAssembly assembly, EntityHandle handle)
 }
 
 evidence = new MethodLevelEvidence(set, results, tags);
+
+if (trapEntry != null)
+{
+    TrapBuild trapped = verdicts.CompileTrapping(entry);
+    Directory.CreateDirectory(trapEntry);
+    if (trapped.Module != null) File.WriteAllBytes(Path.Combine(trapEntry, "WinFormsReference.wasm"), trapped.Module);
+    var trapReport = new
+    {
+        entry = set.Display(entry),
+        status = trapped.Status,
+        stop = trapped.Status > 0 ? null : new { site = Location(trapped.Stop), category = trapped.Stop.Site is { } ts ? ClassifySite(ts, trapped.Stop.Offset, entry).Category : null,
+            detail = trapped.Stop.Site is { } td ? ClassifySite(td, trapped.Stop.Offset, entry).Detail : null },
+        milliseconds = trapped.Milliseconds,
+        traps = trapped.Traps.Select(t => new { method = set.Display(t.Method), site = t.Site is { } site ? set.Display(site) : null, offset = t.Offset,
+            category = t.Site is { } cs ? ClassifySite(cs, t.Offset, t.Method).Category : null,
+            detail = t.Site is { } cd ? ClassifySite(cd, t.Offset, t.Method).Detail : null, message = t.Message })
+    };
+    File.WriteAllText(Path.Combine(trapEntry, "traps.json"), JsonSerializer.Serialize(trapReport, new JsonSerializerOptions { WriteIndented = true }));
+    Console.WriteLine($"Trapping build: status {trapped.Status}, {trapped.Traps.Count} trapped methods ({trapped.Milliseconds:F0} ms)" +
+        (trapped.Status > 0 ? "" : $"; stops at {Location(trapped.Stop)}"));
+    foreach (var t in trapReport.traps) Console.WriteLine($"  trap {t.method}: {t.category} {t.detail}");
+    return 0;
+}
 
 // --- Aggregate ------------------------------------------------------------
 string Id(MethodId m) => $"{set.All[m.Assembly].Name}#{m.Row}";

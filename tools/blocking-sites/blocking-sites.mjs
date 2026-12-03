@@ -44,6 +44,32 @@ export function owner(status, category, detail) {
     return "A";
 }
 const owners = ["A", "B", "C", "C2", "G", "?"];
+
+// The swarm group (G1-G11, #329 comment 7364524594) a site or method-level cause belongs to. Groups overlap,
+// so the rules run in a fixed order and the first match wins: -1 verdicts, then the unnamed method-level
+// bucket, interop, span views, then the IL-level groups. Anything else is "other".
+export function swarmGroup(status, category, detail) {
+    const text = category + " " + detail;
+    if (status === -1) return "G11";
+    if (/no distinguishing signature or local type/u.test(text)) return "G8";
+    if (/P\/Invoke|ObjectHandleOnStack|VARIANT|calli|ComWrappers|ComWeakRef|Windows\.Win32\.System\.Com|IUnknown|\.I[A-Z][A-Za-z]+::/u.test(text) ||
+        /^method-level: value type: Windows\.Win32\./u.test(category + ": " + detail)) return "G9";
+    if (/_firstChar|span view|reinterpret|writable char pin/iu.test(text)) return "G10";
+    if (/^method-level: (managed byref|pinned local|Span<T>)/u.test(category)) return "G3";
+    if (/^opcode: (ldloca|ldarga|stloc|ldloc|starg)/u.test(category)) return "G1";
+    if (/value-type instance call|field ldflda/u.test(category)) return "G2";
+    if (/virtual dispatch|interface dispatch|delegate|ldftn|ldvirtftn|constrained/iu.test(category)) return "G4";
+    if (/generic method instantiation|linked target|member of generic type|generic method definition|generic (value|reference)-type instantiation/u.test(category)) return "G5";
+    if (/static constructor|type initializer|exception filter|runtime internal call|static field/u.test(category)) return "G6";
+    if (/castclass|isinst|value-type newobj|ldtoken|explicit-layout/u.test(category)) return "G7";
+    return "other";
+}
+const swarmGroups = ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "other"];
+const swarmKey = "Groups follow #329 comment 7364524594. G1: address-taken locals and arguments. G2: value-type receiver " +
+    "calls and field ldflda. G3: method-level managed byrefs and pinned locals. G4: dispatch, ldftn, constrained. G5: generics and " +
+    "linked call targets. G6: type initializers, exception filters, runtime internal calls. G7: casts, value-type newobj, ldtoken, " +
+    "explicit layout. G8: method-level with no distinguishing feature. G9: P/Invoke, COM, ObjectHandleOnStack, native structs. G10: " +
+    "span views and char pins. G11: -1 sites. other: no group's rule matches (for example declaring reference types).";
 const ownerKey = "Owners are likely, from each site's category. A: startup compiler (type initializers, linked calls, generic " +
     "definitions, declaring types). B: spans, managed byrefs, pins, field addresses and reflection. C: dispatch (virtual, " +
     "interface, constrained, delegates). C2: interop (P/Invoke targets, COM, ObjectHandleOnStack, calli). G: -1 sites. ?: " +
@@ -58,14 +84,17 @@ function classify(methods) {
         if (!verdict || (verdict.status !== -2 && verdict.status !== -1)) continue;
         result.blocked++;
         if (verdict.status === -2) result.minusTwo++; else result.minusOne++;
-        const category = verdict.category ?? "", detail = verdict.detail ?? "";
+        // A verdict with no site (a compile that threw, recorded by the census as uncompiled) is kept as a
+        // method-level cause of its own, so it is counted and visible rather than dropped.
+        const category = verdict.category ?? (verdict.site ? "" : "no site: compile threw (counted as uncompiled)"),
+            detail = verdict.detail ?? "";
         if (/^export ABI|^no IL body/u.test(category)) { result.unjudged++; continue; }
-        const match = /^\[([^,]+), MethodDef (\d+), IL (.+)\]$/u.exec(verdict.site);
-        const il = match ? match[3] : "?";
+        const match = verdict.site ? /^\[([^,]+), MethodDef (\d+), IL (.+)\]$/u.exec(verdict.site) : null;
+        const il = match ? match[3] : verdict.site ? "?" : "-1";
         if (il === "-1") {
             const key = verdict.status + "|" + category + "|" + detail;
             const group = methodLevel.get(key) ?? { status: verdict.status, category, detail, count: 0, examples: [],
-                owner: owner(verdict.status, category, detail) };
+                owner: owner(verdict.status, category, detail), swarm: swarmGroup(verdict.status, category, detail) };
             group.count++;
             if (group.examples.length < 2) group.examples.push(method.name);
             methodLevel.set(key, group);
@@ -75,7 +104,7 @@ function classify(methods) {
         if (!site) {
             const target = match ? byId.get(match[1] + "#" + match[2]) : undefined;
             site = { method: target?.name ?? verdict.site, il, status: verdict.status, category, detail, count: 0,
-                owner: owner(verdict.status, category, detail) };
+                owner: owner(verdict.status, category, detail), swarm: swarmGroup(verdict.status, category, detail) };
             located.set(verdict.site, site);
         }
         site.count++;
@@ -97,10 +126,22 @@ const ownerTable = result => [
     }),
     `| **Total** | **${result.sites.length}** | **${sum(result.sites)}** | **${result.groups.length}** | **${sum(result.groups)}** |`,
 ];
-const siteHeader = "| # | Blocks | Owner | Status | Method | IL | Category |\n| ---: | ---: | --- | ---: | --- | --- | --- |";
-const siteRows = sites => sites.map((s, i) => `| ${i + 1} | ${s.count} | ${s.owner} | ${s.status} | ${cell(short(s.method))} | ${s.il} | ` +
+// Per swarm group: located sites and method-level causes, and the methods each blocks (each method once).
+const groupTable = result => [
+    "| Group | Located sites | Methods they block | Method-level causes | Methods they block | Methods blocked |",
+    "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ...swarmGroups.map(g => {
+        const s = result.sites.filter(x => x.swarm === g), c = result.groups.filter(x => x.swarm === g);
+        return `| ${g} | ${s.length} | ${sum(s)} | ${c.length} | ${sum(c)} | **${sum(s) + sum(c)}** |`;
+    }),
+    `| **Total** | **${result.sites.length}** | **${sum(result.sites)}** | **${result.groups.length}** | **${sum(result.groups)}** | ` +
+    `**${sum(result.sites) + sum(result.groups)}** |`,
+];
+const siteHeader = "| # | Blocks | Group | Owner | Status | Method | IL | Category |\n| ---: | ---: | --- | --- | ---: | --- | --- | --- |";
+const siteRows = sites => sites.map((s, i) => `| ${i + 1} | ${s.count} | ${s.swarm} | ${s.owner} | ${s.status} | ${cell(short(s.method))} | ${s.il} | ` +
     `${cell(s.category)}${s.detail ? ": " + cell(short(s.detail)) : ""} |`);
-const groupRows = groups => groups.map((g, i) => `| ${i + 1} | ${g.count} | ${g.owner} | ${g.status} | ${cell(g.category)}` +
+const causeHeader = "| # | Methods | Group | Owner | Status | Cause | Examples |\n| ---: | ---: | --- | --- | ---: | --- | --- |";
+const groupRows = groups => groups.map((g, i) => `| ${i + 1} | ${g.count} | ${g.swarm} | ${g.owner} | ${g.status} | ${cell(g.category)}` +
     `${g.detail ? ": " + cell(short(g.detail)) : ""} | ${cell(g.examples.map(short).join("; "))} |`);
 
 mkdirSync(options.out, { recursive: true });
@@ -114,16 +155,24 @@ const summary = [
     `- **${all.groups.length} method-level causes** block **${sum(all.groups)}**.`,
     `- **${all.unjudged} are unjudged:** the census can't compile them as a standalone export, so it has no verdict on their bodies.`,
     "",
+    "By swarm group:",
+    "",
+    ...groupTable(all),
+    "",
+    swarmKey,
+    "",
+    "By likely owning lane:",
+    "",
     ...ownerTable(all),
     "",
     ownerKey,
 ];
 writeFileSync(join(options.out, "summary.md"), summary.join("\n") + "\n");
 writeFileSync(join(options.out, "located.md"), siteHeader + "\n" + siteRows(all.sites).join("\n") + "\n");
-writeFileSync(join(options.out, "method-level.md"), "| # | Methods | Owner | Status | Cause | Examples |\n| ---: | ---: | --- | ---: | --- | --- |\n" +
-    groupRows(all.groups).join("\n") + "\n");
-writeFileSync(join(options.out, "located.tsv"), "rank\tblocks\towner\tstatus\tmethod\til\tcategory\tdetail\n" +
-    all.sites.map((s, i) => [i + 1, s.count, s.owner, s.status, s.method, s.il, s.category, s.detail].join("\t")).join("\n") + "\n");
+writeFileSync(join(options.out, "method-level.md"), causeHeader + "\n" + groupRows(all.groups).join("\n") + "\n");
+// The group column is appended last, so readers that index the earlier columns keep working.
+writeFileSync(join(options.out, "located.tsv"), "rank\tblocks\towner\tstatus\tmethod\til\tcategory\tdetail\tgroup\n" +
+    all.sites.map((s, i) => [i + 1, s.count, s.owner, s.status, s.method, s.il, s.category, s.detail, s.swarm].join("\t")).join("\n") + "\n");
 console.log(summary.join("\n"));
 
 if (options.trace.length) {
@@ -150,6 +199,8 @@ if (options.trace.length) {
         "These are a lower bound on what the app runs: one reach path per method (the first the census found), P/Invoke paths only " +
         "(QCalls bind inside the runtime and aren't traced), and no managed-only work between native calls.",
         "",
+        ...groupTable(path),
+        "",
         ...ownerTable(path),
         "",
         "Located sites on executed paths, by methods blocked:",
@@ -159,7 +210,7 @@ if (options.trace.length) {
         "",
         "Method-level causes on executed paths:",
         "",
-        "| # | Methods | Owner | Status | Cause | Examples |\n| ---: | ---: | --- | ---: | --- | --- |",
+        causeHeader,
         ...groupRows(path.groups),
     ];
     writeFileSync(join(options.out, "executed.md"), report.join("\n") + "\n");
