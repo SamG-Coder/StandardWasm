@@ -1,0 +1,1 @@
+{"runner":"demos/stage-626-constructor-field-references/verify.mjs","index":{"expected":"A readonly struct constructor taking a ref to its own field, as CoreLib's ProbabilisticMap does, is a located -2 that traps instead of ending the build as malformed; direct field writes match the x86 CLR"}}
