@@ -2995,7 +2995,10 @@ namespace PortableCompiler
                         }
                     }
                     int singleSpan = type == ObjectReference ? ObjectSpan :
-                        type == Character && local >= parameterCount ? CharacterSpan : 0;
+                        // Swarm G1 (#329): a char parameter too (String.Split(char separator, ...) builds
+                        // `new ReadOnlySpan<char>(ref separator)`). Its cell starts as the argument, and every
+                        // later ldarg/starg uses the cell, so the view and the parameter stay one location.
+                        type == Character ? CharacterSpan : 0;
                     if (singleSpan != 0 && next < records.Length &&
                         records[next] == BranchIl.MemberCall && records[next + 3] == 0x73 &&
                         !ValueOperands.Entry(records, next / BranchIl.Width, clauses) &&
