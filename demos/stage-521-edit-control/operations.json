@@ -1,0 +1,2878 @@
+{
+ "operations": [
+  {
+   "call": "Init",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Form",
+   "args": [
+    -2046820352,
+    0,
+    40,
+    40,
+    240,
+    120
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    3,
+    1,
+    1409351808,
+    512,
+    301,
+    10,
+    10,
+    120,
+    23,
+    4
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Long",
+   "args": [
+    2,
+    -16
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    2,
+    -20
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    2,
+    -26
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    2,
+    -18
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    2,
+    -12
+   ]
+  },
+  {
+   "call": "ClassLong",
+   "args": [
+    2,
+    -10
+   ]
+  },
+  {
+   "call": "Subclass",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    2,
+    12
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    14,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    212,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    213,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    135,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    186,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    193,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    210,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    206,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    214,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    214,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    214,
+    2,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    214,
+    3,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    214,
+    4,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    214,
+    5,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    214,
+    6,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    215,
+    0,
+    327680
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    215,
+    0,
+    327681
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    215,
+    0,
+    327683
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    215,
+    0,
+    327688
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    215,
+    0,
+    327700
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    215,
+    0,
+    327710
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    215,
+    0,
+    327740
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    215,
+    0,
+    327880
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    177,
+    1,
+    3
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "SendText",
+   "args": [
+    2,
+    194,
+    1,
+    5
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    199,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "SendText",
+   "args": [
+    2,
+    12,
+    0,
+    6
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    185,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    177,
+    -1,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    177,
+    0,
+    -1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    177,
+    3,
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    177,
+    2,
+    2
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    258,
+    90,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    258,
+    8,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    256,
+    37,
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    257,
+    37,
+    -1073741823
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    256,
+    36,
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    256,
+    35,
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    256,
+    36,
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    256,
+    46,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    258,
+    65,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    197,
+    5,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    213,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    256,
+    35,
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    258,
+    97,
+    1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    258,
+    98,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    197,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    213,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    207,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    2,
+    -16
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    258,
+    113,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    135,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    207,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    2,
+    -16
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    211,
+    3,
+    393220
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    212,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    211,
+    65535,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    212,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    211,
+    3,
+    -1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    212,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    204,
+    42,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    210,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    2,
+    -16
+   ]
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    2,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    204,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Long",
+   "args": [
+    2,
+    -16
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    7,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "CaretPos",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    8,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "CaretPos",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    2,
+    177,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    2,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Child",
+   "args": [
+    3,
+    1,
+    1409352064,
+    512,
+    302,
+    10,
+    40,
+    120,
+    23,
+    8
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    3,
+    12
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    177,
+    1,
+    4
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    177,
+    0,
+    5
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    177,
+    5,
+    7
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    177,
+    2,
+    12
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    177,
+    0,
+    12
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    177,
+    11,
+    12
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    177,
+    1,
+    4
+   ]
+  },
+  {
+   "call": "CustomBrush",
+   "args": [
+    16777215
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "CustomBrush",
+   "args": [
+    4243711
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "CustomBrush",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    207,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    3,
+    207,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Enable",
+   "args": [
+    3,
+    0
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    3,
+    4,
+    116,
+    19
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Child",
+   "args": [
+    3,
+    1,
+    1409351840,
+    512,
+    303,
+    10,
+    70,
+    120,
+    23,
+    7
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    4,
+    12
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    4,
+    210,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Form",
+   "args": [
+    -2046820352,
+    0,
+    40,
+    200,
+    200,
+    60
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    3,
+    5,
+    1409351808,
+    512,
+    311,
+    10,
+    10,
+    150,
+    23,
+    8
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    6,
+    12
+   ]
+  },
+  {
+   "call": "Subclass",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Show",
+   "args": [
+    5,
+    4
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    5,
+    200,
+    60
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Child",
+   "args": [
+    3,
+    1,
+    1409351808,
+    512,
+    304,
+    10,
+    100,
+    120,
+    20,
+    4
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    7,
+    12
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    7,
+    214,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    7,
+    214,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    7,
+    7,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "CaretPos",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    7,
+    8,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    7,
+    177,
+    1,
+    3
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    7,
+    4,
+    116,
+    16
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Child",
+   "args": [
+    3,
+    1,
+    1409351808,
+    512,
+    305,
+    10,
+    100,
+    120,
+    30,
+    4
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    8,
+    12
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    8,
+    214,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    8,
+    214,
+    1,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    8,
+    7,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "CaretPos",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    8,
+    8,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    8,
+    177,
+    1,
+    3
+   ]
+  },
+  {
+   "call": "Print",
+   "args": [
+    8,
+    4,
+    116,
+    26
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Child",
+   "args": [
+    3,
+    1,
+    1409351808,
+    512,
+    306,
+    10,
+    100,
+    120,
+    23,
+    0
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    9,
+    12
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    9,
+    176,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    9,
+    184,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    9,
+    198,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "Send",
+   "args": [
+    9,
+    258,
+    97,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ReadText",
+   "args": [
+    9,
+    64
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    2
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    4
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    6
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    8
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    9
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    10
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    11
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    12
+   ]
+  },
+  {
+   "call": "TextUnit",
+   "args": [
+    13
+   ]
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    5
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  }
+ ]
+}

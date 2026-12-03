@@ -101,7 +101,10 @@ namespace PortableCompiler
 
         // Read the exact CLI type in its closed declaring context before
         // choosing the location ABI. Wide primitive and enum fields use i64 storage.
-        internal static int Bind(BundleImages bundle, int[] objects, int owner, int row, int classStorage)
+        // initOnlyWritable: the caller is an instance constructor of the field's own declaring
+        // class, where an init-only field is still writable (ECMA-335 II.16.1.2).
+        internal static int Bind(BundleImages bundle, int[] objects, int owner, int row, int classStorage,
+            bool initOnlyWritable = false)
         {
             byte[] image = bundle.Get(AssemblyOf(objects, owner));
             var layout = new int[4];
@@ -111,7 +114,8 @@ namespace PortableCompiler
             if (table < 0) return table;
             var field = new int[3];
             AssemblyReferences.ReadField(image, layout, table, row, field);
-            if ((field[0] & 0x30) != 0) return -2; // Keep static and init-only fields out of this mutable path.
+            // Keep static fields, and init-only fields outside their own constructor, out of this mutable path.
+            if ((field[0] & 0x10) != 0 || (field[0] & 0x20) != 0 && !initOnlyWritable) return -2;
             int blob = field[2];
             if (blob < 1 || blob >= heaps[1]) return -1;
             var next = new int[1];
