@@ -37,7 +37,7 @@ with `SetWindowLongW(GWL_WNDPROC)` and passes unhandled messages to the original
 ## Measured rules
 
 Windows 11 x86, hidden controls under a hidden parent, inside the activated Common Controls 6
-context that `EnableVisualStyles` creates (Stages 497 and 498).
+context that `EnableVisualStyles` creates (Stages 497, 498 and 499).
 
 ### Classes
 
@@ -58,7 +58,7 @@ context that `EnableVisualStyles` creates (Stages 497 and 498).
 - **State** (`BM_GETSTATE`): pushed 4, focus 8, hot 0x200, plus 0x20 while pressed and 0x40 while
   the mouse holds capture.
 - **Clicks:**
-  - A press takes focus and capture. Moving outside unpushes the button; releasing inside clicks.
+  - A press takes capture, then focus. Moving outside unpushes the button; releasing inside clicks.
   - Space presses and its release clicks. Enter and characters do nothing.
   - `BM_CLICK` sends the button `WM_LBUTTONDOWN` and `WM_LBUTTONUP` at (0, 0), so it clicks even a
     disabled button.
@@ -82,6 +82,41 @@ context that `EnableVisualStyles` creates (Stages 497 and 498).
      prefixes hidden.
   Focus changes nothing visible while cues are hidden.
 
+### Check boxes, radio buttons and group boxes (Stage 499)
+
+- **Creation:** like push buttons, but without `WM_CHANGEUISTATE(UIS_INITIALIZE)`. Created first under
+  a fresh parent, they leave its keyboard-cue state alone.
+- **`WM_GETDLGCODE`:** 0x2000 for check boxes, 0x2040 (DLGC_BUTTON | DLGC_RADIOBUTTON) for radio
+  buttons, 0x100 (DLGC_STATIC) for a group box.
+- **Check state:** `BM_GETSTATE` includes the check bits.
+  - Two-state types take any non-zero `BM_SETCHECK` as checked. Three-state types keep 0, 1 or 2.
+  - Push buttons and group boxes ignore `BM_SETCHECK` and report 0.
+  - On `BS_AUTORADIOBUTTON`, `BM_SETCHECK` adds or removes WS_TABSTOP with the check. It doesn't
+    touch the button's siblings.
+- **Clicks** always send BN_CLICKED. Before it:
+  - `BS_AUTOCHECKBOX` toggles, and `BS_AUTO3STATE` cycles unchecked, checked, indeterminate.
+  - `BS_AUTORADIOBUTTON` sends `BM_SETCHECK(0)` to the siblings of its `WS_GROUP` group that answer
+    DLGC_RADIOBUTTON, then checks itself.
+  - `BS_CHECKBOX` and `BS_RADIOBUTTON` change nothing.
+  - A press takes capture before focus. A radio button that gains focus unchecked without holding
+    capture (keyboard navigation, `SetFocus`) sends BN_CLICKED but stays unchecked.
+- **Check and radio painting:**
+  1. `DrawThemeParentBackground`, then `WM_CTLCOLORSTATIC` and a fill with that brush.
+  2. `NM_CUSTOMDRAW` at CDDS_PREERASE and CDDS_PREPAINT, with CDIS_SHOWKEYBOARDCUES plus selected,
+     disabled and hot.
+  3. The 13×13 `BP_CHECKBOX` or `BP_RADIOBUTTON` glyph at the left edge, centred vertically. States
+     come in blocks of four (normal, hot, pressed, disabled) for unchecked, checked and
+     indeterminate.
+  4. The text from x 16, centred vertically on one line, in the theme's text colour where the
+     state defines one (disabled), else the DC's colour.
+- **Group-box painting:** `WM_CTLCOLORSTATIC`, then `DrawThemeParentBackground`, and no custom draw.
+  The interior stays unpainted.
+  - The `BP_GROUPBOX` frame runs from half the caption height to the bottom.
+  - The caption's text sits at x 9, on the `WM_CTLCOLORSTATIC` brush widened by 2 pixels on each
+    side and below.
+  - Enabled and disabled are pixel-identical.
+
+### STATIC
 ### STATIC
 
 - `WM_GETDLGCODE` is DLGC_STATIC.
@@ -105,8 +140,9 @@ context that `EnableVisualStyles` creates (Stages 497 and 498).
 
 ## Named errors
 
-- **BUTTON types** other than push, default push and owner-draw: check boxes, radio buttons, group
-  boxes, split buttons and command links (Stage 499 follows).
+- **BUTTON types** `BS_USERBUTTON`, `BS_PUSHBOX`, split buttons and command links. Also painting a
+  check box or radio button with `BS_LEFTTEXT`, an alignment, `BS_PUSHLIKE`, `BS_MULTILINE`, an image
+  or `BS_FLAT`.
 - **STATIC types** other than text.
 - **Messages:**
   - Custom-draw results other than CDRF_DODEFAULT.
