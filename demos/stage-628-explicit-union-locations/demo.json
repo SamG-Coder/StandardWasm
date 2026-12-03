@@ -1,0 +1,1 @@
+{"runner":"demos/stage-628-explicit-union-locations/verify.mjs","index":{"expected":"A field of an explicit-layout union reached through a ref accessor in another assembly, as WinForms reads VARIANT.data.intVal, is a located -2 that traps instead of ending the build as malformed; a sequential ref accessor matches the x86 CLR"}}

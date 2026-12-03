@@ -1270,6 +1270,10 @@ namespace PortableCompiler
                 if (depth == 0) return -1;
                 int receiver = stack[depth - 1];
                 if (receiver == ConstructorAddress) receiver = frame[0];
+                // A managed location of an explicit-layout value, such as the VARIANT union that WinForms reaches through
+                // VARIANT.data's ref return (ActiveXImpl.get_AmbientBackColor), is valid IL whose overlapping
+                // storage has no representation through a location: a located -2, not malformed.
+                if (ExplicitLocationOf(receiver, FieldAccess.Owner(extra), objects)) return -2;
                 if (IsValueLocation(receiver) && !IsExplicitValue(objects, LocatedValue(receiver)))
                     receiver = LocatedValue(receiver);
                 if (!Assignable(receiver, FieldAccess.Owner(extra), objects)) return -1;
@@ -1287,6 +1291,7 @@ namespace PortableCompiler
                 int owner = FieldAccess.Owner(extra), receiver = stack[depth - 2];
                 // Aggregate stores replace the snapshot at an actual managed
                 // location. A value on the stack is only a copy.
+                if (ExplicitLocationOf(receiver, owner, objects)) return -2; // As for GetField above.
                 bool valid = IsValueType(objects, owner)
                     ? !IsExplicitValue(objects, owner) && receiver == ValueLocation(owner)
                     : Assignable(receiver, owner, objects);
@@ -1368,6 +1373,10 @@ namespace PortableCompiler
 
         private static bool ArrayIndex(int[] stack, int depth) =>
             depth > 0 && (stack[depth - 1] == I32 || IsNativeInteger(stack[depth - 1]));
+
+        // The receiver is a managed location of the field's own explicit-layout value type.
+        private static bool ExplicitLocationOf(int receiver, int owner, int[] objects) =>
+            IsValueLocation(receiver) && LocatedValue(receiver) == owner && IsExplicitValue(objects, owner);
 
         private static int Push(int[] stack, byte[] allocated, int depth, int type, bool fresh = false)
         {
