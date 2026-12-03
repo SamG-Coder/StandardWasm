@@ -46,6 +46,14 @@ namespace PortableCompiler
             if (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan || ints)
             {
                 int copy = records[call] == Load ? Next(records, call, clauses) : -1;
+                // Swarm G1 (#329): the destination array is a field of the loaded object, as in
+                // StringBuilder(string, ...)'s value.AsSpan(...).CopyTo(m_ChunkChars). ldfld reads a
+                // reference, so it cannot replace the source span before the copy.
+                if (copy >= 0 && !ints && records[copy] == GetField && !field)
+                {
+                    int converted = Next(records, copy, clauses);
+                    if (converted >= 0 && IsDirectMemberCall(records, converted)) copy = converted;
+                }
                 if (copy >= 0 && records[copy] == FieldAddress && !ints)
                 {
                     // The destination's descriptor lives in a field. Its
