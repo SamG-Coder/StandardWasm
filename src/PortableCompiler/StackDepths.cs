@@ -1222,6 +1222,12 @@ namespace PortableCompiler
             }
             if (kind == LoadConstructorAddress)
                 return Push(stack, allocated, depth, ConstructorAddress);
+            // A field address that no lowering claimed. Only Stage 143's p->F through a native receiver keeps the raw
+            // kind, and the caller handles it before Transition. Anything else, such as `ref uint m = ref _e0;` on a
+            // value-type constructor's own receiver (ConstructorAddress, CoreLib's ProbabilisticMap..ctor), has no
+            // representation. Falling through would leave the receiver's type on the stack as if it were the field's
+            // address, so it is a located -2.
+            if (kind == FieldAddress) return -2;
             if (kind == PlatformUnsupported)
                 return depth < operand ? -1 : extra == Void ? depth - operand : Push(stack, allocated, depth - operand, extra);
             if (kind == WideOp)
