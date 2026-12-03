@@ -4296,6 +4296,13 @@ namespace PortableCompiler
                         records[slot + 3] = arity == 5 && ArrayCopyMetadata.ChecksIndicesBeforeRanges(bundle) ? 1 : 0;
                         continue;
                     }
+                    if (ArrayCopyMetadata.IsBlockCopy(image, layout, heaps, records[slot + 1], kind == BranchIl.MemberCall))
+                    {
+                        records[slot] = BranchIl.ArrayCopy;
+                        records[slot + 1] = 5;
+                        records[slot + 3] = ArrayCopyMetadata.BlockCopy;
+                        continue;
+                    }
                 }
                 if ((kind == BranchIl.Call || kind == BranchIl.MemberCall) && records[slot + 3] ==
                     (kind == BranchIl.Call ? 0 : 0x28) && records[slot + BranchIl.Width + 1] == 0)
