@@ -6008,7 +6008,7 @@ namespace PortableCompiler
                 offsets[functions] = offset;
                 if (moduleCode.Length - length < VtableDispatchers.Capacity(count, dispatcherArity)) return -3;
                 bodyOffsets[functions] = length;
-                length = VtableDispatchers.Write(moduleCode, length, objects, key, candidates, chains, count, offsets,
+                length = VtableDispatchers.Write(moduleCode, length, objects, key, candidates, chains, count, arities, offsets,
                     signatures, pointers);
                 sizes[functions] = length - bodyOffsets[functions];
                 pointers.AddDispatcher(functions, key);

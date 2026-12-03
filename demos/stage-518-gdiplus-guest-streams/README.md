@@ -6,6 +6,7 @@ This is [decision 0207](../../docs/decisions/0207-gdiplus-guest-streams.md), lan
 
 On Windows the real GDI+ calls the slots it needs. A scratch trace recorded the order: `Seek(0, CUR)`, `Stat`, a sniffing `Read`, then `Seek(0, SET)` and reads from offset 0. In Edge, the GDI+ host follows that order through the decision 0148 dispatchers. Every kernel must match the x86 CLR:
 - **`PngFromGuestStream`, `BmpFromGuestStream`, `PngImageFromGuestStream`:** status, size, pixel format and every `GetPixel` value.
+- **`BmpThroughLongSeek`:** the same, with `Seek` declared as CsWin32 does (`long dlibMove`). Decision 0148's dispatcher recombines the two stack words into the `long`.
 - **`BmpAfterSkippedPrefix`:** the stream starts at offset 3, after a 3-byte prefix. GDI+ picks the BMP codec at the current position but decodes from offset 0, so Windows returns `InvalidParameter`, and so does the host.
 
 The stage uses lane D's GDI+ runner (Stage 450), which now accepts a net10.0 fixture and binds guest callbacks for every kernel.
