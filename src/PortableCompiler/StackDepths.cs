@@ -1115,7 +1115,16 @@ namespace PortableCompiler
                 return result == Void ? first : Push(stack, allocated, first, result);
             }
             if (kind == CloneArray)
-                return depth > 0 && IsArray(stack[depth - 1]) ? Push(stack, allocated, depth - 1, ObjectReference) : -2;
+            {
+                // Decision 0195: a reference-element vector (string[], T[] of classes, object[]) clones by
+                // copying its references into a new array of the same vector, the CLR's shallow
+                // MemberwiseClone. Value-element vectors stay diagnosed: their elements may be cells.
+                int array = depth > 0 ? stack[depth - 1] : 0;
+                int element = ArrayElementKey(objects, array);
+                bool references = element != 0 && IsObjectReference(element) && !IsValueType(objects, element) &&
+                    !IsEnumKey(element) && !PeLibrary.GenericScalar.IsScalar(element);
+                return depth > 0 && (IsArray(array) || references) ? Push(stack, allocated, depth - 1, ObjectReference) : -2;
+            }
             if (kind == SimdOp)
             {
                 int arity = SimdVectors.Arity(operand, extra), first = depth - arity;

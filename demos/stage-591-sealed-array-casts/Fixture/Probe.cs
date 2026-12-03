@@ -86,6 +86,15 @@ public static class Probe
         return total;
     }
 
+    // DateTimeFormatInfo.get_MonthNames: `(string[])InternalGetMonthNames().Clone()`.
+    public static int ClonedStringArray()
+    {
+        string[] names = { "January", "February", "March" };
+        string[] copy = (string[])names.Clone();
+        copy[0] = "Jan";
+        return copy.Length * 100 + copy[0].Length * 10 + names[0].Length;
+    }
+
     public static int FailedSealedArrayCast()
     {
         object value = Pick(3);

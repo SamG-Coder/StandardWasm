@@ -30,4 +30,11 @@ array), `castclass T[]` and `isinst T[]` are an exact heap test against `T`'s re
 Every other `T[]` stays -2 at the cast. That covers unsealed classes (including `Attribute[]`,
 which reflection fills covariantly), interfaces, `object[]`, value types and nested arrays.
 
+**Clone of reference arrays.** Decision 0105's `Array.Clone` lowering (`array.new_default` plus
+`array.copy` of the same vector) also admits vectors whose element is a reference type. Copying the
+references into a new array of the same vector is the CLR's shallow `MemberwiseClone`. Value-element
+vectors stay diagnosed, because their elements may be cells that would alias. With the cast above,
+this covers `(string[])names.Clone()` in `DateTimeFormatInfo` (`get_MonthNames`, `get_DayNames`,
+`GetMergedPatterns` and the abbreviated variants).
+
 See [Stage 591](../../demos/stage-591-sealed-array-casts/README.md).

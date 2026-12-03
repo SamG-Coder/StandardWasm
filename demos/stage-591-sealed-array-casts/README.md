@@ -15,6 +15,8 @@ Cases (an ordinary C# library, compared with the x86 CLR):
 - **StringArrayTests:** `is string[]` over the same values.
 - **SealedArrayCast:** `castclass Brush[]` from `object`, then read the elements.
 - **CacheOrCreate:** reuse or create a cached `Brush[]` in a static `object` field.
+- **ClonedStringArray:** `(string[])names.Clone()`, the shape of `DateTimeFormatInfo.get_MonthNames`
+  and `GetMergedPatterns`. `Array.Clone` now also accepts reference-element vectors.
 - **FailedSealedArrayCast:** `(string[])` of an `object[]` raises `InvalidCastException`.
 - **UnsealedArrayTests:** `is Shape[]` for an unsealed `Shape`. Expected: a located -2 at the cast
   (IL 0x0f), because a `Square[]` would also be a `Shape[]`.
