@@ -14,8 +14,9 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
     cases = cases.Select(run =>
     {
         string name = run.Method.Name;
-        string rejectedMethod = name == nameof(Probe.SideEffectingIndex) ? nameof(Probe.ReadWithCall) :
-            name == nameof(Probe.BranchingIndex) ? nameof(Probe.ReadWithBranch) : null;
+        // A call inside the index expression now compiles in order (SideEffectingIndex matches the CLR);
+        // a branch entry inside it keeps its diagnostic.
+        string rejectedMethod = name == nameof(Probe.BranchingIndex) ? nameof(Probe.ReadWithBranch) : null;
         return new
         {
             name,
