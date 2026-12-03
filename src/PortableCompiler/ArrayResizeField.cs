@@ -43,7 +43,9 @@ namespace PortableCompiler
             int[] counts = null;
             for (int call = 0; call < records.Length; call += Width)
             {
-                if (records[call] != MethodSpecCall || records[call + 3] != 0) continue;
+                // Bit 0 of a MethodSpecCall's flags marks a branch target; the region check below
+                // admits branches into the call only from inside the size expression.
+                if (records[call] != MethodSpecCall || (records[call + 3] & ~1) != 0) continue;
                 if (counts == null)
                 {
                     counts = new int[45];
@@ -51,26 +53,22 @@ namespace PortableCompiler
                 }
                 int element = Element(image, layout, heaps, counts, records[call + 1], context);
                 if (element < 0) continue;
-                // Walk back over the size expression to the address.
-                int address = -1, depth = 0;
-                for (int at = Previous(records, clauses, call); at >= 0; at = Previous(records, clauses, at))
+                // The nearest earlier address whose region up to the call is a pure size expression.
+                int address = -1;
+                for (int at = call - Width, tried = 0; at >= 0 && tried < 8; at -= Width)
                 {
                     int kind = records[at];
-                    if (depth == 1 && (kind == FieldAddress || kind == StaticFieldAddress || kind == FrameAddress))
+                    if (kind != FieldAddress && kind != StaticFieldAddress && kind != FrameAddress) continue;
+                    tried++;
+                    if (PureRegion(records, clauses, at, call, kind == StaticFieldAddress))
                     {
                         address = at;
                         break;
                     }
-                    int effect = kind == LoadStaticField ? 1 : Effect(kind);
-                    if (effect == Impure) break;
-                    depth += effect;
-                    if (depth > 1) break;
                 }
                 if (address < 0) continue;
                 int shape = records[address] == FieldAddress ? InstanceField :
                     records[address] == StaticFieldAddress ? StaticField : FrameLocal;
-                // Only a static location may be reread by its own size expression.
-                if (!Balanced(records, address, call, shape == StaticField ? address : -1)) continue;
                 int location = 0;
                 if (shape == InstanceField)
                 {
@@ -84,11 +82,91 @@ namespace PortableCompiler
                 {
                     location = records[address + 1];
                     records[address] = Load;
+                    // A Load that is a branch target carries flag 1 (BranchIl.NoteTarget).
+                    records[address + 3] = ValueOperands.Entry(records, address / Width, clauses) ? 1 : 0;
                 }
                 records[call] = ResizeArrayField;
                 records[call + 1] = address / Width;
                 records[call + 3] = location << 10 | shape << 8 | element;
             }
+        }
+
+        // Decision 0191: whether every path from `address` to `call` runs only pure records and forward
+        // branches that stay inside the region, enters it only through `address`, and arrives at the
+        // call with exactly the size above the address's value (which nothing consumes). A static
+        // address (`reread`) may also be reloaded by the region; no other static read is pure, as it
+        // could run a type initializer. C#'s `n == 0 ? 4 : 2 * n` sizes are such regions.
+        private static bool PureRegion(int[] records, int[] clauses, int address, int call, bool reread)
+        {
+            int first = address / Width + 1, last = call / Width;
+            if (first > last) return false;
+            for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
+            {
+                int tryStart = clauses[clause + 1], handler = clauses[clause + 3];
+                if (Within(tryStart, first, last) || Within(tryStart + clauses[clause + 2], first, last) ||
+                    Within(handler, first, last) || Within(handler + clauses[clause + 4], first, last)) return false;
+            }
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                int kind = records[slot], from = slot / Width;
+                bool inside = from >= first - 1 && from < last;
+                if ((kind == Branch || kind == Conditional || kind == Leave) && !inside && Within(records[slot + 1], first, last))
+                    return false;
+                if (kind == Switch)
+                    for (int i = 0; i < records[slot + 3]; i++)
+                        if (Within(SwitchTarget(records, records[slot + 1], i), first, last)) return false;
+            }
+            var depths = new int[last - first + 1];
+            for (int i = 0; i < depths.Length; i++) depths[i] = -1;
+            if (!Flow(depths, first, address / Width, records[address + 2], 0)) return false;
+            for (int offset = first; offset < last; offset++)
+            {
+                int slot = offset * Width, kind = records[slot];
+                if (kind == 0) continue;
+                int depth = depths[offset - first];
+                if (depth < 0) continue; // not reachable from the address
+                if (kind == Branch)
+                {
+                    if (!Flow(depths, first, offset, records[slot + 1], depth)) return false;
+                    continue;
+                }
+                if (kind == Conditional)
+                {
+                    int tested = records[slot + 3] == 0x45 || records[slot + 3] == 0 ? 1 : 2;
+                    if (depth < tested || !Flow(depths, first, offset, records[slot + 1], depth - tested) ||
+                        !Flow(depths, first, offset, records[slot + 2], depth - tested)) return false;
+                    continue;
+                }
+                int after;
+                if (kind == LoadStaticField)
+                {
+                    if (!reread || records[slot + 1] != records[address + 1] || records[slot + 3] != records[address + 3])
+                        return false;
+                    after = depth + 1;
+                }
+                else
+                {
+                    int effect = Effect(kind);
+                    int pops = kind == GetField || kind == ArrayLength || kind == ConvertInteger || kind == Unary ? 1 :
+                        kind == Binary ? 2 : 0;
+                    if (effect == Impure || depth < pops) return false;
+                    after = depth + effect;
+                }
+                if (!Flow(depths, first, offset, records[slot + 2], after)) return false;
+            }
+            return depths[last - first] == 1;
+        }
+
+        private static bool Within(int offset, int first, int last) => offset >= first && offset <= last;
+
+        // Records `depth` at a forward `target` inside the region; paths that meet must agree.
+        private static bool Flow(int[] depths, int first, int from, int target, int depth)
+        {
+            if (target <= from || target - first >= depths.Length || target < first) return false;
+            int at = target - first;
+            if (depths[at] >= 0 && depths[at] != depth) return false;
+            depths[at] = depth;
+            return true;
         }
 
         private const int Impure = int.MinValue;

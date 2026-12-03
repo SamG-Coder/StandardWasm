@@ -153,6 +153,31 @@ public static class Probe
         return hash;
     }
 
+    // OidCollection.Add / List<T>-style growth: the size is a conditional expression.
+    private sealed class Growing
+    {
+        private string[] _items = Array.Empty<string>();
+        private int _count;
+        public void Add(string item)
+        {
+            int count = _count;
+            if (count == _items.Length) Array.Resize(ref _items, count == 0 ? 4 : count * 2);
+            _items[count] = item;
+            _count = count + 1;
+        }
+        public int Capacity => _items.Length;
+    }
+
+    public static int ConditionalSize()
+    {
+        var growing = new Growing();
+        int capacities = 0;
+        for (int i = 0; i < 9; i++) { growing.Add("x"); capacities = capacities * 3 + growing.Capacity; }
+        int[]? numbers = null;
+        Array.Resize(ref numbers, numbers == null ? 5 : numbers.Length + 1);
+        return capacities + numbers.Length * 1000000;
+    }
+
     public static int NegativeSize()
     {
         int[] values = new int[2];

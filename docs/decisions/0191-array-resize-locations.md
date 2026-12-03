@@ -22,8 +22,11 @@ The lowering still never materializes the byref:
   `[old T[], newSize]` and stores the result with `struct.set`, `global.set` or `local.set`.
 - **Timing.** The load happens where the address was taken, so a static field's type initializer
   runs at the same point as on the CLR. The size expression between the address and the call must
-  be pure straight-line arithmetic over constants, locals, arguments, instance fields and array
-  lengths, as in 0105, so nothing can write the location before Resize reads it. A static location's
+  be pure arithmetic over constants, locals, arguments, instance fields and array lengths, as in
+  0105, so nothing can write the location before Resize reads it. It may now branch, as C#'s
+  `count == 0 ? 4 : count * 2` does (`OidCollection.Add`), provided every branch is forward and stays
+  inside the region, nothing outside branches into it or starts or ends a protected region there,
+  and every path reaches the call with exactly the size above the array. A static location's
   size expression may also reread the same static field, which can run nothing. Reading any other
   static field could run another type initializer that writes the location, so it stays a located
   -2 at the call.

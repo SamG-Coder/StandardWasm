@@ -12,7 +12,7 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.StaticReferenceField, Probe.StaticPrimitiveField, Probe.LocalInterfaceArray, Probe.LocalShrink,
     Probe.GenericInstanceField, Probe.GenericPrimitiveField, Probe.ExactPrimitiveType, Probe.ExactReferenceType,
-    Probe.StackOfStrings, Probe.StackOfInts, Probe.NegativeSize, Probe.OtherStaticInSize, Probe.StructElements];
+    Probe.StackOfStrings, Probe.StackOfInts, Probe.ConditionalSize, Probe.NegativeSize, Probe.OtherStaticInSize, Probe.StructElements];
 // Decision 0191 keeps these two diagnosed (-2) at their Array.Resize call: the first call whose
 // token is a MethodSpec (table 0x2b) in the method's IL.
 string[] diagnosed = [nameof(Probe.OtherStaticInSize), nameof(Probe.StructElements)];

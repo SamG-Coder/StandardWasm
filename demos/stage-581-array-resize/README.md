@@ -21,11 +21,13 @@ Cases:
 - **ExactPrimitiveType, ExactReferenceType:** the resized array is `uint[]` / `IShape[]`, as on the
   CLR. On main, `ExactPrimitiveType` trapped in Edge because the resized array had no exact type.
 - **StackOfStrings, StackOfInts:** CoreLib's own `Stack<T>.Grow` from System.Collections.
+- **ConditionalSize:** `count == 0 ? 4 : count * 2` and `numbers == null ? 5 : …` sizes, the
+  shape of `OidCollection.Add` and List-style growth.
 - **NegativeSize:** `ArgumentOutOfRangeException` leaves the array unchanged.
 - **OtherStaticInSize:** stays a located -2 at the call. The size reads another class's static field,
   whose type initializer could write the resized field.
 - **StructElements:** stays a located -2 at the call, for an array of value-type aggregates.
 
-All eleven compiled cases match the x86 CLR in Edge, and the two diagnostics are located at their
+All twelve compiled cases match the x86 CLR in Edge, and the two diagnostics are located at their
 `Array.Resize` calls. With the main compiler, every new shape was -2 and `ExactPrimitiveType`
 trapped at run time.
