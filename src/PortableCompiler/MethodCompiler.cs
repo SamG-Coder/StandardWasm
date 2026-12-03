@@ -1605,6 +1605,16 @@ namespace PortableCompiler
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
+                        if (kind == BranchIl.BorrowNativeValue && frameCells[operation] < 0 && depths[pc] != 0)
+                        {
+                            // Decision 0158: the lent cell loads the whole slot, and the consuming call
+                            // stores it back, so reserve both sequences at the bound above. Without this, a
+                            // large nested slot (NONCLIENTMETRICSW: five LOGFONTWs with their fixed char
+                            // buffers) overran the function's code buffer instead of returning -3.
+                            long bytes = 2 * (128L + 768L * NativeAggregates.Size(nativePlans.Plans, -frameCells[operation]));
+                            if (bytes > int.MaxValue - capacity) return -3;
+                            capacity += (int)bytes;
+                        }
                         if (kind == BranchIl.CallNative && depths[pc] != 0)
                         {
                             // Decision 0164: each word ORs in its leaves; a leaf reloads its nesting path
