@@ -105,7 +105,12 @@ internal sealed class CompilerVerdicts
         int[] warnings = CompilerExports.CreateTrapWarnings(65536);
         var messages = new byte[64 << 20];
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        int capacity = 4 << 20, status;
+        // The compiler's workspaces scale with the output buffer (about 40 bytes per output byte:
+        // int[output.Length] signature, frame and virtual-type tables, the globals table, dispatch),
+        // so a 256 MB retry asks for over 10 GB. A -3 retry also repeats every demand pass. Discovery
+        // mode reaches far more methods than a plain trapping build (its last pass outgrew 64 MB on
+        // WinForms), so it starts at 128 MB, about 5 GB of workspace, and stops there.
+        int capacity = collectStops ? 128 << 20 : 4 << 20, status;
         byte[] output;
         while (true)
         {
@@ -113,7 +118,7 @@ internal sealed class CompilerVerdicts
             status = collectStops
                 ? CompilerExports.CompileBundleCollectingStops(bundle, entries, output, location, warnings, messages)
                 : CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
-            if (status != -3 || capacity >= 256 << 20) break;
+            if (status != -3 || capacity >= (collectStops ? 128 << 20 : 256 << 20)) break;
             capacity *= 4;
         }
         clock.Stop();

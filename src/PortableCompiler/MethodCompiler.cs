@@ -2203,7 +2203,8 @@ namespace PortableCompiler
                 // Decision 0180 amendment: the census's discovery mode (CollectStops) also records any other
                 // failure but workspace exhaustion as a trap, so one pass reports every stop. Never set for
                 // a real build, where -1 stays a build failure.
-                bool trappable = methodFailure == -2 || stubs.CollectStops && methodFailure != -3;
+                // A demand re-emit (Reemit) is never a stop: it restarts the pass in every mode.
+                bool trappable = methodFailure == -2 || stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
                 if (!trappable || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location, methodFailure)) return methodFailure;
                 // The attempt may have registered callees and then lost the count (`functions = Link...`
                 // returned the status). Registration appends and always writes a nonzero signature
