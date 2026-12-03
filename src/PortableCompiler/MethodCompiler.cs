@@ -95,6 +95,45 @@ namespace PortableCompiler
             }
         }
 
+        // Decision 0180 (opt in): whole-program compilation where a method whose compile is a
+        // located -2 becomes a located run-time trap: a stub that throws CoreLib's
+        // InvalidProgramException naming the method and the unsupported site, recompiled in the
+        // same pass. -1 (malformed) and every other failure still fail the build. warnings
+        // receives [count, then (bundle index, MethodDef row, site bundle index, site MethodDef
+        // row, site IL offset, message length) per trapped method, while they fit]; messages
+        // receives each trap's ASCII message, concatenated, while it fits.
+        internal static int CompileBundleTrapping(byte[] bundle, byte[] entries, byte[] output, int[] location,
+            int[] warnings, byte[] messages)
+        {
+            if (location.Length < CompileLocation.Size || warnings.Length < 1) return -3;
+            CompileLocation.Clear(location);
+            BundleImages images = BundleImages.Unpack(bundle);
+            if (images == null) return -1;
+            var stubs = new MissingAssemblyStubs();
+            stubs.Trapping = true;
+            int status = CompileProgram(images, entries, output, location, 0, stubs);
+            int capacity = (warnings.Length - 1) / TrapWarningWidth;
+            warnings[0] = stubs.Count;
+            int written = 0;
+            for (int trap = 0; trap < stubs.Count && trap < capacity; trap++)
+            {
+                int at = 1 + TrapWarningWidth * trap;
+                int length = stubs.NameLength[trap];
+                if (written + length > messages.Length) length = 0;
+                for (int i = 0; i < length; i++) messages[written + i] = (byte)stubs.Units[stubs.NameStart[trap] + i];
+                written += length;
+                warnings[at + 5] = length;
+                warnings[at] = stubs.Owners[trap];
+                warnings[at + 1] = stubs.Rows[trap];
+                warnings[at + 2] = stubs.Sites[3 * trap];
+                warnings[at + 3] = stubs.Sites[3 * trap + 1];
+                warnings[at + 4] = stubs.Sites[3 * trap + 2];
+            }
+            return status;
+        }
+
+        internal const int TrapWarningWidth = 6;
+
         // The stub body (decision for #299): ldstr message; ldstr fileName; newobj CoreLib
         // FileNotFoundException::.ctor(string, string); throw. Pre-linked, so it bypasses IL decode.
         private static int LinkStub(BundleImages bundle, MissingAssemblyStubs stubs, int stub, int[] records,
@@ -102,7 +141,9 @@ namespace PortableCompiler
             int[] signatures, int[] objects, int functions, byte[] literals, int[] literalSize, int[] globals)
         {
             var found = new int[2];
-            if (MissingAssemblyStubs.FindConstructor(bundle, found) < 0 || found[0] < 0) return -4;
+            bool trap = stubs.IsTrap(stub);
+            if (trap ? MissingAssemblyStubs.FindTrapConstructor(bundle, found) < 0 || found[0] < 0
+                : MissingAssemblyStubs.FindConstructor(bundle, found) < 0 || found[0] < 0) return trap ? -2 : -4;
             byte[] coreLib = bundle.Get(found[0]);
             var coreLayout = new int[4];
             var coreHeaps = new int[8];
@@ -114,6 +155,17 @@ namespace PortableCompiler
                     bases, indices, arities, offsets, signatures, objects, functions);
                 if (functions < 0) return functions;
                 constructor = functions - 1;
+            }
+            if (trap)
+            {
+                // Decision 0180: ldstr message; newobj InvalidProgramException::.ctor(string); throw.
+                int trapGlobal = StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, SignatureTypes.I32);
+                if (trapGlobal < 0) return trapGlobal;
+                MissingAssemblyStubs.TrapRecords(records, constructor, stub, trapGlobal);
+                int trapLength = stubs.WriteTrapLiteral(stub, literals, literalSize[0] + StringLiterals.HeaderSize);
+                if (trapLength < 0) return trapLength;
+                int trapStatus = StringLiterals.LowerPrepared(records, 2 * BranchIl.Width, literals, literalSize, globals, trapLength);
+                return trapStatus < 0 ? trapStatus : functions;
             }
             MissingAssemblyStubs.Records(records, constructor);
             int messageLength = stubs.WriteLiteral(stub, true, literals, literalSize[0] + StringLiterals.HeaderSize);
@@ -133,7 +185,8 @@ namespace PortableCompiler
         private static int LinkNativeThunk(BundleImages bundle, NativeImportTable natives, int nativeBase, int current,
             int owner, int source, int kind, byte[] module, byte[] name, byte[] types, int[] shape, int description,
             int[] records, int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities,
-            int[] offsets, int[] signatures, int[] objects, int functions, byte[] literals, int[] literalSize)
+            int[] offsets, int[] signatures, int[] objects, int functions, byte[] literals, int[] literalSize,
+            NativeAggregatePlans nativePlans)
         {
             int moduleLength = description & 0xffff, nameLength = description >> 16;
             if (shape[0] != arities[current]) return -1;
@@ -150,7 +203,29 @@ namespace PortableCompiler
                 shape[1] = NativeValueWord(objects, signatures[offsets[current]]);
                 if (shape[1] < 0) return -2;
             }
-            int entry = natives.Add(owner, source, module, moduleLength, name, nameLength, types, shape[0], shape[1]);
+            // Decision 0164: a copied by-value struct crosses as the i32 words of its native bytes, so
+            // the import's parameter list is longer than the method's. BranchWasm's CallNative finds
+            // each word view by type when it emits the arguments.
+            int importArity = 0;
+            for (int i = 0; i < shape[0]; i++)
+            {
+                if (types[i] != NativeThunks.ValueWords) { importArity++; continue; }
+                int plan = NativeValueWords.Plan(bundle, objects, signatures[offsets[current] + 1 + i], nativePlans);
+                if (plan < 0) return plan == -1 ? -1 : -2;
+                importArity += NativeValueWords.Count(nativePlans.Plans, plan);
+            }
+            byte[] importTypes = types;
+            if (importArity != shape[0])
+            {
+                importTypes = new byte[importArity];
+                for (int i = 0, at = 0; i < shape[0]; i++)
+                {
+                    int words = types[i] != NativeThunks.ValueWords ? 1 : NativeValueWords.Count(nativePlans.Plans,
+                        NativeValueWords.Find(nativePlans.Plans, signatures[offsets[current] + 1 + i]));
+                    for (int k = 0; k < words; k++) importTypes[at++] = types[i] != NativeThunks.ValueWords ? types[i] : (byte)0x7f;
+                }
+            }
+            int entry = natives.Add(owner, source, module, moduleLength, name, nameLength, importTypes, importArity, shape[1]);
             int present = natives.Helper(NativeImportTable.PresentHelper);
             int library = natives.Helper(NativeImportTable.LibraryHelper);
             int clear = -1, save = -1;
@@ -432,6 +507,7 @@ namespace PortableCompiler
             // incompatible CoreLib stays available until one of its bodies is lowered.
             var coreLibWidths = new int[modules];
             int activeOwner = 0;
+            int methodFailure = 0; // the status a failed method body would return (decision 0180)
             for (int current = 0; ; current++)
             {
                 if (current == functions)
@@ -468,6 +544,8 @@ namespace PortableCompiler
                 int[] methodArguments = instantiations.Arguments(current);
                 // Issue #299: a deferred stub replaces this body with a FileNotFoundException throw.
                 int stub = stubs.Find(owner, source);
+                // Decision 0180: what a failed attempt may clobber before it is retried as a trap.
+                int functionsBefore = functions, lengthBefore = length;
                 CompileLocation.Set(location, owner, source, -1);
                 if (owner != activeOwner)
                 {
@@ -479,7 +557,7 @@ namespace PortableCompiler
                     activeOwner = owner;
                 }
                 int compatibility = FrameworkPacks.CheckBodyOwner(image, layout, heaps, coreLibWidths, owner);
-                if (compatibility < 0) return compatibility;
+                if (compatibility < 0) { methodFailure = compatibility; goto MethodFailed; }
                 // Stage 129 (decision 0057): an initializer body runs behind its guard. A
                 // static method or constructor of a precise (non-BeforeFieldInit) type runs
                 // the type's initializer on entry, after the caller evaluated the arguments.
@@ -495,14 +573,14 @@ namespace PortableCompiler
                     if (declaringType < 1) return -1;
                     var initializerFlags = new int[1];
                     int initializer = TypeInitializers.Find(image, layout, heaps, declaringType, initializerFlags);
-                    if (initializer < 0) return initializer;
+                    if (initializer < 0) { methodFailure = initializer; goto MethodFailed; }
                     int memberFlags = MethodDefinitions.ReadColumn(image, layout, source, 2);
                     if (initializer != 0 && initializerFlags[0] == 0 &&
                         ((memberFlags & 0x10) != 0 || ObjectLayouts.IsConstructor(image, heaps, layout, source)))
                     {
                         functions = initializers.Ensure(bundle, owner, declaringType, initializer, owners, rows, contexts,
                             bases, indices, arities, offsets, signatures, objects, globals, functions, initializerSlot, context);
-                        if (functions < 0) return functions;
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                         initializerPrologue = initializerSlot[0];
                     }
                 }
@@ -514,7 +592,7 @@ namespace PortableCompiler
                         AsciiCaseMetadata.IsOriginalLowercase(bundle, image, layout, heaps, owner, source, objects))
                     {
                         int empty = StringLiterals.Empty(globals);
-                        if (empty < 0) return empty;
+                        if (empty < 0) { methodFailure = empty; goto MethodFailed; }
                         if (moduleCode.Length - length < AsciiCaseWasm.BodyCapacity) return -3;
                         bodyOffsets[current] = length;
                         length = AsciiCaseWasm.Lowercase(moduleCode, length, empty);
@@ -543,7 +621,7 @@ namespace PortableCompiler
                     if (status == length)
                         status = ReferenceExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                             objects, signatures, offsets[current], arities[current], projections);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (status != length)
                     {
                         bodyOffsets[current] = length;
@@ -556,27 +634,27 @@ namespace PortableCompiler
                 int handleOperation = stub < 0 && initializerPrologue < 0 ? GcHandleBinding.Identify(image, layout, heaps, source) : 0;
                 if (handleOperation != 0)
                 {
-                    if (!GcHandleWasm.Matches(handleOperation, signatures, offsets[current], arities[current])) return -2;
+                    if (!GcHandleWasm.Matches(handleOperation, signatures, offsets[current], arities[current])) { methodFailure = -2; goto MethodFailed; }
                     if (handleSlots < 0)
                     {
                         handleSlots = StaticFields.Register(globals, 0, GcHandleWasm.GlobalKey, I32);
-                        if (handleSlots < 0) return handleSlots;
+                        if (handleSlots < 0) { methodFailure = handleSlots; goto MethodFailed; }
                     }
                     bool allocatesHandle = handleOperation == GcHandleBinding.Allocate;
                     string name = allocatesHandle ? "ThrowNotSupportedException" : "ThrowInvalidOperationException_HandleIsNotInitialized";
                     int method = GcHandleBinding.FindFailure(image, layout, heaps, name);
-                    if (method == 0) return -2;
+                    if (method == 0) { methodFailure = -2; goto MethodFailed; }
                     int index = indices[bases[owner] + method] - 1;
                     if (index < 0)
                     {
                         functions = Register(bundle, image, layout, heaps, owner, method, 0, owners, rows, contexts,
                             bases, indices, arities, offsets, signatures, objects, functions);
-                        if (functions < 0) return functions;
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                         index = functions - 1;
                     }
                     bodyOffsets[current] = length;
                     length = GcHandleWasm.WriteBody(moduleCode, length, handleOperation, handleSlots, hostImports + index);
-                    if (length < 0) return length;
+                    if (length < 0) { methodFailure = length; goto MethodFailed; }
                     sizes[current] = length - bodyOffsets[current];
                     continue;
                 }
@@ -600,14 +678,14 @@ namespace PortableCompiler
                         // Stage 361: the callback crosses as a decision 0098 host-callable token.
                         var callback = new int[EnumThreadWindowsWasm.CallbackParameters + 1];
                         if (!EnumThreadWindowsWasm.ReadCallbackTypes(bundle, image, layout, heaps, owner, source, objects, callback))
-                            return -2;
+                            { methodFailure = -2; goto MethodFailed; }
                         var emission = new int[2];
                         emission[0] = functions;
                         emission[1] = length;
                         int entry = RegisterUnmanagedCallback(callbacks, pointers, objects, callback,
                             EnumThreadWindowsWasm.CallbackParameters, owner, context, owners, rows, contexts, arities, offsets,
                             signatures, bodyOffsets, sizes, moduleCode, emission);
-                        if (entry < 0) return entry;
+                        if (entry < 0) { methodFailure = entry; goto MethodFailed; }
                         functions = emission[0];
                         length = emission[1];
                         if (moduleCode.Length - length < EnumThreadWindowsWasm.Capacity) return -3;
@@ -643,7 +721,7 @@ namespace PortableCompiler
                 {
                     hostUse[0] = hostUse[0] | WasmImports.Win32NativeFeature(scopedPath) | WasmImports.Win32Errors;
                     int stackStatus = StackAllocationWasm.Register(globals, shadowStack);
-                    if (stackStatus < 0) return stackStatus;
+                    if (stackStatus < 0) { methodFailure = stackStatus; goto MethodFailed; }
                     if (moduleCode.Length - length < ScopedPathWasm.Capacity) return -3;
                     bodyOffsets[current] = length;
                     length = ScopedPathWasm.WriteBody(moduleCode, length, WasmImports.Win32NativeSlot(hostFeatures, scopedPath),
@@ -657,7 +735,7 @@ namespace PortableCompiler
                     int member = Win32ModuleBinding.GetProcessAwareness;
                     int shape = offsets[current];
                     if (!Win32ModuleBinding.MatchesSignature(bundle, objects, member, signatures, shape, arities[current]))
-                        return -2;
+                        { methodFailure = -2; goto MethodFailed; }
                     hostUse[0] = hostUse[0] | WasmImports.Win32NativeFeature(member);
                     exceptionTags |= ExceptionTypes.NullReference;
                     if (moduleCode.Length - length < Win32ModuleWasm.DpiQueryBodyCapacity) return -3;
@@ -682,11 +760,11 @@ namespace PortableCompiler
                 {
                     if (moduleCode.Length - length < CoreExceptionTextWasm.BodyCapacity) return -3;
                     int empty = StringLiterals.Empty(globals);
-                    if (empty < 0) return empty;
+                    if (empty < 0) { methodFailure = empty; goto MethodFailed; }
                     int initialize = initializerPrologue < 0 ? -1 : hostImports + initializerPrologue;
                     bodyOffsets[current] = length;
                     length = CoreExceptionTextWasm.WriteBody(moduleCode, length, literals, literalSize, empty, initialize);
-                    if (length < 0) return length;
+                    if (length < 0) { methodFailure = length; goto MethodFailed; }
                     sizes[current] = length - bodyOffsets[current];
                     continue;
                 }
@@ -696,14 +774,14 @@ namespace PortableCompiler
                 {
                     int key = methodArguments != null && methodArguments.Length == 1 ? methodArguments[0] : 0;
                     // A delegate whose Invoke does not cross as ABI words has no host-callable entry.
-                    if (!DelegatePointers.HasWordSignature(objects, key)) return -2;
+                    if (!DelegatePointers.HasWordSignature(objects, key)) { methodFailure = -2; goto MethodFailed; }
                     var emission = new int[2];
                     emission[0] = functions;
                     emission[1] = length;
                     delegateRetain = RegisterDelegatePointer(delegatePointers, pointers, natives, nativeBase, hostImports,
                         objects, key, owner, owners, rows, contexts, arities, offsets, signatures, bodyOffsets, sizes,
                         moduleCode, emission);
-                    if (delegateRetain < 0) return delegateRetain;
+                    if (delegateRetain < 0) { methodFailure = delegateRetain; goto MethodFailed; }
                     functions = emission[0];
                     length = emission[1];
                 }
@@ -723,7 +801,7 @@ namespace PortableCompiler
                     // initializer prologue stays: the CLR runs it before a precise type's P/Invoke.
                     nativeDescription = NativeThunks.Describe(image, heaps, layout, source, nativeKind,
                         nativeModule, nativeName, nativeTypes, nativeShape, bundle, owner);
-                    if (nativeDescription < 0) return nativeDescription;
+                    if (nativeDescription < 0) { methodFailure = nativeDescription; goto MethodFailed; }
                     if (nativeKind == NativeThunks.SymbolLookup || nativeKind == NativeThunks.LocalePointerInvoke ||
                         nativeKind == NativeThunks.HeapInvoke)
                         hostUse[0] = hostUse[0] | WasmImports.Memory;
@@ -742,7 +820,7 @@ namespace PortableCompiler
                     rva = unchecked((uint)MethodDefinitions.ReadColumn(image, layout, source, 0));
                     status = MethodBodies.Read(image, rva, body);
                     if (status != 0)
-                        return status == MethodBodies.Malformed ? -1 : -2;
+                        { methodFailure = status == MethodBodies.Malformed ? -1 : -2; goto MethodFailed; }
                 }
                 int[] catchRegion = noCatch;
                 int[] filterEnds = null, filters = noCatch;
@@ -750,11 +828,11 @@ namespace PortableCompiler
                 if (body[5] != 0)
                 {
                     int regions = ExceptionRegions.Count(image, rva, body);
-                    if (regions < 0) return regions;
-                    if (regions == 0) return -2;
+                    if (regions < 0) { methodFailure = regions; goto MethodFailed; }
+                    if (regions == 0) { methodFailure = -2; goto MethodFailed; }
                     catchRegion = new int[regions * ExceptionClauses.Width];
                     int read = ExceptionRegions.Read(image, rva, body, catchRegion);
-                    if (read < 0) return read;
+                    if (read < 0) { methodFailure = read; goto MethodFailed; }
                     for (int clause = 0; clause < catchRegion.Length; clause += ExceptionRegions.Width)
                     {
                         if (location.Length != 0) location[2] = catchRegion[clause + 3];
@@ -773,7 +851,7 @@ namespace PortableCompiler
                             int start = catchRegion[clause + 5], end = catchRegion[clause + 3];
                             int filtered = ExceptionFilters.Bind(bundle, image, layout, heaps, owner,
                                 body[0] + start, body[0] + end, objects, filters, clause / ExceptionRegions.Width * ExceptionFilters.Width);
-                            if (filtered < 0) return filtered;
+                            if (filtered < 0) { methodFailure = filtered; goto MethodFailed; }
                             if (start == 0) return -1;
                             for (int offset = 0; offset < end; offset++)
                                 if (filterEnds[offset] > start) return -1;
@@ -782,13 +860,13 @@ namespace PortableCompiler
                             catchRegion[clause + 5] = filtered;
                             continue;
                         }
-                        if (catchRegion[clause] != 0) return -2;
+                        if (catchRegion[clause] != 0) { methodFailure = -2; goto MethodFailed; }
                         // Fixed-tag bits, plus the object tag and caught class when the
                         // clause type is a linked class (decision 0054).
                         int mask = ManagedExceptionClauses.ClauseMask(bundle, image, layout, heaps, owner,
                             catchRegion[clause + 5], objects);
-                        if (mask < 0) return mask;
-                        if (mask == 0) return -2;
+                        if (mask < 0) { methodFailure = mask; goto MethodFailed; }
+                        if (mask == 0) { methodFailure = -2; goto MethodFailed; }
                         catchRegion[clause + 5] = mask;
                     }
                     if (location.Length != 0) location[2] = -1;
@@ -827,7 +905,7 @@ namespace PortableCompiler
                 if (resourceOpen)
                 {
                     locals = ResourceOpenIl.Frame(frame, parameters);
-                    if (locals < 0) return locals;
+                    if (locals < 0) { methodFailure = locals; goto MethodFailed; }
                 }
                 else if (body[3] != 0)
                 {
@@ -838,7 +916,7 @@ namespace PortableCompiler
                     locals = SignatureTypes.Read(bundle, image, heaps, localBlob, frame, parameters, -1, layout, objects, owner, context, methodArguments, pinned, filters, localElements,
                         unresolvedLocals);
                     if (locals < 0)
-                        return locals;
+                        { methodFailure = locals; goto MethodFailed; }
                     // CorILMethod_InitLocals (body[4]) is deliberately not required. Without it
                     // ECMA-335 II.25.4.4 leaves local contents unspecified, and the CLR still zeroes
                     // GC references. Every Wasm local starts at zero or null, and value-type locals
@@ -847,7 +925,7 @@ namespace PortableCompiler
                     // Wasm local; it is not decoded and stays an explicit diagnostic (decision 0051).
                 }
                 if (body[1] > (int.MaxValue - 32) / 64)
-                    return -2;
+                    { methodFailure = -2; goto MethodFailed; }
 
                 var code = new byte[body[1] * 4 + 2];
                 int used = stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0 && scalar && locals == 0 && catchRegion.Length == 0 && initializerPrologue < 0
@@ -864,14 +942,14 @@ namespace PortableCompiler
                         {
                             // No bindable CoreLib FileNotFoundException: keep the located diagnostic.
                             location[0] = owner; location[1] = source; location[2] = 0;
-                            return functions;
+                            { methodFailure = functions; goto MethodFailed; }
                         }
                     }
                     else if (nativeKind == NativeThunks.HeapInvoke)
                     {
                         // Decision 0138: the module's own heap serves the allocator entry.
                         int heapGlobal = StaticFields.Register(globals, NativeMemoryMembers.HeapOwner, 0, I32);
-                        if (heapGlobal < 0) return heapGlobal;
+                        if (heapGlobal < 0) { methodFailure = heapGlobal; goto MethodFailed; }
                         NativeThunks.HeapRecords(records, parameters,
                             NativeHeapImports.Identify(image, heaps, layout, source), heapGlobal);
                     }
@@ -879,14 +957,15 @@ namespace PortableCompiler
                     {
                         functions = LinkNativeThunk(bundle, natives, nativeBase, current, owner, source, nativeKind,
                             nativeModule, nativeName, nativeTypes, nativeShape, nativeDescription, records, owners, rows,
-                            contexts, bases, indices, arities, offsets, signatures, objects, functions, literals, literalSize);
-                        if (functions < 0) return functions;
+                            contexts, bases, indices, arities, offsets, signatures, objects, functions, literals, literalSize,
+                            nativePlans);
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     }
                     else if (delegateRetain >= 0)
                     {
                         functions = LinkDelegatePointer(bundle, current, hostImports + delegateRetain, records, owners, rows,
                             contexts, bases, indices, arities, offsets, signatures, objects, functions, literals, literalSize);
-                        if (functions < 0) return functions;
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     }
                     else if (resourceOpen) status = ResourceOpenIl.Decode(image, body, records, location, parameters);
                     else if (CoreScalarBitCast.Lower(image, layout, heaps, source, methodArguments, body, records)) status = 0;
@@ -905,7 +984,7 @@ namespace PortableCompiler
                             handlerSlots = ProtectedValueConstruction.MarkHandlerSlots(records, catchRegion, parameters + locals);
                     }
                     if (status < 0)
-                        return status;
+                        { methodFailure = status; goto MethodFailed; }
                     // Decision 0104: constant-false hardware feature queries prune accelerated paths first.
                     IsaFolding.Lower(image, layout, heaps, records, catchRegion, parameters);
                     WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
@@ -921,7 +1000,7 @@ namespace PortableCompiler
                     if (status < 0)
                     {
                         if (location.Length != 0) { location[0] = owner; location[1] = source; }
-                        return status;
+                        { methodFailure = status; goto MethodFailed; }
                     }
                     ArraySortPrimitive.Lower(image, layout, heaps, records);
                     ArrayBinarySearch.Lower(image, layout, heaps, records);
@@ -942,12 +1021,12 @@ namespace PortableCompiler
                         if (status < 0)
                         {
                             if (location.Length != 0) { location[0] = owner; location[1] = source; }
-                            return status;
+                            { methodFailure = status; goto MethodFailed; }
                         }
                         // Decision 0111: copy-pins of fresh FastAllocateString results.
                         freshStringPin = FreshStringPins.Lower(image, heaps, layout, records, pinned, frame,
                             parameters, locals, catchRegion, globals);
-                        if (freshStringPin < 0) return freshStringPin;
+                        if (freshStringPin < 0) { methodFailure = freshStringPin; goto MethodFailed; }
                     }
                     // Decision 0138: a constant moveable-handle LocalAlloc request is diagnosed at the call.
                     // A JIT-intrinsic placeholder that still calls itself would recurse forever.
@@ -955,28 +1034,28 @@ namespace PortableCompiler
                     if (status < 0)
                     {
                         if (location.Length != 0) { location[0] = owner; location[1] = source; }
-                        return status;
+                        { methodFailure = status; goto MethodFailed; }
                     }
                     status = NativeHeapImports.CheckConstantLocalAllocFlags(image, heaps, layout, records, catchRegion, location);
                     if (status < 0)
                     {
                         if (location.Length != 0) { location[0] = owner; location[1] = source; }
-                        return status;
+                        { methodFailure = status; goto MethodFailed; }
                     }
                     // Decision 0104: a placeholder local must be unreachable after the folds above.
                     int unresolvedUse = UnresolvedLocalUse(records, unresolvedLocals, parameters);
                     if (unresolvedUse >= 0)
                     {
                         if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = unresolvedUse; }
-                        return -2;
+                        { methodFailure = -2; goto MethodFailed; }
                     }
                     if (contexts[current] == CoreVersionByref.ContextKey)
                     {
                         status = CoreVersionByref.Lower(bundle, image, layout, heaps, owner, source, records, natives, nativeBase, current);
-                        if (status < 0) return status;
+                        if (status < 0) { methodFailure = status; goto MethodFailed; }
                     }
                     status = GcHandleBinding.RestrictPinned(image, layout, heaps, source, body, records, catchRegion);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (parameters == 2 && frame[0] == String && frame[1] == WritableCharacterSpan)
                         CoreStringSpanCopy.Lower(bundle, image, layout, heaps, owner, source, records, objects, catchRegion);
                     CoreStringCreation.Lower(bundle, image, layout, heaps, owner, source, methodArguments,
@@ -985,6 +1064,7 @@ namespace PortableCompiler
                     CoreStringConcat.Lower(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
                     // Buffer.Memmove<char> into a fresh FastAllocateString result (String.Insert and friends).
                     FreshStringMoves.Lower(image, layout, heaps, records, catchRegion);
+                    StringByteViews.Lower(image, layout, heaps, records, catchRegion);
                     CoreStringPointerConstructor.LowerCopy(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
                     if (falseBooleans.IsClone(bases[owner] + source, current))
                     {
@@ -1002,34 +1082,34 @@ namespace PortableCompiler
                         context, methodArguments, objects, globals, records, catchRegion);
                     status = CurrentThreadBinding.Lower(image, heaps, layout, owner, source,
                         records, catchRegion, frame, parameters, locals, body[2], objects, globals);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     byte[] frameRoots = null;
                     // Decision 0106: a function that cannot reach a collection publishes no roots.
                     if (tracksFinalizers && reach.MayCollect(current))
                     {
                         if (location.Length != 0) location[2] = -1;
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
-                        if (frameRoots == null) return -2;
+                        if (frameRoots == null) { methodFailure = -2; goto MethodFailed; }
                     }
                     if (filterEnds != null)
                     {
                         status = ExceptionFilters.ValidateLocals(records, filters, parameters, locals, location);
-                        if (status < 0) return status;
+                        if (status < 0) { methodFailure = status; goto MethodFailed; }
                     }
                     status = ArrayInitializers.Lower(bundle, image, heaps, layout, owner, context, methodArguments,
                         objects, records, catchRegion, literals, literalSize, location);
                     if (status < 0)
-                        return status;
+                        { methodFailure = status; goto MethodFailed; }
                     status = ArrayInitializers.LowerRankTwo(image, heaps, layout, records, catchRegion, literals, literalSize, location);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     // #273: before the static span passes, which would take a stackalloc initializer's field.
                     status = StackallocInitializers.Lower(image, layout, heaps, records, catchRegion, literals, literalSize, location);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     status = StaticByteSpans.Lower(bundle, image, layout, heaps, owner, context, methodArguments,
                         records, objects, catchRegion, literals, literalSize, location);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     status = StaticPrimitiveSpans.Lower(image, layout, heaps, records, catchRegion, literals, literalSize, location);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (locals != 0 && !resourceOpen)
                     {
                         PinnedByteSpans.Lower(bundle, image, heaps, layout, owner, context, methodArguments,
@@ -1038,10 +1118,10 @@ namespace PortableCompiler
                         if (pinned != null)
                             ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments);
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
-                        if (status < 0) return status;
+                        if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
                             records, catchRegion, pinned, frame, parameters, locals, location);
-                        if (status < 0) return status;
+                        if (status < 0) { methodFailure = status; goto MethodFailed; }
                         ScopedValuePins.Lower(bundle, image, layout, heaps, owner, source, count, localBlob,
                             records, catchRegion, frame, parameters, locals, objects, nativePlans);
                     }
@@ -1085,7 +1165,7 @@ namespace PortableCompiler
                     }
                     status = NativeFrameWasm.BindAddresses(bundle, image, layout, heaps, bases[owner + 1] - bases[owner],
                         objects, nativePlans, records, catchRegion, frame, parameters, localElements, frameCells, location, scopedCalls);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (frameRoots != null) NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
                     if (stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0)
                     {
@@ -1105,7 +1185,7 @@ namespace PortableCompiler
                             if (consumer < 0 || consumer >= records.Length || records[consumer] != BranchIl.Call)
                             {
                                 if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = borrow / BranchIl.Width; }
-                                return -2;
+                                { methodFailure = -2; goto MethodFailed; }
                             }
                         }
                         if (functions == Reemit)
@@ -1117,17 +1197,17 @@ namespace PortableCompiler
                             return Reemit;
                         }
                         if (functions < 0)
-                            return functions;
+                            { methodFailure = functions; goto MethodFailed; }
                         functions = LinkCallIndirect(bundle, image, heaps, layout, count, owner, context, records, owners, rows,
                             contexts, arities, offsets, signatures, objects, functions, pointers, location, natives, nativeBase);
                         if (functions < 0)
-                            return functions;
+                            { methodFailure = functions; goto MethodFailed; }
                         // Decision 0105: a resized field must be a plain class field of the array type.
                         int resized = ArrayResizeField.Validate(records, objects, frameCells, inlineLocations);
                         if (resized >= 0)
                         {
                             if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = resized; }
-                            return -2;
+                            { methodFailure = -2; goto MethodFailed; }
                         }
                     }
 
@@ -1136,11 +1216,11 @@ namespace PortableCompiler
                         frameRoots != null)
                     {
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
-                        if (frameRoots == null) return -2;
+                        if (frameRoots == null) { methodFailure = -2; goto MethodFailed; }
                         NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
                     }
                     for (int local = 0; local < frameCells.Length; local++)
-                        if (frameCells[local] != 0 && inlineLocations[local] != 0) return -2;
+                        if (frameCells[local] != 0 && inlineLocations[local] != 0) { methodFailure = -2; goto MethodFailed; }
                     readOnlyCharacters.MarkReadOnlyParameters(bases, indices, owners, rows, contexts, offsets, signatures, instantiations, functions);
                     typeCalls.ApplyDescriptorSignatures(bases, indices, offsets, signatures);
                     typeCalls.ApplyClosedSignatures(bundle, owners, rows, contexts, instantiations, offsets, signatures, objects, closedSignaturesThrough, functions);
@@ -1153,11 +1233,11 @@ namespace PortableCompiler
                             contexts[current] != 0 || methodArguments != null)) return Reemit;
                     RuntimeTypeLocals.Specialize(bundle, records, frame, parameters, locals, objects, catchRegion, signatures, offsets, virtualTypes);
                     status = RuntimeTypeArrays.Specialize(bundle, records, frame, parameters, locals, objects, catchRegion);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (location.Length != 0) location[2] = -1;
                     int maximum = body[2];
                     if (maximum > 0 && body[1] > int.MaxValue / maximum)
-                        return -2;
+                        { methodFailure = -2; goto MethodFailed; }
                     var depths = new int[body[1]];
                     var states = new int[body[1] * maximum];
                     bool hasNull = false, hasBranch = false, hasAggregateBox = false, hasReferenceBox = false;
@@ -1182,15 +1262,15 @@ namespace PortableCompiler
                     if (catchRegion.Length != 0)
                     {
                         exceptionLocals = ExceptionClauses.Validate(records, catchRegion, location);
-                        if (exceptionLocals < 0) return exceptionLocals;
+                        if (exceptionLocals < 0) { methodFailure = exceptionLocals; goto MethodFailed; }
                         functions = BindCaughtExceptions(bundle, catchRegion, location, owners, rows, contexts, bases, indices,
                             arities, offsets, signatures, objects, functions, fixedObjects);
-                        if (functions < 0) return functions;
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     }
                     if (hasAggregateBox)
                     {
                         status = AggregateBoxAssignments.Bind(bundle, objects, records, frame, result, catchRegion, location);
-                        if (status < 0) return status;
+                        if (status < 0) { methodFailure = status; goto MethodFailed; }
                     }
                     if (hasReferenceBox)
                         ReferenceBoxCalls.Bind(objects, records, catchRegion, arities, offsets, signatures, virtualTypes);
@@ -1289,14 +1369,14 @@ namespace PortableCompiler
                         if (status == -1 && freshStringPin > 0)
                         {
                             if (location.Length != 0) location[2] = freshStringPin - 1;
-                            return -2;
+                            { methodFailure = -2; goto MethodFailed; }
                         }
                         if (retry == 0)
                         {
                             strictWidening = ObjectLayouts.DescriptorWidening(objects);
                             if (status != -1 || (strictWidening & (ObjectLayouts.WideningAllowed | ObjectLayouts.RepresentationProbe |
                                 ObjectLayouts.ArrayCovarianceProbe)) != 0)
-                                return resourceOpen && status == -1 ? -2 : status;
+                                { methodFailure = resourceOpen && status == -1 ? -2 : status; goto MethodFailed; }
                             firstStatus = status;
                             firstAt = location.Length != 0 ? location[2] : -1;
                             retry = ObjectLayouts.HasDescriptorReference(objects) ? 1 : 2;
@@ -1307,7 +1387,7 @@ namespace PortableCompiler
                             // Neither retry verifies: report the original failure where it occurred.
                             ObjectLayouts.SetDescriptorWidening(objects, strictWidening);
                             if (location.Length != 0) location[2] = firstAt;
-                            return resourceOpen && firstStatus == -1 ? -2 : firstStatus;
+                            { methodFailure = resourceOpen && firstStatus == -1 ? -2 : firstStatus; goto MethodFailed; }
                         }
                         ObjectLayouts.SetDescriptorWidening(objects, strictWidening | (retry == 1 ? ObjectLayouts.WideningAllowed :
                             ObjectLayouts.ArrayCovarianceProbe |
@@ -1323,7 +1403,7 @@ namespace PortableCompiler
                         // (#334). Report it at the original failure.
                         ObjectLayouts.SetDescriptorWidening(objects, strictWidening);
                         if (location.Length != 0) location[2] = firstAt;
-                        return -2;
+                        { methodFailure = -2; goto MethodFailed; }
                     }
                     if (retry == 1 && !typeCalls.DescriptorsWidened)
                     {
@@ -1344,7 +1424,7 @@ namespace PortableCompiler
                     }
                     ValueObjectOperands.LowerManaged(records, depths, states, maximum);
                     status = projections.BindReachable(records, depths, states, maximum, objects, location);
-                    if (status < 0) return status;
+                    if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (resourceOpen)
                     {
                         hostUse[0] = hostUse[0] | WasmImports.Resources;
@@ -1352,17 +1432,17 @@ namespace PortableCompiler
                     }
                     functions = NativeReceiverCalls.Bind(bundle, records, depths, states, maximum, owners, rows,
                         contexts, bases, indices, arities, offsets, signatures, objects, functions, location, instantiations, scopedCalls);
-                    if (functions < 0) return functions;
+                    if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     // #273: each reached Ascii conversion with two spans binds the overlap failure helper.
                     functions = AsciiCaseConversions.BindOverlapFailures(bundle, records, depths, owners, rows, contexts, bases,
                         indices, arities, offsets, signatures, objects, functions, location);
-                    if (functions < 0) return functions;
+                    if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     if (virtualUsed[0] != 0)
                     {
                         functions = LinkVirtualCalls(bundle, records, depths, states, allocatedStates, maximum, virtualTypes,
                             owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions, location,
                             dispatch, owner, source, instantiations, reflection);
-                        if (functions < 0) return functions;
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     }
 
                     receiverDemand.ObserveCalls(records, depths, contexts);
@@ -1384,7 +1464,7 @@ namespace PortableCompiler
                             status = finalizers.Includes(bundle, objects, type, finalizerTarget);
                             if (status == 0) continue;
                             if (location.Length != 0) location[2] = pc;
-                            if (status < 0) return status;
+                            if (status < 0) { methodFailure = status; goto MethodFailed; }
                             int finalizerOwner = finalizerTarget[0], finalizerRow = finalizerTarget[1];
                             byte[] finalizerImage = bundle.Get(finalizerOwner);
                             var finalizerLayout = new int[4];
@@ -1394,7 +1474,7 @@ namespace PortableCompiler
                             int declaring = type;
                             while (declaring >= FirstClass && (AssemblyOf(objects, declaring) != finalizerOwner ||
                                 TypeDef(objects, declaring) != declaringRow)) declaring = Parent(objects, declaring);
-                            if (declaring < FirstClass) return -2;
+                            if (declaring < FirstClass) { methodFailure = -2; goto MethodFailed; }
                             int finalizerContext = HasArguments(objects, declaring) ? declaring : 0;
                             int callback = Lookup(owners, rows, contexts, bases, indices, functions, finalizerOwner, finalizerRow, finalizerContext);
                             if (callback < 0)
@@ -1402,7 +1482,7 @@ namespace PortableCompiler
                                 functions = Register(bundle, finalizerImage, finalizerLayout, finalizerHeaps, finalizerOwner,
                                     finalizerRow, finalizerContext, owners, rows, contexts, bases, indices, arities, offsets,
                                     signatures, objects, functions, allowVirtual: true);
-                                if (functions < 0) return functions;
+                                if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                                 callback = functions - 1;
                             }
                             finalizers.BindCallback(type, callback);
@@ -1430,7 +1510,7 @@ namespace PortableCompiler
                         capacity += cellBytes;
                         if (!NativeFrameWasm.IsCell(frameCells[slot])) continue;
                         status = StackAllocationWasm.Register(globals, shadowStack);
-                        if (status < 0) return status;
+                        if (status < 0) { methodFailure = status; goto MethodFailed; }
                         allocates = true;
                         linearMemory = true;
                     }
@@ -1461,7 +1541,7 @@ namespace PortableCompiler
                         failure = new int[TypeInitializerWasm.FailureWidth];
                         functions = BindInitializerFailure(bundle, image, heaps, layout, owner, source, context, owners, rows, contexts,
                             bases, indices, arities, offsets, signatures, objects, functions, globals, literals, literalSize, failure);
-                        if (functions < 0) return functions;
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                         wrapsFailure = failure[TypeInitializerWasm.FailureCache] != 0;
                         if (wrapsFailure)
                         {
@@ -1531,6 +1611,19 @@ namespace PortableCompiler
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
+                        if (kind == BranchIl.CallNative && depths[pc] != 0)
+                        {
+                            // Decision 0164: each word ORs in its leaves; a leaf reloads its nesting path
+                            // (at most 16 levels), and an 8-byte leaf is emitted for two words.
+                            for (int i = 0; i < arities[operation]; i++)
+                            {
+                                int view = NativeValueWords.Find(nativePlans.Plans, signatures[offsets[operation] + 1 + i]);
+                                if (view < 0) continue;
+                                int bytes = 64 + 512 * NativeAggregates.Size(nativePlans.Plans, view);
+                                if (capacity > int.MaxValue - bytes) return -3;
+                                capacity += bytes;
+                            }
+                        }
                         if ((kind == BranchIl.CopyBlockUnaligned || kind == BranchIl.InitializeBlock ||
                             kind == BranchIl.StaticDataCopy) && depths[pc] != 0) linearMemory = true;
                         if ((kind == BranchIl.LoadIndirect || kind == BranchIl.StoreIndirect) && depths[pc] != 0)
@@ -1570,19 +1663,19 @@ namespace PortableCompiler
                             if (initializerGuard >= 0)
                             {
                                 if (location.Length != 0) location[2] = pc;
-                                return -2;
+                                { methodFailure = -2; goto MethodFailed; }
                             }
                             linearMemory = true;
                             allocates = true;
                             status = StackAllocationWasm.Register(globals, shadowStack);
-                            if (status < 0) return status;
+                            if (status < 0) { methodFailure = status; goto MethodFailed; }
                             if (kind == BranchIl.PinString)
                             {
                                 pins = true;
                                 if (pinRegistry[0] == 0)
                                 {
                                     int global = StaticFields.Register(globals, 0, PinRegistryWasm.GlobalKey, I32);
-                                    if (global < 0) return global;
+                                    if (global < 0) { methodFailure = global; goto MethodFailed; }
                                     pinRegistry[0] = global + 1;
                                 }
                             }
@@ -1604,7 +1697,7 @@ namespace PortableCompiler
                         {
                             linearMemory = true;
                             int region = StaticFields.Register(globals, 0, int.MinValue + 16, I32);
-                            if (region < 0) return region;
+                            if (region < 0) { methodFailure = region; goto MethodFailed; }
                             frameShape[21] = region + 1;
                             int plan = records[slot + BranchIl.Width + 1];
                             int bytes = kind == BranchIl.LoadStaticRvaPointer || plan == NativeStaticWasm.PointerWordPlan ? 160 :
@@ -1642,7 +1735,7 @@ namespace PortableCompiler
                                 if (externalVectors && kind == BranchIl.GetObjectType && (top == ObjectReference || IsArray(top)))
                                 {
                                     CompileLocation.Set(location, owner, source, pc);
-                                    return -2;
+                                    { methodFailure = -2; goto MethodFailed; }
                                 }
                             }
                             if (kind == BranchIl.NewArray || kind == BranchIl.InitializedArray)
@@ -1689,7 +1782,7 @@ namespace PortableCompiler
                             if (kind == BranchIl.ReadReflection && !ReflectionMembers.IsTypeText(operation))
                             {
                                 int bytes = reflection.BodyCapacity(int.MaxValue - capacity);
-                                if (bytes < 0) return bytes;
+                                if (bytes < 0) { methodFailure = bytes; goto MethodFailed; }
                                 capacity += bytes;
                             }
                             if (kind == BranchIl.MultiplyHighUInt64)
@@ -2006,7 +2099,7 @@ namespace PortableCompiler
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
                             kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
-                        if (kind == BranchIl.CallPinnedCharacterNative) frameShape[5] |= 2;
+                        if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
@@ -2031,7 +2124,7 @@ namespace PortableCompiler
                         tracksFinalizers ? reach : null);
                 }
 
-                if (used < 0) return used;
+                if (used < 0) { methodFailure = used; goto MethodFailed; }
                 if (used > moduleCode.Length - length)
                     return -3;
                 for (int i = 0; i < used; i++)
@@ -2039,6 +2132,22 @@ namespace PortableCompiler
                 sizes[current] = used;
                 bodyOffsets[current] = length;
                 length += used;
+                continue;
+            MethodFailed:
+                // Decision 0180: in trapping mode a method whose compile is a located -2 becomes a
+                // stub that throws InvalidProgramException naming it and the unsupported site, and the
+                // pass compiles it again as that stub. Its abandoned attempt only added callees,
+                // literals and globals; none of its code reached moduleCode. Anything else (-1
+                // malformed, -3 workspace, -4 missing assembly, Reemit) ends the pass as before.
+                if (methodFailure != -2 || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location)) return methodFailure;
+                // The attempt may have registered callees and then lost the count (`functions = Link...`
+                // returned the status). Registration appends and always writes a nonzero signature
+                // offset, and this pass's tables start zeroed, so the registered count is recovered
+                // exactly; those callees stay registered and are compiled like any other.
+                functions = functionsBefore;
+                while (functions < offsets.Length && offsets[functions] != 0) functions++;
+                length = lengthBefore;
+                current--;
             }
             // Earlier accesses need the same backing as the address-taking use.
             if ((hostUse[0] & ~hostFeatures) != 0 || addressedFields.Count != knownAddressedFields ||
@@ -3229,6 +3338,12 @@ namespace PortableCompiler
                             continue;
                         }
                         int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
+                        if (intrinsic == StaticByteIntrinsics.ReadUInt32)
+                        {
+                            records[slot] = BranchIl.ReadStaticUInt16;
+                            records[slot + 3] = 4; // byte width
+                            continue;
+                        }
                         if (intrinsic == StaticByteIntrinsics.AddCharacterElements)
                         {
                             records[slot] = BranchIl.OffsetCharacterLocation;

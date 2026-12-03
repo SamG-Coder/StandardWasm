@@ -188,6 +188,8 @@ namespace PortableCompiler
             // Decision 0104: Environment.Exit publishes its status through an exported global.
             int exitStatus = ProcessExit.StatusGlobal(globals);
             if (exitStatus >= 0) exportCount++;
+            int trapMethod = MissingAssemblyStubs.TrapGlobal(globals); // decision 0180
+            if (trapMethod >= 0) exportCount++;
             exportCount += pointers.DispatcherCount; // decision 0148
             int exportSize = UnsignedSize(exportCount) + (overflow ? ExceptionTagsWasm.OverflowExportSize : 0) +
                 (divide ? ExceptionTagsWasm.DivideExportSize : 0) + (bounds ? ExceptionTagsWasm.IndexExportSize : 0) +
@@ -199,6 +201,7 @@ namespace PortableCompiler
             if (argumentArray != 0) exportSize += EntryArgumentsWasm.ExportBytes(builderIndex);
             if (rootProbe) exportSize += RootStackWasm.ExportSize(rootCount, rootWalker);
             if (exitStatus >= 0) exportSize += ProcessExit.ExportBytes(exitStatus);
+            if (trapMethod >= 0) exportSize += MissingAssemblyStubs.TrapExportBytes(trapMethod);
             for (int d = 0; d < pointers.DispatcherCount; d++)
             {
                 int nameLength = VtableDispatchers.NameLength(pointers.DispatcherKeys[d]);
@@ -554,6 +557,7 @@ namespace PortableCompiler
             if (objectTag) cursor = ExceptionTagsWasm.WriteObjectExport(output, cursor);
             if (rootProbe) cursor = RootStackWasm.WriteExports(output, cursor, rootCount, rootWalker);
             if (exitStatus >= 0) cursor = ProcessExit.WriteExport(output, cursor, exitStatus);
+            if (trapMethod >= 0) cursor = MissingAssemblyStubs.WriteTrapExport(output, cursor, trapMethod);
             for (int d = 0; d < pointers.DispatcherCount; d++)
             {
                 int key = pointers.DispatcherKeys[d];

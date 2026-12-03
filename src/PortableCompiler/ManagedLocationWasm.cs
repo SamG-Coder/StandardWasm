@@ -81,8 +81,17 @@ namespace PortableCompiler
             return used;
         }
 
-        internal static int OffsetCharacterElements(byte[] code, int used, int location, int offset)
+        internal static int OffsetCharacterElements(byte[] code, int used, int location, int offset, bool back = false)
         {
+            if (back)
+            {
+                // Unsafe.Subtract: the same bounds-checked move by the negated element count. The
+                // offset is the consumed operand's spill, so it is overwritten in place.
+                used = Const(code, used, 0);
+                used = Local(code, used, 0x20, offset);
+                code[used++] = 0x6b; // i32.sub
+                used = Local(code, used, 0x21, offset);
+            }
             used = Local(code, used, 0x20, offset);
             code[used++] = 0x45;
             code[used++] = 0x04;
@@ -166,6 +175,28 @@ namespace PortableCompiler
             code[used++] = 0x45;
             code[used++] = 0x71;
             code[used++] = 0x0b;
+            return used;
+        }
+
+        // Four adjacent little-endian bytes (Unsafe.ReadUnaligned<uint>(ref byte)).
+        internal static int ReadStaticUInt32(byte[] code, int used, int location)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                used = AccessElement(code, used, location, Bytes);
+                if (i != 0)
+                {
+                    used = Const(code, used, i);
+                    code[used++] = 0x6a;
+                }
+                used = Gc(code, used, 0x0d, Bytes); // array.get_u
+                if (i != 0)
+                {
+                    used = Const(code, used, 8 * i);
+                    code[used++] = 0x74; // i32.shl
+                    code[used++] = 0x72; // i32.or
+                }
+            }
             return used;
         }
 

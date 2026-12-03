@@ -324,6 +324,59 @@ namespace PortableCompiler
             return BranchWasm.Gc(code, used, 0, SignatureTypes.ReadOnlyCharacterLocation);
         }
 
+        // StringByteViews: [the string in `reference`] -> [StaticByteLocation over a fresh byte copy].
+        // bytes[2i] = low byte, bytes[2i + 1] = high byte of Chars[i]: the CLR's little-endian layout.
+        internal static int ByteView(byte[] code, int used, int reference, int chars, int count, int index, int bytes)
+        {
+            used = BranchWasm.GuardNull(code, used, reference);
+            used = Unwrap(code, Local(code, used, 0x20, reference));
+            used = Local(code, used, 0x22, chars);
+            code[used++] = 0xfb; code[used++] = 0x0f; // array.len
+            used = Local(code, used, 0x22, count);
+            used = BranchWasm.Const(code, used, 1);
+            code[used++] = 0x74; // i32.shl: two bytes per character
+            used = BranchWasm.Gc(code, used, 0x07, SignatureTypes.Bytes); // array.new_default
+            used = Local(code, used, 0x21, bytes);
+            used = BranchWasm.Const(code, used, 0);
+            used = Local(code, used, 0x21, index);
+            code[used++] = 0x02; code[used++] = 0x40; // block
+            code[used++] = 0x03; code[used++] = 0x40; // loop
+            used = Local(code, used, 0x20, index);
+            used = Local(code, used, 0x20, count);
+            code[used++] = 0x46; // i32.eq
+            code[used++] = 0x0d; code[used++] = 1; // br_if exit
+            for (int half = 0; half < 2; half++)
+            {
+                used = Local(code, used, 0x20, bytes);
+                used = Local(code, used, 0x20, index);
+                used = BranchWasm.Const(code, used, 1);
+                code[used++] = 0x74;
+                if (half == 1)
+                {
+                    used = BranchWasm.Const(code, used, 1);
+                    code[used++] = 0x6a;
+                }
+                used = Local(code, used, 0x20, chars);
+                used = Local(code, used, 0x20, index);
+                used = BranchWasm.Gc(code, used, 0x0d, SignatureTypes.Chars); // array.get_u
+                if (half == 1)
+                {
+                    used = BranchWasm.Const(code, used, 8);
+                    code[used++] = 0x76; // i32.shr_u
+                }
+                used = BranchWasm.Gc(code, used, 0x0e, SignatureTypes.Bytes); // array.set (packed: low 8 bits)
+            }
+            used = Local(code, used, 0x20, index);
+            used = BranchWasm.Const(code, used, 1);
+            code[used++] = 0x6a;
+            used = Local(code, used, 0x21, index);
+            code[used++] = 0x0c; code[used++] = 0; // br loop
+            code[used++] = 0x0b; code[used++] = 0x0b;
+            used = Local(code, used, 0x20, bytes);
+            used = BranchWasm.Const(code, used, 0);
+            return BranchWasm.Gc(code, used, 0, SignatureTypes.StaticByteLocation); // struct.new (bytes, 0)
+        }
+
         // A writable character location at index 0 of a fresh string's Chars (FreshStringMoves).
         internal static int FreshCharacters(byte[] code, int used, int reference)
         {

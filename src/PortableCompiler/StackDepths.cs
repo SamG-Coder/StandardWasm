@@ -308,11 +308,26 @@ namespace PortableCompiler
                 // covers a byref to a pointer parameter and a byref of another element type.
                 int parameter = types[offset + 1 + i];
                 if (!Assignable(argument, parameter, objects))
-                    return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ? -2 : -1;
+                    return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
+                        ArrayAsReference(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
+        }
+
+        // #401: an array passed where System.Array or an interface it implements is expected, as in
+        // Array.ConstrainedCopy(uint[], ...), ICollection.CopyTo(object[], int) or WinForms'
+        // ArrangedElementCollection.CopyTo(Array, int). That is valid IL, but arrays are Wasm array
+        // vectors (or object-array layouts), not instances of a System.Array class layout, so the
+        // call is unsupported, not malformed. The registry has no metadata names here, so any
+        // non-array reference class or interface parameter qualifies: an array passed to an
+        // unrelated class (invalid IL) is also a located -2 rather than -1.
+        private static bool ArrayAsReference(int argument, int parameter, int[] objects)
+        {
+            bool array = IsArray(argument) || PeLibrary.ObjectLayouts.ArrayElementKey(objects, argument) != 0;
+            return array && parameter >= FirstClass && PeLibrary.ObjectLayouts.ArrayElementKey(objects, parameter) == 0 &&
+                !IsValueType(objects, parameter);
         }
 
         // An unmanaged pointer passed where a managed byref is expected (`ref *p`), a byref where a
@@ -363,14 +378,19 @@ namespace PortableCompiler
             {
                 if (depth < 2) return -2;
                 int source = stack[depth - 2];
-                if (kind == OffsetCharacterLocation && extra == StaticByteIntrinsics.CharacterElementOffset)
-                    return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && stack[depth - 1] == I32
+                if (kind == OffsetCharacterLocation && (extra == StaticByteIntrinsics.CharacterElementOffset ||
+                    extra == StaticByteIntrinsics.CharacterElementBack))
+                    return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && ArrayIndex(stack, depth)
                         ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
-                return source == location && IsNativeInteger(stack[depth - 1]) ? depth - 1 : -2;
+                // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32.
+                return source == location && (IsNativeInteger(stack[depth - 1]) ||
+                    kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
             if (kind == ReadStaticUInt16)
                 return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, I32) : -2;
+            if (kind == StringByteView)
+                return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
             if (kind == LoadString || kind == LoadNativeMessage) return Push(stack, allocated, depth, String);
             if (kind == LoadTypeToken) return Push(stack, allocated, depth, PeLibrary.RuntimeTypeMetadata.Handle);
             if (kind == LoadMonoCurrentThread) return Push(stack, allocated, depth, operand);
@@ -961,6 +981,10 @@ namespace PortableCompiler
             if (kind == OffsetLocation)
                 return depth >= 2 && ArrayIndex(stack, depth) && Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
                     ? Push(stack, allocated, depth - 2, UnsafeCalls.ElementLocation(operand)) : -2;
+            if (kind == LocationCompare)
+                return depth >= 2 && Match(stack, depth, UnsafeCalls.ElementLocation(operand)) &&
+                    Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
+                    ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == NewRankTwo)
                 return Match(stack, depth, I32) && Match(stack, depth - 1, I32) ? Push(stack, allocated, depth - 2, operand) : -2;
             if (kind == SetRankTwo)

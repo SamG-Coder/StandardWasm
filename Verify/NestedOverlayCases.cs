@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Reflection;
+using System.Reflection.Emit;
 using BootstrapLibrary;
 using NestedOverlayDemo;
 using NestedOverlayDependency;
@@ -35,7 +36,11 @@ internal static class NestedOverlayCases
         const long paddingBits = unchecked((long)0xfedc000000000000UL);
         if (Kernels.RestoreAutoPadding(paddingBits) != paddingBits)
             throw new InvalidOperationException("CLR did not preserve the auto-layout view's padding.");
-        Reject(nameof(Kernels.RestoreAutoPadding));
+        // Decision 0137: the auto-layout view is an unrepresented member of the explicit overlay,
+        // so the diagnostic is located at its first access (`ldfld Value`), not at the method.
+        int viewRead = IlOffsets.Find(Method(nameof(Kernels.RestoreAutoPadding)).GetMethodBody()!.GetILAsByteArray()!, OpCodes.Ldfld);
+        if (viewRead < 0) throw new InvalidOperationException("Missing the auto-layout view read.");
+        Reject(nameof(Kernels.RestoreAutoPadding), viewRead);
 
         void Check(string name, object[] arguments, object expected)
         {
@@ -56,11 +61,11 @@ internal static class NestedOverlayCases
             });
         }
 
-        void Reject(string name)
+        void Reject(string name, int offset = -1)
         {
             MethodInfo method = Method(name);
             byte[] entries = Manifest(method);
-            int[] diagnostic = [0, Row(method), -1];
+            int[] diagnostic = [0, Row(method), offset];
             Array.Fill(output, (byte)0xa5);
             int status = CompilerExports.CompileBundleDetailed(bundle, entries, output, location);
             if (status != -2 || !location.SequenceEqual(diagnostic) || output.Any(value => value != 0xa5))

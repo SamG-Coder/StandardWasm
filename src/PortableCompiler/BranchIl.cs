@@ -189,6 +189,10 @@ namespace PortableCompiler
         // [source, destination, Int32Location] or [value, Int32Location] -> [OperationStatus]; the operand holds
         // AsciiCaseConversions' Upper and InPlace bits.
         internal const int AsciiChangeCase = 622;
+        // [string] -> [StaticByteLocation]: Unsafe.As<char, byte>(ref s._firstChar) as a read-only byte view
+        // over a fresh little-endian copy of the characters (String.GetHashCode's Marvin input). Lane A's
+        // records continue at 600-619 (#329).
+        internal const int StringByteView = 481;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
@@ -203,6 +207,7 @@ namespace PortableCompiler
         // MemoryMarshal.GetArrayDataReference<T>: [T[]] -> [location of element 0]; the operand is the vector.
         internal const int ArrayDataReference = 431;
         // Unsafe.Add<T>(ref T, int): [location, offset] -> [location]; the operand is the vector.
+        // Operand 3 is 1 for Unsafe.Subtract, which moves the index back by the offset.
         internal const int OffsetLocation = 432;
         // Math.BigMul(ulong, ulong, out ulong low): [a, b, low location] -> [high].
         internal const int MultiplyHighUInt64 = 433;
@@ -210,6 +215,9 @@ namespace PortableCompiler
         internal const int NativeConstant = 434;
         // BitOperations.LeadingZeroCount/TrailingZeroCount/PopCount: [value] -> [int32]; see BitOperationMembers.
         internal const int BitCount = 435;
+        // Unsafe.IsAddressLessThan/GreaterThan<T>(ref T, ref T): [location, location] -> [int32]; the
+        // operand is the vector and operand 3 is 1 for GreaterThan. See UnsafeCalls.CoreLocationCall.
+        internal const int LocationCompare = 483;
         internal const int Vector128WordCall = 260;
         internal const int OffsetCharacterLocation = 168; // 167 is reserved for the constrained span integration.
         internal const int ProvenNativeZero = 2;

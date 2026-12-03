@@ -11,10 +11,21 @@ namespace PortableCompiler
     // body is the synthetic sequence ldstr message; ldstr fileName; newobj
     // FileNotFoundException::.ctor(string, string); throw, using the bundled CoreLib's own
     // exception class. Without a bindable CoreLib the located -4 diagnostic remains.
+    //
+    // Decision 0180 (opt in, Trapping): a method whose compile is a located -2 is stubbed the
+    // same way with `ldstr message; newobj InvalidProgramException::.ctor(string); throw`. The
+    // message names the method, its assembly and token, and the unsupported site (the located
+    // method and IL offset). The CLR throws InvalidProgramException when its JIT cannot compile a
+    // method; CoreLib does not catch it as a feature probe, unlike (Platform)NotSupportedException.
     internal sealed class MissingAssemblyStubs
     {
         internal int Count;
         internal int[] Owners = new int[8], Rows = new int[8];
+        // Decision 0180: set by CompileBundleTrapping. Traps[i] marks a trap stub; Sites holds its
+        // located (bundle index, MethodDef row, IL offset) triple.
+        internal bool Trapping;
+        internal bool[] Traps = new bool[8];
+        internal int[] Sites = new int[24];
         // The missing assembly's display name per stub, as UTF-16 code units in one pool.
         internal int[] NameStart = new int[8], NameLength = new int[8];
         internal int[] Units = new int[256];
@@ -35,10 +46,7 @@ namespace PortableCompiler
             byte[] image = bundle.MissingImage;
             int[] reference = bundle.MissingReference;
             if (image == null || reference == null || reference[AssemblyReferences.FullKey] != 0) return false;
-            if (Count == Owners.Length)
-            {
-                Owners = Grow(Owners); Rows = Grow(Rows); NameStart = Grow(NameStart); NameLength = Grow(NameLength);
-            }
+            Reserve();
             int start = UnitCount;
             int[] heaps = bundle.MissingHeaps;
             // Name
@@ -73,6 +81,108 @@ namespace PortableCompiler
             return true;
         }
 
+        internal bool IsTrap(int stub) => Traps[stub];
+
+        // Decision 0180: records a trap stub for (owner, row), whose compile failed with a located
+        // -2 at location, and builds its message. False outside trapping mode, or when the
+        // metadata names cannot be read; the caller then keeps the strict diagnostic.
+        internal bool AddTrap(int owner, int row, BundleImages bundle, int[] location)
+        {
+            if (!Trapping || location.Length < CompileLocation.Size) return false;
+            Reserve();
+            int start = UnitCount;
+            Text("StandardWasm cannot compile ");
+            if (!MethodName(bundle, owner, row)) { UnitCount = start; return false; }
+            int siteOwner = location[0], siteRow = location[1], offset = location[2];
+            if (siteOwner >= 0 && siteOwner < bundle.Count && siteRow > 0 && (siteOwner != owner || siteRow != row))
+            {
+                Text(": its body needs ");
+                if (!MethodName(bundle, siteOwner, siteRow)) { UnitCount = start; return false; }
+                Text(", which");
+            }
+            Text(offset >= 0 ? " uses an unsupported operation at IL_" : " is unsupported as a whole");
+            if (offset >= 0) Hex(offset, 4);
+            Text(" (StandardWasm status -2). The method fails on every call.");
+            Owners[Count] = owner;
+            Rows[Count] = row;
+            NameStart[Count] = start;
+            NameLength[Count] = UnitCount - start;
+            Traps[Count] = true;
+            Sites[3 * Count] = siteOwner;
+            Sites[3 * Count + 1] = siteRow;
+            Sites[3 * Count + 2] = offset;
+            Count++;
+            return true;
+        }
+
+        // Appends `'Namespace.Type::Method' (Assembly, MethodDef 0x06xxxxxx)`.
+        private bool MethodName(BundleImages bundle, int owner, int row)
+        {
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            var counts = new int[45];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0 ||
+                MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0 || row < 1 || row > counts[6]) return false;
+            int type = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            var names = new int[2];
+            if (type < 1 || ObjectLayouts.TypeDefinitionNames(image, heaps, layout, type, names) < 0) return false;
+            Append('\'');
+            int before = UnitCount;
+            if (!AppendName(image, heaps, names[1])) return false;
+            if (UnitCount != before) Append('.');
+            if (!AppendName(image, heaps, names[0])) return false;
+            Text("::");
+            if (!AppendName(image, heaps, MethodDefinitions.ReadColumn(image, layout, row, 3))) return false;
+            Text("' (");
+            int assembly = AssemblyDefinitionRecord.Find(image, heaps, layout, new int[45]);
+            if (assembly < 0 || !AppendName(image, heaps, AssemblyDefinitionRecord.NameIndex(image, layout, (uint)assembly)))
+                return false;
+            Text(", MethodDef 0x");
+            Hex(0x06000000 | row, 8);
+            Append(')');
+            return true;
+        }
+
+        // Appends the #Strings entry at index, ASCII only (metadata names in these messages).
+        private bool AppendName(byte[] image, int[] heaps, int index)
+        {
+            if (index < 0 || index >= heaps[3]) return false;
+            int at = heaps[2] + index, limit = heaps[2] + heaps[3];
+            for (; at < limit && image[at] != 0; at++)
+            {
+                if (image[at] >= 0x80) return false;
+                Append(image[at]);
+            }
+            return at < limit;
+        }
+
+        private void Hex(int value, int digits)
+        {
+            const string hex = "0123456789ABCDEF";
+            for (int shift = 4 * (digits - 1); shift >= 0; shift -= 4) Append(hex[(value >> shift) & 15]);
+        }
+
+        // Writes a trap stub's message into the module literal pool. Returns the code-unit count, or -3.
+        internal int WriteTrapLiteral(int stub, byte[] literals, int start)
+        {
+            int length = NameLength[stub];
+            if (start < 0 || length > (literals.Length - start) / 2) return -3;
+            int used = start;
+            for (int i = 0; i < length; i++) used = WriteUnit(literals, used, Units[NameStart[stub] + i]);
+            return length;
+        }
+
+        private void Reserve()
+        {
+            if (Count < Owners.Length) return;
+            Owners = Grow(Owners); Rows = Grow(Rows); NameStart = Grow(NameStart); NameLength = Grow(NameLength);
+            var traps = new bool[Traps.Length * 2];
+            for (int i = 0; i < Traps.Length; i++) traps[i] = Traps[i];
+            Traps = traps;
+            Sites = Grow(Sites);
+        }
+
         // Writes the CLR's message (prefix + name + suffix) or only the name (the FileName
         // argument) into the module literal pool. Returns the code-unit count, or -3.
         internal int WriteLiteral(int stub, bool message, byte[] literals, int start)
@@ -92,7 +202,15 @@ namespace PortableCompiler
 
         // The bundle index and MethodDef row of CoreLib's FileNotFoundException(string, string),
         // or (-1, 0) when the bundle has no such CoreLib.
-        internal static int FindConstructor(BundleImages bundle, int[] found)
+        internal static int FindConstructor(BundleImages bundle, int[] found) =>
+            FindConstructor(bundle, found, "System.IO", "FileNotFoundException", 2);
+
+        // Decision 0180: CoreLib's InvalidProgramException(string), or (-1, 0).
+        internal static int FindTrapConstructor(BundleImages bundle, int[] found) =>
+            FindConstructor(bundle, found, "System", "InvalidProgramException", 1);
+
+        // CoreLib's `instance void .ctor(string[, string])` of the named exception, by string arity.
+        private static int FindConstructor(BundleImages bundle, int[] found, string space, string name, int strings)
         {
             found[0] = -1;
             found[1] = 0;
@@ -107,19 +225,19 @@ namespace PortableCompiler
                 if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
                 if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return -1;
                 if (!PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) continue;
-                int type = ObjectLayouts.FindTypeDefinition(image, heaps, layout, "System.IO", "FileNotFoundException");
+                int type = ObjectLayouts.FindTypeDefinition(image, heaps, layout, space, name);
                 if (type == 0) return 0;
                 var range = new int[2];
                 if (ObjectLayouts.MethodRange(image, heaps, layout, type, range) < 0) return 0;
                 for (int method = range[0]; method < range[1]; method++)
                 {
                     if (!MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, method, 3), ".ctor")) continue;
-                    // instance void .ctor(string message, string fileName)
+                    // instance void .ctor(string message[, string fileName])
                     int blob = MethodDefinitions.ReadColumn(image, layout, method, 4);
                     if (blob <= 0 || blob >= heaps[1]) continue;
                     int at = heaps[0] + blob;
-                    if (image[at] == 5 && image[at + 1] == 0x20 && image[at + 2] == 2 && image[at + 3] == 1 &&
-                        image[at + 4] == 0x0e && image[at + 5] == 0x0e)
+                    if (image[at] == 3 + strings && image[at + 1] == 0x20 && image[at + 2] == strings && image[at + 3] == 1 &&
+                        image[at + 4] == 0x0e && (strings == 1 || image[at + 5] == 0x0e))
                     {
                         found[0] = owner;
                         found[1] = method;
@@ -138,6 +256,51 @@ namespace PortableCompiler
             int w = BranchIl.Width;
             records[0] = BranchIl.LoadString;
             records[2] = 2;
+            records[2 * w] = BranchIl.LoadString;
+            records[2 * w + 2] = 4;
+            records[4 * w] = BranchIl.NewObject;
+            records[4 * w + 1] = constructor;
+            records[4 * w + 2] = 5;
+            records[5 * w] = BranchIl.ThrowNull;
+            records[5 * w + 2] = 6;
+        }
+
+        // Decision 0180: the module global, exported as "\0trapMethod", that each trap stub sets to its
+        // trap's ordinal + 1 before it throws. The host reads it to name the trap a run hit last;
+        // zero means no trap fired.
+        internal const int TrapOwner = int.MaxValue - 5;
+        internal const string TrapExportName = "\0trapMethod";
+
+        internal static int TrapGlobal(int[] globals)
+        {
+            for (int index = 0; index < globals[0]; index++)
+                if (StaticFields.Owner(globals, index) == TrapOwner) return index;
+            return -1;
+        }
+
+        internal static int TrapExportBytes(int global) =>
+            WasmBinary.UnsignedSize(TrapExportName.Length) + TrapExportName.Length + 1 + WasmBinary.UnsignedSize(global);
+
+        internal static int WriteTrapExport(byte[] output, int cursor, int global)
+        {
+            cursor = WasmBinary.Unsigned(output, cursor, TrapExportName.Length);
+            for (int i = 0; i < TrapExportName.Length; i++) output[cursor++] = (byte)TrapExportName[i];
+            output[cursor++] = 3; // global
+            return WasmBinary.Unsigned(output, cursor, global);
+        }
+
+        // Decision 0180: ldc.i4 ordinal + 1; stsfld trap global; ldstr message;
+        // newobj InvalidProgramException::.ctor(string); throw.
+        internal static void TrapRecords(int[] records, int constructor, int ordinal, int global)
+        {
+            int w = BranchIl.Width;
+            records[0] = BranchIl.Constant;
+            records[1] = ordinal + 1;
+            records[2] = 1;
+            records[w] = BranchIl.StoreStaticField;
+            records[w + 1] = global;
+            records[w + 2] = 2;
+            records[w + 3] = SignatureTypes.I32;
             records[2 * w] = BranchIl.LoadString;
             records[2 * w + 2] = 4;
             records[4 * w] = BranchIl.NewObject;
