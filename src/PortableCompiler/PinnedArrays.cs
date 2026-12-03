@@ -68,8 +68,8 @@ namespace PortableCompiler
                 {
                     // ldloc L; ldc.i4.0; ldelema T; conv.u; stloc P
                     if (records[slot] != Load || records[slot + 1] != local) continue;
-                    int zero = Next(records, slot, clauses), address = Next(records, zero, clauses);
-                    int convert = Next(records, address, clauses), store = Next(records, convert, clauses);
+                    int zero = RecordWalk.FollowingFrom(records, slot, clauses), address = RecordWalk.FollowingFrom(records, zero, clauses);
+                    int convert = RecordWalk.FollowingFrom(records, address, clauses), store = RecordWalk.FollowingFrom(records, convert, clauses);
                     if (store < 0 || records[zero] != Constant || records[zero + 1] != 0 ||
                         records[address] != ObjectElementAddress || records[convert] != ConvertInteger ||
                         records[convert + 1] != 0xe0 || records[store] != Store) continue;
@@ -181,7 +181,7 @@ namespace PortableCompiler
             for (int slot = 0; slot < records.Length; slot += Width)
             {
                 if (records[slot] != Load || records[slot + 1] != local) continue;
-                int convert = Next(records, slot, clauses);
+                int convert = RecordWalk.FollowingFrom(records, slot, clauses);
                 if (convert < 0 || records[convert] != ConvertInteger || records[convert + 1] != 0xe0)
                 {
                     if (location.Length != 0) location[2] = slot / Width;
@@ -323,13 +323,6 @@ namespace PortableCompiler
             return AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) >= 0 &&
                 reference[AssemblyReferences.GenericParent] != 0 &&
                 MatchesAscii(image, heaps, (uint)reference[4], "GetPinnableReference");
-        }
-
-        private static int Next(int[] records, int slot, int[] clauses)
-        {
-            if (slot < 0) return -1;
-            int next = records[slot + 2] * Width;
-            return next < records.Length && !ValueOperands.Entry(records, next / Width, clauses) ? next : -1;
         }
 
         // Proves that no managed access to an array of `vector` storage can run in this method's

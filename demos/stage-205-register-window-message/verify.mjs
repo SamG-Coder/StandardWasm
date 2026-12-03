@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 const stage = join(root, "demos/stage-205-register-window-message");
 const evidence = join(root, "artifacts/stage-205-register-window-message");
@@ -99,12 +98,7 @@ assert.deepEqual(normalize(node.cases), normalize(oracle.cases.map(test => test.
 assert.deepEqual(node.badPointer, { id: 0, error: 998, saved: oracle.saved });
 assert.equal(node.secondLaunchFirst, node.cases[0].id);
 
-const server = await serveLaunch(0, new Uint8Array());
-let browser;
-try {
-    browser = await chromium.launch({ channel: "msedge" });
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(new Uint8Array(), null, async (page, browser) => {
     const edge = await page.evaluate(async ({ input, code }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         return (0, eval)("(" + code + ")")(input, instantiateManagedModule);
@@ -115,7 +109,4 @@ try {
         nodeVersion: process.version, edgeVersion: browser.version(), oracle, node, edge
     }, null, 2) + "\n");
     console.log("Node and Edge matched Windows x86 across " + node.cases.length + " registered window message cases.");
-} finally {
-    await browser?.close();
-    await server.close();
-}
+});

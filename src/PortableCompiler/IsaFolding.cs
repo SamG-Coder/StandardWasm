@@ -18,36 +18,41 @@ namespace PortableCompiler
     // their dead code; only the constant and the branch are folded there.
     internal static class IsaFolding
     {
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses, int parameters = int.MaxValue)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            bool changed = false;
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                int kind = records[slot];
-                bool direct = kind == Call && records[slot + 3] == 0 || kind == MemberCall && records[slot + 3] == 0x28;
-                if (direct && kind == MemberCall && UnsupportedMember(image, layout, heaps, records[slot + 1], records, slot)) continue;
-                if (!direct || !IsFeatureQuery(image, layout, heaps, records[slot + 1], kind == MemberCall)) continue;
-                records[slot] = Constant;
-                records[slot + 1] = 0;
-                records[slot + 3] = 0;
-                int branch = records[slot + 2] * Width;
-                if (branch >= records.Length || records[branch] != Conditional ||
-                    ValueOperands.Entry(records, branch / Width, clauses)) continue;
-                int comparison = records[branch + 3];
-                if (comparison != 0 && comparison != 0x45) continue; // brtrue / brfalse only
-                records[slot] = Nop;
-                records[branch] = comparison == 0x45 ? Branch : Nop;
-                records[branch + 3] = 0;
-                changed = true;
-            }
-            if (changed && clauses.Length == 0)
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, clauses = scan.Clauses;
+            int kind = records[slot];
+            bool direct = kind == Call && records[slot + 3] == 0 || kind == MemberCall && records[slot + 3] == 0x28;
+            if (direct && kind == MemberCall && UnsupportedMember(image, layout, heaps, records[slot + 1], records, slot)) return;
+            if (!direct || !IsFeatureQuery(image, layout, heaps, records[slot + 1], kind == MemberCall)) return;
+            records[slot] = Constant;
+            records[slot + 1] = 0;
+            records[slot + 3] = 0;
+            int branch = records[slot + 2] * Width;
+            if (branch >= records.Length || records[branch] != Conditional ||
+                ValueOperands.Entry(records, branch / Width, clauses)) return;
+            int comparison = records[branch + 3];
+            if (comparison != 0 && comparison != 0x45) return; // brtrue / brfalse only
+            records[slot] = Nop;
+            records[branch] = comparison == 0x45 ? Branch : Nop;
+            records[branch + 3] = 0;
+            scan.IsaChanged = true;
+        }
+
+        // After the scan: remove the code a folded branch made unreachable, then fold zero locals.
+        internal static void Finish(CoreLibCallScan scan)
+        {
+            int[] records = scan.Records, clauses = scan.Clauses;
+            if (scan.IsaChanged && clauses.Length == 0)
             {
                 RuntimeTypeBranches.RemoveUnreachable(records);
                 // Decision 0105: `bool b = Avx512F.IsSupported && Bmi2.IsSupported; if (b) ...` stores the
                 // folded false into a local. A local whose every store is of that constant 0 and that is
                 // never addressed reads as 0 everywhere (CLI locals start zero-initialized too), so its
                 // loads fold, and the branches on them resolve in turn.
-                while (FoldZeroLocals(records, clauses, parameters)) RuntimeTypeBranches.RemoveUnreachable(records);
+                while (FoldZeroLocals(records, clauses, scan.Parameters)) RuntimeTypeBranches.RemoveUnreachable(records);
             }
         }
 

@@ -23,20 +23,29 @@ namespace PortableCompiler
     {
         internal const string Prefix = "standardwasm:callback:";
 
-        // The ABI key of function f when every parameter and the result are ABI words: 1 + 2 * arity
-        // + (returns ? 1 : 0), or 0. Arity 0 still yields a key.
+        // The ABI key of function f when every parameter crosses as x86 stack words and the result is an ABI
+        // word: 1 + 2 * words + (returns ? 1 : 0), or 0. Arity 0 still yields a key.
+        //
+        // Decision 0207 amendment (lane C2): a 64-bit integer parameter (CsWin32's IStream.Seek(long dlibMove, ...),
+        // behind WinForms' managed stream) is two stack words, low then high, as the x86 stdcall ABI pushes it. A
+        // host caller passes the words it would push; the dispatcher recombines them for such a target.
         internal static int Key(int[] objects, int[] arities, int[] offsets, int[] signatures, int f)
         {
-            int arity = arities[f], shape = offsets[f];
-            if (arity > UnmanagedCallbackSignatures.MaximumParameters ||
-                UnmanagedCallbackSignatures.AbiWord(objects, signatures[shape]) == 0) return 0;
+            int arity = arities[f], shape = offsets[f], words = 0;
+            if (UnmanagedCallbackSignatures.AbiWord(objects, signatures[shape]) == 0) return 0;
             for (int i = 1; i <= arity; i++)
             {
-                int type = signatures[shape + i];
-                if (type == Void || UnmanagedCallbackSignatures.AbiWord(objects, type) == 0) return 0;
+                int count = Words(objects, signatures[shape + i]);
+                if (count == 0) return 0;
+                words += count;
             }
-            return 1 + 2 * arity + (signatures[shape] != Void ? 1 : 0);
+            if (words > UnmanagedCallbackSignatures.MaximumParameters) return 0;
+            return 1 + 2 * words + (signatures[shape] != Void ? 1 : 0);
         }
+
+        // The x86 stack words one parameter takes: 1 for an ABI word, 2 for a 64-bit integer, else 0.
+        private static int Words(int[] objects, int type) =>
+            type == I64 ? 2 : type != Void && UnmanagedCallbackSignatures.AbiWord(objects, type) != 0 ? 1 : 0;
 
         internal static int Arity(int key) => (key - 1) / 2;
         internal static bool Returns(int key) => ((key - 1) & 1) != 0;
@@ -58,13 +67,13 @@ namespace PortableCompiler
             return used;
         }
 
-        internal static int Capacity(int candidates, int arity) => 64 + candidates * (48 + 12 * arity);
+        internal static int Capacity(int candidates, int arity) => 64 + candidates * (48 + 24 * arity);
 
         // candidates[0..count) are representative target functions of this ABI with pairwise different
         // signatures; chains[i] is the carrier fixup chain of candidates[i]'s signature. Writes into the
         // module code directly (fixup positions are absolute, bodyStart 0).
         internal static int Write(byte[] code, int used, int[] objects, int key, int[] candidates, int[] chains, int count,
-            int[] offsets, int[] signatures, FunctionPointerPlan plan)
+            int[] arities, int[] offsets, int[] signatures, FunctionPointerPlan plan)
         {
             int arity = Arity(key);
             int function = arity + 1; // the slot's funcref
@@ -104,11 +113,25 @@ namespace PortableCompiler
                 used = WasmIndexFixups.WriteAt(code, used, 0, plan.Heads, chains[c]);
                 code[used++] = 0x45; // i32.eqz
                 code[used++] = 0x0d; code[used++] = 0; // br_if $next
-                for (int i = 0; i < arity; i++)
+                // Word w is local 1 + w (local 0 is the slot). A 64-bit parameter takes two words.
+                for (int i = 0, word = 0; i < arities[candidates[c]]; i++)
                 {
                     int type = signatures[shape + 1 + i];
-                    used = Local(code, used, 0x20, 1 + i);
+                    if (type == I64)
+                    {
+                        used = Local(code, used, 0x20, 1 + word);
+                        code[used++] = 0xad; // i64.extend_i32_u: the low word
+                        used = Local(code, used, 0x20, 2 + word);
+                        code[used++] = 0xad; // i64.extend_i32_u: the high word
+                        code[used++] = 0x42; code[used++] = 32; // i64.const 32
+                        code[used++] = 0x86; // i64.shl
+                        code[used++] = 0x84; // i64.or
+                        word += 2;
+                        continue;
+                    }
+                    used = Local(code, used, 0x20, 1 + word);
                     if (type != I32 && type != Native) used = Gc(code, used, 0, type); // struct.new wrapper
+                    word++;
                 }
                 used = Local(code, used, 0x20, function);
                 code[used++] = 0xfb; code[used++] = 0x16; // ref.cast (ref T)

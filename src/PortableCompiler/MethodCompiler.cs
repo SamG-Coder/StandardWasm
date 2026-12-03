@@ -532,7 +532,7 @@ namespace PortableCompiler
                     }
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
-                    if (reflection.TypeRelations.AssignableFromFixups[0] != 0)
+                    if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
                     {
                         int registered = reflection.TypeRelations.RegisterDescriptorLayouts(bundle, objects, globals);
                         if (registered < 0) return registered;
@@ -1011,16 +1011,11 @@ namespace PortableCompiler
                     }
                     if (status < 0)
                         { methodFailure = status; goto MethodFailed; }
-                    // Decision 0104: constant-false hardware feature queries prune accelerated paths first.
-                    IsaFolding.Lower(image, layout, heaps, records, catchRegion, parameters);
-                    WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
-                    PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion, coreLibBundled);
-                    UnsafeCalls.Lower(image, layout, heaps, records, catchRegion,
-                        new UnsafeCalls.Context(bundle, owner, context, methodArguments, objects));
-                    VolatileCalls.Lower(image, layout, heaps, records, catchRegion);
-                    SimdVectors.Lower(image, layout, heaps, records);
-                    ArrayClone.Lower(image, layout, heaps, records);
-                    WideTuples.Lower(image, layout, heaps, records, catchRegion);
+                    // The CoreLib call and shape rewrites (CoreLibCallLowering), in table order. Decision 0104:
+                    // constant-false hardware feature queries prune accelerated paths first.
+                    var coreLibCalls = new CoreLibCallScan(image, layout, heaps, records, catchRegion, parameters,
+                        coreLibBundled, new UnsafeCalls.Context(bundle, owner, context, methodArguments, objects));
+                    CoreLibCallLowering.LowerDecoded(coreLibCalls);
                     status = FlatInlineArrays.Lower(image, layout, heaps, owner, objects, records, catchRegion, frame,
                         parameters, location);
                     if (status < 0)
@@ -1028,12 +1023,9 @@ namespace PortableCompiler
                         if (location.Length != 0) { location[0] = owner; location[1] = source; }
                         { methodFailure = status; goto MethodFailed; }
                     }
-                    ArraySortPrimitive.Lower(image, layout, heaps, records);
-                    ArrayBinarySearch.Lower(image, layout, heaps, records);
-                    ArrayFillPrimitive.Lower(image, layout, heaps, records);
-                    ArrayResizeField.Lower(image, layout, heaps, records, catchRegion);
+                    CoreLibCallLowering.LowerArrayCalls(coreLibCalls);
                     ArrayCopyElements.Lower(bundle, image, layout, heaps, records, catchRegion);
-                    PointerSpanFill.Lower(image, layout, heaps, records, catchRegion);
+                    CoreLibCallLowering.LowerPointerSpans(coreLibCalls);
                     // Decision 0111: 1 + the record of a fresh-string pin whose evaluation stack was rewritten.
                     int freshStringPin = 0;
                     // Decision 0105: proved alias-free pins of primitive arrays.
@@ -1089,8 +1081,7 @@ namespace PortableCompiler
                     CoreStringPointer.Lower(image, layout, heaps, source, body, records);
                     CoreStringConcat.Lower(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
                     // Buffer.Memmove<char> into a fresh FastAllocateString result (String.Insert and friends).
-                    FreshStringMoves.Lower(image, layout, heaps, records, catchRegion);
-                    StringByteViews.Lower(image, layout, heaps, records, catchRegion);
+                    CoreLibCallLowering.LowerFreshStrings(coreLibCalls);
                     CoreStringPointerConstructor.LowerCopy(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
                     if (falseBooleans.IsClone(bases[owner] + source, current))
                     {
@@ -1152,10 +1143,8 @@ namespace PortableCompiler
                             records, catchRegion, frame, parameters, locals, objects, nativePlans);
                     }
                     // #273: remaining CoreLib FastAllocateString calls, after every pass that matches them.
-                    CoreStringAllocation.Lower(image, layout, heaps, records);
-                    CopyBlockToNative.Lower(image, layout, heaps, records);
-                    // #273: Ascii UTF-16 case conversions, before calls are linked.
-                    AsciiCaseConversions.Lower(image, layout, heaps, records);
+                    // CopyBlockUnaligned, and #273: Ascii UTF-16 case conversions, before calls are linked.
+                    CoreLibCallLowering.LowerRemainingCalls(coreLibCalls);
                     virtualUsed[0] = 0;
                     var inlineLocations = new int[parameters + locals];
                     var frameCells = new int[parameters + locals];
@@ -2076,7 +2065,7 @@ namespace PortableCompiler
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition ||
                                 kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeEnumUnderlying ||
-                                kind == BranchIl.RuntimeTypeAssignableFrom ||
+                                kind == BranchIl.RuntimeTypeAssignableFrom || kind == BranchIl.RuntimeTypeSubclassOf ||
                                 kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
                                 kind == BranchIl.SetField || kind == BranchIl.ClearInteriorField || kind == BranchIl.TakeProjectedFieldAddress ||
                                 kind == BranchIl.NativeFieldPointer ||
@@ -2312,8 +2301,11 @@ namespace PortableCompiler
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
-            if (reflection.TypeRelations.AssignableFromFixups[0] != 0)
+            for (int relation = 0; relation < 2; relation++)
             {
+                // Decision 0188: IsAssignableFrom (0) and IsSubclassOf (1) relation tables.
+                int[] relationFixups = relation == 0 ? reflection.TypeRelations.AssignableFromFixups : reflection.TypeRelations.SubclassOfFixups;
+                if (relationFixups[0] == 0) continue;
                 if (functions >= owners.Length) return -3;
                 int offset = NextSignature(offsets, arities, functions);
                 if (offset + 2 >= signatures.Length) return -3;
@@ -2323,10 +2315,10 @@ namespace PortableCompiler
                 arities[functions] = 2;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
-                length = reflection.TypeRelations.WriteAssignableFrom(bundle, moduleCode, length, objects, globals,
-                    literals, literalSize);
+                length = reflection.TypeRelations.WriteRelation(bundle, moduleCode, length, objects, globals,
+                    literals, literalSize, relation == 1, hostImports);
                 if (length < 0) return length;
-                WasmIndexFixups.Resolve(moduleCode, reflection.TypeRelations.AssignableFromFixups[0], hostImports + functions);
+                WasmIndexFixups.Resolve(moduleCode, relationFixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
@@ -5274,7 +5266,8 @@ namespace PortableCompiler
             if (arity < 1) return arity < 0 ? arity : -1;
             // Descriptor getters take only the receiver; decision 0188's IsAssignableFrom also takes one Type argument.
             int operation = arity <= 2 ? RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, row) : 0;
-            if (arity == 2 && operation != RuntimeTypeMetadata.AssignableFromKind) operation = 0;
+            if (arity == 2 && operation != RuntimeTypeMetadata.AssignableFromKind &&
+                operation != RuntimeTypeMetadata.SubclassOfKind) operation = 0;
             if (operation != RuntimeTypeMetadata.GenericDefinition && RuntimeTypeLocals.IsLinkedSystemType(bundle, objects, types[shape]))
                 types[shape] = RuntimeTypeMetadata.Type;
             typeCalls.ApplyVirtualArguments(bundle, owner, row, types, shape, objects);
@@ -5294,6 +5287,8 @@ namespace PortableCompiler
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeEnumUnderlying;
             if (operation == RuntimeTypeMetadata.AssignableFromKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeAssignableFrom;
+            if (operation == RuntimeTypeMetadata.SubclassOfKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeSubclassOf;
             if (operation == RuntimeTypeMetadata.EnumKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsEnum;
             if (operation == RuntimeTypeMetadata.GenericDefinitionKind)
@@ -5339,10 +5334,11 @@ namespace PortableCompiler
                     !RuntimeTypeGenericKind.IsDescriptorReceiver(actual) && !ObjectLayouts.IsDescriptorReference(objects, actual))
                     return -2;
                 // Decision 0188: IsAssignableFrom takes the descriptor table only when its argument is a Type value too.
-                if (operation == BranchIl.RuntimeTypeAssignableFrom &&
+                if ((operation == BranchIl.RuntimeTypeAssignableFrom || operation == BranchIl.RuntimeTypeSubclassOf) &&
                     !StackDepths.RelationArgument(objects, states[receiver + 1], operation)) operation = 0;
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
                     operation == BranchIl.RuntimeTypeEnumUnderlying || operation == BranchIl.RuntimeTypeAssignableFrom ||
+                    operation == BranchIl.RuntimeTypeSubclassOf ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
                     (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
@@ -5360,6 +5356,13 @@ namespace PortableCompiler
                             bases, indices, arities, offsets, signatures, objects, functions);
                         if (functions < 0) return functions;
                         dispatch.AddAllocation(reflection.GenericDefinitions.ExceptionType);
+                    }
+                    if (operation == BranchIl.RuntimeTypeSubclassOf)
+                    {
+                        // Decision 0188: IsSubclassOf(null) runs CoreLib's own ArgumentNullException.Throw("type").
+                        functions = reflection.TypeRelations.BindSubclassFailure(bundle, owner, owners, rows, contexts,
+                            bases, indices, arities, offsets, signatures, objects, functions);
+                        if (functions < 0) return functions;
                     }
                     if (operation == BranchIl.RuntimeTypeEnumUnderlying)
                     {
@@ -6080,7 +6083,7 @@ namespace PortableCompiler
                 offsets[functions] = offset;
                 if (moduleCode.Length - length < VtableDispatchers.Capacity(count, dispatcherArity)) return -3;
                 bodyOffsets[functions] = length;
-                length = VtableDispatchers.Write(moduleCode, length, objects, key, candidates, chains, count, offsets,
+                length = VtableDispatchers.Write(moduleCode, length, objects, key, candidates, chains, count, arities, offsets,
                     signatures, pointers);
                 sizes[functions] = length - bodyOffsets[functions];
                 pointers.AddDispatcher(functions, key);

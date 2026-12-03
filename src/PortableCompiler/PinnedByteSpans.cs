@@ -21,9 +21,9 @@ namespace PortableCompiler
                 for (int address = 0; address < records.Length; address += Width)
                 {
                     if (records[address] != FrameAddress || frame[records[address + 1]] != ReadOnlyByteSpan) continue;
-                    int call = Next(records, address, clauses);
+                    int call = RecordWalk.Forward(records, address, clauses);
                     if (!DirectMember(records, call)) continue;
-                    int store = Next(records, call, clauses);
+                    int store = RecordWalk.Forward(records, call, clauses);
                     if (store < 0 || records[store] != Store || records[store + 1] != pin) continue;
                     int source = FindBacking(records, address, clauses);
                     if (source < 0 || !IsPinnableReference(bundle, image, heaps, layout, owner, context,
@@ -55,9 +55,9 @@ namespace PortableCompiler
                 if (store >= 0 || slot >= address) return -1;
                 store = slot;
             }
-            if (store < 0 || Next(records, store, clauses) != address) return -1;
+            if (store < 0 || RecordWalk.Forward(records, store, clauses) != address) return -1;
             for (int slot = 0; slot < store; slot += Width)
-                if (records[slot] == LoadStaticByteSpan && Next(records, slot, clauses) == store) return slot;
+                if (records[slot] == LoadStaticByteSpan && RecordWalk.Forward(records, slot, clauses) == store) return slot;
             return -1;
         }
 
@@ -82,7 +82,7 @@ namespace PortableCompiler
                     {
                         if (clear != records.Length || read < 0 || earlier < 0 || !ConvertToPointer(records, previous) ||
                             records[earlier] != Constant || records[earlier + 1] != 0 ||
-                            Next(records, earlier, clauses) != previous || Next(records, previous, clauses) != slot)
+                            RecordWalk.Forward(records, earlier, clauses) != previous || RecordWalk.Forward(records, previous, clauses) != slot)
                             return false;
                         clear = slot;
                     }
@@ -91,9 +91,9 @@ namespace PortableCompiler
                 previous = slot;
             }
             if (read < 0) return false;
-            int convert = Next(records, read, clauses);
+            int convert = RecordWalk.Forward(records, read, clauses);
             if (!ConvertToPointer(records, convert)) return false;
-            int use = Next(records, convert, clauses);
+            int use = RecordWalk.Forward(records, convert, clauses);
             if (use < 0) return false;
             if (records[use] != Store)
                 return ReadOnlyUse(image, heaps, layout, records, use, clauses, literals, start, bytes);
@@ -108,7 +108,7 @@ namespace PortableCompiler
                 if (kind == Store || kind == FrameAddress) return false;
                 if (kind != Load) continue;
                 if (slot <= use || slot >= clear || !ReadOnlyUse(image, heaps, layout, records,
-                    Next(records, slot, clauses), clauses, literals, start, bytes))
+                    RecordWalk.Forward(records, slot, clauses), clauses, literals, start, bytes))
                     return false;
                 reads++;
             }
@@ -123,9 +123,9 @@ namespace PortableCompiler
             if (records[use] == Constant)
             {
                 offset = records[use + 1];
-                int add = Next(records, use, clauses);
+                int add = RecordWalk.Forward(records, use, clauses);
                 if (add < 0 || records[add] != Binary || records[add + 1] != 0x6a) return false;
-                use = Next(records, add, clauses);
+                use = RecordWalk.Forward(records, add, clauses);
             }
             if (use < 0 || (uint)offset >= (uint)bytes) return false;
             if (records[use] == LoadIndirect && records[use + 1] == 0x47) return true;
@@ -136,7 +136,7 @@ namespace PortableCompiler
             for (int i = offset; i < bytes; i++)
                 if (literals[start + i] == 0) { terminated = true; break; }
             if (!terminated) return false;
-            int lookup = Next(records, use, clauses);
+            int lookup = RecordWalk.Forward(records, use, clauses);
             if (!DirectMember(records, use) || !DirectMember(records, lookup)) return false;
             var reference = new int[AssemblyReferences.SymbolWidth];
             var cursor = new int[1];
@@ -202,11 +202,5 @@ namespace PortableCompiler
 
         private static bool ConvertToPointer(int[] records, int slot) =>
             slot >= 0 && records[slot] == ConvertInteger && records[slot + 1] == 0xe0;
-
-        private static int Next(int[] records, int slot, int[] clauses)
-        {
-            int pc = records[slot + 2], next = pc * Width;
-            return next > slot && next < records.Length && !ValueOperands.Entry(records, pc, clauses) ? next : -1;
-        }
     }
 }

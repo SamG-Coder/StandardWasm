@@ -1,4 +1,4 @@
-# Stage 579 · Type.IsAssignableFrom on runtime descriptors
+# Stage 579 · Type.IsAssignableFrom and IsSubclassOf on runtime descriptors
 
 Run `npm run demo -- stage-579-descriptor-assignability` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge. Build the compiler first by compiling `BootstrapLibrary.dll` natively, then set `STANDARDWASM_COMPILER_PATH`.
 
@@ -25,7 +25,7 @@ This is the second member of decision 0188 (#329, swarm G4). Stage 231 answers `
 
 ## Fixture
 
-An ordinary net10.0 library whose receivers are parameters, static fields and `GetType()` results. The x86 CLR runs it as the oracle. Edge must return the same 6 values, and the compiler must report the `Reject*` kernel as a located -2.
+An ordinary net10.0 library whose receivers are parameters, static fields and `GetType()` results. The x86 CLR runs it as the oracle. Edge must return the same 8 values, and the compiler must report the `Reject*` kernel as a located -2.
 
 | Kernel | Shape |
 | --- | --- |
@@ -41,6 +41,13 @@ An ordinary net10.0 library whose receivers are parameters, static fields and `G
 
 Previously such a body failed the strict pass with -1. The widening retry then got further and stopped at the refused return demand with a located -2, but the final "neither retry verifies" branch still reported the strict pass's -1. A -1 stops a trapping build. `MethodCompiler` now reports -2 whenever a widened retry ended at a located -2: the body is valid IL that needs an unsupported conversion, as decision 0110 already says for its other probe case. Issue #560 tracks the representation for lane B.
 
-## Not included
+## IsSubclassOf
 
-`Type.IsSubclassOf` needs `ArgumentNullException` for a null argument, so it's a separate member.
+`Type.IsSubclassOf` on a descriptor receiver lowers to record kind 762, `RuntimeTypeSubclassOf`. It uses the same table shape with `RuntimeType.IsSubclassOf`'s relation:
+- a strict walk of the receiver's base classes;
+- `Object` counts for every receiver except `Object` itself, interfaces included, as CoreLib's own comment notes;
+- a closed generic receiver follows its exact bases, so it's a row here too.
+
+A null argument calls CoreLib's own `ArgumentNullException.Throw("type")`, as `ArgumentNullException.ThrowIfNull(type)` does. Kernels:
+- `SubclassChains`: 10 pairs.
+- `SubclassNull`: `ParamName == "type"`.

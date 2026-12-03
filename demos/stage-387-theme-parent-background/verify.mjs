@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 387 (lane D of #329): uxtheme!DrawThemeParentBackground. The Windows oracle (hidden
 // windows, never shown) records what the parent receives and the DC state during each message;
@@ -72,11 +71,7 @@ async function exercise(childOffset) {
     ];
 }
 
-const server = await serveLaunch(0, join(root, "artifacts/StandardWasm.Compiler.wasm"));
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(join(root, "artifacts/StandardWasm.Compiler.wasm"), null, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, offset }) => (0, eval)("(" + source + ")")(offset),
         { source: exercise.toString(), offset: oracle.childOffset });
     // HRESULTs: the oracle prints them as signed 32-bit integers.
@@ -86,7 +81,4 @@ try {
     console.log("Edge " + browser.version() + " matched the Windows oracle for " + oracle.scenarios.length +
         " DrawThemeParentBackground scenarios: WM_ERASEBKGND and WM_PRINTCLIENT to the parent, viewport origin and clip " +
         "during each, the DC restored afterwards, top-level and null windows.");
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

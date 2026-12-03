@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
 import { createWindowState } from "../stage-74-executable-entry/window-state.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 const stage = join(root, "demos/stage-261-hidden-window-invalidation");
 const evidence = join(root, "artifacts/stage-261-hidden-window-invalidation");
@@ -97,12 +96,7 @@ const unsupported = { result: 0, error: 50, saved: oracle.saved };
 assert.deepEqual(node.unsupported, [unsupported, { result: 1, error: oracle.system, saved: oracle.saved }, unsupported]);
 assert.deepEqual(node.badRectangle, { result: 0, error: 998, saved: oracle.saved });
 
-const server = await serveLaunch(0, new Uint8Array());
-let browser;
-try {
-    browser = await chromium.launch({ channel: "msedge" });
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(new Uint8Array(), null, async (page, browser) => {
     const edge = await page.evaluate(async ({ input, code }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -114,7 +108,4 @@ try {
         nodeVersion: process.version, edgeVersion: browser.version(), oracle, node, edge
     }, null, 2) + "\n");
     console.log("Node and Edge matched Windows x86 for " + node.cases.length + " hidden InvalidateRect cases and a stale HWND.");
-} finally {
-    await browser?.close();
-    await server.close();
-}
+});

@@ -43,7 +43,7 @@ namespace PortableCompiler
                 for (int slot = 0; slot < records.Length; slot += Width)
                 {
                     if (PinSource(image, heaps, layout, counts, first, records, slot, methodArguments) == 0) continue;
-                    int store = Next(records, slot);
+                    int store = RecordWalk.Successor(records, slot);
                     if (store >= 0 && records[store] == Store && records[store + 1] == local) pins[count++] = slot;
                 }
                 if (count == 0 || !ProveReadOnly(image, heaps, layout, counts, records, local, pins, count)) continue;
@@ -80,18 +80,18 @@ namespace PortableCompiler
                 if (kind == Store)
                 {
                     bool pinStore = false;
-                    for (int k = 0; k < count; k++) if (Next(records, pins[k]) == slot) pinStore = true;
+                    for (int k = 0; k < count; k++) if (RecordWalk.Successor(records, pins[k]) == slot) pinStore = true;
                     if (pinStore) continue;
                     // An unpin: ldc.i4.0; conv.u; stloc P.
-                    int convert = Previous(records, slot), zero = convert >= 0 ? Previous(records, convert) : -1;
+                    int convert = RecordWalk.Predecessor(records, slot), zero = convert >= 0 ? RecordWalk.Predecessor(records, convert) : -1;
                     if (convert < 0 || zero < 0 || records[convert] != ConvertInteger || records[convert + 1] != 0xe0 ||
                         records[zero] != Constant || records[zero + 1] != 0) return false;
                     continue;
                 }
                 if (kind != Load) return false;
                 // ldloc P; conv.u; stloc p, with p a plain local stored nowhere else and only read through.
-                int conversion = Next(records, slot);
-                int save = conversion >= 0 ? Next(records, conversion) : -1;
+                int conversion = RecordWalk.Successor(records, slot);
+                int save = conversion >= 0 ? RecordWalk.Successor(records, conversion) : -1;
                 if (conversion < 0 || records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0 || save < 0)
                     return false;
                 if (records[save] != Store)
@@ -148,7 +148,7 @@ namespace PortableCompiler
         private static bool ReadsThrough(int[] records, int load)
         {
             int pointer = records[load + 1], depth = 1;
-            int at = Next(records, load);
+            int at = RecordWalk.Successor(records, load);
             for (int steps = 0; at >= 0 && steps < 32; steps++)
             {
                 int kind = records[at];
@@ -168,10 +168,10 @@ namespace PortableCompiler
                     if (operation != 0x6a && operation != 0x6b && operation != 0x6c || depth < 2) return false;
                     depth--;
                     // Combining with p is only the final add of an element offset.
-                    if (depth == 1) return operation == 0x6a && IsLoadIndirect(records, Next(records, at));
+                    if (depth == 1) return operation == 0x6a && IsLoadIndirect(records, RecordWalk.Successor(records, at));
                 }
                 else return false;
-                at = Next(records, at);
+                at = RecordWalk.Successor(records, at);
             }
             return false;
         }
@@ -184,20 +184,5 @@ namespace PortableCompiler
         private static bool IsLoadIndirect(int[] records, int slot) => slot >= 0 && records[slot] == LoadIndirect;
 
         // Records run in order without exception clauses; next holds the following pc.
-        private static int Next(int[] records, int slot)
-        {
-            int next = records[slot + 2] * Width;
-            return next > slot && next < records.Length ? next : -1;
-        }
-
-        private static int Previous(int[] records, int slot)
-        {
-            for (int at = slot - Width; at >= 0; at -= Width)
-            {
-                if (records[at] == 0) continue;
-                return Next(records, at) == slot ? at : -1;
-            }
-            return -1;
-        }
     }
 }

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { root } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 444 (#329 lane C3, decision 0128's adapter): the read-only window-manager adapter lane D's
 // presenter consumes. Edge loads the launch modules and checks the contract against the window
@@ -14,11 +13,7 @@ const evidence = join(root, "artifacts/stage-444-window-adapter");
 mkdirSync(evidence, { recursive: true });
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts/StandardWasm.Compiler.wasm");
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(compilerPath, null, async (page, browser) => {
     const result = await page.evaluate(async () => {
         const { createWindowState } = await import("/launch/window-state.mjs");
         const { createWindowManagerAdapter } = await import("/launch/window-adapter.mjs");
@@ -72,7 +67,4 @@ try {
     assert.deepEqual(result.finalOrder, []);
     writeFileSync(join(evidence, "results.json"), JSON.stringify({ edge: browser.version(), checks: 11 }, null, 2) + "\n");
     console.log(`The window-manager adapter met its contract (z-order, windowInfo, shared surface, change kinds) in Edge ${browser.version()}.`);
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

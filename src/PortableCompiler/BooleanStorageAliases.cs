@@ -20,13 +20,13 @@ namespace PortableCompiler
             int row = FirstRow(objects, wrapper);
             if (ValueFieldProjections.Bind(bundle, objects, wrapper, row, Unsigned8) != BooleanLocation) return 0;
 
-            int field = Next(records, call, clauses);
+            int field = RecordWalk.Following(records, call, clauses);
             if (field < 0) return -2;
             // The store may push one local, argument or constant as its value.
             // This bounds the alias lifetime and prevents an intervening call
             // or control-flow edge from observing the wrapper address.
             bool write = records[field] == Load || records[field] == Constant;
-            if (write) field = Next(records, field, clauses);
+            if (write) field = RecordWalk.Following(records, field, clauses);
             if (field < 0 || records[field] != (write ? SetField : GetField) ||
                 records[field + 3] != 0 || records[field + 1] != row)
                 return -2;
@@ -40,12 +40,6 @@ namespace PortableCompiler
             records[field] = write ? StoreIndirect : LoadIndirect;
             records[field + 1] = write ? 0x52 : 0x47; // stind.i1 or ldind.u1
             return 1;
-        }
-
-        private static int Next(int[] records, int slot, int[] clauses)
-        {
-            int next = records[slot + 2];
-            return next < records.Length / Width && !ValueOperands.Entry(records, next, clauses) ? next * Width : -1;
         }
     }
 }

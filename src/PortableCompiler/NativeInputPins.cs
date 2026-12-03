@@ -38,7 +38,7 @@ namespace PortableCompiler
         internal static bool PassesFrom(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int push, int pointer)
         {
             int depth = 1;
-            int at = Next(records, push);
+            int at = RecordWalk.Successor(records, push);
             var shape = new int[2];
             for (int steps = 0; at >= 0 && steps < 32; steps++)
             {
@@ -92,7 +92,7 @@ namespace PortableCompiler
                     }
                 }
                 else return false;
-                at = Next(records, at);
+                at = RecordWalk.Successor(records, at);
             }
             return false;
         }
@@ -192,12 +192,6 @@ namespace PortableCompiler
                 MatchesAscii(image, heaps, entry, "GlobalizationNative_StartsWith") ||
                 MatchesAscii(image, heaps, entry, "GlobalizationNative_EndsWith");
             return pair && (index == 1 || index == 3);
-        }
-
-        private static int Next(int[] records, int slot)
-        {
-            int next = records[slot + 2] * Width;
-            return next > slot && next < records.Length ? next : -1;
         }
     }
 }

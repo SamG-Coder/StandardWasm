@@ -86,6 +86,18 @@ namespace GdiFixture
             return SOk;
         }
 
+        // CsWin32's IStream.Seek, as WinForms' managed stream declares it: the move as one long. On x86 it is the same
+        // two stack words as the split declaration above.
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
+        static int SeekLong(Stream* self, long move, uint origin, ulong* position)
+        {
+            long target = origin == 0 ? move : origin == 1 ? self->Position + move : origin == 2 ? self->Length + move : -1;
+            if (target < 0 || target > int.MaxValue) return StgInvalidFunction;
+            self->Position = (int)target;
+            if (position != null) *position = (ulong)target;
+            return SOk;
+        }
+
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
         static int SetSize(Stream* self, uint sizeLow, uint sizeHigh) => ENotImpl;
 
@@ -118,7 +130,9 @@ namespace GdiFixture
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
         static int Clone(Stream* self, Stream** clone) => ENotImpl;
 
-        static Stream* Create(byte[] bytes)
+        static Stream* Create(byte[] bytes) => Create(bytes, false);
+
+        static Stream* Create(byte[] bytes, bool longSeek)
         {
             void** vtable = (void**)NativeMemory.AllocZeroed((nuint)(14 * sizeof(void*)));
             vtable[0] = (delegate* unmanaged[Stdcall]<Stream*, Guid*, void**, int>)&QueryInterface;
@@ -126,7 +140,8 @@ namespace GdiFixture
             vtable[2] = (delegate* unmanaged[Stdcall]<Stream*, uint>)&Release;
             vtable[3] = (delegate* unmanaged[Stdcall]<Stream*, byte*, uint, uint*, int>)&Read;
             vtable[4] = (delegate* unmanaged[Stdcall]<Stream*, byte*, uint, uint*, int>)&Write;
-            vtable[5] = (delegate* unmanaged[Stdcall]<Stream*, uint, int, uint, ulong*, int>)&Seek;
+            if (longSeek) vtable[5] = (delegate* unmanaged[Stdcall]<Stream*, long, uint, ulong*, int>)&SeekLong;
+            else vtable[5] = (delegate* unmanaged[Stdcall]<Stream*, uint, int, uint, ulong*, int>)&Seek;
             vtable[6] = (delegate* unmanaged[Stdcall]<Stream*, uint, uint, int>)&SetSize;
             vtable[7] = (delegate* unmanaged[Stdcall]<Stream*, void*, uint, uint, ulong*, ulong*, int>)&CopyTo;
             vtable[8] = (delegate* unmanaged[Stdcall]<Stream*, uint, int>)&Commit;
@@ -147,10 +162,10 @@ namespace GdiFixture
         static long Mix(long hash, long value) => unchecked(hash * 1000003 + value);
 
         // Status, size, pixel format and every GetPixel value, hashed.
-        static long Decode(byte[] bytes, bool load)
+        static long Decode(byte[] bytes, bool load, bool longSeek = false)
         {
             Start();
-            Stream* stream = Create(bytes);
+            Stream* stream = Create(bytes, longSeek);
             IntPtr image;
             int status = load ? GdipLoadImageFromStream(stream, &image) : GdipCreateBitmapFromStream(stream, &image);
             long hash = Mix(17, status);
@@ -173,6 +188,9 @@ namespace GdiFixture
         public static long PngFromGuestStream() => Decode(Png, false);
         public static long BmpFromGuestStream() => Decode(Bmp, false);
         public static long PngImageFromGuestStream() => Decode(Png, true);
+
+        // The same stream with CsWin32's Seek(long dlibMove, ...) slot (decision 0207 amendment).
+        public static long BmpThroughLongSeek() => Decode(Bmp, false, true);
 
         // Not every byte at the start: GDI+ reads from the stream's current position.
         public static long BmpAfterSkippedPrefix()

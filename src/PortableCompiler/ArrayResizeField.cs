@@ -22,37 +22,34 @@ namespace PortableCompiler
         internal const int Capacity = 120;
 
         // The call record: operand = the ldflda record index; aux = receiver local << 8 | element.
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
+        // CoreLibCallLowering rule: `Array.Resize<T>(ref this.field, size)` at the call slot.
+        internal static void Visit(CoreLibCallScan scan, int call)
         {
-            int[] counts = null;
-            for (int call = 0; call < records.Length; call += Width)
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, clauses = scan.Clauses;
+            if (records[call] != MethodSpecCall || records[call + 3] != 0) return;
+            int[] counts = scan.Counts();
+            if (counts == null) { scan.Stop(); return; }
+            int element = Element(image, layout, heaps, counts, records[call + 1]);
+            if (element == 0) return;
+            // Walk back over the size expression to the ldflda.
+            int field = -1, depth = 0;
+            for (int at = RecordWalk.OnlyFallthroughPredecessor(records, clauses, call); at >= 0;
+                at = RecordWalk.OnlyFallthroughPredecessor(records, clauses, at))
             {
-                if (records[call] != MethodSpecCall || records[call + 3] != 0) continue;
-                if (counts == null)
-                {
-                    counts = new int[45];
-                    if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return;
-                }
-                int element = Element(image, layout, heaps, counts, records[call + 1]);
-                if (element == 0) continue;
-                // Walk back over the size expression to the ldflda.
-                int field = -1, depth = 0;
-                for (int at = Previous(records, clauses, call); at >= 0; at = Previous(records, clauses, at))
-                {
-                    if (depth == 1 && records[at] == FieldAddress) { field = at; break; }
-                    int effect = Effect(records[at]);
-                    if (effect == Impure) break;
-                    depth += effect;
-                    if (depth > 1) break;
-                }
-                if (field < 0 || !Balanced(records, field, call)) continue;
-                int receiver = Previous(records, clauses, field);
-                if (receiver < 0 || records[receiver] != Load || records[receiver + 1] < 0) continue;
-                records[field] = GetField;
-                records[call] = ResizeArrayField;
-                records[call + 1] = field / Width;
-                records[call + 3] = records[receiver + 1] << 8 | element;
+                if (depth == 1 && records[at] == FieldAddress) { field = at; break; }
+                int effect = Effect(records[at]);
+                if (effect == Impure) break;
+                depth += effect;
+                if (depth > 1) break;
             }
+            if (field < 0 || !Balanced(records, field, call)) return;
+            int receiver = RecordWalk.OnlyFallthroughPredecessor(records, clauses, field);
+            if (receiver < 0 || records[receiver] != Load || records[receiver + 1] < 0) return;
+            records[field] = GetField;
+            records[call] = ResizeArrayField;
+            records[call + 1] = field / Width;
+            records[call + 3] = records[receiver + 1] << 8 | element;
         }
 
         private const int Impure = int.MinValue;
@@ -80,18 +77,6 @@ namespace PortableCompiler
         }
 
         // The unique straight-line predecessor of `slot` that is not a branch target, or -1.
-        private static int Previous(int[] records, int[] clauses, int slot)
-        {
-            if (ValueOperands.Entry(records, slot / Width, clauses)) return -1;
-            int found = -1;
-            for (int at = 0; at < records.Length; at += Width)
-                if (records[at] != 0 && records[at] != Branch && records[at] != Return && records[at + 2] * Width == slot)
-                {
-                    if (found >= 0) return -1;
-                    found = at;
-                }
-            return found;
-        }
 
         // The primitive element of `void Array.Resize<T>(!!0[]&, int32)`, or 0.
         private static int Element(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
