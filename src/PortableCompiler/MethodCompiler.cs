@@ -2239,6 +2239,15 @@ namespace PortableCompiler
                 if (length < 0) return length;
                 sizes[helper] = length - bodyOffsets[helper];
             }
+            // Decision 0148: one exported dispatcher per word ABI among the address-taken targets.
+            var dispatchEmission = new int[2];
+            dispatchEmission[0] = functions;
+            dispatchEmission[1] = length;
+            int dispatchStatus = RegisterVtableDispatchers(pointers, objects, owners, rows, contexts, arities, offsets,
+                signatures, bodyOffsets, sizes, moduleCode, dispatchEmission);
+            if (dispatchStatus < 0) return dispatchStatus;
+            functions = dispatchEmission[0];
+            length = dispatchEmission[1];
             for (int c = 0; c < pointers.CarrierCount; c++)
             {
                 int carrier = pointers.Carriers[c];
@@ -5676,6 +5685,68 @@ namespace PortableCompiler
             int type = BundleLayouts.Register(bundle, image, layout, heaps, assembly, definition, objects);
             if (type == -2) type = BundleLayouts.RegisterValue(bundle, image, layout, heaps, assembly, definition, objects);
             return type;
+        }
+
+        // Decision 0148: for each word ABI among table-2 targets, a synthetic dispatcher (VtableDispatchers)
+        // with one candidate per distinct target signature. Registers the candidates' carriers (their
+        // bodies are written by the carrier loop that follows). emission holds [functions, code length].
+        private static int RegisterVtableDispatchers(FunctionPointerPlan pointers, int[] objects, int[] owners, int[] rows,
+            int[] contexts, int[] arities, int[] offsets, int[] signatures, int[] bodyOffsets, int[] sizes, byte[] moduleCode,
+            int[] emission)
+        {
+            int functions = emission[0], length = emission[1], targets = pointers.TargetCount;
+            var keys = new int[targets];
+            for (int i = 0; i < targets; i++)
+                keys[i] = VtableDispatchers.Key(objects, arities, offsets, signatures, pointers.Targets[i]);
+            for (int i = 0; i < targets; i++)
+            {
+                int key = keys[i];
+                if (key == 0) continue;
+                bool first = true;
+                for (int j = 0; j < i; j++) if (keys[j] == key) first = false;
+                if (!first) continue;
+                // Distinct signatures of this ABI, each with its carrier chain.
+                var candidates = new int[targets];
+                var chains = new int[targets];
+                int count = 0;
+                for (int j = i; j < targets; j++)
+                {
+                    if (keys[j] != key) continue;
+                    int f = pointers.Targets[j], arity = arities[f];
+                    var types = new int[arity + 1];
+                    for (int t = 0; t <= arity; t++) types[t] = signatures[offsets[f] + t];
+                    int chain = RegisterPointerCarrier(pointers, types, arity, owners[f], 0, owners, rows, contexts,
+                        arities, offsets, signatures, functions);
+                    if (chain < 0) return chain;
+                    if (pointers.Carriers[chain] == functions) functions++;
+                    bool seen = false;
+                    for (int c = 0; c < count; c++) if (chains[c] == chain) seen = true;
+                    if (seen) continue;
+                    candidates[count] = f;
+                    chains[count++] = chain;
+                }
+                int dispatcherArity = VtableDispatchers.Arity(key) + 1;
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (dispatcherArity >= signatures.Length - offset) return -3;
+                signatures[offset] = VtableDispatchers.Returns(key) ? I32 : Void;
+                for (int p = 1; p <= dispatcherArity; p++) signatures[offset + p] = I32;
+                owners[functions] = owners[candidates[0]];
+                rows[functions] = 0; // synthetic dispatcher
+                contexts[functions] = 0;
+                arities[functions] = dispatcherArity;
+                offsets[functions] = offset;
+                if (moduleCode.Length - length < VtableDispatchers.Capacity(count, dispatcherArity)) return -3;
+                bodyOffsets[functions] = length;
+                length = VtableDispatchers.Write(moduleCode, length, objects, key, candidates, chains, count, offsets,
+                    signatures, pointers);
+                sizes[functions] = length - bodyOffsets[functions];
+                pointers.AddDispatcher(functions, key);
+                functions++;
+            }
+            emission[0] = functions;
+            emission[1] = length;
+            return 0;
         }
 
         internal static int NextSignature(int[] offsets, int[] arities, int functions) =>
