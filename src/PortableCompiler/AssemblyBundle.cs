@@ -204,6 +204,7 @@ namespace PortableCompiler
             if (table < 0) return table;
             var definition = new int[3];
             int row = 0, flags = 0;
+            int byRefField = 0;
             bool requiresFamily = false;
             for (int candidate = range[0]; candidate < range[1]; candidate++)
             {
@@ -213,6 +214,9 @@ namespace PortableCompiler
                 int match = BundleSignatures.Match(bundle, caller, layout, heaps, owner, reference[5],
                     target, targetLayout, targetHeaps, matched, definition[2], true, objects, type);
                 if (match < 0) return match;
+                // A `ref T` field (ReadOnlySpan<T>._reference, a C# 11 ref field) exists but has no
+                // representation, so signatures cannot be compared: that is unsupported, not missing.
+                if (match == 0 && BundleSignatures.IsByRefField(target, targetHeaps, definition[2])) byRefField = candidate;
                 if (match == 0) continue;
                 // Closed parents in the caller's assembly follow the same rule
                 // as methods: assembly members and private members of the
@@ -246,6 +250,15 @@ namespace PortableCompiler
                 if (row != 0) return -5;
                 row = candidate;
                 requiresFamily = familyField;
+            }
+            if (row == 0 && byRefField != 0)
+            {
+                bundle.ByRefFieldCaller = owner;
+                bundle.ByRefFieldMember = member;
+                bundle.ByRefFieldOwner = matched;
+                bundle.ByRefFieldType = declaringType;
+                bundle.ByRefFieldRow = byRefField;
+                return -2;
             }
             if (row == 0) return -6;
             if (staticField)

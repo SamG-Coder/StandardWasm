@@ -1,0 +1,1 @@
+{"runner":"demos/stage-630-window-text/verify.mjs","index":{"expected":"Every pixel, alpha included, of GDI text drawn on a shown window matches Windows x86 in Edge: ClearType, gray and mono, coloured text, opaque destinations, OPAQUE cells, clipping"}}

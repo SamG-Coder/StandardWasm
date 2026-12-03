@@ -37,6 +37,8 @@ StandardWasm cannot compile 'RuntimeTraps.Probe::Unsupported' (RuntimeTraps, Met
 
 When the located site is in another method, for example a callee whose layout or signature the trapped method needs, the message adds `: its body needs '<site method>' (...), which uses an unsupported operation at IL_xxxx`. A method rejected as a whole (IL offset -1) reads `is unsupported as a whole`.
 
+**Byref field detail (Stage 620).** A trap site that is a `ldfld`, `ldflda` or `stfld` of a field reference the compiler refused as a byref field (`ref T`, such as `ReadOnlySpan<T>._reference`) adds `: '<Type>::<field>' is a byref field (ref T), which StandardWasm does not represent` after the IL offset. The compiler uses its record of the refused field only when the site instruction names the same MemberRef in the same assembly, so the clause never describes a different failure. Such a field was -6 (member not found) before Stage 620, which stopped trapping builds.
+
 **Granularity.** Traps are keyed by method definition. Every instantiation of a trapped generic method traps, including one that might compile on its own. That still fails explicitly, never silently.
 
 ## CoreLib Unsafe placeholders

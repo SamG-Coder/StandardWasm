@@ -98,6 +98,7 @@ namespace PortableCompiler
         // Decision 0188 (#329 swarm G4, record ids 760-779): Type.GetEnumUnderlyingType on a descriptor.
         internal const int RuntimeTypeEnumUnderlying = 760; // [canonical Type] -> [canonical Type]
         internal const int RuntimeTypeAssignableFrom = 761; // [canonical Type, Type or null] -> [Boolean]
+        internal const int RuntimeTypeSubclassOf = 762; // [canonical Type, Type or null] -> [Boolean]
         internal const int RuntimeTypeGenericArguments = 229; // [canonical Type] -> [descriptor Type[]]
         internal const int RuntimeTypeIsEnum = 230; // [canonical Type] -> [Boolean]
         internal const int WritableByteArraySpan = 233, ByteSpanAsReadOnly = 234;
