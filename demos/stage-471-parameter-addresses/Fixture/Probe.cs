@@ -40,7 +40,7 @@ public unsafe class Probe
     private int Instance(int value) { int* p = &value; *p += field; return value; }
     public static int InstanceMethodParameter() => new Probe { field = 9 }.Instance(5);
 
-    // A float parameter has no native cell yet: a located -2 at the ldarga, never -1.
+    // A float parameter has a four-byte IEEE cell (Stage 562).
     private static float ReadFloat(float value) { float* p = &value; return *p; }
     public static int FloatParameter() => (int)ReadFloat(2.5f);
 

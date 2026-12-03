@@ -1,0 +1,1 @@
+{"runner": "demos/stage-561-span-index-through-ref/verify.mjs", "index": {"expected": "`span[i]` with the index read through a `ref int` (CoreLib's `ParseNumbers.GrabInts` shape) reads and writes the element and raises `IndexOutOfRangeException` past the end, matching the x86 CLR in Edge"}}
