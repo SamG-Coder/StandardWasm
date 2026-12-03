@@ -1,6 +1,6 @@
-# 0210 · ReferenceForm's first frame
+# 0210 · ReferenceForm's first frame and interaction
 
-Status: proposed for #329 (Claude, lane C3b). The number is provisional until the coordinator assigns one. Stage 631 is the evidence.
+Status: accepted for #329 (Claude, lane C3b). The number was assigned by the coordinator. Stages 631 and 632 are the evidence.
 
 ## Problem
 
@@ -27,6 +27,13 @@ The unchanged Stage 72 reference app can't run on the browser host yet, so it wa
   5. **An activating show** invalidates the window and its children before `WM_ACTIVATE`, and erases after it. So the TextBox already has its update region when WinForms focuses it.
   6. **A shown window keeps its `WS_CLIPCHILDREN` children's area in its own update region.** A form wholly covered by its child still gets `WM_ERASEBKGND` and `WM_PAINT`. The erase test asks what ancestors and siblings leave visible, not the window's own clipped children. `InvalidateRect` still leaves clipped children out (Stage 520).
 
+- **Interaction (Stage 632).** The fixture also replays Stage 401's posted inputs: typing "Ada" and clicking Apply. Each frame must equal the real app's frame, recorded the same way. Five more differences were found and fixed:
+  1. **Typing into a focused edit** redraws its line as the focus redraw does: alpha 0 over the plain fill. An unfocused edit still draws straight on the window (Stage 521).
+  2. **The caret is hidden while a focused edit draws**, so moving it afterwards doesn't leave a stale inversion.
+  3. **A shown edit losing the focus** invalidates its client, so its line repaints with the opaque theme fill (a `WM_PAINT` follows on Windows). Its border isn't redrawn.
+  4. **`SetWindowPos` sizes a visible child in place**, as WinForms' AutoSize labels do. The whole child is invalidated, as for a top-level window (decision 0134), and the parent repaints what a shrinking child uncovers. Moving or restacking a visible child remains a named error.
+  5. **`DefWindowProcW(WM_NCCALCSIZE)`** accepts a visible child.
+
 ## Result
 
 ReferenceForm's first frame has 51,840 pixels, alpha included. The browser host draws it exactly as Windows does:
@@ -35,7 +42,11 @@ ReferenceForm's first frame has 51,840 pixels, alpha included. The browser host 
 - the focused TextBox with its themed border, alpha-0 line and caret
 - the default Apply button
 
+The frames after typing "Ada" and after clicking Apply (Stage 632) match too.
+
 ## Not covered
 
 - The app's own code. The fixture stands in for it; the label margins and the button's text rectangle were matched to the recording, not derived from WinForms' layout.
-- The non-client frame, other DPIs and themes, and the interaction steps' pixels.
+- The non-client frame and other DPIs and themes.
+- Hover and mouse-move: inputs are posted, as Stage 401 posts them.
+- Closing the form.

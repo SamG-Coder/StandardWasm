@@ -1,0 +1,1 @@
+{"runner":"demos/stage-632-reference-interaction/verify.mjs","index":{"expected":"ReferenceForm typed into (\"Ada\") and clicked (preview \"Hello, Ada\"): each frame of the rebuilt form equals the real Stage 72 app's Windows x86 frame and replays pixel for pixel in Edge"}}

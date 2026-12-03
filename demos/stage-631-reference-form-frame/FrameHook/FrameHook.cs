@@ -34,39 +34,94 @@ internal static unsafe class StartupHook
         };
     }
 
+    // STANDARDWASM_TRACE_SCRIPT=interaction (Stage 632) goes on after the first frame, one step per idle,
+    // with Stage 401's posted inputs: WM_CHAR 'A' 'd' 'a' to the TextBox, then WM_LBUTTONDOWN/UP at the
+    // Apply button's centre. Each step's frame is recorded once its effect is visible to WinForms (the
+    // TextBox reads "Ada"; the preview reads "Hello, Ada"). A step not confirmed within 5 s fails the run.
+    private const uint WM_CHAR = 0x0102, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202;
+    private static readonly List<object> frames = new();
+    private static object? form, name, submit, preview;
+    private static int step;
+    private static System.Threading.Timer? deadline;
+
     private static void OnIdle(object? sender, EventArgs e)
     {
-        if (System.Threading.Interlocked.Exchange(ref idleSeen, 1) != 0) return;
-        string json;
-        try { json = Record(sender); }
-        catch (Exception exception) { json = JsonSerializer.Serialize(new { error = exception.ToString() }); }
-        File.WriteAllText(output, json);
-        Environment.Exit(0);
+        if (idleSeen == 2) return;
+        try
+        {
+            if (idleSeen == 0)
+            {
+                idleSeen = 1;
+                Type application = Type.GetType("System.Windows.Forms.Application, System.Windows.Forms", true)!;
+                foreach (object f in (IEnumerable)application.GetProperty("OpenForms")!.GetValue(null)!) { form = f; break; }
+                if (form == null) throw new InvalidOperationException("No open form at the first idle.");
+                frames.Add(Frame("first"));
+                if (Environment.GetEnvironmentVariable("STANDARDWASM_TRACE_SCRIPT") != "interaction") { Finish(null); return; }
+                name = Find("name"); submit = Find("submit"); preview = Find("preview");
+                Advance();
+                return;
+            }
+            if (step == 1 && Text(name!) == "Ada") { frames.Add(Frame("typed")); Advance(); }
+            else if (step == 2 && Text(preview!) == "Hello, Ada") { frames.Add(Frame("clicked")); Finish(null); }
+        }
+        catch (Exception exception) { Finish(exception.ToString()); }
     }
 
-    private static string Record(object? sender)
+    private static void Advance()
     {
-        Type application = Type.GetType("System.Windows.Forms.Application, System.Windows.Forms", true)!;
-        var forms = (IEnumerable)application.GetProperty("OpenForms")!.GetValue(null)!;
-        object? form = null;
-        foreach (object f in forms) { form = f; break; }
-        if (form == null) throw new InvalidOperationException("No open form at the first idle.");
-        nint hwnd = (nint)form.GetType().GetProperty("Handle")!.GetValue(form)!;
+        step++;
+        int expected = step;
+        deadline?.Dispose();
+        deadline = new System.Threading.Timer(_ => { if (step == expected && idleSeen != 2) Finish("Step " + expected + " was not confirmed within 5 s."); },
+            null, 5000, System.Threading.Timeout.Infinite);
+        if (step == 1) foreach (char c in "Ada") PostMessageW(Handle(name!), WM_CHAR, c, 0);
+        else
+        {
+            int* rect = stackalloc int[4];
+            GetClientRect(Handle(submit!), rect);
+            nint point = (rect[3] / 2 << 16) | (rect[2] / 2 & 0xffff);
+            PostMessageW(Handle(submit!), WM_LBUTTONDOWN, 1, point);
+            PostMessageW(Handle(submit!), WM_LBUTTONUP, 0, point);
+        }
+    }
 
-        var origin = new int[2];
-        fixed (int* o = origin) ClientToScreen(hwnd, o);
-        var windows = new List<object>();
-        Describe(hwnd, 0, origin, windows);
-        int* client = stackalloc int[4]; GetClientRect(hwnd, client);
-        return JsonSerializer.Serialize(new
+    private static void Finish(string? error)
+    {
+        if (System.Threading.Interlocked.Exchange(ref idleSeen, 2) == 2) return;
+        deadline?.Dispose();
+        nint hwnd = form != null ? Handle(form) : 0;
+        File.WriteAllText(output, error != null ? JsonSerializer.Serialize(new { error }) : JsonSerializer.Serialize(new
         {
             pointerSize = IntPtr.Size,
             runtime = RuntimeInformation.FrameworkDescription,
             windows = Environment.OSVersion.VersionString,
             dpi = GetDpiForWindow(hwnd),
-            tree = windows,
-            client = new { width = client[2], height = client[3], runs = Capture(GetDC(hwnd), hwnd, client[2], client[3]) }
-        });
+            frames
+        }));
+        Environment.Exit(error != null ? 1 : 0);
+    }
+
+    private static object Find(string controlName)
+    {
+        object controls = form!.GetType().GetProperty("Controls")!.GetValue(form)!;
+        var found = (Array)controls.GetType().GetMethod("Find")!.Invoke(controls, new object[] { controlName, true })!;
+        if (found.Length != 1) throw new InvalidOperationException("Expected one control named " + controlName + ".");
+        return found.GetValue(0)!;
+    }
+
+    private static string Text(object control) => (string)control.GetType().GetProperty("Text")!.GetValue(control)!;
+    private static nint Handle(object control) => (nint)control.GetType().GetProperty("Handle")!.GetValue(control)!;
+
+    // The window tree and the form's client pixels.
+    private static object Frame(string step)
+    {
+        nint hwnd = Handle(form!);
+        var origin = new int[2];
+        fixed (int* o = origin) ClientToScreen(hwnd, o);
+        var windows = new List<object>();
+        Describe(hwnd, 0, origin, windows);
+        int* client = stackalloc int[4]; GetClientRect(hwnd, client);
+        return new { step, tree = windows, client = new { width = client[2], height = client[3], runs = Capture(GetDC(hwnd), hwnd, client[2], client[3]) } };
     }
 
     private static void Describe(nint hwnd, int depth, int[] origin, List<object> list)
@@ -115,6 +170,7 @@ internal static unsafe class StartupHook
         return runs.ToArray();
     }
 
+    [DllImport("user32")] private static extern bool PostMessageW(nint hwnd, uint message, nint wParam, nint lParam);
     [DllImport("user32")] private static extern int ClientToScreen(nint hwnd, int* point);
     [DllImport("user32")] private static extern int GetClientRect(nint hwnd, int* rect);
     [DllImport("user32")] private static extern int GetWindowRect(nint hwnd, int* rect);

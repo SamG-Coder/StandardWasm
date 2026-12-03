@@ -56,7 +56,7 @@ static void Record(string[] args)
         operations.Add(new { call, args = arguments, expected });
     }
 
-    // The fixture stands for ReferenceForm only if its frame is the real app's: the last "pixels" step must
+    // The fixture stands for ReferenceForm only if its frame is the real app's: the first "pixels" step must
     // equal the recorded frame (capture.mjs) exactly, or nothing is recorded.
     using (var reference = JsonDocument.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "recorded", "reference-frame.win-x86.json"))))
     {

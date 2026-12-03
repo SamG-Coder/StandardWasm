@@ -314,11 +314,56 @@ public static unsafe class ReferenceFrame
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
 
+    // WinForms' Button on a click (Stage 632): WM_LBUTTONDOWN focuses it and captures the mouse, WM_LBUTTONUP
+    // releases the capture and raises Click, whose handler sets the preview label's text; the AutoSize label
+    // then takes the width WinForms measured for "Hello, Ada" (recorded: 62 pixels) and repaints. The
+    // button keeps its defaulted look (no mouse-move was posted, and focus cues stay hidden after a click).
     private static LRESULT ButtonProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
     {
         if (message == 0x0014) return new LRESULT(1);
         if (message == 0x000f) { Buffered(hwnd, 1); return new LRESULT(0); }
+        if (message == 0x0201)
+        {
+            step = 70;
+            SetFocus(hwnd.Value);
+            step = 71;
+            SetCapture(hwnd.Value);
+            step = 72;
+            InvalidateRect(hwnd, null, new BOOL(1));
+            return new LRESULT(0);
+        }
+        if (message == 0x0202)
+        {
+            step = 73;
+            ReleaseCapture();
+            step = 74;
+            InvalidateRect(hwnd, null, new BOOL(1));
+            step = 75;
+            fixed (char* text = "Hello, Ada") SendMessageW(new HWND(preview), 0x000c, new WPARAM(0), new LPARAM((nint)text));
+            step = 76;
+            SetWindowPos(preview, 0, 0, 0, 62, 15, 0x0016); // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+            step = 77;
+            InvalidateRect(new HWND(preview), null, new BOOL(1));
+            step = 78;
+            return new LRESULT(0);
+        }
         return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
+
+    // Stage 401's interaction inputs, posted to the app's own windows and then pumped: WM_CHAR 'A' 'd' 'a'
+    // to the TextBox, and WM_LBUTTONDOWN/UP at the Apply button's centre.
+    public static int Type()
+    {
+        foreach (char c in "Ada") PostMessageW(edit, 0x0102, c, 0);
+        return Pump();
+    }
+
+    public static int Click()
+    {
+        nint point = (25 / 2 << 16) | (75 / 2);
+        PostMessageW(button, 0x0201, 1, point);
+        PostMessageW(button, 0x0202, 0, point);
+        return Pump();
     }
 
     // The form's client pixels through GetDC and BitBlt into a 32-bpp bitmap prefilled with 0x5A5A5A5A,
@@ -433,6 +478,11 @@ public static unsafe class ReferenceFrame
     [DllImport("USER32.dll", ExactSpelling = true, SetLastError = true)] private static extern BOOL DestroyWindow(HWND hwnd);
     [DllImport("user32")] private static extern int ShowWindow(nint hwnd, int command);
     [DllImport("user32")] private static extern nint SetFocus(nint hwnd);
+    [DllImport("user32")] private static extern nint SetCapture(nint hwnd);
+    [DllImport("user32")] private static extern int ReleaseCapture();
+    // The compiler's named PostMessageW import takes CsWin32's shape (Stage 326).
+    [DllImport("USER32.dll", ExactSpelling = true)] private static extern int PostMessageW(nint hwnd, uint message, nuint wParam, nint lParam);
+    [DllImport("user32")] private static extern int SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)] private static extern nint SetWindowLongW(nint window, int index, nint value);
     [DllImport("USER32.dll", ExactSpelling = true)] private static extern LRESULT CallWindowProcW(nint procedure, HWND window, uint message, WPARAM wParam, LPARAM lParam);
     [DllImport("user32")] private static extern int GetWindowTextW(nint hwnd, char* text, int count);
