@@ -3121,6 +3121,14 @@ namespace PortableCompiler
                     int local = records[slot + 1];
                     int type = frame[local];
                     int next = records[slot + 2] * BranchIl.Width;
+                    // #232: ldloca x; initobj T on a primitive local is `x = default(T)` (generic CoreLib code).
+                    int scalarDefault = ScalarDefaults.Fold(bundle, image, layout, heaps, owner, records, slot, type, objects,
+                        clauses, context, methodArguments);
+                    if (scalarDefault != 0)
+                    {
+                        if (scalarDefault < 0) return scalarDefault;
+                        continue;
+                    }
                     if (type == I32 && PrimitiveHashCalls.LowerFrame(bundle, image, layout, heaps, owner,
                         context, methodArguments, objects, records, clauses, slot)) continue;
                     // #326: ldloca x; call {Int32,UInt32,Int64,UInt64}::ToString() formats the loaded value.
