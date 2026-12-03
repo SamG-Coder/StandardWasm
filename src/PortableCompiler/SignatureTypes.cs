@@ -254,7 +254,10 @@ namespace PortableCompiler
                 if (cursor >= end)
                     return -2;
                 int element = image[cursor++];
-                if (!locals && i == 0 && element == 0x1f)
+                // `modreq(InAttribute)` precedes a byref return (`ref readonly`) or, on virtual and
+                // abstract methods, a byref parameter (`in T`). Read-only is a compiler rule the CLR
+                // does not enforce, so the slot is an ordinary managed byref.
+                if (!locals && element == 0x1f)
                 {
                     next[0] = cursor - 1;
                     if (ReadOnlyReferenceReturns.ReadModifier(bundle, image, methods, heap, assembly, next, end))

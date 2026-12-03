@@ -118,6 +118,27 @@ namespace PortableCompiler
                 left = next[0];
                 right = modifiers;
                 if (left >= leftEnd || right >= rightEnd) return 0;
+                // Custom modifiers (modreq 0x1f, modopt 0x20) are part of a method's signature for
+                // override and member matching (ECMA-335 II.7.1.1): both sides must carry the same
+                // modifiers, in order, naming the same resolved type. `in T` on a virtual method is
+                // `modreq(InAttribute) T&` in the slot and in every override.
+                while (caller[left] == 0x1f || caller[left] == 0x20 || target[right] == 0x1f || target[right] == 0x20)
+                {
+                    if (caller[left] != target[right]) return 0;
+                    int leftModifier = CompressedUnsigned(caller, left + 1, leftEnd, next);
+                    if (leftModifier < 0) return -1;
+                    left = next[0];
+                    int rightModifier = CompressedUnsigned(target, right + 1, rightEnd, next);
+                    if (rightModifier < 0) return 0;
+                    right = next[0];
+                    int status = AssemblyBundle.ClassIdentity(bundle, caller, callerLayout, callerHeaps,
+                        callerOwner, leftModifier, leftClass);
+                    if (status < 0) return status;
+                    status = AssemblyBundle.ClassIdentity(bundle, target, targetLayout, targetHeaps,
+                        targetOwner, rightModifier, rightClass);
+                    if (status < 0 || leftClass[0] != rightClass[0] || leftClass[1] != rightClass[1]) return 0;
+                    if (left >= leftEnd || right >= rightEnd) return 0;
+                }
                 int element = caller[left++];
                 int other = target[right++];
                 if (implementationContext >= 0 && (element == 0x13 || other == 0x13))
