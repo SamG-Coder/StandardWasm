@@ -1,8 +1,9 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace RuntimeTraps
 {
-    // Decision 0180 (Stage 555): an ordinary library with one method the compiler cannot lower.
+    // Decision 0180 (Stage 555): an ordinary library with methods the compiler cannot lower.
     // In trapping mode the module still builds, the supported entries return the CLR's values,
     // and a call of the unsupported method throws InvalidProgramException with a located message.
     public static class Probe
@@ -29,6 +30,15 @@ namespace RuntimeTraps
             int local = value;
             TypedReference reference = __makeref(local);
             return __refvalue(reference, int) * 2;
+        }
+
+        // Unsafe.AreSame<T> is a JIT intrinsic that UnsafeCalls does not lower, so the call reaches
+        // CoreLib's placeholder body (`throw new PlatformNotSupportedException()`). In trapping mode
+        // that placeholder is a located trap instead.
+        public static int SameLocation()
+        {
+            int value = 5;
+            return Unsafe.AreSame(ref value, ref value) ? 1 : 0;
         }
 
         // The unsupported call through an ordinary caller. On the CLR it returns 2 * value; in
