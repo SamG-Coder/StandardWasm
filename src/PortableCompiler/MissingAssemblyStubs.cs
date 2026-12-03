@@ -158,7 +158,9 @@ namespace PortableCompiler
         // type, or 0 when not trapping. Reported with method row 0 and site (owner, typeRow, -1).
         // A layout with no TypeDef behind it (typeRow < 1: an object array or another compiler-made
         // layout) is named by its layout number and kind, and its site row is -layout.
-        internal int AddTypeTrap(BundleImages bundle, int owner, int typeRow, int layout = 0, bool objectArray = false)
+        // elementOwner/elementRow: an object array's element class, when it has a TypeDef (else -1, 0).
+        internal int AddTypeTrap(BundleImages bundle, int owner, int typeRow, int layout = 0, bool objectArray = false,
+            int elementOwner = -1, int elementRow = 0)
         {
             if (!Trapping) return 0;
             int key = typeRow > 0 ? typeRow : -layout;
@@ -171,6 +173,12 @@ namespace PortableCompiler
             {
                 Text(objectArray ? "an object array (compiler layout " : "a compiler-made layout (");
                 Number(layout);
+                if (objectArray && elementRow > 0)
+                {
+                    int named = UnitCount;
+                    Text(", elements ");
+                    if (!TypeName(bundle, elementOwner, elementRow)) UnitCount = named;
+                }
                 Append(')');
             }
             else if (!TypeName(bundle, owner, typeRow)) { UnitCount = start; return 0; }

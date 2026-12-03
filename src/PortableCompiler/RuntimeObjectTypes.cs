@@ -65,8 +65,10 @@ namespace PortableCompiler
                 // it would let the object match its parent's ref.test and silently report the parent type.
                 if (descriptor == -2 && Traps != null)
                 {
+                    int element = ArrayElementKey(objects, type);
+                    bool classElement = element >= FirstClass && element - FirstClass < objects[0];
                     int ordinal = Traps.AddTypeTrap(bundle, AssemblyOf(objects, type), TypeDef(objects, type), type,
-                        ArrayElementKey(objects, type) != 0);
+                        element != 0, classElement ? AssemblyOf(objects, element) : -1, classElement ? TypeDef(objects, element) : 0);
                     if (ordinal > 0)
                     {
                         if (trapGlobal < 0)
