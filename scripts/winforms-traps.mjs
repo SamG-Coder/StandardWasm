@@ -111,10 +111,22 @@ if (!WebAssembly.validate(moduleBytes)) {
 // The natively built module and its traps, for the launcher's ?prebuilt run, served as files.
 const trapsPath = join(output, "prebuilt-traps.json");
 writeFileSync(trapsPath, JSON.stringify(nativeTraps));
+// Decision 0123: CoreLib's culture paths load ICU (GlobalizationNative_LoadICU). Without platform.icu that
+// fails, so GlobalizationMode's type initializer throws and every culture-dependent path dies. Serve lane
+// B's sidecar (Stage 336's build-icu.ps1) and the browser-wasm icudt.dat, located as Stage 413 does.
+const icuSidecar = process.env.STANDARDWASM_ICU_SIDECAR || join(root, "artifacts", "icu-sidecar.wasm");
+const icuData = process.env.STANDARDWASM_ICU_DATA || join(process.env.USERPROFILE ?? "", ".nuget", "packages",
+    "microsoft.netcore.app.runtime.mono.browser-wasm", runtime.version, "runtimes", "browser-wasm", "native", "icudt.dat");
+const icu = existsSync(icuSidecar) && existsSync(icuData);
+if (!icu) console.log("No ICU: build the sidecar (Stage 336's build-icu.ps1) or set STANDARDWASM_ICU_SIDECAR and STANDARDWASM_ICU_DATA. " +
+    "Culture-dependent code will fail at its ICU load.");
 const server = await serveLaunch(serve ? 5174 : 0, compilerPath, [
-    ["/prebuilt/module.wasm", ["application/wasm", modulePath]], ["/prebuilt/traps.json", ["application/json", trapsPath]]]);
+    ["/prebuilt/module.wasm", ["application/wasm", modulePath]], ["/prebuilt/traps.json", ["application/json", trapsPath]],
+    ...(icu ? [["/prebuilt/icu-sidecar.wasm", ["application/wasm", icuSidecar]], ["/prebuilt/icudt.dat", ["application/octet-stream", icuData]]] : [])]);
 const url = server.url + "/?run&traps&prebuilt";
-const browser = await chromium.launch({ channel: "msedge" }); // headless: no desktop window
+// STANDARDWASM_EDGE_ARGS: extra browser arguments for diagnosis, for example "--js-flags=--stack-size=4000".
+const edgeArgs = (process.env.STANDARDWASM_EDGE_ARGS ?? "").split(" ").filter(Boolean);
+const browser = await chromium.launch({ channel: "msedge", args: edgeArgs }); // headless: no desktop window
 let report;
 try {
     const page = await browser.newPage();
