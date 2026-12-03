@@ -442,6 +442,7 @@ namespace PortableCompiler
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
+            if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);
@@ -2261,6 +2262,9 @@ namespace PortableCompiler
                 arities[functions] = 1;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
+                // The GetType() table is whole-program output, not part of any method body. A failure here
+                // must not report the last compiled method's site (decision 0196), so it reports no site.
+                CompileLocation.Clear(location);
                 length = reflection.ObjectTypes.Write(bundle, moduleCode, length, objects, globals, primitiveArrays, reflection.AggregateBoxes);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ObjectTypes.Fixups[0], hostImports + functions);
@@ -2356,7 +2360,8 @@ namespace PortableCompiler
                 arities[functions] = 1;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
-                length = RuntimeTypeNames.Write(bundle, moduleCode, length, objects, globals, literals, literalSize, nameForm);
+                length = RuntimeTypeNames.Write(bundle, moduleCode, length, objects, globals, literals, literalSize, nameForm,
+                    stubs.Trapping ? stubs : null);
                 if (length == -2 && nameForm == RuntimeTypeNames.FullName)
                     CompileLocation.Set(location, reflection.FullNameRead[0], reflection.FullNameRead[1], reflection.FullNameRead[2]);
                 if (length < 0) return length;

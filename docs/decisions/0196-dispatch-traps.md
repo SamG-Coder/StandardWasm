@@ -47,3 +47,36 @@ G4 owns making specific dispatches supported, for example a descriptor receiver 
 CoreLib's root `Object.ToString` (`Exception.GetClassName` IL 6). G4 adds a site field at index 12
 (`SiteWidth` 13) for that exemption. Site traps live in their own table (`trapOrdinals`), so they
 add no site field.
+
+## Amendment: GetType() table traps (Stage 599)
+
+The module's GetType() table (`RuntimeObjectTypes.Write`, written after the methods) binds a
+runtime type identity for every class layout in reach. A layout that can't be bound (status -2)
+used to end even a trapping build. Its location was the last method compiled, so the failure
+looked like an untrapped -2 at an unrelated call site. For example, TaiwanCalendar's constructor
+reported `GregorianCalendarHelper::.ctor` IL 0x46 or `RuntimeType.GetMethodBase` IL 2.
+
+- **Trapping mode.** `AddTypeTrap` records a trap with method row 0, and the site is (owner,
+  TypeDef row, -1). A compiler-made layout has no TypeDef, so its site row is minus the layout
+  number. One example is an object array. The layout keeps its own table case, in the same
+  most-derived-first position: `ref.test` of its heap type, then its trap's ordinal into
+  `\0trapMethod`, then `unreachable`. Skipping the case would be wrong. The object would then match
+  its parent's `ref.test` and GetType() would silently report the parent type. With its own case,
+  each trapped layout names its own trap, and nothing approximates its type.
+- **Location.** The table is whole-program output written after the methods. Before it is written
+  the location is cleared to `[-1, 0, -1]`, so a strict-mode failure there no longer reports the
+  last compiled method.
+- **Messages.** A layout with a TypeDef reads
+  `StandardWasm cannot give 'Ns.Type' (Assembly, TypeDef 0x02xxxxxx) a runtime type identity (StandardWasm status -2). GetType() on such an object fails.`
+  A compiler-made layout is named as `an object array (compiler layout N)` or
+  `a compiler-made layout (N)`.
+- **Strict mode** still returns the -2.
+
+**Type.FullName table traps.** The type-name table (`RuntimeTypeNames.Write`, also written after the methods)
+cannot format the FullName of a generic type (decision 0110). That -2 ended trapping builds too, relocated
+to the first FullName read. For example, CoreLib's `ThrowHelper.ThrowObjectDisposedException` IL 0x0C reads
+`instance.GetType().FullName`. In trapping mode each such descriptor gets its own `ref.eq` case that stores its
+trap's ordinal in `\0trapMethod` and runs `unreachable`. `AddNameTrap` records it with method row 0 and site
+(owner, -1 - descriptor, -1), and the message names the type:
+`StandardWasm cannot format the FullName of the generic type 'Ns.Box`1[System.Int32]' (StandardWasm status -2). Type.FullName on it fails.`
+The table's other descriptors keep their names, and strict mode still returns -2 at the read site.

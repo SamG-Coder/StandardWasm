@@ -43,9 +43,13 @@ namespace PortableCompiler
         }
         internal void IncludePrimitiveArray(int element) => primitiveArrays |= 1 << element;
 
+        // Decision 0196 (trapping mode): set when the build traps unsupported cases instead of failing.
+        internal MissingAssemblyStubs Traps;
+
         internal int Write(BundleImages bundle, byte[] code, int position, int[] objects, int[] globals,
             PrimitiveArrayWasm arrayHeaps, AggregateBoxPlan aggregateBoxes)
         {
+            int trapGlobal = -1;
             if (code.Length - position < 3) return -3;
             code[position++] = 0; // no locals besides the receiver
             // Parents precede children in the nominal GC group. Test the most
@@ -56,6 +60,27 @@ namespace PortableCompiler
                 if (IsValueType(objects, type) || IsInterface(objects, type) || PrimitiveBoxing.IsLayout(objects, type) ||
                     AggregateBoxing.IsLayout(objects, type) || !Includes(objects, type)) continue;
                 int descriptor = RuntimeTypeTokens.BindLayout(bundle, objects, type, globals);
+                // Decision 0196: in trapping mode a class whose runtime type identity cannot be bound gets its
+                // own case, in the same most-derived-first position, that names its trap and traps. Skipping
+                // it would let the object match its parent's ref.test and silently report the parent type.
+                if (descriptor == -2 && Traps != null)
+                {
+                    int element = ArrayElementKey(objects, type);
+                    bool classElement = element >= FirstClass && element - FirstClass < objects[0];
+                    int ordinal = Traps.AddTypeTrap(bundle, AssemblyOf(objects, type), TypeDef(objects, type), type,
+                        element != 0, classElement ? AssemblyOf(objects, element) : -1, classElement ? TypeDef(objects, element) : 0);
+                    if (ordinal > 0)
+                    {
+                        if (trapGlobal < 0)
+                        {
+                            trapGlobal = StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, SignatureTypes.I32);
+                            if (trapGlobal < 0) return trapGlobal;
+                        }
+                        position = TrapCase(code, position, WasmBinary.HeapType(type), ordinal, trapGlobal);
+                        if (position < 0) return position;
+                        continue;
+                    }
+                }
                 if (descriptor < 0) return descriptor;
                 position = HeapCase(code, position, WasmBinary.HeapType(type), descriptor);
                 if (position < 0) return position;
@@ -107,6 +132,7 @@ namespace PortableCompiler
             }
             // Representations without exact runtime type identity must fail
             // rather than substituting the static Object type.
+            if (code.Length - position < 2) return -3;
             code[position++] = 0x00;
             code[position++] = 0x0b;
             return position;
@@ -192,6 +218,25 @@ namespace PortableCompiler
                 position = ReturnCase(code, position, descriptor);
                 code[position++] = 0x0b;
             }
+            return position;
+        }
+
+        // Decision 0196: `if (ref.test heap (local 0)) { "\0trapMethod" = ordinal; unreachable }`. The host reads the
+        // ordinal to name the trap, as for a trapped method body or dispatch site.
+        private static int TrapCase(byte[] code, int position, int heap, int ordinal, int trapGlobal)
+        {
+            if (code.Length - position < 40) return -3;
+            position = Local(code, position, 0x20, 0);
+            code[position++] = 0xfb;
+            code[position++] = 0x14; // ref.test non-null
+            position = WasmBinary.Signed(code, position, heap);
+            code[position++] = 0x04;
+            code[position++] = 0x40;
+            position = BranchWasm.Const(code, position, ordinal);
+            code[position++] = 0x24; // global.set
+            position = WasmBinary.Unsigned(code, position, trapGlobal);
+            code[position++] = 0x00; // unreachable
+            code[position++] = 0x0b;
             return position;
         }
 
