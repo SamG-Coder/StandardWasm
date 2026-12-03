@@ -94,7 +94,7 @@ internal sealed class CompilerVerdicts
     }
 
     /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>
-    public TrapBuild CompileTrapping(MethodId method)
+    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false)
     {
         var entries = new byte[8 + RunName.Length];
         BitConverter.GetBytes(method.Row).CopyTo(entries, 0);
@@ -110,7 +110,9 @@ internal sealed class CompilerVerdicts
         while (true)
         {
             output = new byte[capacity];
-            status = CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
+            status = collectStops
+                ? CompilerExports.CompileBundleCollectingStops(bundle, entries, output, location, warnings, messages)
+                : CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
             if (status != -3 || capacity >= 256 << 20) break;
             capacity *= 4;
         }

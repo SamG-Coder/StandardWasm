@@ -24,6 +24,8 @@ namespace PortableCompiler
         // Decision 0180: set by CompileBundleTrapping. Traps[i] marks a trap stub; Sites holds its
         // located (bundle index, MethodDef row, IL offset) triple.
         internal bool Trapping;
+        // Decision 0180 amendment: the census's discovery mode; any status but -3 becomes a trap.
+        internal bool CollectStops;
         internal bool[] Traps = new bool[8];
         // Decision 0196: a trap on a virtual call site (its dispatcher), not on a method. Find skips
         // it, so it never stubs the caller; it shares the ordinal space and the warnings report.
@@ -89,7 +91,7 @@ namespace PortableCompiler
         // Decision 0180: records a trap stub for (owner, row), whose compile failed with a located
         // -2 at location, and builds its message. False outside trapping mode, or when the
         // metadata names cannot be read; the caller then keeps the strict diagnostic.
-        internal bool AddTrap(int owner, int row, BundleImages bundle, int[] location)
+        internal bool AddTrap(int owner, int row, BundleImages bundle, int[] location, int status = -2)
         {
             if (!Trapping || location.Length < CompileLocation.Size) return false;
             Reserve();
@@ -105,7 +107,10 @@ namespace PortableCompiler
             }
             Text(offset >= 0 ? " uses an unsupported operation at IL_" : " is unsupported as a whole");
             if (offset >= 0) Hex(offset, 4);
-            Text(" (StandardWasm status -2). The method fails on every call.");
+            Text(" (StandardWasm status ");
+            Append('-');
+            Number(-status);
+            Text("). The method fails on every call.");
             Owners[Count] = owner;
             Rows[Count] = row;
             NameStart[Count] = start;
