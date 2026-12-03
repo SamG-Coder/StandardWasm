@@ -2,7 +2,7 @@
 
 `String.Split` over separator characters goes through CoreLib's `String.MakeSeparatorListAny`. In Wasm, `Vector128` is not accelerated, so it filters every character through a `ProbabilisticMap` bloom filter. The map's eight `uint` fields are addressed as one block through `Unsafe.Add`, which no managed location represents. Before this stage, that was a located -2 at `ProbabilisticMap::.ctor` [CoreLib 15178, IL 0x3B].
 
-[Decision 0214](../../docs/decisions/0214-probabilistic-map-separators.md) removes the map and lowers its `Contains` to the exact character-span search.
+[Decision 0216](../../docs/decisions/0216-probabilistic-map-separators.md) removes the map and lowers its `Contains` to the exact character-span search.
 
 This .NET 10 library splits strings over four or more separators:
 

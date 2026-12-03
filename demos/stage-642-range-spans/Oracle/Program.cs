@@ -12,7 +12,7 @@ string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELI
 Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, Probe.ReadElement, Probe.SplitArray, Probe.SplitStack,
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
 // Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647) and, with the
-// separator ProbabilisticMap removed (Stage 655, decision 0214), stops in SpanHelpers.IndexOfChar (CoreLib
+// separator ProbabilisticMap removed (Stage 655, decision 0216), stops in SpanHelpers.IndexOfChar (CoreLib
 // MethodDef 7910) at IL 0x01, `Unsafe.As<char, short>` over its `ref char`. FrameworkName..ctor (MethodDef
 // 19845) compiles its own body and, past MemoryExtensions.Contains (Stage 652) and the ProbabilisticMap, stops
 // at Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333, IL 0x0E), lane A's Unsafe.AddByteOffset site.

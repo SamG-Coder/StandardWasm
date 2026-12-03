@@ -13,7 +13,7 @@ Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.S
     Probe.RangeConstructor, Probe.RangeChecks, Probe.ValueRangeConstructor, Probe.JoinStrings, Probe.JoinEdges,
     Probe.SplitRanges, Probe.SplitStrings, Probe.SplitChar];
 // The Split routes get past every span site and, with the separator ProbabilisticMap removed (Stage 655,
-// decision 0214), stop at SpanHelpers.IndexOfChar (CoreLib MethodDef 7910, IL 0x01): `Unsafe.As<char, short>`
+// decision 0216), stop at SpanHelpers.IndexOfChar (CoreLib MethodDef 7910, IL 0x01): `Unsafe.As<char, short>`
 // over its `ref char`, a located -2. String.Split(char) stops earlier, at Ordinal.EqualsIgnoreCase_Scalar
 // (MethodDef 14333, IL 0x0e, Stage 470's site).
 var rejections = new Dictionary<string, (int Status, int[] Location)>
