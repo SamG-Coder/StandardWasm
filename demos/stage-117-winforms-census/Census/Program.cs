@@ -97,6 +97,17 @@ foreach (int owner in graph.Reached.Keys.Select(m => m.Assembly).Distinct().Orde
     if (!pack.Contains(set.All[owner])) pack.Add(set.All[owner]);
 foreach (LoadedAssembly facade in set.ForwardingAssemblies.OrderBy(a => a.Name, StringComparer.Ordinal))
     if (!pack.Contains(facade)) pack.Add(facade);
+// The compiler links members this call graph never visits (its own lowerings, dispatch tables, reflection), so it
+// can need an assembly no reached method belongs to. A bundle without one ends the build at -4 (missing assembly), as
+// System.Windows.Forms.Primitives' AccessibilityExtensions.GetLRESULT did. Pack the closure of the packed assemblies'
+// references that the runtime directories hold. Only reached methods are compiled, so this adds bytes, not code.
+for (int closure = 0; closure < pack.Count; closure++)
+{
+    MetadataReader metadata = pack[closure].Metadata;
+    foreach (AssemblyReferenceHandle handle in metadata.AssemblyReferences)
+        if (set.ByName(metadata.GetString(metadata.GetAssemblyReference(handle).Name)) is { } referenced && !pack.Contains(referenced))
+            pack.Add(referenced);
+}
 var excluded = new List<object>();
 // A trap build's previous traps.json records the output size it reached. The entry verdict needs no more than
 // the trapping build of the same entry, so both start there: a -3 retry repeats every demand pass.
