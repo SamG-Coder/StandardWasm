@@ -437,6 +437,11 @@ namespace PortableCompiler
                 bool store = kind == StoreObject;
                 int address = depth - (store ? 2 : 1);
                 if (address < 0) return -2;
+                // Decision 0194: `this = value` in a value constructor (ldarg.0; ...; stobj S) replaces
+                // the receiver aggregate as a whole. Decision 0042's receiver never escapes, so no other
+                // reference observes the old value; the copy is complete before the constructor returns.
+                if (store && stack[address] == ConstructorAddress)
+                    return frame[0] == operand && (stack[depth - 1] == operand || stack[depth - 1] == NullValue) ? address : -2;
                 bool managed = stack[address] == ValueLocation(operand);
                 if (!managed && (extra <= 0 || !IsNativeInteger(stack[address]))) return -2;
                 if (kind == LoadObject) return Push(stack, allocated, address, operand);
@@ -532,7 +537,8 @@ namespace PortableCompiler
                 int array = stack[depth - 2];
                 if (array != operand && array != NullValue) return -2;
                 int location = extra >= FirstClass ? ValueLocation(extra) : operand == Ints ? Int32Location :
-                    operand == Longs ? Int64Location : operand == Bytes ? WritableByteLocation : ObjectLocation;
+                    operand == Longs ? Int64Location : operand == Bytes ? WritableByteLocation :
+                    operand == Chars ? CharacterLocation : ObjectLocation;
                 return Push(stack, allocated, depth - 2, location);
             }
             if (kind == LoadObjectIndirect)

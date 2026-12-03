@@ -1650,7 +1650,11 @@ namespace PortableCompiler
                             int address = pc * maximum + depths[pc] - (kind == BranchIl.LoadIndirect ? 2 : 3);
                             if (IsNativeInteger(states[address])) linearMemory = true;
                         }
-                        if ((kind == BranchIl.LoadObject || kind == BranchIl.StoreObject || kind == BranchIl.InitializeNative) && depths[pc] != 0)
+                        // Decision 0194: stobj into a value constructor's own receiver replaces local 0.
+                        bool receiverStore = kind == BranchIl.StoreObject && depths[pc] >= 3 &&
+                            states[pc * maximum + depths[pc] - 3] == ConstructorAddress;
+                        if ((kind == BranchIl.LoadObject || kind == BranchIl.StoreObject || kind == BranchIl.InitializeNative) &&
+                            depths[pc] != 0 && !receiverStore)
                         {
                             linearMemory = true;
                             int fields = ObjectLayouts.FieldCount(objects, records[slot + 1]);
@@ -2927,6 +2931,15 @@ namespace PortableCompiler
                             records[slot + 1] = Bytes;
                             continue;
                         }
+                        // Decision 0194: char[] and ushort[] elements share the Chars vector. Their location is
+                        // the CharacterLocation cell, which admits only ldind.u2 and stind.i2, so a read
+                        // zero-extends as the CLR's char&/ushort& loads do. short[] needs ldind.i2 sign
+                        // extension through the same vector, so it stays diagnosed.
+                        if (primitive == 3 || primitive == 7)
+                        {
+                            records[slot + 1] = Chars;
+                            continue;
+                        }
                         int type = ArrayAllocations.TokenIdentity(bundle, image, layout, heaps, owner, context, methodArguments, objects, coded);
                         if (ObjectLayouts.IsValueType(objects, type) && !ObjectLayouts.IsExplicitValue(objects, type))
                         {
@@ -2949,6 +2962,11 @@ namespace PortableCompiler
                     // These targets need reflection-aware casts before ordinary layout matching applies.
                     if (RuntimeTypeMetadata.RequiresReflectionCast(image, heaps, layout, records[slot + 1])) return -2;
                     int coded = records[slot + 1];
+                    // Decision 0194: every CLR array is a Wasm array, never an instance of the System.Array
+                    // class layout, so a heap test against that class would reject every array (a silent
+                    // `is Array` == false). Arrays are not assignable to Array-typed slots either, so the
+                    // cast stays diagnosed until Array-typed values get an array-aware representation.
+                    if (SpanMetadata.IsPlatformType(image, layout, heaps, coded, "System", "Array")) return -2;
                     int type = (coded & 3) == 2
                         ? ManagedReferenceSignatures.TypeSpecIdentity(bundle, image, layout, heaps, owner,
                             coded >> 2, context, objects, methodArguments)
