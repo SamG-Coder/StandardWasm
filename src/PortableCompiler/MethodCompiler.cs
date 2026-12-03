@@ -821,6 +821,14 @@ namespace PortableCompiler
                     status = MethodBodies.Read(image, rva, body);
                     if (status != 0)
                         { methodFailure = status == MethodBodies.Malformed ? -1 : -2; goto MethodFailed; }
+                    // Decision 0180: in trapping mode a CoreLib Unsafe JIT-intrinsic placeholder that a
+                    // call still reaches becomes a located trap, not a PlatformNotSupportedException.
+                    int placeholder = stubs.Trapping && stub < 0 ? UnsafePlaceholders.Find(image, layout, heaps, source, body) : -1;
+                    if (placeholder >= 0)
+                    {
+                        CompileLocation.Set(location, owner, source, placeholder);
+                        { methodFailure = -2; goto MethodFailed; }
+                    }
                 }
                 int[] catchRegion = noCatch;
                 int[] filterEnds = null, filters = noCatch;
