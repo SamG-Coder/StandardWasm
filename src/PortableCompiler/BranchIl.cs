@@ -181,6 +181,9 @@ namespace PortableCompiler
         internal const int RuntimeTypeIsGenericDefinition = 478;
         // #315: static Type.GetTypeCode(Type) on a descriptor or null, [canonical Type] -> [TypeCode].
         internal const int RuntimeTypeCode = 479;
+        // Swarm G1 records continue at 700-719 (#329).
+        // Decision 0182: Span<T>.Clear() on a writable primitive span, [view] -> []; operand 3 is the span type.
+        internal const int SpanClear = 700;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

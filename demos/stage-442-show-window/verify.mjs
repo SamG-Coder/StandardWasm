@@ -142,6 +142,9 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
             const l = msg === 0x06 ? name(lParam) : msg === 0x1c ? "thread" : msg === 0x86 ? (lParam === 0 ? "zero" : "handle") :
                 msg === 0x46 || msg === 0x47 ? "flags:" + guest.ReadShowWord(lParam + 24) : lParam | 0;
             log.push(`${self} ${msg.toString(16)} ${w} ${l}`);
+            // P is registered without a window class, so it has no class brush to erase with; the
+            // procedure answers WM_ERASEBKGND itself.
+            if (msg === 0x14) return 1;
             return guest.DefaultShow(handles[self], msg, wParam, lParam);
         };
         handles.P = windows.register(0x80000000, procedure("P"), {});
@@ -184,7 +187,9 @@ const flags = value => "flags:" + value;
 const liveSteps = [
     ["SW_SHOW on a hidden top-level window activates it (documented)", 5, 0, [
         "P 18 1 0", `P 46 0 ${flags(0x43)}`, `P 46 0 ${flags(0x03)}`, "P 1c 1 thread", "P 86 1 zero", "P 6 1 zero",
-        "P 281 1 -1073741809", "P 282 2 0", "P 7 zero 0", "P 85 1 0", `P 47 0 ${flags(0x1847)}`, "get P f"], { visible: 1, active: "P", notified: ["P show"], presented: true }],
+        "P 281 1 -1073741809", "P 282 2 0", "P 7 zero 0", "P 85 1 0",
+        // Stage 520 (decision 0166) recorded the erase before WM_WINDOWPOSCHANGED.
+        "P 14 0 0", `P 47 0 ${flags(0x1847)}`, "get P f"], { visible: 1, active: "P", notified: ["P show"], presented: true }],
     ["SW_SHOW again does nothing", 5, 24, ["get P f"], { visible: 1, active: "P", notified: [], presented: true }]
 ];
 

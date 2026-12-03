@@ -1848,6 +1848,11 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - ProcessExit.FailFastCapacity) return -3;
                                 capacity += ProcessExit.FailFastCapacity;
                             }
+                            if (kind == BranchIl.SpanClear)
+                            {
+                                if (capacity > int.MaxValue - SpanClearWasm.Capacity) return -3;
+                                capacity += SpanClearWasm.Capacity;
+                            }
                             if (kind == BranchIl.NativeSpanFill)
                             {
                                 if (capacity > int.MaxValue - PointerSpanFill.Capacity) return -3;
@@ -3030,7 +3035,10 @@ namespace PortableCompiler
                         }
                     }
                     int singleSpan = type == ObjectReference ? ObjectSpan :
-                        type == Character && local >= parameterCount ? CharacterSpan : 0;
+                        // Swarm G1 (#329): a char parameter too (String.Split(char separator, ...) builds
+                        // `new ReadOnlySpan<char>(ref separator)`). Its cell starts as the argument, and every
+                        // later ldarg/starg uses the cell, so the view and the parameter stay one location.
+                        type == Character ? CharacterSpan : 0;
                     if (singleSpan != 0 && next < records.Length &&
                         records[next] == BranchIl.MemberCall && records[next + 3] == 0x73 &&
                         !ValueOperands.Entry(records, next / BranchIl.Width, clauses) &&
@@ -5215,7 +5223,7 @@ namespace PortableCompiler
                     operation == BranchIl.RuntimeTypeEnumUnderlying ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
-                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || ObjectLayouts.IsDescriptorReference(objects, actual) ||
+                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
                         operation == BranchIl.RuntimeTypeCode && actual == NullValue))
                 {
                     // Select the descriptor path only after dataflow has seen
@@ -5349,6 +5357,15 @@ namespace PortableCompiler
             }
             return functions;
         }
+
+        // Whether a Type-class value (not a proven descriptor) takes a descriptor predicate. Decision 0110:
+        // such a value holds a descriptor only once descriptors are widened (MayHoldDescriptor). Before that,
+        // it is always a real Type subclass instance, so its virtual call dispatches to the override, as a
+        // TypeDelegator overriding IsEnum or IsValueTypeImpl does (Stages 280, 287; regressed by #471). The
+        // static GetTypeCode has no virtual body, so any Type-class argument takes its descriptor table.
+        internal static bool TypeClassDescriptor(int[] objects, int actual, int operation) =>
+            operation == BranchIl.RuntimeTypeCode ? ObjectLayouts.IsDescriptorReference(objects, actual) :
+                ObjectLayouts.MayHoldDescriptor(objects, actual);
 
         internal static int BindVirtualBody(BundleImages bundle, int[] objects, int actual, bool allocated,
             int declared, int owner, int row, int[] owners, int[] rows, int[] contexts, int[] bases,
