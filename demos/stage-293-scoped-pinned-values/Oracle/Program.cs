@@ -26,6 +26,8 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         row = run.Method.MetadataToken & 0xffffff,
         expected = run.Method.Name == nameof(Probe.Escapes) ? 0 : run(),
         memory = true,
-        rejection = run.Method.Name == nameof(Probe.Escapes) ? new { status = -1, location = new[] { 0, escapeRow, 1 } } : null
+        // Returning a pinned managed address is valid IL the compiler cannot model: an unsupported (-2)
+        // diagnostic at the pin, not a malformed (-1) one.
+        rejection = run.Method.Name == nameof(Probe.Escapes) ? new { status = -2, location = new[] { 0, escapeRow, 1 } } : null
     })
 }));

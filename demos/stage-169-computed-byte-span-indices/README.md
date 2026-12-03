@@ -10,7 +10,8 @@ The expression still runs in its original order. The read uses the slice
 offset and length, and the view observes writes to its backing array.
 
 The cases cover bitwise and shift operators, an unsigned native byte
-load, offset and negative indices, and a typed bounds failure. Calls and
-branch entries inside the index expression retain their compiler
-diagnostics. Results go to
+load, offset and negative indices, and a typed bounds failure. A call
+inside the index expression runs once and in order (SideEffectingIndex,
+compiled since #373). A branch entry inside it keeps its compiler
+diagnostic. Results go to
 `artifacts/stage-169-computed-byte-span-indices/results.json`.

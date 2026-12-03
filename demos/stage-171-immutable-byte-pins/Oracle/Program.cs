@@ -15,10 +15,9 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         .Select(name => Path.Combine(runtime, name)),
     cases = methods.Select(run =>
     {
+        // SeparateConsumer, which passes the pinned pointer to another method, now compiles too and
+        // reads the pinned bytes through module memory like the others.
         int row = run.Method.MetadataToken & 0xffffff;
-        bool separate = run.Method.Name == nameof(Probe.SeparateConsumer);
-        int address = Array.LastIndexOf(run.Method.GetMethodBody()!.GetILAsByteArray()!, (byte)0x12);
-        return new { name = run.Method.Name, row, memory = !separate, expected = run(),
-            rejection = separate ? new { status = -2, location = new[] { 0, row, address } } : null };
+        return new { name = run.Method.Name, row, memory = true, expected = run() };
     })
 }));
