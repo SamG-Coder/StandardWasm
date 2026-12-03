@@ -12,16 +12,17 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ReferencePin, Probe.ReferencePinSlice, Probe.EmptyArraySpan, Probe.DefaultSpan,
     Probe.StaticTableInCallee, Probe.Padded, Probe.Long, Probe.LineBreaks];
-// SpanHelpers.SequenceCompareTo (CoreLib MethodDef 7874) at IL 0xC9: SR.Format's static
-// constructor reads an AppContext switch with bool.TryParse, whose comparison now compiles
-// through ICU down to the ordinal span compare. See the README.
+// ProbabilisticWithAsciiCharSearchValues<T>..ctor (CoreLib MethodDef 14991) at IL 0x2B: SR.Format's
+// static constructor reads an AppContext switch with bool.TryParse, whose string search now compiles
+// down to SearchValues. Its probabilistic map's `stfld _map` stores a ProbabilisticMapState, whose
+// ReadOnlySpan<char>* member no layout represents (#511, Stage 557). See the README.
 string[] rejected = ["Padded", "Long", "LineBreaks"];
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),
     // The pins live in the instance's linear memory (decision 0105's native heap).
     memory = true,
-    rejection = rejected.Contains(run.Method.Name) ? new { status = -2, location = new[] { 3, 7874, 201 } } : null
+    rejection = rejected.Contains(run.Method.Name) ? new { status = -2, location = new[] { 3, 14991, 43 } } : null
 }).ToList();
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
