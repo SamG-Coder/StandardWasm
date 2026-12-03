@@ -649,6 +649,30 @@ namespace PortableCompiler
                         continue;
                     }
                 }
+                if (stub < 0 && IdentityHashWasm.IsIdentityHash(image, layout, heaps, source))
+                {
+                    // Decision 0162: the identity hash comes from the host's table, not the object.
+                    if (arities[current] != 1 || signatures[offsets[current]] != I32) return -2;
+                    hostUse[0] = hostUse[0] | WasmImports.IdentityHash;
+                    if (moduleCode.Length - length < IdentityHashWasm.BodyCapacity) return -3;
+                    bodyOffsets[current] = length;
+                    length = IdentityHashWasm.WriteBody(moduleCode, length, WasmImports.IdentityHashSlot(hostFeatures),
+                        hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
+                if (stub < 0 && StringHashWasm.IsStringHash(image, layout, heaps, source))
+                {
+                    // Decision 0163: Marvin-32 over the packed character array with the host's seed.
+                    if (arities[current] != 1 || signatures[offsets[current]] != I32) return -2;
+                    hostUse[0] = hostUse[0] | WasmImports.StringHashSeed;
+                    if (moduleCode.Length - length < StringHashWasm.BodyCapacity) return -3;
+                    bodyOffsets[current] = length;
+                    length = StringHashWasm.WriteBody(moduleCode, length, WasmImports.StringHashSeedSlot(hostFeatures),
+                        hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
                 int handleOperation = stub < 0 && initializerPrologue < 0 ? GcHandleBinding.Identify(image, layout, heaps, source) : 0;
                 if (handleOperation != 0)
                 {
@@ -5548,17 +5572,20 @@ namespace PortableCompiler
                 {
                     if (ObjectLayouts.IsValueType(objects, bound) ||
                         !Assignable(bound, declared, objects)) return -2;
+                    int rootSlot = RootObjectSlots.None;
                     if (bound < ObjectLayouts.FirstClass)
                     {
-                        if (bound != ObjectReference || declared != ObjectReference || arity != 1 || types[shape] != String)
-                            return -2;
+                        // Decision 0163: an Object-typed receiver dispatches CoreLib's ToString, Equals
+                        // or GetHashCode slot. Any other root slot stays a located diagnostic.
+                        if (bound != ObjectReference || declared != ObjectReference) return -2;
                         byte[] source = bundle.Get(owner);
                         var layout = new int[4];
                         var heaps = new int[8];
                         if (CompressedTables.FindWithHeaps(source, layout, heaps) < 0) return -1;
-                        if (!RuntimeTypeMetadata.IsCoreObjectToString(source, heaps, layout, row)) return -2;
+                        rootSlot = RootObjectSlots.Identify(source, heaps, layout, row);
+                        if (rootSlot == RootObjectSlots.None) return -2;
                     }
-                    function = dispatch.Add(functions, owner, row, bound, declared, callerOwner, callerRow, pc);
+                    function = dispatch.Add(functions, owner, row, bound, declared, callerOwner, callerRow, pc, rootSlot);
                     if (function < 0) return function;
                     if (function == functions)
                     {

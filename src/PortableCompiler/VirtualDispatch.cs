@@ -9,7 +9,7 @@ namespace PortableCompiler
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
             Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
-            DescriptorText = 12, EnumGuard = 13, SiteWidth = 14;
+            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, SiteWidth = 15;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
 
         private readonly byte[] known = new byte[MaxClasses];
@@ -123,7 +123,9 @@ namespace PortableCompiler
                 unsupportedRootReceiver = true;
         }
 
-        internal int Add(int function, int owner, int row, int receiver, int declared, int callerOwner, int callerRow, int pc)
+        // rootSlot names the System.Object slot of a root receiver (RootObjectSlots, decision 0163).
+        internal int Add(int function, int owner, int row, int receiver, int declared, int callerOwner, int callerRow, int pc,
+            int rootSlot = RootObjectSlots.None)
         {
             for (int site = 0; site < sitesUsed; site += SiteWidth)
                 if (sites[site + Owner] == owner && sites[site + Row] == row &&
@@ -146,6 +148,7 @@ namespace PortableCompiler
             sites[at + CallerOwner] = callerOwner;
             sites[at + CallerRow] = callerRow;
             sites[at + CallerOffset] = pc;
+            sites[at + RootSlot] = rootSlot;
             return function;
         }
 
@@ -183,17 +186,16 @@ namespace PortableCompiler
                     // compare the box's element tag exactly, and an enum tag is never a primitive element)
                     // nor the root Object arm, which would print the integer instead of the CLR's enum name.
                     // EnumGuard puts a test for enum boxes ahead of the root arm; every other receiver keeps
-                    // its own case. With a host-object receiver (EventArgs, a delegate, Module, Assembly)
-                    // the root Object fallback is dropped: allocated classes still bind their cases, and
-                    // any other receiver reaches the site's trap.
-                    bool rootTrapped = false;
+                    // its own case. A host-object receiver (EventArgs, a delegate, Module, Assembly) has no
+                    // arm and reaches the site's trap. The root and String arms stay (swarm G4, #453): the
+                    // root arm tests the final zero-field `new object()` heap in its own recursion group and
+                    // the String arm the string layout, so no host object can enter either one.
                     if (unsupportedRootReceiver || enumBoxes)
                     {
                         if (!TrapSite(bundle, site)) return -2;
                         if (enumBoxes) sites[site + EnumGuard] = 1;
-                        rootTrapped = unsupportedRootReceiver;
                     }
-                    if (!rootTrapped && sites[site + RootTarget] == 0)
+                    if (sites[site + RootTarget] == 0)
                     {
                         int root = MethodCompiler.BindVirtualBody(bundle, objects, ObjectReference, true, ObjectReference,
                             sites[site + Owner], sites[site + Row], owners, rows, contexts, bases, indices, arities, offsets, signatures, functions);
@@ -505,9 +507,18 @@ namespace PortableCompiler
                 if (sites[site + RootTarget] != 0)
                 {
                     if (code.Length - length < 64) return -3;
-                    if (typeDescriptors)
-                        length = VirtualDispatchWasm.DescriptorArm(code, length, reflection);
                     int root = hostImports + sites[site + RootTarget] - 1;
+                    if (typeDescriptors)
+                    {
+                        // ToString answers with the descriptor's display name. RuntimeType overrides Equals
+                        // with `obj == this` and GetHashCode with RuntimeHelpers.GetHashCode(this), which are
+                        // exactly Object's own bodies, so a descriptor (one canonical reference per type,
+                        // decision 0110) runs the root body: reference equality and the identity hash
+                        // (swarm G4, #453).
+                        length = sites[site + RootSlot] == RootObjectSlots.ToString
+                            ? VirtualDispatchWasm.DescriptorArm(code, length, reflection)
+                            : VirtualDispatchWasm.DescriptorRootArm(code, length, reflection, root, arity);
+                    }
                     length = VirtualDispatchWasm.ArmHeap(code, length, WasmBinary.RootObjectHeap, ObjectReference, root, arity);
                     for (int element = PrimitiveArrayWasm.FirstElement; element < PrimitiveArrayWasm.EndElement; element++)
                     {

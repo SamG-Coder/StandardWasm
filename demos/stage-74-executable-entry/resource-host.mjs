@@ -14,6 +14,7 @@ import { createWindowsVersionHost, windowsVersionModule } from "./windows-versio
 import { createPlatformServices } from "./platform-services.mjs";
 import { createGdiHost } from "./gdi-host.mjs";
 import { createPresenterSource } from "./presenter.mjs";
+import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 import { createWindowManagerAdapter } from "./window-adapter.mjs";
 import { createGdiPalettes } from "./gdi-palettes.mjs";
 import { createGdiplusHost } from "./gdiplus-host.mjs";
@@ -146,6 +147,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     const requestedWin32 = new Set();
     let wantsMonitor = false;
     let wantsDebugger = false;
+    let wantsIdentityHash = false;
+    let wantsStringHashSeed = false;
     let wantsWindowsVersion = false;
     let wantsNative = false;
     const requestedCom = new Set();
@@ -174,6 +177,16 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             continue;
         }
         if (owner === runtimeModule) {
+            // Decision 0162: identityHash backs RuntimeHelpers.GetHashCode(object).
+            if (kind === "function" && name === "identityHash" && !wantsIdentityHash) {
+                wantsIdentityHash = true;
+                continue;
+            }
+            // Decision 0163: String.GetHashCode's Marvin seed.
+            if (kind === "function" && name === "stringHashSeed" && !wantsStringHashSeed) {
+                wantsStringHashSeed = true;
+                continue;
+            }
             if (kind !== "function" || name !== "isDebuggerAttached" || wantsDebugger)
                 throw Error("The generated module requests an invalid managed runtime import.");
             wantsDebugger = true;
@@ -377,12 +390,19 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     };
     if (wantsWindowsVersion) imports[windowsVersionModule] = createWindowsVersionHost(memory, platform?.windowsVersion);
     if (wantsMonitor) imports[threadingModule] = createMonitorHost();
-    if (wantsDebugger) {
-        const debuggerHost = Object.hasOwn(runtimeImports, runtimeModule) ? runtimeImports[runtimeModule] : undefined;
-        // A host without a managed debugger reports the ordinary detached state.
-        imports[runtimeModule] = {
-            isDebuggerAttached: () => typeof debuggerHost?.isDebuggerAttached === "function" && debuggerHost.isDebuggerAttached() ? 1 : 0
-        };
+    if (wantsDebugger || wantsIdentityHash || wantsStringHashSeed) {
+        const runtime = imports[runtimeModule] = {};
+        if (wantsDebugger) {
+            const debuggerHost = Object.hasOwn(runtimeImports, runtimeModule) ? runtimeImports[runtimeModule] : undefined;
+            // A host without a managed debugger reports the ordinary detached state.
+            runtime.isDebuggerAttached = () =>
+                typeof debuggerHost?.isDebuggerAttached === "function" && debuggerHost.isDebuggerAttached() ? 1 : 0;
+        }
+        // One table and one seed per instance: identity hashes are fixed for an object's lifetime, and
+        // string hashes for the process, as on the CLR.
+        const hashes = createRuntimeHashHost();
+        if (wantsIdentityHash) runtime.identityHash = hashes.identityHash;
+        if (wantsStringHashSeed) runtime.stringHashSeed = hashes.stringHashSeed;
     }
     if (requestedFatal.size) {
         if (requestedFatal.size !== fatalImportNames.size)

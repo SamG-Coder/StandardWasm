@@ -92,8 +92,10 @@ that returns to zero after opposite offsets.
 
 Both `Int32` cases have CLR answers. The compiler now binds the original
 `Number.TryFormatInt32<char>` generic method. Until the formatting pipeline
-lowers, the verifier accepts only the located diagnostic at the pinned local
-signature of `Number.TryNegativeInt32ToDecStr<char>`.
+lowers, the verifier accepts only the located diagnostic in
+`Number.TryNegativeInt32ToDecStr<char>` at IL 0x37, where `ldloc.1; conv.u` takes
+the native address of its pinned `char&` local. That stop was at the local
+signature until lane C2's Stage 661 bound the pin.
 Once the pipeline compiles, the verifier requires the CLR answer.
 
 See decision 0084 and issue #272.

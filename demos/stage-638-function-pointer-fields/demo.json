@@ -1,0 +1,1 @@
+{"runner":"demos/stage-638-function-pointer-fields/verify.mjs","index":{"expected":"A struct with an unmanaged function pointer field (WinForms WNDCLASSW.lpfnWndProc) in a native frame slot, its sizeof and a managed copy match the x86 CLR in Node and Edge"}}
