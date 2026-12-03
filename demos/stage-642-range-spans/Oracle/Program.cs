@@ -13,13 +13,13 @@ Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, 
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
 // Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647) and stops in
 // ProbabilisticMap..ctor (CoreLib MethodDef 15178) at IL 0x3b, a field ldflda stored to a byref local (#605).
-// FrameworkName..ctor (MethodDef 19845) compiles its own body and first reaches MemoryExtensions.Contains<char>
-// (MethodDef 6509), whose Unsafe.As<char, short> over MemoryMarshal.GetReference (IL 0x40) is unsupported.
-int[] probabilisticMap = [4, 15178, 59], contains = [4, 6509, 64];
+// FrameworkName..ctor (MethodDef 19845) compiles its own body and, past MemoryExtensions.Contains (Stage 652),
+// stops there too.
+int[] probabilisticMap = [4, 15178, 59];
 var rejections = new Dictionary<string, int[]>
 {
     ["SplitArray"] = probabilisticMap, ["SplitStack"] = probabilisticMap, ["SplitOverflow"] = probabilisticMap,
-    ["FrameworkNameParse"] = contains, ["FrameworkNameProfile"] = contains,
+    ["FrameworkNameParse"] = probabilisticMap, ["FrameworkNameProfile"] = probabilisticMap,
 };
 var cases = checks.Select(run => new
 {
