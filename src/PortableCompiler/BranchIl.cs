@@ -185,6 +185,10 @@ namespace PortableCompiler
         // A stackalloc initializer's RVA bytes: [native destination, I32 count] -> [] (memory.init from the
         // static data segment at operand). StackallocInitializers proves the count is within the field's data.
         internal const int StaticDataCopy = 621;
+        // [string] -> [StaticByteLocation]: Unsafe.As<char, byte>(ref s._firstChar) as a read-only byte view
+        // over a fresh little-endian copy of the characters (String.GetHashCode's Marvin input). Lane A's
+        // records continue at 600-619 (#329).
+        internal const int StringByteView = 481;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].

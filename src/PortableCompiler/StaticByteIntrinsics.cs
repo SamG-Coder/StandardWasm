@@ -23,6 +23,9 @@ namespace PortableCompiler
             return U16(image, signature) == 0x0602 && image[signature + 2] == 2;
         }
 
+        // Identify's result for ReadUnaligned<uint>(byte&); the linker records ReadStaticUInt16 with width 4.
+        internal const int ReadUInt32 = -1001;
+
         internal static int Identify(byte[] image, int[] layout, int[] heaps, int[] counts, int[] spec,
             int[] methodArguments)
         {
@@ -39,7 +42,7 @@ namespace PortableCompiler
                 key = 3;
             }
             else if (end != argument + 1) return 0;
-            if (key != 3 && key != 5 && key != 7) return 0; // Char, Byte or UInt16.
+            if (key != 3 && key != 5 && key != 7 && key != 9) return 0; // Char, Byte, UInt16 or UInt32 (ReadUnaligned only).
 
             int target = spec[MethodSpecifications.Target], row = target >> 1;
             int signature, name;
@@ -97,13 +100,18 @@ namespace PortableCompiler
             // Number.WriteTwoDigits (Unsafe.Add(ref GetTwoDigitsBytesRef(...), offset)).
             if (key == 5 && size == 10 && MatchesAscii(image, heaps, (uint)name, "Add") &&
                 U32(image, (uint)start) == 0x10020110 && U32(image, (uint)(start + 4)) == 0x1e10001e &&
-                image[start + 8] == 0 && (image[start + 9] == 0x18 || image[start + 9] == 0x19))
+                image[start + 8] == 0 && (image[start + 9] == 0x18 || image[start + 9] == 0x19 || image[start + 9] == 0x08))
                 return OffsetStaticByteLocation;
             // static T& AddByteOffset<T>(T&, nint/nuint)
             if ((key == 3 || key == 5) && size == 10 && MatchesAscii(image, heaps, (uint)name, "AddByteOffset") &&
                 U32(image, (uint)start) == 0x10020110 && U32(image, (uint)(start + 4)) == 0x1e10001e &&
                 image[start + 8] == 0 && (image[start + 9] == 0x18 || image[start + 9] == 0x19))
                 return key == 3 ? OffsetCharacterLocation : OffsetStaticByteLocation;
+            // static T ReadUnaligned<T>(byte&) over uint (Marvin's block reads): ReadStaticUInt16, width 4.
+            if (key == 9 && size == 7 && MatchesAscii(image, heaps, (uint)name, "ReadUnaligned") &&
+                U32(image, (uint)start) == 0x1e010110 && image[start + 4] == 0 &&
+                U16(image, (uint)(start + 5)) == 0x0510)
+                return ReadUInt32;
             // static T ReadUnaligned<T>(byte&)
             if (key == 7 && size == 7 && MatchesAscii(image, heaps, (uint)name, "ReadUnaligned") &&
                 U32(image, (uint)start) == 0x1e010110 && image[start + 4] == 0 &&
