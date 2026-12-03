@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- CS8500: a pointer to a ref struct, as CoreLib's ProbabilisticMapState declares. -->
+    <NoWarn>CS8500</NoWarn>
+  </PropertyGroup>
+</Project>
