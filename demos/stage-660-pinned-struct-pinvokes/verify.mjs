@@ -67,6 +67,13 @@ async function runCases(compiler, images, cases, host) {
         const memory = new WebAssembly.Memory({ initial: 1 });
         const state = { system: 0, pinvoke: 0, memory };
         const imports = host.nativeImports(module, registry, state);
+        // CsWin32's SetLastError wrapper reaches Marshal's last-error group; it shares the registry's state,
+        // so a failing kernel32 entry's error is what Marshal.GetLastPInvokeError reports.
+        if (WebAssembly.Module.imports(module).some(entry => entry.module === "standardwasm:win32"))
+            imports["standardwasm:win32"] = {
+                getLastSystemError: () => state.system, setLastSystemError: value => { state.system = value | 0; },
+                getLastPInvokeError: () => state.pinvoke, setLastPInvokeError: value => { state.pinvoke = value | 0; }
+            };
         const lent = WebAssembly.Module.imports(module).some(entry =>
             entry.module === "standardwasm:resources" && entry.name === "memory" && entry.kind === "memory");
         if (lent) imports["standardwasm:resources"] = { memory };
