@@ -27,7 +27,8 @@ namespace PortableCompiler
     //   - Load/Store are unaligned, like the CLR members; an out-of-memory address traps.
     internal static class SimdVectors
     {
-        private const int TagBase = 46000, PairBase = 46200;
+        // Decision 0214: above the flat inline-array locations (46080 + FirstClass + MaxClasses = 59392).
+        private const int TagBase = 59400, PairBase = 59600;
         internal static int Capacity(int op) => op == Shuffle ? 4200 : 760;
 
         internal const int Load = 1, Store = 2, Splat = 3, CreateLanes = 4, Select = 5, Equal = 6, Greater = 7,

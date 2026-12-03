@@ -7,7 +7,10 @@ namespace PeLibrary
         internal const byte ObjectReference = 12, EventArgsReference = 13, EventHandlerReference = 14;
         internal const int DelegateReference = 0x85;
         // Keep layout IDs above primitive, packed storage and generic scalar keys.
-        internal const int FirstClass = 0x400, MaxClasses = 4096, MaxTypeDepth = 236;
+        // Decision 0214: class layout ids are [FirstClass, FirstClass + MaxClasses) = [1024, 13312). The unchanged
+        // WinForms app needs more than 4096 layouts. Every verifier key range derived from an id (value and reference
+        // spans, reference and flat inline-array locations) sits above it and below 65536 (FieldAccess's 16-bit storage).
+        internal const int FirstClass = 0x400, MaxClasses = 12288, MaxTypeDepth = 236;
         // Header: type count, occupied field and auxiliary slots, enum list head, delegate list head,
         // descriptor widening state (decision 0110).
         private const int Header = 6, Width = 15, Assembly = 0, TypeRow = 1, FirstField = 2, Fields = 3, Storage = 4;

@@ -27,6 +27,10 @@ namespace PortableCompiler
             return 0;
         }
 
+        // The pinned-byref kind of a primitive element (a closed `!!N&`), or 0.
+        internal static int ElementKind(int element) =>
+            element == 0x03 ? Character : element == 0x05 ? Byte : IsScalarElement(element) ? Scalar : 0;
+
         // I4, U4, I8, U8 and I. UIntPtr& is not a managed location yet (ManagedReferenceSignatures).
         private static bool IsScalarElement(int element) =>
             element == 0x08 || element == 0x09 || element == 0x0a || element == 0x0b || element == 0x18;
