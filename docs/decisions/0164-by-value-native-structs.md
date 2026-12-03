@@ -1,4 +1,4 @@
-# 0174 · By-value structs in native imports
+# 0164 · By-value structs in native imports
 
 Status: proposed by lane C2 of #329. Stage 515 covers it. It extends decision 0083 (typed native
 imports), decision 0107 (one-word values), decision 0071 (native struct layouts) and decision 0137

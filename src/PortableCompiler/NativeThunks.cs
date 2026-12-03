@@ -34,7 +34,7 @@ namespace PortableCompiler
         // its underlying integer, and a one-word Win32 wrapper (HWND, BOOL, WPARAM, LRESULT) as
         // its single int or nint field. Any other value type is a located -2 there.
         internal const byte ValueWord = 0x40;
-        // Decision 0174: any other by-value value type parameter defined outside CoreLib. LinkNativeThunk
+        // Decision 0164: any other by-value value type parameter defined outside CoreLib. LinkNativeThunk
         // expands it into the i32 words of its native bytes (NativeValueWords), or diagnoses it.
         internal const byte ValueWords = 0x41;
         private const int StaticMethod = 0x10, PinvokeImpl = 0x2000, PreserveSig = 0x80, InternalCallFlag = 0x1000;
@@ -241,7 +241,7 @@ namespace PortableCompiler
         }
 
         // ValueWord for a one-word definition; ValueWords for another value-type parameter outside
-        // CoreLib (decision 0174: CoreLib's QCall handle structs address managed references); else -2.
+        // CoreLib (decision 0164: CoreLib's QCall handle structs address managed references); else -2.
         // A by-value struct result keeps -2: the x86 ABI returns it through a hidden buffer or EDX:EAX.
         private static int ValueKind(byte[] image, int[] heaps, int[] layout, int type, bool result)
         {

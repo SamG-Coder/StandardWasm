@@ -152,7 +152,7 @@ export function createUser32Registry(windows) {
         // current thread; another thread ID returns NULL without an error.
         "user32!GetKeyboardLayout": (_state, thread) =>
             (thread >>> 0) === 0 || (thread >>> 0) === (windows.getCurrentThreadId() >>> 0) ? usKeyboardLayout : 0,
-        // Decision 0174 (Stage 515): PtInRect(const RECT* lprc, POINT pt). The POINT arrives by value as two
+        // Decision 0164 (Stage 515): PtInRect(const RECT* lprc, POINT pt). The POINT arrives by value as two
         // words. Windows includes the left and top edges and excludes the right and bottom ones.
         "user32!PtInRect": (state, rect, x, y) => {
             const view = new DataView(nativeBytes(state, rect, 16).buffer, rect >>> 0, 16);

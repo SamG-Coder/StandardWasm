@@ -80,7 +80,7 @@ export function createOleRegistry({ apartment = "sta" } = {}) {
             throw new Error("StandardWasm: oleaut32 LoadRegTypeLib of library " + guidText(state, library) + " " + major + "." + minor +
                 " is not modelled.");
         },
-        // Decision 0174 (Stage 515): CY arrives by value as two words, low then high (x86 stack order).
+        // Decision 0164 (Stage 515): CY arrives by value as two words, low then high (x86 stack order).
         // VarR8FromCy(CY cyIn, double* pdblOut) divides the scaled 64-bit integer by 10,000.
         "oleaut32!VarR8FromCy": (state, low, high, result) => {
             const value = Number(BigInt.asIntN(64, BigInt(high >>> 0) << 32n | BigInt(low >>> 0))) / 10000;

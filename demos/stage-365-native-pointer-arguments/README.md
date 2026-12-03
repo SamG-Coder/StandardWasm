@@ -34,7 +34,7 @@ Ten signatures stay a located -2 at the import's MethodDef:
 - pointers to a `Pack = 1` struct and to an auto-layout struct
 
 The CLR runs each of these kernels too, so the fixture is ordinary code on both sides. Since
-[decision 0174](../../docs/decisions/0174-by-value-native-structs.md) a by-value blittable struct
+[decision 0164](../../docs/decisions/0164-by-value-native-structs.md) a by-value blittable struct
 (`StructByValue`) crosses as the words of its x86 bytes, so cdecl `abs` reads its first field on both sides.
 
 Address creation is unchanged. The pointers come from `&` of native-frame locals, `fixed` strings,

@@ -4,7 +4,7 @@ using static PortableCompiler.BranchWasm;
 
 namespace PortableCompiler
 {
-    // Decision 0174: a blittable value type passed by value to a native import. The x86 ABI (stdcall
+    // Decision 0164: a blittable value type passed by value to a native import. The x86 ABI (stdcall
     // and cdecl alike) copies the value's native bytes onto the argument stack in 4-byte slots, so the
     // import takes ceil(size / 4) i32 words, word k holding bytes 4k..4k+3 in little-endian order.
     // Padding bytes are zero here, where the CLR leaves whatever the copy held; a callee must not read

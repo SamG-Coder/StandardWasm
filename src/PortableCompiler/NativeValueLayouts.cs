@@ -230,7 +230,7 @@ namespace PortableCompiler
                 if (offset + size > reach) reach = offset + size;
                 if (fieldAlign > align) align = fieldAlign;
             }
-            // Decision 0174: without a declared Size the CLR rounds the field reach up to an alignment
+            // Decision 0164: without a declared Size the CLR rounds the field reach up to an alignment
             // of at most 8. A reach that is already a multiple of 8 is that size under any rounding
             // (CsWin32's VARIANT union: 16). Any other undeclared extent stays diagnosed.
             if (extent == 0 && reach > 0 && reach % 8 == 0) extent = reach;
@@ -280,7 +280,7 @@ namespace PortableCompiler
             element == 0x18 || element == 0x19 || element == 0x0f ? 4 :  // I, U, pointer (wasm32)
             -1;
 
-        // Decision 0174: 1 when the CLR copies a by-value `type` to native code unchanged, 0 when it
+        // Decision 0164: 1 when the CLR copies a by-value `type` to native code unchanged, 0 when it
         // marshals it, or a negative diagnostic. A bool field becomes a 4-byte BOOL and a char field an
         // ANSI byte there, so any such field, at any depth, makes the native bytes differ from Measure's.
         internal static int IsCopiedUnchanged(BundleImages bundle, int owner, int type, int depth = 0)

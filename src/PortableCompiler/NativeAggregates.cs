@@ -22,7 +22,7 @@ namespace PortableCompiler
 
         // Returns the plan's index, or a negative diagnostic. The table grows by copying.
         //
-        // Decision 0174: a word view (NativeValueWords) is keyed by type | WordView, so a lookup by type
+        // Decision 0164: a word view (NativeValueWords) is keyed by type | WordView, so a lookup by type
         // never returns it. It differs in one rule: an explicit value with no represented member
         // (decision 0137) gets an entry-free plan, because its managed value is always zero. Only the
         // managed-to-native direction may use that plan; a load from memory would drop native bytes.

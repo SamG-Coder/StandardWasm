@@ -2,7 +2,7 @@
 
 Run `npm run demo -- stage-515-by-value-native-structs` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set `STANDARDWASM_COMPILER_PATH`.
 
-This is [decision 0174](../../docs/decisions/0174-by-value-native-structs.md), from lane C2 of #329. Lane E's census found that WinForms' `UiaRaiseAutomationPropertyChangedEvent(provider, id, VARIANT oldValue, VARIANT newValue)` was a located -2: native thunks only lowered scalars, pointers and one-word wrappers (decision 0107).
+This is [decision 0164](../../docs/decisions/0164-by-value-native-structs.md), from lane C2 of #329. Lane E's census found that WinForms' `UiaRaiseAutomationPropertyChangedEvent(provider, id, VARIANT oldValue, VARIANT newValue)` was a located -2: native thunks only lowered scalars, pointers and one-word wrappers (decision 0107).
 
 The x86 ABI copies a by-value struct's bytes onto the argument stack, so a blittable struct now crosses as `ceil(size / 4)` i32 words in memory order. The words are built from the managed fields: narrow fields are shifted into place, floating-point fields are reinterpreted, and an 8-byte field fills two words.
 

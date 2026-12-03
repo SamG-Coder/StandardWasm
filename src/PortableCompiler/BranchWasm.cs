@@ -841,7 +841,7 @@ namespace PortableCompiler
                         int wordView = IsNativeWordValue(objects, target) ? NativeValueWords.Find(nativePlans, target) : -1;
                         if (wordView >= 0)
                         {
-                            // Decision 0174: a copied struct crosses as the words of its native bytes.
+                            // Decision 0164: a copied struct crosses as the words of its native bytes.
                             used = NativeValueWords.Emit(code, used, nativePlans, objects, wordView, spill, spills,
                                 maximum, spillFlags, first + i);
                         }

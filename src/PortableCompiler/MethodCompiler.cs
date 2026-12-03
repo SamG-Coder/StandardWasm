@@ -151,7 +151,7 @@ namespace PortableCompiler
                 shape[1] = NativeValueWord(objects, signatures[offsets[current]]);
                 if (shape[1] < 0) return -2;
             }
-            // Decision 0174: a copied by-value struct crosses as the i32 words of its native bytes, so
+            // Decision 0164: a copied by-value struct crosses as the i32 words of its native bytes, so
             // the import's parameter list is longer than the method's. BranchWasm's CallNative finds
             // each word view by type when it emits the arguments.
             int importArity = 0;
@@ -1536,7 +1536,7 @@ namespace PortableCompiler
                         }
                         if (kind == BranchIl.CallNative && depths[pc] != 0)
                         {
-                            // Decision 0174: each word ORs in its leaves; a leaf reloads its nesting path
+                            // Decision 0164: each word ORs in its leaves; a leaf reloads its nesting path
                             // (at most 16 levels), and an 8-byte leaf is emitted for two words.
                             for (int i = 0; i < arities[operation]; i++)
                             {

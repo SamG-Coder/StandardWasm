@@ -7,7 +7,7 @@ import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 515 (#329 lane C2, decision 0174): by-value structs passed to native imports as the words of their
+// Stage 515 (#329 lane C2, decision 0164): by-value structs passed to native imports as the words of their
 // x86 bytes. user32 PtInRect takes a POINT, oleaut32 VarR8FromCy and VarCyCmp take 8-byte CYs declared in
 // several shapes, and UIAutomationCore UiaRaiseAutomationPropertyChangedEvent takes two CsWin32 VARIANTs, as
 // WinForms calls it. The x86 CLR runs the same DLL against Windows as the oracle; Edge runs it through the
