@@ -8,9 +8,10 @@ namespace WinFormsCensus;
 
 /// <summary>
 /// The portable compiler's own result for one export. Location follows
-/// CompileLocation: bundle index, one-based MethodDef row, IL offset or -1.
+/// CompileLocation: bundle index, one-based MethodDef row, IL offset or -1. Capacity: the output size the
+/// compile ended at (after any -3 retries), 0 when unknown.
 /// </summary>
-internal sealed record Verdict(int Status, MethodId? Site, int Offset, double Milliseconds);
+internal sealed record Verdict(int Status, MethodId? Site, int Offset, double Milliseconds, int Capacity = 0);
 
 /// <summary>Decision 0180: one trapped method, its located site and the message its stub throws.</summary>
 internal sealed record TrapSite(MethodId Method, MethodId? Site, int Offset, string Message);
@@ -61,7 +62,8 @@ internal sealed class CompilerVerdicts
         return stream.ToArray();
     });
 
-    public Verdict Compile(MethodId method)
+    /// <summary>startCapacity: an output size known to be needed (a -3 retry repeats every demand pass).</summary>
+    public Verdict Compile(MethodId method, int startCapacity = 256 << 10)
     {
         var entries = new byte[8 + RunName.Length];
         BitConverter.GetBytes(method.Row).CopyTo(entries, 0);
@@ -70,7 +72,7 @@ internal sealed class CompilerVerdicts
         byte[] bundle = Bundle(method.Assembly);
         int[] location = CompilerExports.CreateDiagnostic();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        int capacity = 256 << 10, status;
+        int capacity = Math.Min(Math.Max(256 << 10, startCapacity), 64 << 20), status;
         while (true)
         {
             status = CompilerExports.CompileBundleDetailed(bundle, entries, new byte[capacity], location);
@@ -90,17 +92,23 @@ internal sealed class CompilerVerdicts
             List<LoadedAssembly> order = Order(method.Assembly);
             if (location[0] < order.Count) site = new MethodId(order[location[0]].Index, 0);
         }
-        return new Verdict(status, site, location[2], clock.Elapsed.TotalMilliseconds);
+        return new Verdict(status, site, location[2], clock.Elapsed.TotalMilliseconds, capacity);
     }
 
-    /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>
-    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false, int startCapacity = 0)
+    /// <summary>The bundle and entry table a trapping build of this entry compiles, as tools/CompileTiming reads them.</summary>
+    public (byte[] Bundle, byte[] Entries) TrapInputs(MethodId method)
     {
         var entries = new byte[8 + RunName.Length];
         BitConverter.GetBytes(method.Row).CopyTo(entries, 0);
         BitConverter.GetBytes(RunName.Length).CopyTo(entries, 4);
         RunName.CopyTo(entries, 8);
-        byte[] bundle = Bundle(method.Assembly);
+        return (Bundle(method.Assembly), entries);
+    }
+
+    /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>
+    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false, int startCapacity = 0)
+    {
+        (byte[] bundle, byte[] entries) = TrapInputs(method);
         int[] location = CompilerExports.CreateDiagnostic();
         int[] warnings = CompilerExports.CreateTrapWarnings(65536);
         var messages = new byte[64 << 20];

@@ -176,6 +176,35 @@ namespace PortableCompiler
 
         internal static int FindPrimitive(BundleImages bundle, int argument, int[] definition)
         {
+            int element = GenericScalar.Element(argument);
+            if (element < 0 || element >= 0x20) return FindPrimitiveDefinition(bundle, argument, definition);
+            int[] known = bundle.PrimitiveDefinitions;
+            if (known == null)
+            {
+                known = new int[3 * 0x20];
+                for (int i = 0; i < known.Length; i += 3) known[i] = int.MinValue;
+                bundle.PrimitiveDefinitions = known;
+            }
+            int at = 3 * element;
+            if (known[at] == int.MinValue)
+            {
+                var found = new int[2];
+                int status = FindPrimitiveDefinition(bundle, argument, found);
+                known[at + 1] = found[0];
+                known[at + 2] = found[1];
+                known[at] = status;
+            }
+            // As the search would: the definition is written only when it is found.
+            if (known[at] == 1)
+            {
+                definition[0] = known[at + 1];
+                definition[1] = known[at + 2];
+            }
+            return known[at];
+        }
+
+        private static int FindPrimitiveDefinition(BundleImages bundle, int argument, int[] definition)
+        {
             int definitionOwner = -1, definitionRow = 0;
             for (int owner = 0; owner < bundle.Count; owner++)
             {
@@ -341,6 +370,25 @@ namespace PortableCompiler
         private static int ValidateInterface(BundleImages bundle, int[] objects, int[] identity, int depth)
         {
             if (depth >= ObjectLayouts.MaxTypeDepth) return -2;
+            // Within one pass (one objects table) the answer for an identity at a depth never changes, and the
+            // first call has made its layout reservations. CoreLib's generic-math bounds are proved again for
+            // every primitive of every interface test, so the answer is kept (BundleImages.ValidatedInterfaces).
+            // Not while any layout is being reserved (LayoutDepth): a class whose base or interfaces are not yet
+            // recorded, or a CRTP base's placeholder, answers differently once the reservation completes.
+            bool memo = bundle.LayoutDepth == 0 && bundle.SelfPlaceholder == 0 && bundle.SelfBaseOwner == -1;
+            if (memo)
+            {
+                int known = bundle.ValidatedInterface(objects, identity, depth);
+                if (known != int.MinValue) return known;
+            }
+            int valid = ValidateInterfaceOnce(bundle, objects, identity, depth);
+            if (memo && bundle.LayoutDepth == 0 && bundle.SelfPlaceholder == 0 && bundle.SelfBaseOwner == -1)
+                bundle.KeepValidatedInterface(objects, identity, depth, valid);
+            return valid;
+        }
+
+        private static int ValidateInterfaceOnce(BundleImages bundle, int[] objects, int[] identity, int depth)
+        {
             if (identity[0] < 0 || identity[1] < 1) return 0;
             byte[] image = bundle.Get(identity[0]);
             var layout = new int[4];

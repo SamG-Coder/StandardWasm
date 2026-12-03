@@ -89,15 +89,26 @@ foreach (int owner in graph.Reached.Keys.Select(m => m.Assembly).Distinct().Orde
 foreach (LoadedAssembly facade in set.ForwardingAssemblies.OrderBy(a => a.Name, StringComparer.Ordinal))
     if (!pack.Contains(facade)) pack.Add(facade);
 var excluded = new List<object>();
+// A trap build's previous traps.json records the output size it reached. The entry verdict needs no more than
+// the trapping build of the same entry, so both start there: a -3 retry repeats every demand pass.
+int startCapacity = 0;
+string? trapsPath = trapEntry == null ? null : Path.Combine(trapEntry, "traps.json");
+if (trapsPath != null && File.Exists(trapsPath))
+    try
+    {
+        using var previous = JsonDocument.Parse(File.ReadAllText(trapsPath));
+        if (previous.RootElement.TryGetProperty("capacity", out var reached)) startCapacity = reached.GetInt32();
+    }
+    catch (JsonException) { }
 CompilerVerdicts verdicts = new(set, pack);
-Verdict entryVerdict = verdicts.Compile(entry);
+Verdict entryVerdict = verdicts.Compile(entry, startCapacity);
 while (compile && entryVerdict.Status <= 0 && entryVerdict.Site is { Row: 0 } moduleSite && set.All[moduleSite.Assembly] != app)
 {
     LoadedAssembly rejected = set.All[moduleSite.Assembly];
     excluded.Add(new { assembly = rejected.Name, status = entryVerdict.Status, reason = "module-level rejection while preparing the bundle" });
     pack.Remove(rejected);
     verdicts = new(set, pack);
-    entryVerdict = verdicts.Compile(entry);
+    entryVerdict = verdicts.Compile(entry, startCapacity);
 }
 Console.WriteLine($"Entry verdict: {entryVerdict.Status} at {Location(entryVerdict)} ({entryVerdict.Milliseconds:F0} ms)");
 
@@ -289,18 +300,14 @@ evidence = new MethodLevelEvidence(set, results, tags, verdicts.IsUnjudgedExport
 
 if (trapEntry != null)
 {
-    // A previous run's traps.json records the output size it reached; start there.
-    string trapsPath = Path.Combine(trapEntry, "traps.json");
-    int startCapacity = 0;
-    if (File.Exists(trapsPath))
-        try
-        {
-            using var previous = System.Text.Json.JsonDocument.Parse(File.ReadAllText(trapsPath));
-            if (previous.RootElement.TryGetProperty("capacity", out var reached)) startCapacity = reached.GetInt32();
-        }
-        catch (System.Text.Json.JsonException) { }
-    TrapBuild trapped = verdicts.CompileTrapping(entry, collectStops, startCapacity);
+    // Start at the larger of the previous run's size and the entry verdict's: the trapping build compiles the
+    // same entry and reaches at least as far.
+    TrapBuild trapped = verdicts.CompileTrapping(entry, collectStops, Math.Max(startCapacity, entryVerdict.Capacity));
     Directory.CreateDirectory(trapEntry);
+    // The exact inputs, so tools/CompileTiming can time this build again without the census.
+    (byte[] trapBundle, byte[] trapEntries) = verdicts.TrapInputs(entry);
+    File.WriteAllBytes(Path.Combine(trapEntry, "bundle.bin"), trapBundle);
+    File.WriteAllBytes(Path.Combine(trapEntry, "entries.bin"), trapEntries);
     if (trapped.Module != null) File.WriteAllBytes(Path.Combine(trapEntry, "WinFormsReference.wasm"), trapped.Module);
     var trapReport = new
     {
