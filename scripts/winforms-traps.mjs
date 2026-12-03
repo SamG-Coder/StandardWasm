@@ -3,10 +3,11 @@
 //   npm run winforms:traps              build, run startup headless, write the report and exit
 //   npm run winforms:traps -- --serve   also keep the launcher page open for an interactive run
 //
-// The self-hosted compiler builds the original framework-dependent publish with
-// CompileBundleTrapping: every method it cannot compile (a located -2) becomes a run-time trap
-// instead of failing the build. The launcher then runs startup in a hidden Edge page (no desktop
-// window) until the app finishes or a trap fires. The report names every trap, the trap that fired
+// The native compiler builds the original framework-dependent publish with CompileBundleTrapping
+// (Stage 117's Census --trap-entry): every method it cannot compile (a located -2) becomes a run-time
+// trap instead of failing the build. Compiling WinForms inside the page took over an hour, so the
+// launcher page runs that prebuilt module (?prebuilt) in hidden Edge (no desktop window) until the
+// app finishes or a trap fires. A build stop is reported without opening Edge. The report names every trap, the trap that fired
 // (the module's "\0trapMethod" export), or the build's stop when a -1 or another status remains.
 // Results: artifacts/winforms-traps/report.json and report.html.
 import { readdirSync, readFileSync, mkdirSync, writeFileSync, existsSync, statSync } from "node:fs";
@@ -54,12 +55,39 @@ const framework = [...new Set(names)].flatMap(name => {
     return [];
 });
 
+// Native trapping build (Census --trap-entry): the module and its trap list, in the compiler's trap order.
+const native = join(output, "native");
+run("dotnet", ["build", join(root, "demos/stage-117-winforms-census/Census"), "-c", "Release"]);
+run("dotnet", [join(root, "demos/stage-117-winforms-census/Census/bin/Release/net10.0/Census.dll"),
+    join(publish, "WinFormsReference.dll"), desktop.desktop, desktop.shared, join(output, "census"), "--trap-entry", native]);
+const nativeReport = JSON.parse(readFileSync(join(native, "traps.json"), "utf8"));
+const nativeTraps = nativeReport.traps.map((trap, index) => ({ ordinal: index + 1, method: trap.method, site: trap.site,
+    offset: trap.offset, message: trap.message }));
+const modulePath = join(native, "WinFormsReference.wasm");
+if (nativeReport.status <= 0 || !existsSync(modulePath)) {
+    const report = { native: true, seconds: Math.round(nativeReport.milliseconds / 1000), framework: framework.map(file => file.name),
+        state: "unsupported", result: { state: "unsupported", compilerStatus: nativeReport.status, stop: nativeReport.stop, traps: nativeTraps } };
+    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
+    writeFileSync(join(output, "report.html"), html(report));
+    console.log(`WinForms reference app, native trapping build (${report.seconds} s): stops at status ${nativeReport.status}, ` +
+        `${nativeReport.stop?.site} (${nativeReport.stop?.category}), after ${nativeTraps.length} trapped methods.`);
+    console.log("Report: " + join(output, "report.html"));
+    process.exit(0);
+}
+
 const server = await serveLaunch(serve ? 5174 : 0, compilerPath);
-const url = server.url + "/?run&traps";
+const url = server.url + "/?run&traps&prebuilt";
 const browser = await chromium.launch({ channel: "msedge" }); // headless: no desktop window
 let report;
 try {
     const page = await browser.newPage();
+    // The natively built module and its traps, for the launcher's ?prebuilt run.
+    const prebuilt = { "/prebuilt/module.wasm": [readFileSync(modulePath), "application/wasm"],
+        "/prebuilt/traps.json": [JSON.stringify(nativeTraps), "application/json"] };
+    await page.route(server.url + "/prebuilt/**", route => {
+        const asset = prebuilt[new URL(route.request().url()).pathname];
+        return asset ? route.fulfill({ body: asset[0], contentType: asset[1] }) : route.continue();
+    });
     await page.goto(url);
     await page.locator("#framework").setInputFiles(framework.map(file => file.path));
     await page.locator("#files").setInputFiles(files.filter(file => !file.name.includes("/")).map(file => file.path));
@@ -72,7 +100,8 @@ try {
     const text = await page.locator("#status").textContent();
     let result;
     try { result = JSON.parse(text); } catch { result = { state, message: text }; }
-    report = { url, edge: browser.version(), compiler: compilerPath, seconds: Math.round((Date.now() - started) / 1000),
+    report = { url, edge: browser.version(), compiler: compilerPath, native: true, nativeSeconds: Math.round(nativeReport.milliseconds / 1000),
+        seconds: Math.round((Date.now() - started) / 1000),
         framework: framework.map(file => file.name), state, result };
 } finally {
     // Never leave headless Edge running (#329, 2026-12-03); --serve keeps only the local server.
@@ -98,6 +127,7 @@ function html(report) {
     const rows = (result.traps ?? []).map(trap =>
         `<tr${trap.ordinal === fired ? ' class="fired"' : ""}><td>${trap.ordinal}</td><td>${escape(trap.message)}</td></tr>`).join("\n");
     const summary = result.trap ? `First trap hit: #${fired}, ${escape(result.trap.message)}` :
+        result.stop ? `The native build stops at status ${result.compilerStatus}, at ${escape(result.stop.site)} (${escape(result.stop.category ?? "")}).` :
         result.diagnostic ? `The build stops at status ${result.compilerStatus}, located at [${result.diagnostic.join(", ")}].` :
         result.exitCode !== undefined ? `Startup finished with exit code ${result.exitCode}.` : escape(result.message ?? report.state);
     return `<!doctype html>

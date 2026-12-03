@@ -57,6 +57,10 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     };
 
     const companions = readManagedCompanions(selection, deps, runtimeTarget);
+    // A module compiled natively ahead of time (platform.prebuilt = { code, traps }, from the native
+    // trapping build: Census --trap-entry) runs as is. Compiling a large app such as WinForms inside
+    // the page takes over an hour; small apps keep the in-page compile below.
+    const prebuilt = platform?.prebuilt;
     const compilerModule = await WebAssembly.compile(compilerBytes);
     if (WebAssembly.Module.imports(compilerModule).length)
         throw Error("Expected the standalone self-hosted StandardWasm compiler.");
@@ -72,7 +76,10 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     const result = { entry: selection.entry.path, entryToken, target, runtimeTarget };
     const origins = compiler.BundleModuleOrigins?.() === 1;
     let compile, location, trapWarnings, trapMessages;
-    if (companions.length === 0 && !origins) {
+    if (prebuilt) {
+        compile = null;
+        if (prebuilt.traps) result.traps = prebuilt.traps;
+    } else if (companions.length === 0 && !origins) {
         const source = upload(selection.entry.bytes);
         compile = output => compiler.Compile(source, row, output);
     } else {
@@ -95,24 +102,29 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     // The compiler sizes several working tables from this capacity. Retry
     // workspace exhaustion with the same uploaded inputs and cap browser memory use.
     // A trapping build (decision 0180) compiles everything it reaches, so it may need more room.
-    const maximumCapacity = (trapWarnings ? 128 : 8) * 1024 * 1024;
-    let capacity = 1024 * 1024;
-    let output = compiler.CreateBytes(capacity);
-    let length = compile(output);
-    while (length === -3 && capacity < maximumCapacity) {
-        capacity *= 2;
-        output = compiler.CreateBytes(capacity);
+    let code, length;
+    if (prebuilt) {
+        code = prebuilt.code instanceof Uint8Array ? prebuilt.code : new Uint8Array(prebuilt.code);
+        length = code.length;
+    } else {
+        const maximumCapacity = (trapWarnings ? 128 : 8) * 1024 * 1024;
+        let capacity = 1024 * 1024;
+        let output = compiler.CreateBytes(capacity);
         length = compile(output);
+        while (length === -3 && capacity < maximumCapacity) {
+            capacity *= 2;
+            output = compiler.CreateBytes(capacity);
+            length = compile(output);
+        }
+        // Decision 0180: each trap's method, located site and message, in bundle order.
+        if (trapWarnings) result.traps = readTraps(compiler, trapWarnings, trapMessages);
+        if (length < 0) {
+            if (location) result.diagnostic = [0, 1, 2].map(index => compiler.ReadDiagnostic(location, index));
+            return { ...result, state: "unsupported", compilerStatus: length };
+        }
+        if (!length || length > capacity) throw Error("The self-hosted compiler returned an invalid module length.");
+        code = Uint8Array.from({ length }, (_, i) => compiler.ReadByte(output, i));
     }
-    // Decision 0180: each trap's method, located site and message, in bundle order.
-    if (trapWarnings) result.traps = readTraps(compiler, trapWarnings, trapMessages);
-    if (length < 0) {
-        if (location) result.diagnostic = [0, 1, 2].map(index => compiler.ReadDiagnostic(location, index));
-        return { ...result, state: "unsupported", compilerStatus: length };
-    }
-    if (!length || length > capacity) throw Error("The self-hosted compiler returned an invalid module length.");
-
-    const code = Uint8Array.from({ length }, (_, i) => compiler.ReadByte(output, i));
     const module = await WebAssembly.compile(code);
     // File input exposes no Windows host path. Each launched program gets a
     // virtual working directory unless its platform supplies another one.
@@ -130,7 +142,7 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         exitCode = exports.run();
     } catch (error) {
         // Decision 0180: "\0trapMethod" holds the ordinal + 1 of the trap that fired last.
-        const fired = trapWarnings ? exports["\0trapMethod"]?.value ?? 0 : 0;
+        const fired = trapWarnings || prebuilt?.traps ? exports["\0trapMethod"]?.value ?? 0 : 0;
         if (!fired) throw error;
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
         return { ...result, state: "trapped", trap: result.traps[fired - 1] ?? { ordinal: fired },
