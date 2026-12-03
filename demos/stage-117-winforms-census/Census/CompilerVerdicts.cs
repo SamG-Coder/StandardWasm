@@ -16,7 +16,7 @@ internal sealed record Verdict(int Status, MethodId? Site, int Offset, double Mi
 internal sealed record TrapSite(MethodId Method, MethodId? Site, int Offset, string Message);
 
 /// <summary>Decision 0180: a trapping whole-program build: the module (or the stop), and its traps.</summary>
-internal sealed record TrapBuild(int Status, byte[]? Module, Verdict Stop, List<TrapSite> Traps, double Milliseconds);
+internal sealed record TrapBuild(int Status, byte[]? Module, Verdict Stop, List<TrapSite> Traps, double Milliseconds, int Capacity);
 
 /// <summary>
 /// Runs the same portable compiler sources that the self-hosted Wasm module is
@@ -94,7 +94,7 @@ internal sealed class CompilerVerdicts
     }
 
     /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>
-    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false)
+    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false, int startCapacity = 0)
     {
         var entries = new byte[8 + RunName.Length];
         BitConverter.GetBytes(method.Row).CopyTo(entries, 0);
@@ -110,7 +110,9 @@ internal sealed class CompilerVerdicts
         // so a 256 MB retry asks for over 10 GB. A -3 retry also repeats every demand pass. Discovery
         // mode reaches far more methods than a plain trapping build (its last pass outgrew 64 MB on
         // WinForms), so it starts at 128 MB, about 5 GB of workspace, and stops there.
-        int capacity = collectStops ? 128 << 20 : 4 << 20, status;
+        // startCapacity: the output size a previous run of this entry reached (traps.json "capacity"), so a
+        // rerun does not repeat every demand pass in -3 retries.
+        int capacity = collectStops ? 128 << 20 : Math.Min(Math.Max(4 << 20, startCapacity), 256 << 20), status;
         byte[] output;
         while (true)
         {
@@ -138,7 +140,7 @@ internal sealed class CompilerVerdicts
                 warnings[b + 4], message));
         }
         var stop = new Verdict(status, status > 0 ? null : Map(location[0], Math.Max(location[1], 0)), location[2], clock.Elapsed.TotalMilliseconds);
-        return new TrapBuild(status, status > 0 ? output[..status] : null, stop, traps, clock.Elapsed.TotalMilliseconds);
+        return new TrapBuild(status, status > 0 ? output[..status] : null, stop, traps, clock.Elapsed.TotalMilliseconds, capacity);
     }
 
     /// <summary>
