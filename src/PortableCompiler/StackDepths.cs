@@ -309,12 +309,20 @@ namespace PortableCompiler
                 int parameter = types[offset + 1 + i];
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
-                        ArrayAsReference(argument, parameter, objects) ? -2 : -1;
+                        ArrayAsReference(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
+
+        // #329 swarm G4: a String passed where an interface is expected, as in CoreLib's
+        // GenericEqualityComparer<string>.Equals: `constrained. !T callvirt IEquatable<T>::Equals` with T = string
+        // becomes an interface call on the String receiver (ConstrainedReferenceCalls). That is valid IL, but String
+        // is a dedicated representation, not a class layout with InterfaceImpl rows, and interface dispatch has no
+        // String arm. So the call is unsupported, not malformed: a located -2, never a silent approximation.
+        private static bool StringAsInterface(int argument, int parameter, int[] objects) =>
+            argument == String && PeLibrary.ObjectLayouts.IsInterface(objects, parameter);
 
         // #401: an array passed where System.Array or an interface it implements is expected, as in
         // Array.ConstrainedCopy(uint[], ...), ICollection.CopyTo(object[], int) or WinForms'
