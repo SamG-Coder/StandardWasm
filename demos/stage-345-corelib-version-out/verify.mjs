@@ -115,7 +115,9 @@ try {
         clr: oracle.runtime, node: process.version, edge: browser.version(), nodeResult: node, edgeResult: edge.result, host, windowsBuild: oracle.expected };
     writeFileSync(join(evidence, "results.json"), JSON.stringify(result, null, 2) + "\n");
     assert.deepEqual(edge.result, node);
-    assert.deepEqual(node, { status: -2, diagnostic: [3, 15148, -1] });
+    // The closure now compiles past its former method-level stop (15148) and stops at the ordinal
+    // span compare SpanHelpers.SequenceCompareTo IL 0xC9, as Stages 470 and 475 do.
+    assert.deepEqual(node, { status: -2, diagnostic: [3, 7874, 201] });
     assert.deepEqual(edge.host, host);
     const invalidParameter = 0xc000000d | 0;
     assert.deepEqual(host, { status: 0, nullStatus: invalidParameter, shortStatus: invalidParameter,

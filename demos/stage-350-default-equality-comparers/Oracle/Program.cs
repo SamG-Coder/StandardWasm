@@ -57,7 +57,7 @@ object ExpectedDiagnostic(string fixture)
     {
         nameof(Probe.Strings) => ("GenericEqualityComparer", "Equals", -1, 19),
         nameof(Probe.NullableValues) => ("ObjectEqualityComparer", "Equals", -2, 1),
-        nameof(Probe.EnumValues) => ("ObjectEqualityComparer", "Equals", -2, 16),
+        nameof(Probe.EnumValues) => ("ObjectEqualityComparer", "Equals", -2, 24),
         nameof(Probe.ObjectFallback) => ("ObjectEqualityComparer", "GetHashCode", -2, 37),
         _ => (null, null, 0, 0)
     };

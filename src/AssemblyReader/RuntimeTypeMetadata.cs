@@ -56,9 +56,13 @@ namespace PeLibrary
         }
 
         internal const int GenericKind = 1, GenericDefinition = 2, GenericArguments = 3, EnumKind = 4, ValueKind = 5,
-            GenericDefinitionKind = 6; // #315: Type.IsGenericTypeDefinition
+            GenericDefinitionKind = 6, // #315: Type.IsGenericTypeDefinition
+            TypeCodeKind = 7; // #315: static Type.GetTypeCode(Type)
 
         internal static bool IsValueKindCandidate(int flags) => (flags & 0x2857) == 0x0806;
+
+        // A public static, non-special method, as Type.GetTypeCode(Type) is.
+        internal static bool IsTypeCodeCandidate(int flags) => (flags & 0x2857) == 0x0016;
 
         internal static int CoreTypeDescriptorOperation(byte[] image, int[] heaps, int[] layout, int row)
         {
@@ -68,6 +72,8 @@ namespace PeLibrary
             int operation;
             if (IsValueKindCandidate(flags) && MatchesAscii(image, heaps, name, "get_IsValueType"))
                 operation = ValueKind;
+            else if (IsTypeCodeCandidate(flags) && MatchesAscii(image, heaps, name, "GetTypeCode"))
+                operation = TypeCodeKind;
             else if (access != 0x0046) return 0;
             else if ((flags & 0x0800) != 0)
                 operation = MatchesAscii(image, heaps, name, "get_IsGenericType") ? GenericKind :
@@ -82,7 +88,19 @@ namespace PeLibrary
             int declaring = ObjectLayouts.Owner(image, heaps, layout, row, false);
             if (!ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "Type")) return 0;
             var cursor = new int[1];
-            int end = SignatureReader.ReadInstance(image, heaps, MethodDefinitions.ReadColumn(image, layout, row, 4), 0, cursor);
+            int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            if (operation == TypeCodeKind)
+            {
+                // static valuetype TypeCode GetTypeCode(class Type)
+                int staticEnd = SignatureReader.ReadStatic(image, heaps, blob, 1, cursor);
+                if (staticEnd < 0 || !SignatureReader.TakeElement(image, cursor, staticEnd, 0x11)) return 0;
+                int code = CompressedUnsigned(image, cursor[0], staticEnd, cursor);
+                if (code < 0 || (code & 3) != 0 ||
+                    !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, code >> 2, "System", "TypeCode")) return 0;
+                return SignatureReader.ReadClass(image, cursor, staticEnd) == declaring << 2 && cursor[0] == staticEnd
+                    ? operation : 0;
+            }
+            int end = SignatureReader.ReadInstance(image, heaps, blob, 0, cursor);
             if (end < 0) return 0;
             if (operation == GenericArguments && !SignatureReader.TakeElement(image, cursor, end, 0x1d)) return 0;
             bool result = operation == GenericKind || operation == GenericDefinitionKind || operation == EnumKind || operation == ValueKind ?

@@ -13,6 +13,7 @@
 import { windowsPointers } from "../../scripts/native-imports.mjs";
 import { createAccessibilityRegistry } from "./accessibility-host.mjs";
 import { createAdvapiRegistry } from "./advapi-host.mjs";
+import { createCodePageRegistry } from "./code-page-host.mjs";
 import { createCommonControlsRegistry } from "./comctl-host.mjs";
 import { createEventPipeRegistry } from "./eventpipe-host.mjs";
 import { createFileRegistry } from "./file-host.mjs";
@@ -29,5 +30,5 @@ export function createPlatformServices({ windows, apartment = "sta", registry, f
     return { ...windowsPointers, ...createKernel32Registry({ windows, culture }), ...createOleRegistry({ apartment }),
         ...createAdvapiRegistry(registry ? { snapshot: registry } : {}), ...createFileRegistry({ filesystem }),
         ...createCommonControlsRegistry(), ...createImmRegistry({ windows }),
-        ...createSessionNotificationRegistry({ windows }), ...createGlobalizationRegistry({ icu }), ...createEventPipeRegistry(), ...createShellRegistry(), ...createAccessibilityRegistry(), ...createTimeZoneRegistry({ timeZone }) };
+        ...createSessionNotificationRegistry({ windows }), ...createGlobalizationRegistry({ icu }), ...createEventPipeRegistry(), ...createShellRegistry(), ...createAccessibilityRegistry(), ...createTimeZoneRegistry({ timeZone }), ...createCodePageRegistry() };
 }
