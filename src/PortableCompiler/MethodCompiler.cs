@@ -1675,7 +1675,7 @@ namespace PortableCompiler
                             }
                             int allocationBytes = kind == BranchIl.PinString ? Utf16MemoryWasm.PinCapacity :
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
-                                kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.Capacity :
+                                kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
                             if (kind == BranchIl.PinScopedValue)
                             {

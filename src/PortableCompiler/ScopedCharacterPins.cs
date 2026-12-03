@@ -122,18 +122,20 @@ namespace PortableCompiler
                 {
                     int kind = records[at];
                     if (kind == Load || kind == Constant || kind == WideConstant) pushes++;
-                    else if (kind == Call)
+                    // Decision 0186: a scalar pin may join a call that an earlier scalar pin of
+                    // the same stub already rewrote (GetProcessTimes passes four).
+                    else if (kind == Call || scalar && kind == CallPinnedScalarNative)
                     {
                         call = at;
                         break;
                     }
                     else if (kind != ConvertInteger && kind != Nop) return false;
                 }
-                if (call < 0 || records[call + 3] != 0) return false;
+                if (call < 0 || records[call] == Call && records[call + 3] != 0) return false;
                 int function = records[call + 1];
                 if (function < 0 || function >= thunks.Arities.Length) return false;
                 position = thunks.Arities[function] - 1 - pushes;
-                if (position < 0 || thunks.Signatures[thunks.Offsets[function] + 1 + position] != Native ||
+                if (position < 0 || scalar && position >= 31 || thunks.Signatures[thunks.Offsets[function] + 1 + position] != Native ||
                     !IsPlatformInvoke(thunks, function)) return false;
             }
             if (clear >= 0 && clear <= call) return false;
@@ -151,7 +153,10 @@ namespace PortableCompiler
             if (pointer >= 0) frame[pointer] = cell;
             records[conversion] = Nop;
             records[call] = scalar ? CallPinnedScalarNative : CallPinnedCharacterNative;
-            if (position >= 0) records[call + 3] = position + 1; // thunk mode keeps the function operand
+            // Thunk mode keeps the function operand. A scalar call records the set of pinned
+            // argument positions as a bit mask; a character call records one position + 1.
+            if (scalar) records[call + 3] |= 1 << position;
+            else if (position >= 0) records[call + 3] = position + 1;
             else records[call + 1] = nativeBase + NativeIndirectImports.RegisterScopedUtf16(imports);
             if (clear >= 0)
             {

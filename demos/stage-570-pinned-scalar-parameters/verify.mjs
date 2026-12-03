@@ -47,6 +47,23 @@ async function runCases(compiler, images, cases, host) {
             if (old === comparand) view(state).setBigInt64(target, exchange, true);
             return old;
         },
+        // The current process (pseudo handle -1): a fixed creation FILETIME, a zero exit time and
+        // distinct kernel and user times, each written to its own pointer.
+        "kernel32!GetProcessTimes": (state, process, creation, exit, kernel, user) => {
+            if (process !== -1) return 0;
+            view(state).setBigInt64(creation, 134000000000000000n, true);
+            view(state).setBigInt64(exit, 0n, true);
+            view(state).setBigInt64(kernel, 156250n, true);
+            view(state).setBigInt64(user, 312500n, true);
+            return 1;
+        },
+        // Windows' default working-set bounds for a new process (SIZE_T is 32-bit on wasm32 and x86).
+        "kernel32!GetProcessWorkingSetSize": (state, process, minimum, maximum) => {
+            if (process !== -1) return 0;
+            view(state).setInt32(minimum, 204800, true);
+            view(state).setInt32(maximum, 1413120, true);
+            return 1;
+        },
     };
     const { instance: { exports: build } } = await WebAssembly.instantiate(compiler);
     const capacity = 1 << 22;

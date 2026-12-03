@@ -18,7 +18,47 @@ namespace PortableCompiler
     // the decision 0065 stack-overflow trap.
     internal static class ScopedScalarPinWasm
     {
+        // Code bytes for one lend; a call with several pinned arguments emits one per argument.
         internal const int Capacity = StackAllocationWasm.Capacity + 640;
+
+        internal static int CallCapacity(int mask)
+        {
+            int count = 0;
+            for (; mask != 0; mask &= mask - 1) count++;
+            return Capacity * (count == 0 ? 1 : count);
+        }
+
+        // The scoped-pin scratch block holds one lend (start, count, address, saved) plus shared
+        // index, size and scratch locals. Each further pinned argument of one call adds its own four.
+        internal const int ExtraLocalsPerPin = 4;
+
+        internal static int MaxPins(int[] records)
+        {
+            int most = 0;
+            for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
+            {
+                if (records[slot] != BranchIl.CallPinnedScalarNative) continue;
+                int count = 0;
+                for (int mask = records[slot + 3]; mask != 0; mask &= mask - 1) count++;
+                if (count > most) most = count;
+            }
+            return most;
+        }
+
+        // [start, count, address, saved] of the pin-th lend; pin 0 uses the original block.
+        internal static void PinLocals(int block, int pin, int[] locals)
+        {
+            if (pin == 0)
+            {
+                locals[0] = block + 1;
+                locals[1] = block + 2;
+                locals[2] = block + 3;
+                locals[3] = block + 6;
+                return;
+            }
+            int first = block + 8 + ExtraLocalsPerPin * (pin - 1);
+            for (int i = 0; i < ExtraLocalsPerPin; i++) locals[i] = first + i;
+        }
 
         internal static int Vector(int location) =>
             location == Int64Location ? Longs : location == NativeIntLocation ? NativeVector : Ints;

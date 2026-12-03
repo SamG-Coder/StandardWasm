@@ -22,6 +22,15 @@ namespace PinnedScalarParameters
         [LibraryImport("kernel32", EntryPoint = "InterlockedExchange")]
         private static partial nint Exchange(ref nint target, nint value);
 
+        // Several pinned parameters of one stub (CoreLib's Kernel32.GetProcessTimes passes four).
+        [LibraryImport("kernel32", EntryPoint = "GetProcessTimes")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetProcessTimes(nint process, out long creation, out long exit, out long kernel, out long user);
+
+        [LibraryImport("kernel32", EntryPoint = "GetProcessWorkingSetSize")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetProcessWorkingSetSize(nint process, out nint minimum, out nint maximum);
+
         private sealed class Holder
         {
             public int Before = 11;
@@ -143,6 +152,23 @@ namespace PinnedScalarParameters
             var holder = new Holder();
             nint old = Exchange(ref holder.Handle, -9);
             return (int)old * 10000 + (int)holder.Handle * 100 + holder.Value;
+        }
+
+        // Four out longs of the current process (pseudo handle -1). The values are the machine's;
+        // the relations prove each one was written back to its own variable.
+        public static int SeveralWideOuts()
+        {
+            bool ok = GetProcessTimes(-1, out long creation, out long exit, out long kernel, out long user);
+            return (ok ? 1 : 0) + (creation > 0 ? 10 : 0) + (exit == 0 ? 100 : 0) + (kernel >= 0 ? 1000 : 0) +
+                (user >= 0 ? 10000 : 0) + (creation != user ? 100000 : 0);
+        }
+
+        // Two out nints into a class's fields and a local.
+        public static int SeveralNativeOuts()
+        {
+            var holder = new Holder();
+            bool ok = GetProcessWorkingSetSize(-1, out holder.Handle, out nint maximum);
+            return (ok ? 1 : 0) + (holder.Handle > 0 ? 10 : 0) + (maximum > holder.Handle ? 100 : 0) + holder.Value * 1000;
         }
 
         // The pinned parameter's pointer escapes to a static: still a located diagnostic.
