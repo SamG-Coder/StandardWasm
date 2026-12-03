@@ -11,6 +11,10 @@
 //     and (text - destination); ClearType: one level 0..6 per colour channel, blended per channel
 //     through a full (level, text, destination) table, because GDI's gamma correction is not a
 //     function of the difference and even level 6 is quantized.
+//
+// Text drawn on a window surface (decision 0209, lane C3b; blend.window) blends through other tables:
+// gray and ClearType each through a full (level, text, destination) gamma table. gdi-host.mjs applies
+// the window rules (the whole text cell is touched, alpha is kept or, for mono, made opaque).
 // The tables need the snapshot's raw-deflate blobs inflated, which DecompressionStream does
 // asynchronously, so this module finishes loading only after they are decoded (top-level await).
 
@@ -39,6 +43,25 @@ const grayDelta = decode(snapshot.blend.gray);
 const clearTypeTable = await inflate(snapshot.blend.clearType);
 for (let row = 0; row < clearTypeTable.length; row += 256)
     for (let i = row + 1; i < row + 256; i++) clearTypeTable[i] = (clearTypeTable[i] + clearTypeTable[i - 1]) & 0xff;
+
+// Window-surface tables (decision 0209): gray for levels 0..16 and ClearType for levels 0..6, each by
+// text 0..255 and destination 0..255, delta-coded along the destination.
+async function fullTable(blob) {
+    const table = await inflate(blob);
+    for (let row = 0; row < table.length; row += 256)
+        for (let i = row + 1; i < row + 256; i++) table[i] = (table[i] + table[i - 1]) & 0xff;
+    return table;
+}
+if (!snapshot.blend.window) throw Error("StandardWasm: the GDI glyph snapshot has no window-surface tables (regenerate it with tools/GdiGlyphs).");
+const windowGrayTable = await fullTable(snapshot.blend.window.gray);
+const windowClearTypeTable = await fullTable(snapshot.blend.window.clearType);
+
+// One channel of text blended on a window surface (decision 0209). Mono writes the text colour.
+export function blendWindowChannel(mode, level, text, destination) {
+    if (mode === "mono") return level ? text : destination;
+    const table = mode === "gray" ? windowGrayTable : windowClearTypeTable;
+    return table[(level * 256 + text) * 256 + destination];
+}
 
 // One channel of the blended output for a coverage level. For ClearType the caller handles
 // untouched and fully covered pixels; this is the table for every channel of the others.

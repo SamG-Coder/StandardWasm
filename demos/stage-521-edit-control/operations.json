@@ -2526,6 +2526,111 @@
    "args": []
   },
   {
+   "call": "Send",
+   "args": [
+    6,
+    177,
+    0,
+    5
+   ]
+  },
+  {
+   "call": "SendText",
+   "args": [
+    6,
+    194,
+    1,
+    6
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    5,
+    200,
+    60
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    6,
+    258,
+    33,
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    5,
+    200,
+    60
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    6,
+    7,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Send",
+   "args": [
+    6,
+    8,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": [
+    5,
+    200,
+    60
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
    "call": "Child",
    "args": [
     3,

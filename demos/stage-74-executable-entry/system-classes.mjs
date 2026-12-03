@@ -109,19 +109,39 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
         try { return body(frame); } finally { depth--; }
     }
     const view = () => new DataView(memoryNow().buffer);
-    // WM_PAINT: BeginPaint into a scratch PAINTSTRUCT, draw on its DC, EndPaint. Answers 0.
+    // WM_PAINT: BeginPaint into a scratch PAINTSTRUCT, draw, EndPaint. Answers 0. comctl32 v6 paints its
+    // controls through a buffer (uxtheme's buffered paint), so draw renders into a 32-bpp memory DC the
+    // client area's size, which is then copied onto the paint DC: GDI text in the buffer blends as on a
+    // memory DC, not as on a window surface (decision 0209; Stages 520 and 521 record both).
     function paintWindow(hwnd, draw) {
         const paint = windowPaint?.();
         if (!paint) throw fail("system classes", "WM_PAINT needs the launch's window paint host");
         return withFrame(frame => {
             const hdc = paint.beginPaint(hwnd, frame);
             try {
-                if (hdc) draw(hdc);
+                if (hdc) drawBuffered(hwnd, hdc, draw);
             } finally {
                 paint.endPaint(hwnd, frame);
             }
             return 0;
         });
+    }
+    // area, when given, is the [left, top, right, bottom] part of the buffer copied (EDIT's focus redraw).
+    function drawBuffered(hwnd, hdc, draw, area) {
+        const [width, height] = clientSize(hwnd);
+        if (width <= 0 || height <= 0) return;
+        const [left, top, right, bottom] = area ?? [0, 0, width, height];
+        const buffer = call("gdi32!CreateCompatibleDC", hdc);
+        const bitmap = call("gdi32!CreateBitmap", width, height, 1, 32, 0);
+        const previous = call("gdi32!SelectObject", buffer, bitmap);
+        try {
+            draw(buffer);
+            if (right > left && bottom > top) call("gdi32!BitBlt", hdc, left, top, right - left, bottom - top, buffer, left, top, 0x00cc0020);
+        } finally {
+            call("gdi32!SelectObject", buffer, previous);
+            call("gdi32!DeleteObject", bitmap);
+            call("gdi32!DeleteDC", buffer);
+        }
     }
     const send = (hwnd, message, wparam, lparam) => windows.dispatchWindowMessage(hwnd, message, wparam | 0, lparam | 0) | 0;
     const parentOf = hwnd => windows.getWindowAttributes(hwnd)?.parent >>> 0;
@@ -641,7 +661,7 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
         { name: "Static", style: 0x4000 | 0x0080 | 0x0008, extraBytes: 4, cursor: arrow, procedure: staticProcedure },
         // Lane C3, decision 0167 (Stage 521).
         createEditClass({ windows, call, send, withFrame, view, writeString, writeRect, fail, defWindowProc, paintWindow,
-            parentOf, idOf, style, clientSize, windowDC, cursor: systemCursorHandle(32513) })
+            parentOf, idOf, style, clientSize, windowDC, drawBuffered, cursor: systemCursorHandle(32513) })
     ];
     // Connects the launch's native registry for painting.
     classes.useNativeRegistry = registry => { native = registry; };
