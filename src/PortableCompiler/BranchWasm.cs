@@ -748,6 +748,52 @@ namespace PortableCompiler
                     used = StringWasm.AllocateForConstruction(code, used, Spill(spills, maximum, spillFlags, states[state + top], top));
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, String, top));
                 }
+                else if (kind == HResultCall)
+                {
+                    // Decision 0208: an i32-word call to a native-table import (absolute index).
+                    int arity = records[slot + 3], first = top - arity + 1;
+                    for (int i = 0; i < arity; i++)
+                        used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + first + i], first + i));
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, operand);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, first));
+                }
+                else if (kind == HResultMessage)
+                {
+                    // Decision 0208: the recorded message, Length(hr) UTF-16 units from Unit(hr, i), in a fresh
+                    // String. The String scratch bank supplies the Char[] (scratch) and two i32 locals.
+                    int hr = Spill(spills, maximum, spillFlags, I32, top);
+                    int count = scratch + 3, index = scratch + 4;
+                    used = Local(code, used, 0x20, hr);
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, operand);
+                    used = Local(code, used, 0x22, count);
+                    used = Gc(code, used, 7, Chars); // array.new_default
+                    used = Local(code, used, 0x21, scratch);
+                    used = Const(code, used, 0);
+                    used = Local(code, used, 0x21, index);
+                    code[used++] = 0x02; code[used++] = 0x40; // block
+                    code[used++] = 0x03; code[used++] = 0x40; // loop
+                    used = Local(code, used, 0x20, index);
+                    used = Local(code, used, 0x20, count);
+                    code[used++] = 0x4e; // i32.ge_s
+                    code[used++] = 0x0d; code[used++] = 1; // br_if out of the block
+                    used = Local(code, used, 0x20, scratch);
+                    used = Local(code, used, 0x20, index);
+                    used = Local(code, used, 0x20, hr);
+                    used = Local(code, used, 0x20, index);
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, records[slot + 3]);
+                    used = Gc(code, used, 14, Chars); // array.set
+                    used = Local(code, used, 0x20, index);
+                    used = Const(code, used, 1);
+                    code[used++] = 0x6a; // i32.add
+                    used = Local(code, used, 0x21, index);
+                    code[used++] = 0x0c; code[used++] = 0; // br to the loop
+                    code[used++] = 0x0b; code[used++] = 0x0b; // end loop, end block
+                    used = StringWasm.Wrap(code, Local(code, used, 0x20, scratch));
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, String, top));
+                }
                 else if (kind == NativeUtf16Length)
                     used = Utf16MemoryWasm.Length(code, used, Spill(spills, maximum, spillFlags, Native, top),
                         scratch + 3, Spill(spills, maximum, spillFlags, I32, top));

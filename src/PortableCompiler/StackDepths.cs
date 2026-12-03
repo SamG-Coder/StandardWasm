@@ -771,6 +771,16 @@ namespace PortableCompiler
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == AllocateString)
                 return Match(stack, depth, Native) || Match(stack, depth, I32) ? Push(stack, allocated, depth - 1, String) : -1;
+            if (kind == HResultCall)
+            {
+                // Decision 0208: every argument is an i32 word (an HRESULT, an index, or IntPtr errorInfo).
+                if (extra < 1 || extra > 2 || depth < extra) return -1;
+                for (int i = 0; i < extra; i++)
+                    if (!Match(stack, depth - i, I32) && !Match(stack, depth - i, Native)) return -2;
+                return Push(stack, allocated, depth - extra, I32);
+            }
+            if (kind == HResultMessage)
+                return Match(stack, depth, I32) ? Push(stack, allocated, depth - 1, String) : -2;
             if (kind == NativeUtf16Length)
                 return Match(stack, depth, Native) ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == ScalarBitCast)

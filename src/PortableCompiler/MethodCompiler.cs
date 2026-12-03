@@ -179,6 +179,57 @@ namespace PortableCompiler
         }
 
 
+        // Decision 0208: binds the pre-linked body of Marshal.GetExceptionForHRInternal(int, IntPtr): each listed
+        // CoreLib exception type's message constructor, Exception.set_HResult, and the four host imports.
+        private static int LinkExceptionForHResult(BundleImages bundle, NativeImportTable natives, int nativeBase, int[] records,
+            int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures,
+            int[] objects, int functions)
+        {
+            var found = new int[2];
+            if (InitializerFailures.FindCoreLib(bundle, found) < 0) return -1;
+            if (found[0] < 0) return -2;
+            byte[] coreLib = bundle.Get(found[0]);
+            var coreLayout = new int[4];
+            var coreHeaps = new int[8];
+            if (CompressedTables.FindWithHeaps(coreLib, coreLayout, coreHeaps) < 0) return -1;
+            int count = ExceptionsForHResults.Types.Length;
+            var targets = new int[count + 1];
+            for (int i = 0; i <= count; i++)
+            {
+                int row;
+                if (i == count)
+                {
+                    int exception = ObjectLayouts.FindTypeDefinition(coreLib, coreHeaps, coreLayout, "System", "Exception");
+                    row = exception == 0 ? 0 : ExceptionsForHResults.FindMethod(coreLib, coreHeaps, coreLayout, exception, "set_HResult",
+                        ExceptionsForHResults.SetterSignature);
+                }
+                else
+                {
+                    int type = ObjectLayouts.FindTypeDefinition(coreLib, coreHeaps, coreLayout, ExceptionsForHResults.Namespaces[i],
+                        ExceptionsForHResults.Types[i]);
+                    row = type == 0 ? 0 : ExceptionsForHResults.FindMethod(coreLib, coreHeaps, coreLayout, type, ".ctor",
+                        ExceptionsForHResults.ConstructorSignature(i));
+                }
+                if (row == 0) return -2;
+                int function = indices[bases[found[0]] + row] - 1;
+                if (function < 0)
+                {
+                    functions = Register(bundle, coreLib, coreLayout, coreHeaps, found[0], row, 0, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, objects, functions);
+                    if (functions < 0) return functions;
+                    function = functions - 1;
+                }
+                targets[i] = function;
+            }
+            var imports = new int[4];
+            ExceptionsForHResults.RegisterImports(natives, imports);
+            var constructors = new int[count];
+            for (int i = 0; i < count; i++) constructors[i] = targets[i];
+            ExceptionsForHResults.Records(records, constructors, targets[count], nativeBase + imports[0], nativeBase + imports[1],
+                nativeBase + imports[2], nativeBase + imports[3]);
+            return functions;
+        }
+
         // Stage 156 (decision 0083): records the import for a native method, binds CoreLib's
         // DllNotFoundException(string) and EntryPointNotFoundException(string) for a host that
         // lacks the library or the entry, writes their message literals and the thunk records.
@@ -786,8 +837,10 @@ namespace PortableCompiler
                     functions = emission[0];
                     length = emission[1];
                 }
+                // Decision 0208: CoreLib's Marshal.GetExceptionForHRInternal(int, IntPtr) asks the host, not the runtime.
+                bool hresultBody = stub < 0 && delegateRetain < 0 && ExceptionsForHResults.IsTarget(image, layout, heaps, source);
                 uint rva = 0;
-                int nativeKind = stub >= 0 || delegateRetain >= 0 ? NativeThunks.None : NativeThunks.Kind(image, heaps, layout, source);
+                int nativeKind = stub >= 0 || delegateRetain >= 0 || hresultBody ? NativeThunks.None : NativeThunks.Kind(image, heaps, layout, source);
                 int nativeDescription = 0;
                 if (stub >= 0)
                 {
@@ -814,6 +867,11 @@ namespace PortableCompiler
                 else if (delegateRetain >= 0)
                 {
                     body[0] = 0; body[1] = DelegatePointers.RecordCount; body[2] = DelegatePointers.MaximumStack;
+                    body[3] = 0; body[4] = 0; body[5] = 0;
+                }
+                else if (hresultBody)
+                {
+                    body[0] = 0; body[1] = ExceptionsForHResults.RecordCount; body[2] = ExceptionsForHResults.MaximumStack;
                     body[3] = 0; body[4] = 0; body[5] = 0;
                 }
                 else
@@ -937,7 +995,7 @@ namespace PortableCompiler
                     { methodFailure = -2; goto MethodFailed; }
 
                 var code = new byte[body[1] * 4 + 2];
-                int used = stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0 && scalar && locals == 0 && catchRegion.Length == 0 && initializerPrologue < 0
+                int used = stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0 && !hresultBody && scalar && locals == 0 && catchRegion.Length == 0 && initializerPrologue < 0
                     ? StraightLineIl.Translate(image, body, parameters, code) : -2;
                 if (used < 0)
                 {
@@ -968,6 +1026,12 @@ namespace PortableCompiler
                             nativeModule, nativeName, nativeTypes, nativeShape, nativeDescription, records, owners, rows,
                             contexts, bases, indices, arities, offsets, signatures, objects, functions, literals, literalSize,
                             nativePlans);
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
+                    }
+                    else if (hresultBody)
+                    {
+                        functions = LinkExceptionForHResult(bundle, natives, nativeBase, records, owners, rows, contexts, bases,
+                            indices, arities, offsets, signatures, objects, functions);
                         if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     }
                     else if (delegateRetain >= 0)
@@ -1176,7 +1240,7 @@ namespace PortableCompiler
                         objects, nativePlans, records, catchRegion, frame, parameters, localElements, frameCells, location, scopedCalls);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (frameRoots != null) NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
-                    if (stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0)
+                    if (stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0 && !hresultBody)
                     {
                         functions = LinkOperands(bundle, image, layout, heaps, count, owner, source, context,
                             parameters == 0 ? 0 : signatures[signature + 1], valueConstructor || valueMethod || locationReceiver, valueMethod, valueConstructor, records, owners, rows, contexts,
@@ -2127,7 +2191,7 @@ namespace PortableCompiler
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
-                            kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
+                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.HResultMessage) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||

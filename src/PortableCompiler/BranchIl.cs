@@ -63,6 +63,11 @@ namespace PortableCompiler
         // Decision 0148: an unmanaged calli over ABI words. [arguments, pointer] -> [result]; operand the
         // carrier function, auxiliary its fixup chain, and records[slot + Width + 1] the host import.
         internal const int CallUnmanagedIndirect = 480;
+        // Decision 0208 (lane C2): Marshal.GetExceptionForHRInternal's host calls. HResultCall
+        // [i32 x extra] -> [i32] calls the native-table import whose absolute index is the operand;
+        // HResultMessage [i32 hr] -> [String] builds the recorded message from Length (operand) and
+        // Unit (extra) code by code.
+        internal const int HResultCall = 498, HResultMessage = 499;
         internal const int StringRange = 140;
         internal const int SuppressFinalizer = 141; // [object] -> []
         internal const int NativeCharacterSpan = 142, BoundScopedFieldLoad = 143, BoundScopedFieldStore = 144;

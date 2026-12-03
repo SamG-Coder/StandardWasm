@@ -1,0 +1,1 @@
+{"runner":"demos/stage-519-exceptions-for-hresults/verify.mjs","index":{"expected":"Marshal.GetExceptionForHR and ThrowExceptionForHR from a table recorded on the x86 CLR (decision 0208): mapped exception types, system messages and COMException texts, matched with the x86 CLR in Edge"}}
