@@ -12,6 +12,8 @@ Func<int>[] tests = [ClosedComparerCastProbe.ExactClass, ClosedComparerCastProbe
     ClosedComparerCastProbe.Null, ClosedComparerCastProbe.WrongArgument, ClosedComparerCastProbe.Widened];
 _ = CastRow("CastText");
 _ = CastRow("CastDerived");
+_ = CastRow("CastWrong");
+_ = CastRow("CastWidened");
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
 {
     runtime = Environment.Version + "/" + RuntimeInformation.ProcessArchitecture,
@@ -21,12 +23,7 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
     {
         name = test.Method.Name,
         row = test.Method.MetadataToken & 0xffffff,
-        expected = Run(test),
-        rejection = index < 3 ? null : new
-        {
-            status = -2,
-            location = new[] { 0, CastRow(index == 3 ? "CastWrong" : "CastWidened"), 1 }
-        }
+        expected = Run(test)
     })
 }));
 

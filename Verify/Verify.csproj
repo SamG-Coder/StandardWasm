@@ -138,6 +138,9 @@
     <ProjectReference Include="../demos/stage-78-strong-names/Alternate/Alternate.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../demos/stage-65-nominal-casts/NominalCasts.csproj" />
     <ProjectReference Include="../demos/stage-110-console-arguments/Vectors/StringVectors.csproj" />
+    <!-- Built only so npm test's demo compile finds bin/Release/netstandard2.0/OverloadedEntry.dll
+         (Stage 508, renumbered from 481). Verify uses none of its types, and it links the compiler sources. -->
+    <ProjectReference Include="../demos/stage-508-overloaded-entry/OverloadedEntry.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <Target Name="CopyStrongNameAlternate" AfterTargets="Build">
     <Copy SourceFiles="$(MSBuildThisFileDirectory)../demos/stage-78-strong-names/Alternate/bin/$(Configuration)/netstandard2.0/SignedDependency.dll"

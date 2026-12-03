@@ -1,1 +1,1 @@
-{"runner":"demos/stage-563-char-parameter-spans/verify.mjs"}
+{"runner": "demos/stage-563-char-parameter-spans/verify.mjs", "index": {"expected": "`new ReadOnlySpan<char>(ref parameter)` (`String.Split`'s separator view) shares one cell with the parameter, matching the x86 CLR in Edge"}}

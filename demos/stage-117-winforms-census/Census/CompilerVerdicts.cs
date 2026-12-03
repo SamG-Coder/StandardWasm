@@ -137,6 +137,14 @@ internal sealed class CompilerVerdicts
     /// parameters and value-type results before lowering. Such a method can
     /// still be judged as a callee of another export, but not as its own root.
     /// </summary>
+    /// <summary>Whether the method declares a System.Type parameter (see TypeParameterExport).</summary>
+    public bool HasTypeParameter(MethodId method)
+    {
+        MethodDefinition definition = _set.Definition(method);
+        MethodSignature<string> signature = Signatures.Decode(_set, _set.All[method.Assembly], definition.Signature);
+        return signature.ParameterTypes.Any(p => p == "System.Type");
+    }
+
     public bool ExportShapeRejected(MethodId method)
     {
         MethodDefinition definition = _set.Definition(method);
