@@ -25,3 +25,4 @@ The coordinator checks the branch head about every 30 minutes (build, Verify, ke
 | Commit | Lane | Stop or sites cleared |
 |---|---|---|
 | da7c60fc | A | Stage 627: identity-compare coverage for #606 (no new stop). The head then built in 138 s with 429 traps and stopped at -1 at [System.Private.CoreLib, MethodDef 2598, IL 0x35], value-type newobj |
+| 22486a6f | G1 | Stage 652: `MemoryExtensions.Contains`/`ContainsAny` on char spans lowered at the call site, clearing [CoreLib 6509, IL 0x40] (`Unsafe.As<char, short>` in the generic body; #593's FrameworkName path). FrameworkName and `Split` then stop at G1b's [CoreLib 15178, IL 0x3b] |
