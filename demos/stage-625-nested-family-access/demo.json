@@ -1,0 +1,1 @@
+{"runner":"demos/stage-625-nested-family-access/verify.mjs","index":{"expected":"A class nested in a derived class reads its base's protected members from another assembly on an enclosing-class receiver, as Form.ControlCollection.Add reads _owner.DesignMode, matching the x86 CLR in Node and Edge"}}
