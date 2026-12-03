@@ -24,43 +24,37 @@ namespace PortableCompiler
         private const int Implicit = 1, Multiply = 2, Division = 3, Explicit = 4;
 
         // Rewrites every fusable sequence in the decoded records of one method body.
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int first)
         {
-            for (int first = 0; first < records.Length; first += Width)
-            {
-                if (Member(image, layout, heaps, records, first) != Implicit) continue;
-                int b = Operand(records, Next(records, first, clauses), clauses);
-                int widenB = Next(records, b, clauses);
-                int multiply = Next(records, widenB, clauses);
-                int c = Operand(records, Next(records, multiply, clauses), clauses);
-                int widenC = Next(records, c, clauses);
-                int divide = Next(records, widenC, clauses);
-                int narrow = Next(records, divide, clauses);
-                if (narrow < 0 ||
-                    Member(image, layout, heaps, records, widenB) != Implicit ||
-                    Member(image, layout, heaps, records, multiply) != Multiply ||
-                    Member(image, layout, heaps, records, widenC) != Implicit ||
-                    Member(image, layout, heaps, records, divide) != Division ||
-                    Member(image, layout, heaps, records, narrow) != Explicit) continue;
-                records[first] = Nop;
-                records[widenB] = Nop;
-                records[multiply] = Nop;
-                records[widenC] = Nop;
-                records[divide] = Nop;
-                records[narrow] = MultiplyDivideUInt64;
-                records[narrow + 1] = 0;
-                records[narrow + 3] = 0;
-            }
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, clauses = scan.Clauses;
+            if (Member(image, layout, heaps, records, first) != Implicit) return;
+            int b = Operand(records, RecordWalk.FollowingFrom(records, first, clauses), clauses);
+            int widenB = RecordWalk.FollowingFrom(records, b, clauses);
+            int multiply = RecordWalk.FollowingFrom(records, widenB, clauses);
+            int c = Operand(records, RecordWalk.FollowingFrom(records, multiply, clauses), clauses);
+            int widenC = RecordWalk.FollowingFrom(records, c, clauses);
+            int divide = RecordWalk.FollowingFrom(records, widenC, clauses);
+            int narrow = RecordWalk.FollowingFrom(records, divide, clauses);
+            if (narrow < 0 ||
+                Member(image, layout, heaps, records, widenB) != Implicit ||
+                Member(image, layout, heaps, records, multiply) != Multiply ||
+                Member(image, layout, heaps, records, widenC) != Implicit ||
+                Member(image, layout, heaps, records, divide) != Division ||
+                Member(image, layout, heaps, records, narrow) != Explicit) return;
+            records[first] = Nop;
+            records[widenB] = Nop;
+            records[multiply] = Nop;
+            records[widenC] = Nop;
+            records[divide] = Nop;
+            records[narrow] = MultiplyDivideUInt64;
+            records[narrow + 1] = 0;
+            records[narrow + 3] = 0;
         }
 
         // The record that follows `slot` in straight-line order, or -1 when `slot` is invalid
         // or the follower is a branch target (its stack would not be this sequence's alone).
-        private static int Next(int[] records, int slot, int[] clauses)
-        {
-            if (slot < 0) return -1;
-            int next = records[slot + 2] * Width;
-            return next < records.Length && !ValueOperands.Entry(records, next / Width, clauses) ? next : -1;
-        }
 
         // The last record of an operand that pushes one 64-bit value and reads nothing else:
         // ldloc/ldarg, ldc.i8 or ldsfld, or one of those followed by conv.i8/conv.u8
@@ -70,7 +64,7 @@ namespace PortableCompiler
             if (slot < 0) return -1;
             int kind = records[slot];
             if (kind != Load && kind != WideConstant && kind != LoadStaticField && kind != Constant) return -1;
-            int next = Next(records, slot, clauses);
+            int next = RecordWalk.FollowingFrom(records, slot, clauses);
             if (next >= 0 && records[next] == ConvertInteger && (records[next + 1] == 0x6a || records[next + 1] == 0x6e))
                 return next;
             return kind == Constant ? -1 : slot;

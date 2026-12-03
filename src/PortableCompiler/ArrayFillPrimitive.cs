@@ -17,45 +17,28 @@ namespace PortableCompiler
     {
         internal const int Capacity = 96, Ranged = 0x100;
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records)
+        // CoreLibCallLowering rule: `call void Array::Fill<T>(T[], T(, int32, int32))` for a primitive element.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            int[] counts = null;
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                if (records[slot] != MethodSpecCall || records[slot + 3] != 0) continue;
-                if (counts == null)
-                {
-                    counts = new int[45];
-                    if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return;
-                }
-                var spec = new int[MethodSpecifications.Width];
-                if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0 ||
-                    spec[MethodSpecifications.Arity] != 1 ||
-                    spec[MethodSpecifications.Arguments] + 1 != spec[MethodSpecifications.End]) continue;
-                int element = image[spec[MethodSpecifications.Arguments]];
-                if (PinnedArrays.Vector(element) == 0) continue;
-                int target = spec[MethodSpecifications.Target];
-                if ((target & 1) == 0) continue;
-                var member = new int[AssemblyReferences.SymbolWidth];
-                if (AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, member) < 0 ||
-                    member[AssemblyReferences.Depth] != 0 || !MatchesAscii(image, heaps, (uint)member[4], "Fill") ||
-                    !SpanMetadata.IsPlatformType(image, layout, heaps, member[AssemblyReferences.ParentType], "System", "Array"))
-                    continue;
-                int blob = member[5];
-                if (blob < 1 || !Fits((uint)blob, 12, (uint)heaps[1])) continue;
-                uint s = (uint)(heaps[0] + blob);
-                // void Fill<T>(!!0[], !!0):               09 10 01 02 01 1d 1e 00 1e 00
-                // void Fill<T>(!!0[], !!0, int32, int32): 0b 10 01 04 01 1d 1e 00 1e 00 08 08
-                int parameters = image[s + 3];
-                if (image[s + 1] != 0x10 || image[s + 2] != 1 || image[s + 4] != 1 ||
-                    image[s + 5] != 0x1d || image[s + 6] != 0x1e || image[s + 7] != 0 ||
-                    image[s + 8] != 0x1e || image[s + 9] != 0) continue;
-                bool ranged = parameters == 4 && image[s] == 11 && image[s + 10] == 0x08 && image[s + 11] == 0x08;
-                if (!ranged && (parameters != 2 || image[s] != 9)) continue;
-                records[slot] = FillPrimitiveArray;
-                records[slot + 1] = element | (ranged ? Ranged : 0);
-                records[slot + 3] = 0;
-            }
+            var member = new int[AssemblyReferences.SymbolWidth];
+            int element = CoreLibCallLowering.GenericArrayMethod(scan, slot, "Fill", member);
+            if (element == 0 || PinnedArrays.Vector(element) == 0) return;
+            byte[] image = scan.Image;
+            int[] heaps = scan.Heaps, records = scan.Records;
+            int blob = member[5];
+            if (blob < 1 || !Fits((uint)blob, 12, (uint)heaps[1])) return;
+            uint s = (uint)(heaps[0] + blob);
+            // void Fill<T>(!!0[], !!0):               09 10 01 02 01 1d 1e 00 1e 00
+            // void Fill<T>(!!0[], !!0, int32, int32): 0b 10 01 04 01 1d 1e 00 1e 00 08 08
+            int parameters = image[s + 3];
+            if (image[s + 1] != 0x10 || image[s + 2] != 1 || image[s + 4] != 1 ||
+                image[s + 5] != 0x1d || image[s + 6] != 0x1e || image[s + 7] != 0 ||
+                image[s + 8] != 0x1e || image[s + 9] != 0) return;
+            bool ranged = parameters == 4 && image[s] == 11 && image[s + 10] == 0x08 && image[s + 11] == 0x08;
+            if (!ranged && (parameters != 2 || image[s] != 9)) return;
+            records[slot] = FillPrimitiveArray;
+            records[slot + 1] = element | (ranged ? Ranged : 0);
+            records[slot + 3] = 0;
         }
 
         internal static int Vector(int operand) => PinnedArrays.Vector(operand & 0xff);

@@ -34,32 +34,27 @@ namespace PortableCompiler
         internal const int Done = 0, DestinationTooSmall = 1, InvalidData = 3;
 
         // Rewrites direct calls in this method's records; run before calls are linked.
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            int[] counts = null;
-            int first = 0;
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                bool definition = records[slot] == Call && records[slot + 3] == 0;
-                bool reference = records[slot] == MemberCall && records[slot + 3] == 0x28;
-                if (!definition && !reference) continue;
-                if (counts == null)
-                {
-                    counts = new int[45];
-                    first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
-                    if (first < 0) return;
-                }
-                int mode = definition ? IdentifyDefinition(image, layout, heaps, counts, first, records[slot + 1])
-                    : IdentifyReference(image, layout, heaps, counts, records[slot + 1]);
-                if (mode < 0) continue;
-                records[slot] = AsciiChangeCase;
-                records[slot + 1] = mode;
-                records[slot + 3] = 0;
-                // Reserved operand records of the call instruction: the bound throw helper (function + 1) and
-                // the ExceptionResource value, filled in when the method's calls are linked.
-                records[slot + Width + 1] = 0;
-                records[slot + Width + 2] = 0;
-            }
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records;
+            bool definition = records[slot] == Call && records[slot + 3] == 0;
+            bool reference = records[slot] == MemberCall && records[slot + 3] == 0x28;
+            if (!definition && !reference) return;
+            int[] counts = scan.Counts();
+            if (counts == null) { scan.Stop(); return; }
+            int first = scan.First;
+            int mode = definition ? IdentifyDefinition(image, layout, heaps, counts, first, records[slot + 1])
+                : IdentifyReference(image, layout, heaps, counts, records[slot + 1]);
+            if (mode < 0) return;
+            records[slot] = AsciiChangeCase;
+            records[slot + 1] = mode;
+            records[slot + 3] = 0;
+            // Reserved operand records of the call instruction: the bound throw helper (function + 1) and
+            // the ExceptionResource value, filled in when the method's calls are linked.
+            records[slot + Width + 1] = 0;
+            records[slot + Width + 2] = 0;
         }
 
         private static int IdentifyDefinition(byte[] image, int[] layout, int[] heaps, int[] counts, int first, int row)
