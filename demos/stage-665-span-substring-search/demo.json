@@ -1,0 +1,1 @@
+{"runner": "demos/stage-665-span-substring-search/verify.mjs", "index": {"expected": "`ReadOnlySpan<char>.IndexOf(ReadOnlySpan<char>)` (start, middle, end, missing, empty, longer value, overlapping restart, non-ASCII, sliced source) and `String.Split(string[])` through it match the x86 CLR in Edge; a direct search compiles strictly"}}

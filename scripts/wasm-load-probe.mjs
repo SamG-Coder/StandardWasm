@@ -13,6 +13,9 @@ if (!path) throw Error("Usage: node scripts/wasm-load-probe.mjs <module.wasm> [-
 const flagIndex = process.argv.indexOf("--js-flags");
 const jsFlags = flagIndex > 0 ? process.argv[flagIndex + 1] : "";
 const bufferedOnly = process.argv.includes("--buffered-only");
+// --timeout <seconds>: report and close Edge if the compiles take longer (default 600).
+const timeoutIndex = process.argv.indexOf("--timeout");
+const limit = (timeoutIndex > 0 ? Number(process.argv[timeoutIndex + 1]) : 600) * 1000;
 const bytes = readFileSync(path);
 
 // A local server, so compileStreaming reads a real application/wasm response.
@@ -42,6 +45,12 @@ function edgePeakMegabytes() {
 const args = jsFlags ? ["--js-flags=" + jsFlags] : [];
 const browser = await chromium.launch({ channel: "msedge", args }); // headless: no desktop window
 const report = { module: path, megabytes: Math.round(statSync(path).size / 1048576 * 10) / 10, jsFlags, edge: browser.version() };
+const watchdog = setTimeout(() => {
+    report.timedOut = limit / 1000 + " s";
+    report.edgePeakMegabytes = edgePeakMegabytes();
+    console.log(JSON.stringify(report, null, 2));
+    browser.close().finally(() => process.exit(2));
+}, limit);
 try {
     const page = await browser.newPage();
     page.on("crash", () => { report.crashed = true; });
@@ -66,6 +75,7 @@ try {
     report.error = String(error).slice(0, 500);
 } finally {
     // Never leave headless Edge running (#329).
+    clearTimeout(watchdog);
     await browser.close();
     server.close();
 }

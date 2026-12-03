@@ -379,8 +379,12 @@ namespace PortableCompiler
                 cursor[0] = read[0];
                 var measured = new int[3];
                 int status;
+                // Lane C2 (#329, Stage 535): a local pointee is measured in the bundle when there is one, so
+                // its fields may be value types from other assemblies (CsWin32's WINDOWPLACEMENT holds
+                // System.Private.Windows.Core's POINT and RECT).
                 if ((coded & 3) == 0)
-                    status = NativeValueLayouts.Measure(BundleImages.Single(image), 0, coded >> 2, measured);
+                    status = bundle != null ? NativeValueLayouts.Measure(bundle, owner, coded >> 2, measured) :
+                        NativeValueLayouts.Measure(BundleImages.Single(image), 0, coded >> 2, measured);
                 else
                 {
                     // A TypeRef resolves to its defining assembly in the bundle; a TypeSpec stays -2.
