@@ -85,13 +85,16 @@ async function exercise(instantiate, createWindows, bytes) {
     const hwnd = create();
     if (!hwnd) throw Error("Default procedure did not allow popup creation");
     const observed = { moduleLoaded: resident !== 0, moduleStable: sameModule === resident, procedureStable: sameProc === procedure,
-        wrongCase, wrongCaseError, title: windows.getWindowTitle(hwnd), messages: messages.slice() };
+        wrongCase, wrongCaseError, title: windows.getWindowTitle(hwnd), messages: messages.slice(),
+        // Compared with Windows: DefWindowProc returns 0 for WM_USER and above (Stage 421).
+        privateMessage: guest.callWindowProcW(procedure, hwnd, 0x1234, 0, 0) };
 
     fallback = false;
     const manual = create();
     const manualTitleEmpty = manual !== 0 && windows.getWindowTitle(manual) === "";
     let rejectedMessage = false, rejectedPointer = false;
-    try { guest.callWindowProcW(procedure, hwnd, 0x1234, 0, 0); }
+    // WM_SETFONT is a system message the host's default procedure does not model yet.
+    try { guest.callWindowProcW(procedure, hwnd, 0x30, 0, 0); }
     catch (error) { rejectedMessage = /unsupported default window message/u.test(error.message); }
     try { guest.callWindowProcW(procedure, hwnd, 0x81, 0, -1); }
     catch (error) { rejectedPointer = /invalid guest buffer/u.test(error.message); }

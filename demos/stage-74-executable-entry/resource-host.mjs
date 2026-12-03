@@ -1,4 +1,5 @@
 import { createUser32Registry } from "./user32-host.mjs";
+import { createWindowClassQueries } from "./window-class-queries.mjs";
 import { createWindowState } from "./window-state.mjs";
 import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImportModule, nativeKey, windowsClock, windowsScalars } from "../../scripts/native-imports.mjs";
 import { comActivationName, createComHost, isComDispatchSignature } from "./com-host.mjs";
@@ -280,7 +281,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             imports[nativeIndirectImportModule] = dispatch;
         }
     }
-    let gdi;
+    let gdi, nativeRegistry;
     if (wantsNative) {
         // Pointer entries such as the kernel32 clock (decision 0104) dereference memory 0.
         if (memory) errors.memory = memory;
@@ -295,6 +296,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         registry["kernel32!FreeLibrary"] = dynamicLibraries ? (state, module) => dynamicLibraries.freeLibrary(module)
             : state => { state.system = 126; return 0; };
         Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
+        // Lane D2, decision 0170: GetClassNameW and GetClassLongW over win32-host's class state.
+        Object.assign(registry, createWindowClassQueries(windows));
         // Stage 441: activation writes WINDOWPOS into memory 0.
         if (memory) windows.useMemory(memory);
         // Lane D, decision 0116. The same GDI host mints the USER32 window DCs below.
@@ -328,6 +331,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         if (wantsMonoLocale && platform?.monoLocaleIcu !== undefined)
             registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = bindMonoLocale(memory, platform.monoLocaleIcu);
         Object.assign(imports, nativeImports(module, registry, errors));
+        nativeRegistry = registry;
     }
     if (requestedWin32.size) {
         const usesModules = requestedWin32.has("getModuleHandleW") || requestedWin32.has("createActCtxW");
@@ -338,6 +342,9 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         imports[win32ImportModule] = createWin32Host(memory, executablePath, usesModules ? assets : [], windows, errors, dynamicLibraries,
             platform?.windowCreationMetrics, filesystem, platform?.win32Desktop === true, platform?.displayCapabilities, platform?.onWinEvent,
             gdi);
+        // Lane D2, decision 0170: the system classes paint through the launch's gdi32, user32 and
+        // uxtheme entries.
+        if (nativeRegistry) imports[win32ImportModule].useNativeRegistry?.(nativeRegistry);
     }
     let comHost;
     // Decision 0148: a native-call import may reach a COM registry token, so the registry exists too.
