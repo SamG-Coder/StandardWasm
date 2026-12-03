@@ -120,7 +120,7 @@ try {
     assert.deepEqual(edge, node);
     const expected = oracle.report.trimEnd().split("\n");
     assert.deepEqual(node.outcomes, expected.filter(line => !line.includes("ArgumentNullException")));
-    if (node.wrapper) assert.deepEqual(node.wrapper, { status: -2, location: [4, oracle.wrapperFrontier, 31] });
+    if (node.wrapper) assert.deepEqual(node.wrapper, { status: -2, location: [4, oracle.wrapperFrontier, 47] });
     else assert.deepEqual(node.linked, expected);
     const hash = bytes => createHash("sha256").update(bytes).digest("hex");
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
