@@ -1,0 +1,806 @@
+{
+ "operations": [
+  {
+   "call": "Init",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Form",
+   "args": [
+    -2046820352,
+    0,
+    40,
+    40,
+    200,
+    100
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    0,
+    1,
+    1409351680,
+    0,
+    101,
+    10,
+    10,
+    75,
+    23,
+    1
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    2,
+    1,
+    1409286144,
+    0,
+    102,
+    10,
+    40,
+    80,
+    30,
+    0
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    2,
+    1,
+    1140850688,
+    0,
+    103,
+    100,
+    40,
+    60,
+    30,
+    0
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    2,
+    3,
+    1342177280,
+    0,
+    201,
+    5,
+    5,
+    20,
+    10,
+    0
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    1,
+    1,
+    1409286144,
+    0,
+    104,
+    100,
+    10,
+    60,
+    15,
+    3
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    2,
+    12
+   ]
+  },
+  {
+   "call": "SetFont",
+   "args": [
+    6,
+    12
+   ]
+  },
+  {
+   "call": "Form",
+   "args": [
+    -2046820352,
+    0,
+    300,
+    40,
+    100,
+    60
+   ]
+  },
+  {
+   "call": "Child",
+   "args": [
+    2,
+    7,
+    1342177280,
+    0,
+    101,
+    10,
+    10,
+    30,
+    20,
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "DlgItem",
+   "args": [
+    1,
+    101
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "DlgItem",
+   "args": [
+    1,
+    102
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "DlgItem",
+   "args": [
+    1,
+    103
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "DlgItem",
+   "args": [
+    1,
+    104
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "DlgItem",
+   "args": [
+    1,
+    201
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "DlgItem",
+   "args": [
+    3,
+    201
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "DlgItem",
+   "args": [
+    7,
+    101
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "DlgItem",
+   "args": [
+    1,
+    999
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "DlgItem",
+   "args": [
+    -1,
+    101
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "Update",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Show",
+   "args": [
+    1,
+    4
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "Update",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    1,
+    -1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "Update",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    3,
+    -1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "Update",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "Update",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    3,
+    -1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    1,
+    -1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "Update",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "Update",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    45,
+    45
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    55,
+    55
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    52,
+    82
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    60,
+    88
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    145,
+    85
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    145,
+    55
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    230,
+    130
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    39,
+    39
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Enable",
+   "args": [
+    3,
+    0
+   ]
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    52,
+    82
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Enable",
+   "args": [
+    3,
+    1
+   ]
+  },
+  {
+   "call": "Show",
+   "args": [
+    3,
+    0
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "FromPoint",
+   "args": [
+    52,
+    82
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Show",
+   "args": [
+    3,
+    5
+   ]
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ClassProcedure",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "ClassProcedure",
+   "args": [
+    3
+   ]
+  },
+  {
+   "call": "DefaultProcedureFound",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "ClassToDefault",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "Form",
+   "args": [
+    -2080374784,
+    0,
+    300,
+    200,
+    50,
+    30
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Invalidate",
+   "args": [
+    1,
+    -1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "Update",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "SetClass",
+   "args": [
+    3,
+    -26,
+    8
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "GetClass",
+   "args": [
+    3,
+    -26
+   ]
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "SetClass",
+   "args": [
+    3,
+    -10,
+    6
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "GetClass",
+   "args": [
+    3,
+    -10
+   ]
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "SetClass",
+   "args": [
+    3,
+    -18,
+    8
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "ClearError",
+   "args": []
+  },
+  {
+   "call": "SetClass",
+   "args": [
+    3,
+    -999,
+    0
+   ]
+  },
+  {
+   "call": "Error",
+   "args": []
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "Destroy",
+   "args": [
+    7
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  }
+ ]
+}

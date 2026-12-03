@@ -624,6 +624,9 @@ function createMouseState(windows) {
 
     return {
         queue, resolve, deliver, defaultMessage, getCapture, trackMouseEvent, setCapture, translate, origin,
+        // Stage 522: WindowFromPoint is this hit test (recorded: the deepest visible, enabled window under
+        // the point gets WM_NCHITTEST; HTTRANSPARENT passes it to the parent; nothing gives NULL).
+        windowFromPoint: (x, y) => hitTest(x, y)?.target ?? 0,
         // Stage 445: the geometry host's SetWindowPos (user32-host.mjs), and strict mode.
         useSetWindowPosition(fn) { setPosition = fn; },
         setStrictModalLoops(strict) { strictLoops = strict === true; },
@@ -650,6 +653,8 @@ export function createMouseRegistry(windows) {
         "user32!SetCapture": (state, hwnd) => mouse.setCapture(state, hwnd),
         "user32!ReleaseCapture": state => mouse.releaseCapture(state),
         "user32!GetCapture": () => mouse.getCapture(),
+        // Stage 522: WindowFromPoint(POINT) takes the POINT by value as two words.
+        "user32!WindowFromPoint": (_state, x, y) => mouse.windowFromPoint(x | 0, y | 0),
         "user32!TrackMouseEvent": (state, pointer) => mouse.trackMouseEvent(state, pointer),
         "user32!ClientToScreen": (state, hwnd, pointer) => mouse.translate(state, hwnd, pointer, 1),
         "user32!ScreenToClient": (state, hwnd, pointer) => mouse.translate(state, hwnd, pointer, -1),

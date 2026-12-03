@@ -25,13 +25,17 @@ import { createWindowsVersionHost } from "../stage-74-executable-entry/windows-v
 // "win32" (the compiler's named standardwasm:win32 imports, matched by lower-camel entry name as
 // win32-host.mjs lists them), "windows-version" (the CoreLib version leaf), "compiler" (an allocator the
 // compiler lowers onto the module's native heap, decision 0138, so no host answers it), or null for none.
+// Some entries reach a named import under another entry's name: the compiler binds SetClassLongPtrW to
+// the SetClassLongW member (src/PortableCompiler/Win32ModuleBinding.cs), so x64 WinForms' close step is
+// answered by setClassLongW (Stage 236 calls both names; Stage 522 records the close behaviour).
+const namedImportAliases = new Map([["setClassLongPtrW", "setClassLongW"]]);
 export function createServedBy() {
     const keys = registryKeys();
     const version = new Set(Object.keys(createWindowsVersionHost()));
     return (module, entry) => {
         const camel = entry.charAt(0).toLowerCase() + entry.slice(1);
         if (keys.has(module + "!" + entry)) return "registry";
-        if (win32ImportNames.has(camel)) return "win32";
+        if (win32ImportNames.has(namedImportAliases.get(camel) ?? camel)) return "win32";
         if (version.has(camel)) return "windows-version";
         if (compilerHeapEntries.has(module + "!" + entry)) return "compiler";
         return null;
