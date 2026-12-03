@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
-// Stage 486 (#329 lane A). Run on the 32-bit CLR: its runtime directory supplies the CoreLib and
+// Stage 540 (#329 lane A). Run on the 32-bit CLR: its runtime directory supplies the CoreLib and
 // facades the Wasm runner bundles. String.GetHashCode seeds Marvin from BCryptGenRandom; the Wasm
 // host answers it with the bytes below, so the expected Hash* values are CoreLib's own
 // Marvin.ComputeHash32 over each string's UTF-16 bytes with that seed.

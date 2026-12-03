@@ -5,11 +5,11 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 486 (#329 lane A): String.GetHashCode. CoreLib hashes Unsafe.As<char, byte>(ref _firstChar) with Marvin; the
+// Stage 540 (#329 lane A): String.GetHashCode. CoreLib hashes Unsafe.As<char, byte>(ref _firstChar) with Marvin; the
 // compiler gives Marvin's own IL a read-only byte view over a little-endian copy of the characters. The host answers
 // BCryptGenRandom with fixed bytes, and the oracle computes CoreLib's Marvin.ComputeHash32 with that seed, so Node and
 // Edge must return exactly those hashes; the comparison kernels must match the x86 CLR.
-const stage = join(root, "demos", "stage-486-string-hash-codes");
+const stage = join(root, "demos", "stage-540-string-hash-codes");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
 const output = join(root, "artifacts", "string-hash-codes");

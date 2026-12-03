@@ -1,6 +1,6 @@
-# Stage 486 · String hash codes
+# Stage 540 · String hash codes
 
-Run `npm run demo -- stage-486-string-hash-codes` on Windows with the .NET 10 SDK, the x86 runtime,
+Run `npm run demo -- stage-540-string-hash-codes` on Windows with the .NET 10 SDK, the x86 runtime,
 Node and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll`
 natively and set `STANDARDWASM_COMPILER_PATH`.
 
@@ -22,6 +22,8 @@ A string's `Chars` array has no byte view. The compiler gives Marvin's own IL on
 
 Marvin's seed comes from `BCryptGenRandom`. The stage host answers it with fixed bytes, and the
 oracle computes each expected hash with CoreLib's own `System.Marvin.ComputeHash32` and that seed.
+A fixed seed is exact here: the CLR draws a fresh seed per process, so absolute string hash codes
+are never portable across runs, and only the algorithm over a given seed is compared.
 Node and Edge must return exactly those hashes for an empty string, odd-length, even-length, long
 and non-ASCII strings. Equal strings built differently must hash equally, and two near-identical
 strings differently, as on the x86 CLR.
