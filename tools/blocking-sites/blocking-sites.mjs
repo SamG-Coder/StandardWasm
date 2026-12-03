@@ -19,6 +19,7 @@
 //     --out docs/winforms-blocking-sites
 //     --trace demos/stage-401-winforms-startup-imports/recorded/startup-imports.win-x86.json
 //     --trace demos/stage-401-winforms-startup-imports/recorded/interaction.win-x86.json
+//     --edges artifacts/winforms-census/edges.tsv   (optional: from tools/CallEdges)
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -142,6 +143,23 @@ if (options.trace.length) {
         for (let at = method; at && !onPath.has(idOf(at)); at = byId.get(at.reachedFrom)) onPath.add(idOf(at));
     }
     const path = classify([...onPath].map(id => byId.get(id)));
+    // QCalls bind inside the runtime, so the traces don't show them. As the closest approximation, a QCall stub called
+    // directly by a method already on an executed path counts as likely executed: with --edges (tools/CallEdges) through real
+    // call edges, otherwise only where the census reached it from such a method. They are reported apart, with whether a
+    // launch registry answers them (Stage 401's mirror of the launch registries).
+    const { registryKeys } = await import("../../demos/stage-401-winforms-startup-imports/registry-keys.mjs");
+    const registered = registryKeys();
+    const callees = new Map();
+    if (options.edges)
+        for (const line of readFileSync(options.edges, "utf8").split(/\r?\n/u)) {
+            const [caller, callee] = line.split("\t");
+            if (callee && onPath.has(caller)) callees.set(callee, true);
+        }
+    const qcalls = census.methods.filter(m => m.pinvoke && normalize(m.pinvoke.dll) === "qcall" &&
+        (options.edges ? callees.has(idOf(m)) : onPath.has(m.reachedFrom)));
+    const qcallEntries = [...new Set(qcalls.map(m => m.pinvoke.entry))].sort();
+    const unregistered = qcallEntries.filter(entry => !registered.has("qcall!" + entry));
+    const codeList = list => list.length ? list.map(entry => "`" + entry + "`").join(", ") : "none";
     const report = [
         `Executed paths, from ${options.trace.length} trace(s): ${executed.size} distinct DLL entries bound, matching ${stubs} P/Invoke stubs ` +
         `in the census. Their reach paths from \`Program.Main\` hold **${onPath.size} methods**, of which **${path.blocked} don't compile** ` +
@@ -151,6 +169,9 @@ if (options.trace.length) {
         "(QCalls bind inside the runtime and aren't traced), and no managed-only work between native calls.",
         "",
         ...ownerTable(path),
+        "",
+        "QCalls called directly from executed-path methods (likely executed, not traced): **" + qcallEntries.length +
+        "** distinct, of which **" + unregistered.length + "** no launch registry answers: " + codeList(unregistered) + ".",
         "",
         "Located sites on executed paths, by methods blocked:",
         "",
