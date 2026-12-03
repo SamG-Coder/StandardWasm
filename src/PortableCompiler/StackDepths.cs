@@ -311,7 +311,7 @@ namespace PortableCompiler
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
-                        StringAsInterface(argument, parameter, objects) ? -2 : -1;
+                        PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
@@ -346,6 +346,14 @@ namespace PortableCompiler
             return array && parameter >= FirstClass && PeLibrary.ObjectLayouts.ArrayElementKey(objects, parameter) == 0 &&
                 !IsValueType(objects, parameter);
         }
+
+        // #401: an unmanaged pointer used as a value type's receiver, as C# emits for `p->M()` on an
+        // `S*` and CoreLib does for `MethodTable*` (Marshal.StructureToPtr calls
+        // `RuntimeHelpers.GetMethodTable(o)->HasInstantiation`). A non-virtual value-type method takes
+        // its receiver by value here (decision 0049), so the parameter is the value type itself. The
+        // IL is valid but unverifiable (ECMA-335 III.1.8.1.2.3): unsupported, not malformed.
+        private static bool PointerReceiver(int argument, int parameter, int[] objects) =>
+            (IsNativeInteger(argument) || argument == I32) && parameter >= FirstClass && IsValueType(objects, parameter);
 
         // An unmanaged pointer passed where a managed byref is expected (`ref *p`), a byref where a
         // pointer is expected, or a byref of another element type (`ref Unsafe.As<int, byte>(...)`
