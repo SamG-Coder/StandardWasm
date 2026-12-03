@@ -6,8 +6,6 @@ namespace PortableCompiler
 {
     internal static class ConstrainedValueCalls
     {
-        private const int UInt32Element = 0x09; // ELEMENT_TYPE_U4
-
         // The constrained token identifies the exact value at the managed
         // receiver location. A concrete implementation keeps that location live and
         // never boxes a copy. Inherited Object bodies still require boxing.
@@ -27,9 +25,10 @@ namespace PortableCompiler
             }
             else return -2;
             if (type < 0) return type;
-            // Int32 and UInt32 receivers share the four-byte scalar cell (Int32Location).
-            int scalar = type == GenericScalar.Key(SignatureReader.Int32) || element == SignatureReader.Int32 ? SignatureReader.Int32 :
-                type == GenericScalar.Key(UInt32Element) || element == UInt32Element ? UInt32Element : 0;
+            // Int32 and UInt32 receivers share the four-byte scalar cell (Int32Location); Int64 and UInt64
+            // share Stage 650's Int64Location (PrimitiveReceivers.ConstrainedCell).
+            int scalar = GenericScalar.IsScalar(type) ? GenericScalar.Element(type) : element;
+            if (PrimitiveReceivers.ConstrainedCell(scalar) == 0) scalar = 0;
             bool valueReceiver = IsValueType(objects, type) && !IsExplicitValue(objects, type);
             if (scalar == 0 && !valueReceiver) return -2;
 
@@ -41,8 +40,8 @@ namespace PortableCompiler
             if (scalar != 0)
             {
                 int primitive = declared == ObjectReference
-                    ? PrimitiveReceivers.ResolveConstrainedScalar32ObjectSlot(bundle, objects, declarationOwner, declarationRow, target, scalar)
-                    : PrimitiveReceivers.ResolveConstrainedScalar32Compare(bundle, objects, declared, declarationOwner, declarationRow, target, scalar);
+                    ? PrimitiveReceivers.ResolveConstrainedScalarObjectSlot(bundle, objects, declarationOwner, declarationRow, target, scalar)
+                    : PrimitiveReceivers.ResolveConstrainedScalarCompare(bundle, objects, declared, declarationOwner, declarationRow, target, scalar);
                 if (primitive != -2) return primitive;
             }
             if (!valueReceiver) return -2;
