@@ -7,7 +7,7 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
 // Stage 627 (#329 lane A): beq, bne.un and ceq between a class reference and an interface reference the class does not
 // implement (WinForms' Form.AfterControlRemoved: `value == AcceptButton`, a Control against an IButtonControl). The
-// comparison is by identity, as on the CLR. The x86 CLR runs the same DLL as the oracle; Node and Edge must match it.
+// comparison is by identity, as on the CLR (the fix is Stage 645, #606; this stage adds ceq, negation and null cases). The x86 CLR runs the same DLL as the oracle; Node and Edge must match it.
 const stage = join(root, "demos", "stage-627-interface-identity-compare");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");

@@ -11,11 +11,11 @@ two references can be the same object.
 
 `SignatureTypes.ReferenceComparison` accepted two references only when one was assignable to the other. The pair
 failed that test and the branch was reported as malformed (-1), which ends a trapping build. ECMA-335 III.1.5
-(Table III.4) allows `beq`, `bne.un` and `ceq` on any two object references, and they compare identity.
+(Table III.4) allows `beq`, `bne.un` and `ceq` on any two object references, and they compare identity. Lane G's
+Stage 645 (#606) made that change, and the emitted `ref.eq` is the CLR's identity test.
 
-The comparison now also accepts a registered class or interface layout against a registered interface layout. An
-interface value is an `eqref` (decision 0091) and a class layout is a GC struct, so the emitted `ref.eq` is the CLR's
-identity test. Null compares equal to null. Other unrelated reference pairs still fail as before.
+Stage 645 covers the `bne.un.s` branch. This stage adds `ceq` and its negation as values, null compared with null,
+and a null `Control` against a live interface reference.
 
 The fixture is an ordinary net10.0 library. The x86 CLR runs it as the oracle, and Node and Edge must return its
 value for each kernel:

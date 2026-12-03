@@ -134,21 +134,7 @@ namespace PortableCompiler
             (left == NullValue && (right == NullValue || IsReference(right))) ||
             (right == NullValue && IsReference(left)) ||
             (IsObjectReference(left) && IsObjectReference(right) &&
-                (Assignable(left, right, objects) || Assignable(right, left, objects) ||
-                    InterfaceIdentity(left, right, objects)));
-
-        // ECMA-335 III.1.5 (Table III.4): beq, bne.un and ceq compare any two object references by identity. An
-        // interface and a class need not be related statically, because a subclass may still implement the
-        // interface. WinForms' Form.AfterControlRemoved compares a Control with its IButtonControl AcceptButton, which
-        // only Button implements. An interface value is an eqref (decision 0091) and a class layout is a GC struct, so
-        // ref.eq compares them exactly as the CLR does. Only registered reference layouts qualify.
-        private static bool InterfaceIdentity(int left, int right, int[] objects) =>
-            RegisteredReference(left, objects) && RegisteredReference(right, objects) &&
-            (ObjectLayouts.IsInterface(objects, left) || ObjectLayouts.IsInterface(objects, right));
-
-        private static bool RegisteredReference(int type, int[] objects) =>
-            type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] &&
-            !ObjectLayouts.IsValueType(objects, type);
+                (Assignable(left, right, objects) || Assignable(right, left, objects)));
 
         internal static bool Assignable(int source, int target, int[] objects)
         {
