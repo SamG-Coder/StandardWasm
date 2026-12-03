@@ -1,1 +1,1 @@
-{"runner":"demos/stage-564-span-copy-to-field/verify.mjs"}
+{"runner": "demos/stage-564-span-copy-to-field/verify.mjs", "index": {"expected": "`ReadOnlySpan<char>.CopyTo(this.chars)` (the `StringBuilder(string, ...)` constructor shape) copies into a field array and raises `ArgumentException` when it is too short, matching the x86 CLR in Edge"}}

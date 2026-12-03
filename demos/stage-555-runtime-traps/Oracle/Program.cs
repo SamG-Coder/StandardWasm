@@ -23,6 +23,7 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         new { name = nameof(Probe.SupportedBeside), row = Row(nameof(Probe.SupportedBeside)), inputs = new[] { 0 }, expected = Probe.SupportedBeside(0) },
     },
     clrUnsupported = Probe.CallsUnsupported(4),
+    sameLocation = new { row = Row(nameof(Probe.SameLocation)), clr = Probe.SameLocation() },
     trap = new
     {
         assemblyName = typeof(Probe).Assembly.GetName().Name,
