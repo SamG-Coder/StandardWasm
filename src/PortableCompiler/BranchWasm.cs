@@ -4,7 +4,7 @@ using static PortableCompiler.SignatureTypes;
 
 namespace PortableCompiler
 {
-    internal static class BranchWasm
+    internal static partial class BranchWasm
     {
         private const int LastScalarBank = PeLibrary.ConsoleStorage.Writer;
         private const int LocationSpill = 1, SpanSpill = 2, VectorSpill = 4, VectorPairSpill = 8, WideSpill = 16, WideArraySpill = 32, Vector128WordSpill = 64;
@@ -2908,116 +2908,6 @@ namespace PortableCompiler
             return used;
         }
 
-        // Bodies with at most this many states keep the flat dispatch chain.
-        internal const int MinimumGroupedStates = 32;
-        // Bytes BeginGroup and its closing `end` add per group, at most.
-        internal const int GroupBytes = 16;
-
-        // About the square root of the state count balances the groups skipped on the way
-        // to a state against the states tested inside its group.
-        internal static int GroupSize(int states)
-        {
-            int size = 8;
-            while (size * size < states) size++;
-            return size;
-        }
-
-        // block; br_if 0 (pc >= the first pc of the next group). A pc past every state
-        // skips all groups and reaches the loop's trailing unreachable, as before.
-        private static int BeginGroup(byte[] code, int used, int[] depths, int pc, int groupSize, int pcLocal)
-        {
-            int end = pc, counted = 0;
-            while (end < depths.Length && counted < groupSize)
-            {
-                if (depths[end] != 0) counted++;
-                end++;
-            }
-            while (end < depths.Length && depths[end] == 0) end++;
-            code[used++] = 0x02;
-            code[used++] = 0x40;
-            used = Local(code, used, 0x20, pcLocal);
-            used = Const(code, used, end);
-            code[used++] = 0x4e; // i32.ge_s
-            code[used++] = 0x0d;
-            code[used++] = 0;
-            return used;
-        }
-
-        // Decision 0106: the states that keep their `pc == state` test. Every other state is entered
-        // only by falling through from the state before it, which then leaves its `if` open, so the
-        // state runs with no dispatch test (pc is still written before every state ends, so exception
-        // dispatch and the helpers that use pc as scratch observe the same values as before).
-        //   - the first state, the first state of each dispatch group, and any state the dispatch
-        //     loop can re-enter: branch, leave and switch targets, a conditional's fall-through, and
-        //     every exception clause boundary, resume point and handler;
-        //   - any state after one that does not fall through (a branch to another state, a
-        //     conditional, switch, return, throw, rethrow, endfinally or a leave through finally);
-        //   - every state of a method with exception filters, which keep their dispatch unchanged.
-        private static bool[] Leaders(int[] records, int[] depths, int[] clauses, bool filtered, int groupSize, bool continuations)
-        {
-            var leaders = new bool[depths.Length];
-            int ordinal = 0, previous = -1;
-            for (int pc = 0; pc < depths.Length; pc++)
-            {
-                if (depths[pc] == 0) continue;
-                if (filtered || previous < 0 || groupSize != 0 && ordinal % groupSize == 0 || !FallsThrough(records, depths, previous, continuations))
-                    leaders[pc] = true;
-                ordinal++;
-                previous = pc;
-                int slot = pc * BranchIl.Width, kind = records[slot];
-                if (kind == Branch || kind == Conditional || kind == Leave) Mark(leaders, records[slot + 1]);
-                if (kind == Conditional) Mark(leaders, records[slot + 2]);
-                if (kind == Switch)
-                {
-                    for (int i = 0; i < records[slot + 3]; i++) Mark(leaders, BranchIl.SwitchTarget(records, records[slot + 1], i));
-                    Mark(leaders, records[slot + 2]);
-                }
-            }
-            for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
-            {
-                Mark(leaders, clauses[clause]);
-                Mark(leaders, clauses[clause + 1]);
-                Mark(leaders, clauses[clause + 1] + clauses[clause + 2]);
-                Mark(leaders, clauses[clause + 3]);
-                Mark(leaders, clauses[clause + 3] + clauses[clause + 4]);
-            }
-            return leaders;
-        }
-
-        // `ldobj T` whose value goes straight to `stobj T` (the next state, not a dispatch target) at a
-        // native address below it on the stack.
-        private static bool CopiesToNative(int[] records, int[] depths, bool[] leaders, int slot)
-        {
-            int next = records[slot + 2];
-            if ((uint)next >= (uint)depths.Length || depths[next] == 0 || leaders[next]) return false;
-            int store = next * BranchIl.Width;
-            return records[store] == StoreObject && records[store + 1] == records[slot + 1] && records[store + 3] == records[slot + 3];
-        }
-
-        private static void Mark(bool[] leaders, int pc)
-        {
-            if ((uint)pc < (uint)leaders.Length) leaders[pc] = true;
-        }
-
-        // Mirrors the state epilogue: true when the state at `pc` ends by writing the next emitted
-        // state to pc without branching back to the dispatch loop.
-        private static bool FallsThrough(int[] records, int[] depths, int pc, bool continuations)
-        {
-            int slot = pc * BranchIl.Width, kind = records[slot];
-            if (kind == Return || kind == ThrowNull || kind == ThrowFrameworkArgument || kind == Rethrow ||
-                kind == Conditional || kind == Switch || kind == EndFinally || kind == Leave && continuations) return false;
-            int successor = kind == Branch || kind == Leave ? records[slot + 1] : records[slot + 2];
-            return successor == NextEmitted(depths, pc);
-        }
-
-        // The next pc the dispatch loop emits a state for, or depths.Length past the last.
-        private static int NextEmitted(int[] depths, int pc)
-        {
-            int candidate = pc + 1;
-            while (candidate < depths.Length && depths[candidate] == 0) candidate++;
-            return candidate;
-        }
-
         private static int InvokeCharacterSpanCallback(byte[] code, int used, int callback, int span, int state)
         {
             used = GuardNull(code, used, callback);
@@ -3032,26 +2922,6 @@ namespace PortableCompiler
             used = CastThunk(code, used, WasmBinary.CharacterSpanThunkType);
             code[used++] = 0x14; // call_ref
             return WasmBinary.Unsigned(code, used, WasmBinary.CharacterSpanThunkType);
-        }
-
-        internal static int GuardNull(byte[] code, int used, int reference, int tag = ExceptionTagsWasm.NullTag)
-        {
-            used = Local(code, used, 0x20, reference);
-            code[used++] = 0xd1; // ref.is_null
-            return ExceptionTagsWasm.ThrowIf(code, used, tag);
-        }
-
-        internal static int GuardArrayIndex(byte[] code, int used, int reference, int index, bool wrapped)
-        {
-            // A managed null check precedes this helper, even for negative indices.
-            used = Local(code, used, 0x20, index);
-            used = Local(code, used, 0x20, reference);
-            if (wrapped) used = StringWasm.Unwrap(code, used);
-            code[used++] = 0xfb;
-            code[used++] = 0x0f; // array.len
-            // An unsigned comparison rejects negative indices and indices at or above length.
-            code[used++] = 0x4f;
-            return ExceptionTagsWasm.ThrowIf(code, used, ExceptionTagsWasm.IndexTag);
         }
 
         private static int SwitchDispatch(byte[] code, int used, int[] records, int table, int count,
@@ -3092,141 +2962,15 @@ namespace PortableCompiler
             return used;
         }
 
-        internal static byte NumericOpcode(int instruction, int type) =>
-            (byte)(type == I64 ? instruction + (IsComparison(instruction) ? 0x0b : 0x12) : instruction);
-
-        internal static int IsMinAndMinusOne(byte[] code, int used, int type, int left, int right)
-        {
-            used = Local(code, used, 0x20, left);
-            used = type == I64 ? WideConst(code, used, 0, int.MinValue) : Const(code, used, int.MinValue);
-            code[used++] = NumericOpcode(0x46, type);
-            used = Local(code, used, 0x20, right);
-            used = type == I64 ? WideConst(code, used, -1, -1) : Const(code, used, -1);
-            code[used++] = NumericOpcode(0x46, type);
-            code[used++] = 0x71; // i32.and
-            return used;
-        }
-
-        internal static int Spill(int first, int maximum, int spillFlags, int type, int depth) =>
-            type == NullValue ? first - 1 : first + SpillBank(type, spillFlags) * maximum + depth;
-
-        private static int ExtraSpillBanks(int flags) =>
-            (flags & 1) + (flags >> 1 & 1) + (flags >> 2 & 1) + (flags >> 3 & 1) + (flags >> 4 & 1) + (flags >> 5 & 1) + (flags >> 6 & 1);
-
-        // The stack type of the extra bank at `index`: banks follow in the order location, span,
-        // vector, vector pair, wide value, wide tuple array and Vector128<UInt16> (Stage 323), each present only when some verified state needs it.
-        private static int ExtraBankType(int index, int flags)
-        {
-            int[] order = { ObjectLocation, ObjectSpan, SimdVectors.Tag(1, 0x08), SimdVectors.Pair(SimdVectors.Tag(4, 0x0a)),
-                WideTuples.Value, WideTuples.TupleArray, Vector128Word };
-            for (int bit = 0; bit < 7; bit++)
-            {
-                if ((flags >> bit & 1) == 0) continue;
-                if (index-- == 0) return order[bit];
-            }
-            return ObjectSpan;
-        }
-
-        // The index of the extra bank `bit` among the present ones.
-        private static int ExtraBank(int bit, int flags)
-        {
-            int index = 0;
-            for (int i = 0; i < bit; i++) index += flags >> i & 1;
-            return index;
-        }
         // stind.* matching a field's ldind.* opcode.
         private static int StoreFor(int load) =>
             load <= 0x47 ? 0x52 : load <= 0x49 ? 0x53 : load <= 0x4b ? 0x54 : load == 0x4c ? 0x55 :
             load == 0x4e ? 0x56 : load == 0x4f ? 0x57 : 0xdf;
 
 
-        // The gap between primitive tags and layout IDs has no Wasm locals.
-        private static int SpillBank(int type, int flags) =>
-            // NativeZero already spills as Native. Use its otherwise vacant bank
-            // for native arrays without increasing the engine's local pressure.
-            type == ConstructorAddress || FlatInlineArrays.IsLocation(type) ? I32 - 1 :
-            PeLibrary.RuntimeTypeMetadata.IsStorage(type) || IsValueLocation(type) ? ObjectReference - 1 :
-            // A base Delegate slot currently accepts EventHandler lists only.
-            // Both types have the same physical storage but distinct CLI stack identities.
-            // Stage 221: general delegate keys share the invocation-list bank (decision 0092).
-            type == DelegateReference || PeLibrary.DelegateShapes.IsKey(type) ? EventHandlerReference - 1 :
-            type == CharacterSpanCallback ? Delegate - 1 :
-            // ReinterpretManagedLocation is verifier-only. Both nominal
-            // views keep the same reference in the shared location bank.
-            IsManagedLocation(type) ? LastScalarBank :
-            IsSpan(type) ? LastScalarBank + ExtraBank(1, flags) :
-            SimdVectors.IsVector(type) ? LastScalarBank + ExtraBank(2, flags) :
-            SimdVectors.IsPair(type) ? LastScalarBank + ExtraBank(3, flags) :
-            WideTuples.IsWide(type) ? LastScalarBank + ExtraBank(4, flags) :
-            type == WideTuples.TupleArray ? LastScalarBank + ExtraBank(5, flags) :
-            type == Vector128Word ? LastScalarBank + ExtraBank(6, flags) :
-            type >= FirstClass ? LastScalarBank + ExtraSpillBanks(flags) + type - FirstClass :
-                (type == NativeZero ? Native : type == NativeVector ? NativeZero : type) - 1;
-
-        internal static int LoadOperand(byte[] code, int used, int local, int source, int target)
-        {
-            if (IsValueLocation(source))
-            {
-                // Cell operands spill as eqref. Restore their physical type at a typed call.
-                used = Local(code, used, 0x20, local);
-                code[used++] = 0xfb;
-                code[used++] = 0x17; // ref.cast null
-                return WasmBinary.Signed(code, used, WasmBinary.ValueLocationHeap);
-            }
-            if (source != NativeZero || target != NullPointer) return Local(code, used, 0x20, local);
-            code[used++] = 0xd0; // ref.null none
-            code[used++] = StackSpillWasm.NullRef;
-            return used;
-        }
-
         // A by-value native import operand that is a GC struct wrapper (decision 0107), as
         // opposed to a scalar, an enum lowered to its integer, or a pointer.
         private static bool IsNativeWordValue(int[] objects, int type) =>
             type >= FirstClass && IsValueType(objects, type);
-
-        internal static int NormalizeSlot(byte[] code, int used, int type)
-        {
-            if (type == Signed8 || type == Signed16)
-                code[used++] = type == Signed8 ? (byte)0xc0 : (byte)0xc1; // i32.extend8_s / extend16_s
-            else if (IsNarrow(type))
-            {
-                used = Const(code, used, type == Unsigned8 ? 255 : 65535);
-                code[used++] = 0x71; // i32.and
-            }
-            return used;
-        }
-
-        private static int CastThunk(byte[] code, int used, byte type)
-        {
-            code[used++] = 0xfb;
-            code[used++] = 22; // ref.cast from the shared table's funcref
-            code[used++] = type;
-            return used;
-        }
-
-        internal static int Gc(byte[] code, int used, int instruction, int type)
-        {
-            code[used++] = 0xfb;
-            code[used++] = (byte)instruction;
-            return WasmBinary.Unsigned(code, used, WasmBinary.HeapType(type));
-        }
-
-        internal static int Const(byte[] code, int used, int value)
-        {
-            code[used++] = 0x41;
-            return WasmBinary.Signed(code, used, value);
-        }
-
-        internal static int WideConst(byte[] code, int used, int low, int high)
-        {
-            code[used++] = 0x42;
-            return WasmBinary.Signed64(code, used, low, high);
-        }
-
-        internal static int Local(byte[] code, int used, byte instruction, int local)
-        {
-            code[used++] = instruction;
-            return WasmBinary.Unsigned(code, used, local);
-        }
     }
 }
