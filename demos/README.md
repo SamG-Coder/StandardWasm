@@ -470,6 +470,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [510 · Span ordinal compare](stage-510-span-ordinal-compare/README.md) | `npm run demo -- stage-510-span-ordinal-compare` | `MemoryExtensions.SequenceCompareTo<char>` returns the first differing units' difference or the length difference over managed and native views, matching the x86 CLR in Edge |
 | [502 · Stackalloc initializers](stage-502-stackalloc-initializers/README.md) | `npm run demo -- stage-502-stackalloc-initializers` | Fill `stackalloc` element initializers (RVA bytes, repeated values, wider elements) in linear memory, matching the x86 CLR in Edge |
 | [501 · Type codes](stage-501-type-codes/README.md) | `npm run demo -- stage-501-type-codes` | Answer `Type.GetTypeCode(Type)` from runtime type descriptors, including enums and null, matching the x86 CLR in Edge |
+| [592 · Generic byte ldobj and stobj](stage-592-generic-byte-objects/README.md) | `npm run demo -- stage-592-generic-byte-objects` | `ldobj`/`stobj !!T` through a `T*` with `T = byte` (CoreLib's UTF-8 `UInt32ToDecChars<byte>` shape) lowers to `ldind.u1`/`stind.i1`, matching the x86 CLR in Edge |
 
 ## Adding a stage
 

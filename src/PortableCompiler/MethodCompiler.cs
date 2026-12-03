@@ -3469,6 +3469,17 @@ namespace PortableCompiler
                             records[slot + 1] = load ? locationType == Int16Location ? 0x48 : 0x49 : 0x53;
                             continue;
                         }
+                        if (locationType == StaticByteLocation && kind != BranchIl.InitializeValue)
+                        {
+                            // Swarm G7 (#329): a closed byte ldobj/stobj (CoreLib's UTF-8 `*--p = TChar.CastFrom(..)`
+                            // with TChar = byte) is ldind.u1/stind.i1, as the packed 16-bit case above. The verifier
+                            // admits stind.i1 only through native and writable byte addresses, never a static
+                            // RVA byte location.
+                            bool load = kind == BranchIl.LoadObject;
+                            records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
+                            records[slot + 1] = load ? 0x47 : 0x52;
+                            continue;
+                        }
                         // Closed Int32 and UInt32 operations share the same
                         // managed cell, including the numeric zero of initobj.
                         bool int32Access = locationType == Int32Location;
