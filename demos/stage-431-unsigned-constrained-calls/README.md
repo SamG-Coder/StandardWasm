@@ -22,7 +22,5 @@ and Edge must return its value for every kernel:
 `RejectWideCompare` (`Int64`) must be diagnosed (-2): only the four-byte scalars share the cell.
 
 The same change set also lets CoreLib copy characters into a freshly allocated string with
-`Buffer.Memmove<char>`, as `String.Insert` and similar builders do (`FreshStringMoves`). That part has
-no runtime stage yet. Every CoreLib builder that uses it still reaches another lane's stop first
-(`TypeHandle.TypeHandleOf<T>` in the argument-exception path, ICU comparison), so its evidence is the
-WinForms entry moving past `String.Insert`.
+`Buffer.Memmove<char>`, as `String.Insert` and similar builders do (`FreshStringMoves`). Stage 641
+runs `String.Insert` against the CLR.

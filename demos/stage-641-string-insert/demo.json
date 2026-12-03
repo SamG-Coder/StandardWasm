@@ -1,0 +1,1 @@
+{"runner": "demos/stage-641-string-insert/verify.mjs", "index": {"expected": "`String.Insert` and `String.Remove` copy into a fresh string again (`FreshStringMoves` accepts the lowered `Unsafe.Add<char>`); strict builds stop past `String.Insert`, and a trapping build of all nine cases matches the x86 CLR in Edge without reaching a trap"}}
