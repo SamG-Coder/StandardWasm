@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A .NET Standard 2.0 library: init-only setters need C# 9 and a library-declared IsExternalInit. -->
+  <PropertyGroup><TargetFramework>netstandard2.0</TargetFramework><LangVersion>9.0</LangVersion><Optimize>true</Optimize></PropertyGroup>
+</Project>

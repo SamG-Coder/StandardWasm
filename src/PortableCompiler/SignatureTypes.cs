@@ -257,9 +257,15 @@ namespace PortableCompiler
                 if (!locals && i == 0 && element == 0x1f)
                 {
                     next[0] = cursor - 1;
-                    if (!ReadOnlyReferenceReturns.ReadModifier(bundle, image, methods, heap, assembly, next, end)) return -2;
+                    if (ReadOnlyReferenceReturns.ReadModifier(bundle, image, methods, heap, assembly, next, end))
+                        element = 0x10;
+                    else
+                    {
+                        next[0] = cursor - 1;
+                        if (!ReadOnlyReferenceReturns.ReadInitOnly(bundle, image, methods, heap, assembly, next, end)) return -2;
+                        element = 0x01;
+                    }
                     cursor = next[0] + 1;
-                    element = 0x10;
                 }
                 int filterLocal = locals && filters != null ? ExceptionFilters.LocalKind(filters, i) : 0;
                 if (filterLocal == 2 && element != 2) return -2;
