@@ -477,6 +477,7 @@ Run npm ci once from the repository root. Run npm run demo to list available sta
 | [502 · Stackalloc initializers](stage-502-stackalloc-initializers/README.md) | `npm run demo -- stage-502-stackalloc-initializers` | Fill `stackalloc` element initializers (RVA bytes, repeated values, wider elements) in linear memory, matching the x86 CLR in Edge |
 | [501 · Type codes](stage-501-type-codes/README.md) | `npm run demo -- stage-501-type-codes` | Answer `Type.GetTypeCode(Type)` from runtime type descriptors, including enums and null, matching the x86 CLR in Edge |
 | [565 · Value receiver addresses in constructor arguments](stage-565-value-receiver-addresses/README.md) | `npm run demo -- stage-565-value-receiver-addresses` | Construct a value on a local's address while its arguments take another local's or a class field's address (`new Point(1, h - size.Height)`, `new State(Interlocked.Add(ref _state, n))`), matching the x86 CLR in Edge |
+| [580 · Init-only setters](stage-580-init-only-setters/README.md) | `npm run demo -- stage-580-init-only-setters` | Calls to C# 9 init-only setters, whose return is `void modreq(IsExternalInit)`, compile as ordinary void calls in a .NET Standard 2.0 library with its own `IsExternalInit`, matching the x86 CLR in Edge |
 
 ## Adding a stage
 
