@@ -985,6 +985,7 @@ namespace PortableCompiler
                     CoreStringConcat.Lower(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
                     // Buffer.Memmove<char> into a fresh FastAllocateString result (String.Insert and friends).
                     FreshStringMoves.Lower(image, layout, heaps, records, catchRegion);
+                    StringByteViews.Lower(image, layout, heaps, records, catchRegion);
                     CoreStringPointerConstructor.LowerCopy(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
                     if (falseBooleans.IsClone(bases[owner] + source, current))
                     {
@@ -1021,6 +1022,9 @@ namespace PortableCompiler
                     if (status < 0)
                         return status;
                     status = ArrayInitializers.LowerRankTwo(image, heaps, layout, records, catchRegion, literals, literalSize, location);
+                    if (status < 0) return status;
+                    // #273: before the static span passes, which would take a stackalloc initializer's field.
+                    status = StackallocInitializers.Lower(image, layout, heaps, records, catchRegion, literals, literalSize, location);
                     if (status < 0) return status;
                     status = StaticByteSpans.Lower(bundle, image, layout, heaps, owner, context, methodArguments,
                         records, objects, catchRegion, literals, literalSize, location);
@@ -1092,6 +1096,17 @@ namespace PortableCompiler
                             reflection.MonoAssemblyNameBodies != null &&
                             reflection.MonoAssemblyNameBodies[bases[owner] + source] == current + 1, nativeUtf8, byteTransfer, dispatch,
                             handlerSlots);
+                        // Decision 0158: a borrowed native-frame value is written back by a direct call only.
+                        for (int borrow = 0; functions >= 0 && borrow + BranchIl.Width < records.Length; borrow += BranchIl.Width)
+                        {
+                            if (records[borrow] != BranchIl.BorrowNativeValue) continue;
+                            int consumer = (records[borrow + BranchIl.Width + 1] - 1) * BranchIl.Width;
+                            if (consumer < 0 || consumer >= records.Length || records[consumer] != BranchIl.Call)
+                            {
+                                if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = borrow / BranchIl.Width; }
+                                return -2;
+                            }
+                        }
                         if (functions == Reemit)
                         {
                             // Allocation can precede the first reachable suppression call.
@@ -1511,7 +1526,8 @@ namespace PortableCompiler
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
-                        if (kind == BranchIl.CopyBlockUnaligned && depths[pc] != 0) linearMemory = true;
+                        if ((kind == BranchIl.CopyBlockUnaligned || kind == BranchIl.InitializeBlock ||
+                            kind == BranchIl.StaticDataCopy) && depths[pc] != 0) linearMemory = true;
                         if ((kind == BranchIl.LoadIndirect || kind == BranchIl.StoreIndirect) && depths[pc] != 0)
                         {
                             int address = pc * maximum + depths[pc] - (kind == BranchIl.LoadIndirect ? 2 : 3);
@@ -1975,7 +1991,7 @@ namespace PortableCompiler
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans) frameShape[5] |= 1;
-                        if (kind == BranchIl.CallPinnedCharacterNative) frameShape[5] |= 2;
+                        if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
@@ -3198,6 +3214,12 @@ namespace PortableCompiler
                             continue;
                         }
                         int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
+                        if (intrinsic == StaticByteIntrinsics.ReadUInt32)
+                        {
+                            records[slot] = BranchIl.ReadStaticUInt16;
+                            records[slot + 3] = 4; // byte width
+                            continue;
+                        }
                         if (intrinsic == StaticByteIntrinsics.AddCharacterElements)
                         {
                             records[slot] = BranchIl.OffsetCharacterLocation;
@@ -3510,6 +3532,15 @@ namespace PortableCompiler
                         // #326: ldflda F; call {Int32,UInt32,Int64,UInt64}::ToString() only reads F.
                         if (PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records, next * BranchIl.Width,
                             clauses, fieldStorage))
+                        {
+                            records[slot] = BranchIl.GetField;
+                            continue;
+                        }
+                        // An explicit-layout value's methods take their receiver by value (decision 0049:
+                        // they never write it). `ldflda F; <args>; call S::M` then passes F's current value,
+                        // as `ldloca s; call S::M` already does (EventMetadata.Descriptor.Opcode).
+                        if (ObjectLayouts.IsExplicitValue(objects, fieldStorage) &&
+                            NativeFrameWasm.ReceiverCall(image, layout, heaps, bases[owner + 1] - bases[owner], records, slot, clauses))
                         {
                             records[slot] = BranchIl.GetField;
                             continue;
@@ -4036,7 +4067,7 @@ namespace PortableCompiler
                             span == BranchIl.NativeInt32Span) && opcode == 0x73)
                         {
                             // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (CoreLib's Kernel32.GetMessage).
-                            bool readOnlyView = SpanMetadata.IsReadOnlyCharacterInstantiation(bundle, image, layout, heaps,
+                            bool readOnlyView = SpanMetadata.IsReadOnlyViewInstantiation(bundle, image, layout, heaps,
                                 owner, member, context, methodArguments, objects);
                             records[slot] = span;
                             records[slot + 1] = readOnlyView ? 1 : 0;

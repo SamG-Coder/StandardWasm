@@ -110,15 +110,18 @@ namespace PortableCompiler
             return arity;
         }
 
-        // True when a span member's closed parent is ReadOnlySpan<char> (a read-only native view constructor).
-        internal static bool IsReadOnlyCharacterInstantiation(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
+        // True when a span member's closed parent is ReadOnlySpan<char> or (#273) ReadOnlySpan<byte>: a read-only
+        // native view constructor.
+        internal static bool IsReadOnlyViewInstantiation(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int member, int context, int[] methodArguments, int[] objects)
         {
             var reference = new int[AssemblyReferences.SymbolWidth];
             if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0) return false;
             int parent = reference[AssemblyReferences.GenericParent];
-            return parent != 0 && ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps,
-                owner, parent, objects, context, methodArguments) == CharacterSpan;
+            if (parent == 0) return false;
+            int type = ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps,
+                owner, parent, objects, context, methodArguments);
+            return type == CharacterSpan || type == ReadOnlyByteSpan;
         }
 
         internal static int ClassifySpanCall(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
@@ -155,6 +158,8 @@ namespace PortableCompiler
                     return ranged ? BranchIl.WritableByteArraySpan : BranchIl.NativeByteSpan;
                 if (type == WritableInt32Span && native) return BranchIl.NativeInt32Span;
                 if (type == ReadOnlyByteSpan && ranged) return BranchIl.ReadOnlyByteArraySpan;
+                // #273: ReadOnlySpan<byte>(void*, int), a read-only native byte view (operand 1).
+                if (type == ReadOnlyByteSpan && native) return BranchIl.NativeByteSpan;
                 // instance void .ctor(void*, int), including ReadOnlySpan<char>'s native view (NativeSpanPins).
                 if ((type == WritableCharacterSpan || type == CharacterSpan) && native) return BranchIl.NativeCharacterSpan;
                 // instance void .ctor(!0[]); any other ReadOnlySpan<char> constructor gives 0 below.
@@ -223,6 +228,8 @@ namespace PortableCompiler
                 blob = reference[5];
             }
             int mode = MatchesAscii(image, heaps, (uint)name, "SequenceEqual") ? CharacterSpanCompareWasm.SequenceEqual :
+                // #273: SequenceCompareTo<char>, as CompareInfo.Compare's ordinal path and MemoryExtensions.Equals reach it.
+                MatchesAscii(image, heaps, (uint)name, "SequenceCompareTo") ? CharacterSpanCompareWasm.SequenceCompareTo :
                 MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanCompareWasm.StartsWith :
                 MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanCompareWasm.EndsWith : -1;
             if (mode < 0 || blob < 1 || blob >= heaps[1]) return 0;
@@ -230,8 +237,9 @@ namespace PortableCompiler
             int limit = heaps[0] + heaps[1];
             int size = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
             int at = cursor[0];
-            // static bool M<T>(ReadOnlySpan<T>, ReadOnlySpan<T>)
-            if (size < 12 || size > limit - at || U32(image, (uint)at) != 0x02020110u) return 0;
+            // static bool M<T>(ReadOnlySpan<T>, ReadOnlySpan<T>), or static int SequenceCompareTo<T>(...)
+            uint header = mode == CharacterSpanCompareWasm.SequenceCompareTo ? 0x08020110u : 0x02020110u;
+            if (size < 12 || size > limit - at || U32(image, (uint)at) != header) return 0;
             cursor[0] = at + 4;
             int end = at + size;
             for (int parameter = 0; parameter < 2; parameter++)

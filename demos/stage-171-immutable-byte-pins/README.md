@@ -9,8 +9,8 @@ address to a proven in-bounds byte read. The compiler copies the original
 field, including the terminator outside a UTF-8 literal's logical span,
 into the function's shadow stack. The shadow stack unwinds with the frame.
 The fixture covers both a direct dereference and reads at constant offsets.
-A pointer passed to a separately compiled helper retains its original
-located diagnostic because its lifetime is unproven.
+A pointer passed to a separately compiled helper reads the same pinned copy
+(SeparateConsumer, compiled since #328).
 
 The same pin supports the trusted Windows wrapper chain that passes a
 NUL-terminated PCSTR to `GetProcAddress`. The scope proof checks the

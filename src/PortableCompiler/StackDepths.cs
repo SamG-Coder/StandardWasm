@@ -367,10 +367,14 @@ namespace PortableCompiler
                     return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && stack[depth - 1] == I32
                         ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
-                return source == location && IsNativeInteger(stack[depth - 1]) ? depth - 1 : -2;
+                // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32.
+                return source == location && (IsNativeInteger(stack[depth - 1]) ||
+                    kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
             if (kind == ReadStaticUInt16)
                 return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, I32) : -2;
+            if (kind == StringByteView)
+                return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
             if (kind == LoadString || kind == LoadNativeMessage) return Push(stack, allocated, depth, String);
             if (kind == LoadTypeToken) return Push(stack, allocated, depth, PeLibrary.RuntimeTypeMetadata.Handle);
             if (kind == LoadMonoCurrentThread) return Push(stack, allocated, depth, operand);
@@ -447,7 +451,9 @@ namespace PortableCompiler
             }
             if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32
-                    ? extra == 0 ? Push(stack, allocated, depth - 2, kind == NativeByteSpan ? WritableByteSpan :
+                    ? extra == 0 ? Push(stack, allocated, depth - 2,
+                        // Operand 1 marks a read-only view: ReadOnlySpan<byte> or ReadOnlySpan<char>.
+                        kind == NativeByteSpan ? operand == 1 ? ReadOnlyByteSpan : WritableByteSpan :
                         kind == NativeInt32Span ? WritableInt32Span :
                         // NativeSpanPins: operand 1 marks a ReadOnlySpan<char>(void*, int) view.
                         operand == 1 ? CharacterSpan : WritableCharacterSpan) : depth - 2 : -2;
@@ -683,6 +689,13 @@ namespace PortableCompiler
             if (kind == CopyBlockUnaligned)
                 return depth >= 3 && IsNativeInteger(stack[depth - 3]) && stack[depth - 1] == I32 &&
                     (IsNativeInteger(stack[depth - 2]) || stack[depth - 2] == StaticByteLocation) ? depth - 3 : -2;
+            // initblk and a stackalloc initializer's data copy write linear memory only; a managed
+            // destination (a byref into an object) stays a located -2.
+            if (kind == InitializeBlock)
+                return depth >= 3 && IsNativeInteger(stack[depth - 3]) && stack[depth - 2] == I32 && stack[depth - 1] == I32
+                    ? depth - 3 : -2;
+            if (kind == StaticDataCopy)
+                return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32 ? depth - 2 : -2;
             if (kind == PinCharacterSpan)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == AllocateString)
@@ -1042,6 +1055,7 @@ namespace PortableCompiler
                 return depth > 0 && stack[depth - 1] >= FirstClass && !IsInterface(objects, stack[depth - 1]) &&
                     !IsValueType(objects, stack[depth - 1]) ? depth - 1 : -1;
             if (kind == StaticFieldAddress) return Push(stack, allocated, depth, Native);
+            if (kind == BorrowNativeValue) return Push(stack, allocated, depth, ValueLocation(extra));
             if (kind == StaticInt32)
                 return StaticInt32Wasm.Action(extra) == StaticInt32Wasm.Write ?
                     Match(stack, depth, StaticInt32Wasm.StackType(extra)) ? depth - 1 : -1 :

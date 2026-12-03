@@ -26,7 +26,7 @@ namespace PortableCompiler
         }
 
         // `static ref TTo As<TFrom, TTo>(ref TFrom)` declared by CoreLib's Unsafe.
-        private static bool IsCoreAsLocation(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
+        internal static bool IsCoreAsLocation(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
         {
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
             return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&

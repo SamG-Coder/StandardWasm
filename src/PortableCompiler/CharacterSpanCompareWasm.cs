@@ -14,12 +14,58 @@ namespace PortableCompiler
     // linear memory) or managed.
     internal static class CharacterSpanCompareWasm
     {
-        internal const int SequenceEqual = 0, StartsWith = 1, EndsWith = 2;
-        internal const int Capacity = 320;
+        // SequenceCompareTo returns an int like SpanHelpers.SequenceCompareTo(ref char, ...): the first differing
+        // units' difference (char.CompareTo is this - value), else the length difference.
+        internal const int SequenceEqual = 0, StartsWith = 1, EndsWith = 2, SequenceCompareTo = 3;
+        internal const int Capacity = 768; // the ordinal mode reads each view twice
+
+        private static int Ordinal(byte[] code, int used, int left, int right, int result, int length, int index, bool nativeViews)
+        {
+            // result = left.Length - right.Length; length = the shorter length.
+            used = SpanWasm.Length(code, used, left);
+            used = SpanWasm.Length(code, used, right);
+            code[used++] = 0x6b; // i32.sub
+            used = Local(code, used, 0x22, result);
+            used = Const(code, used, 0);
+            code[used++] = 0x48; // i32.lt_s
+            code[used++] = 0x04; code[used++] = 0x7f; // if (result i32)
+            used = SpanWasm.Length(code, used, left);
+            code[used++] = 0x05;
+            used = SpanWasm.Length(code, used, right);
+            code[used++] = 0x0b;
+            used = Local(code, used, 0x21, length);
+            used = Local(code, Const(code, used, 0), 0x21, index);
+            code[used++] = 0x02; code[used++] = 0x40; // done
+            code[used++] = 0x03; code[used++] = 0x40; // loop
+            used = Local(code, used, 0x20, index);
+            used = Local(code, used, 0x20, length);
+            code[used++] = 0x46; // i32.eq: equal prefix, keep the length difference
+            code[used++] = 0x0d; code[used++] = 1;
+            used = CharacterSpanSearchWasm.Read(code, used, left, index, nativeViews);
+            used = CharacterSpanSearchWasm.Read(code, used, right, index, nativeViews);
+            code[used++] = 0x47; // i32.ne
+            code[used++] = 0x04; code[used++] = 0x40;
+            // The first differing units: their difference (reads have no side effects, so read again).
+            used = CharacterSpanSearchWasm.Read(code, used, left, index, nativeViews);
+            used = CharacterSpanSearchWasm.Read(code, used, right, index, nativeViews);
+            code[used++] = 0x6b; // i32.sub
+            used = Local(code, used, 0x21, result);
+            code[used++] = 0x0c; code[used++] = 2; // out of done
+            code[used++] = 0x0b;
+            used = Local(code, used, 0x20, index);
+            used = Const(code, used, 1);
+            code[used++] = 0x6a;
+            used = Local(code, used, 0x21, index);
+            code[used++] = 0x0c; code[used++] = 0;
+            code[used++] = 0x0b; // loop
+            code[used++] = 0x0b; // done
+            return used;
+        }
 
         internal static int Compare(byte[] code, int used, int left, int right, int result, int length, int index,
             bool nativeViews, int mode)
         {
+            if (mode == SequenceCompareTo) return Ordinal(code, used, left, right, result, length, index, nativeViews);
             used = Local(code, Const(code, used, 0), 0x21, result);
             used = Local(code, SpanWasm.Length(code, used, right), 0x22, length);
             used = SpanWasm.Length(code, used, left);

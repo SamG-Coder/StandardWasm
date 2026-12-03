@@ -40,6 +40,10 @@ namespace PortableCompiler
             // Stage 149 (decision 0077): a pinning frame also saves the live-pin count.
             int pins = frameShape[24] - 1;
             bool tracksRoots = frameRoots != null;
+            // Decision 0158: a call consuming a borrowed native-frame value writes it back.
+            bool borrows = false;
+            for (int at = 0; at < records.Length; at += Width)
+                if (records[at] == BorrowNativeValue) borrows = true;
             // Decision 0106: a frame may skip root publishing while the module still tracks
             // finalizers; the managed cell layout follows the module, not the frame.
             bool rootLayout = finalizers != null;
@@ -653,6 +657,18 @@ namespace PortableCompiler
                             : ManagedLocationWasm.OffsetCharacter(code, used, target, offset);
                     used = Local(code, used, 0x21, target);
                 }
+                else if (kind == StringByteView)
+                {
+                    int view = Spill(spills, maximum, spillFlags, String, top);
+                    used = StringWasm.ByteView(code, used, view, scopedPinLocals, scopedPinLocals + 2, scopedPinLocals + 4,
+                        Spill(spills, maximum, spillFlags, Bytes, top));
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
+                }
+                else if (kind == ReadStaticUInt16 && records[slot + 3] == 4)
+                {
+                    used = ManagedLocationWasm.ReadStaticUInt32(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
+                }
                 else if (kind == ReadStaticUInt16)
                 {
                     used = ManagedLocationWasm.ReadStaticUInt16(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
@@ -1228,7 +1244,7 @@ namespace PortableCompiler
                     // Decision 0106: pins copied back or released at ret also keep the frame (a tail call
                     // would skip that cleanup).
                     if (kind == Call && tracked == 0 && catchRegion.Length == 0 && guard < 0 && stackPointer < 0 && first == 0 && returned == result &&
-                        arrayPins == null && scopedValuePin < 0 && pins < 0 &&
+                        arrayPins == null && scopedValuePin < 0 && pins < 0 && !borrows &&
                         next < depths.Length && records[next * Width] == Return)
                     {
                         code[used++] = 0x12; // return_call
@@ -1238,6 +1254,23 @@ namespace PortableCompiler
                     }
                     code[used++] = 0x10;
                     used = WasmBinary.Unsigned(code, used, hostImports + operand);
+                    // Decision 0158: publish each borrowed cell back to its native frame slot before the
+                    // result (still on the Wasm stack) is stored and before any managed IL resumes.
+                    if (borrows && kind == Call)
+                        for (int at = 0; at < records.Length; at += Width)
+                        {
+                            if (records[at] != BorrowNativeValue || at + Width >= records.Length ||
+                                records[at + Width + 1] - 1 != pc) continue;
+                            int local = records[at + 1], value = records[at + 3], position = depths[at / Width] - 1;
+                            int cell = Spill(spills, maximum, spillFlags, ValueLocation(value), position);
+                            int copy = Spill(spills, maximum, spillFlags, value, position);
+                            used = ManagedValueLocationWasm.ReadLocation(code, used, cell, value);
+                            used = Local(code, used, 0x21, copy);
+                            used = ValueFieldsWasm.Materialize(code, used, value, copy);
+                            used = Local(code, used, 0x21, copy);
+                            used = NativeAggregates.Store(code, used, nativePlans, objects, -frameCells[local], cellLocals[local], 0,
+                                copy, spills, maximum, spillFlags, position);
+                        }
                     if (kind == NewObject && !valueObject)
                     {
                         returned = signatures[shape + 1];
@@ -1844,6 +1877,21 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, sourceType, top - 1),
                         sourceType == StaticByteLocation, Spill(spills, maximum, spillFlags, I32, top));
                 }
+                else if (kind == InitializeBlock)
+                {
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2));
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top - 1));
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top));
+                    code[used++] = 0xfc; code[used++] = 0x0b; code[used++] = 0; // memory.fill (low byte of value)
+                }
+                else if (kind == StaticDataCopy)
+                {
+                    // The static data segment (index 0) holds the field's bytes at operand.
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1));
+                    used = Const(code, used, operand);
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top));
+                    code[used++] = 0xfc; code[used++] = 0x08; code[used++] = 0; code[used++] = 0; // memory.init 0 0
+                }
                 else if (kind == PinCharacterSpan)
                 {
                     // Decision 0112: the String scratch bank supplies the Char[] and two i32 locals.
@@ -1933,7 +1981,8 @@ namespace PortableCompiler
                 else if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 {
                     // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (NativeSpanPins).
-                    int viewType = kind == NativeByteSpan ? WritableByteSpan : kind == NativeInt32Span ? WritableInt32Span :
+                    int viewType = kind == NativeByteSpan ? operand == 1 ? ReadOnlyByteSpan : WritableByteSpan :
+                        kind == NativeInt32Span ? WritableInt32Span :
                         operand == 1 ? CharacterSpan : WritableCharacterSpan;
                     used = NativeCharacterViewWasm.Create(code, used,
                         Spill(spills, maximum, spillFlags, Native, top - 1), Spill(spills, maximum, spillFlags, I32, top), viewType);
@@ -2015,7 +2064,7 @@ namespace PortableCompiler
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
                     int index = Spill(spills, maximum, spillFlags, I32, top);
                     used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span ||
-                        type == WritableByteSpan || type == WritableInt32Span)
+                        type == WritableByteSpan || type == ReadOnlyByteSpan || type == WritableInt32Span)
                         ? NativeCharacterViewWasm.Read(code, used, view, index, ElementShift(type))
                         : SpanWasm.Read(code, used, operand, view, index);
                     if (type == ReadOnlyInt16Span) code[used++] = 0xc1; // i32.extend16_s
@@ -2053,6 +2102,13 @@ namespace PortableCompiler
                     int address = Spill(spills, maximum, spillFlags, type, top - 1);
                     int source = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, operand, type, projections);
+                }
+                else if (kind == BorrowNativeValue)
+                {
+                    // Decision 0158: a managed cell holding the native slot's current value.
+                    used = NativeAggregates.Load(code, used, nativePlans, -frameCells[operand], cellLocals[operand], 0);
+                    used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(records[slot + 3]), depth));
                 }
                 else if (kind == NativeAddressView && states[state + top] == StaticByteLocation)
                 {

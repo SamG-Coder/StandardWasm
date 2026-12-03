@@ -171,10 +171,24 @@ namespace PortableCompiler
         internal const int CompareCharacterSpans = 476;
         // #273: Span<byte>/Span<bool> from a byte[] or bool[] (both Bytes), a writable managed view.
         internal const int WritableByteArrayAsSpan = 477;
+        // Decision 0158: [] -> [ValueLocation(S)]. A native-frame struct local lent to one call as `ref S`:
+        // a managed cell loaded from the slot, written back right after the consuming call (whose
+        // pc + 1 is kept in the ldloca operand byte's record, which has no IL entry).
+        internal const int BorrowNativeValue = 482; // 480 is CallUnmanagedIndirect (#475)
         // #315: Type.IsGenericTypeDefinition on a canonical descriptor ([canonical Type] -> [Boolean]).
         internal const int RuntimeTypeIsGenericDefinition = 478;
         // #315: static Type.GetTypeCode(Type) on a descriptor or null, [canonical Type] -> [TypeCode].
         internal const int RuntimeTypeCode = 479;
+        // Lane B records continue at 620-639 (#329).
+        // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
+        internal const int InitializeBlock = 620;
+        // A stackalloc initializer's RVA bytes: [native destination, I32 count] -> [] (memory.init from the
+        // static data segment at operand). StackallocInitializers proves the count is within the field's data.
+        internal const int StaticDataCopy = 621;
+        // [string] -> [StaticByteLocation]: Unsafe.As<char, byte>(ref s._firstChar) as a read-only byte view
+        // over a fresh little-endian copy of the characters (String.GetHashCode's Marvin input). Lane A's
+        // records continue at 600-619 (#329).
+        internal const int StringByteView = 481;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
@@ -234,6 +248,18 @@ namespace PortableCompiler
                     // Keep these accesses in sequence. Indirect and shared
                     // memory accesses need their own memory model.
                     if (op != 0x7b && op != 0x7d && op != 0x7e && op != 0x80) return -2;
+                }
+                // #273: unaligned. before cpblk or initblk only states that the addresses may be unaligned.
+                // Wasm memory.copy and memory.fill have no alignment requirement, so the prefix shares the
+                // block instruction's record. Before any other instruction it stays unsupported.
+                if (op == 0xfe && pc < length && image[start + pc] == 0x12)
+                {
+                    if (length - pc < 4) return -1;
+                    int alignment = image[start + pc + 1];
+                    if (alignment != 1 && alignment != 2 && alignment != 4) return -1;
+                    int block = image[start + pc + 3];
+                    if (image[start + pc + 2] != 0xfe || block != 0x17 && block != 0x18) return -2;
+                    pc += 3; // the 0xfe of cpblk or initblk is now op
                 }
                 int kind, operand = 0, comparison = 0;
                 if (op >= 2 && op <= 5 || op == 0x0e)
@@ -542,6 +568,12 @@ namespace PortableCompiler
                     }
                     else if (extended == 0x0f)
                         kind = LocalAllocate;
+                    // #273: cpblk [destination, source, count] shares Unsafe.CopyBlockUnaligned's record and
+                    // stack rule; initblk [address, value, count] fills linear memory.
+                    else if (extended == 0x17)
+                        kind = CopyBlockUnaligned;
+                    else if (extended == 0x18)
+                        kind = InitializeBlock;
                     else if (extended == 0x16)
                     {
                         if (length - pc < 9) return -1;
