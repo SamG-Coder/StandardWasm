@@ -113,13 +113,17 @@ export function createSystemClasses({ memory, windows, defWindowProc: basicDefau
     // controls through a buffer (uxtheme's buffered paint), so draw renders into a 32-bpp memory DC the
     // client area's size, which is then copied onto the paint DC: GDI text in the buffer blends as on a
     // memory DC, not as on a window surface (decision 0209; Stages 520 and 521 record both).
-    function paintWindow(hwnd, draw) {
+    // after, when given, draws onto the paint DC once the buffer is copied (a focused EDIT's line, Stage 631).
+    function paintWindow(hwnd, draw, after) {
         const paint = windowPaint?.();
         if (!paint) throw fail("system classes", "WM_PAINT needs the launch's window paint host");
         return withFrame(frame => {
             const hdc = paint.beginPaint(hwnd, frame);
             try {
-                if (hdc) drawBuffered(hwnd, hdc, draw);
+                if (hdc) {
+                    drawBuffered(hwnd, hdc, draw);
+                    after?.(hdc);
+                }
             } finally {
                 paint.endPaint(hwnd, frame);
             }

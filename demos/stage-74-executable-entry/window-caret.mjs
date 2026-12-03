@@ -16,7 +16,10 @@ import { sharedWindowSurfaces } from "./window-surfaces.mjs";
 //
 // Drawing (documented, checked in Edge; a hidden window shows no pixels to record): the caret
 // inverts its rectangle in the owner's client area while the hide count is zero, and blinks at
-// GetCaretBlinkTime. The inversion is a DSTINVERT PatBlt through lane D's GDI host, on a window DC
+// GetCaretBlinkTime. The inversion flips the colour and keeps each pixel's alpha (measured on Windows
+// x86 for Stage 631: 0x00FFFFFF becomes 0x00000000 and 0xFFFFFFFF becomes 0xFF000000), which a
+// DSTINVERT would not, since raster ops on a window DC change the alpha byte too. It is a PATINVERT
+// PatBlt with a white (0x00FFFFFF) brush through lane D's GDI host, on a window DC
 // over the owner's shared surface (decision 0116), so a hidden window gets no pixels and lane D's
 // presenter shows each blink when the DC is released (decision 0128). BeginPaint on the owner hides
 // the caret and EndPaint shows it again, as Windows does. Drawing outside WM_PAINT without
@@ -26,7 +29,7 @@ import { sharedWindowSurfaces } from "./window-surfaces.mjs";
 // 0026), so a blink never lands in the middle of guest drawing.
 
 const invalidWindow = 1400, accessDenied = 5;
-const dstInvert = 0x00550009;
+const patInvert = 0x005a0049;
 const borderWidth = 5, borderHeight = 6; // SM_CXBORDER, SM_CYBORDER
 // GetCaretBlinkTime on the recording machine: Windows' default, 530 ms.
 export const caretBlinkTime = 530;
@@ -67,10 +70,15 @@ function createCaretState(windows) {
         const surface = sharedWindowSurfaces(windows).windowSurface(hwnd);
         if (!surface) return;
         const hdc = gdi.acquireWindowDC({ surface, origin: [0, 0], visible: rects });
+        const state = { memory: windows.guestMemory() };
+        const brush = gdi.registry["gdi32!CreateSolidBrush"](state, 0xffffff);
+        const previous = gdi.registry["gdi32!SelectObject"](state, hdc, brush);
         try {
             for (const [left, top, right, bottom] of rects)
-                gdi.registry["gdi32!PatBlt"]({ memory: windows.guestMemory() }, hdc, left, top, right - left, bottom - top, dstInvert);
+                gdi.registry["gdi32!PatBlt"](state, hdc, left, top, right - left, bottom - top, patInvert);
         } finally {
+            gdi.registry["gdi32!SelectObject"](state, hdc, previous);
+            gdi.registry["gdi32!DeleteObject"](state, brush);
             gdi.releaseWindowDC(hdc);
         }
     }

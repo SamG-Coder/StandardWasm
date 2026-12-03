@@ -32,7 +32,8 @@ import fontMargins from "./edit-font-margins.json" with { type: "json" };
 //   read-only or disabled edit, then draws the text with the DC's colours (COLOR_GRAYTEXT when
 //   disabled) and the selection in COLOR_HIGHLIGHT and COLOR_HIGHLIGHTTEXT (COLOR_GRAYTEXT when disabled)
 //   when focused or ES_NOHIDESEL. The default COLOR_WINDOW brush is drawn as an opaque theme fill.
-//   WM_ERASEBKGND draws nothing and answers 1.
+//   WM_ERASEBKGND draws nothing and answers 1. A focused edit's WM_PAINT then redraws its line as WM_SETFOCUS
+//   does (Stage 631).
 // - WM_NCPAINT of the themed WS_EX_CLIENTEDGE border: WM_CTLCOLOREDIT, the parent's background
 //   (DrawThemeParentBackground), WM_CTLCOLORSTATIC, then the EDIT theme's EP_EDITBORDER_NOSCROLL part over
 //   the window rectangle. It answers 1.
@@ -213,14 +214,18 @@ export function createEditClass(context) {
         const contexts = context.windowDC();
         const hdc = contexts.getDC(hwnd);
         try {
-            if (buffered) {
-                const { format, top, lineHeight } = stateOf(hwnd).font ? layout(hwnd) : { format: [0, 0, 0, 0], top: 0, lineHeight: 0 };
-                context.drawBuffered(hwnd, hdc, buffer => draw(hwnd, buffer, { themedFill: false }), [format[0], top, format[2], top + lineHeight]);
-            }
+            if (buffered) drawFocusedLine(hwnd, hdc);
             else draw(hwnd, hdc);
         } finally {
             contexts.releaseDC(hwnd, hdc);
         }
+    }
+
+    // The focus redraw's pass: the client drawn through a buffer with the brush's plain fill, of which only
+    // the line's rectangle (the format rectangle's width, the line's height) is copied onto hdc.
+    function drawFocusedLine(hwnd, hdc) {
+        const { format, top, lineHeight } = stateOf(hwnd).font ? layout(hwnd) : { format: [0, 0, 0, 0], top: 0, lineHeight: 0 };
+        context.drawBuffered(hwnd, hdc, buffer => draw(hwnd, buffer, { themedFill: false }), [format[0], top, format[2], top + lineHeight]);
     }
 
     // Applies a style change as SetWindowLong(GWL_STYLE) does, which EM_SETREADONLY and EM_SETPASSWORDCHAR
@@ -480,7 +485,9 @@ export function createEditClass(context) {
             }
             case WM_ERASEBKGND: return 1;
             case WM_NCPAINT: return paintBorder(hwnd);
-            case WM_PAINT: paintWindow(hwnd, hdc => draw(hwnd, hdc)); return 1; // recorded
+            // A focused edit's WM_PAINT ends with the focus redraw's line pass, so its line keeps alpha 0
+            // over the plain fill (Stage 631: ReferenceForm's TextBox is focused before its first paint).
+            case WM_PAINT: paintWindow(hwnd, hdc => draw(hwnd, hdc), stateOf(hwnd).focused ? hdc => drawFocusedLine(hwnd, hdc) : undefined); return 1; // recorded
             case WM_PRINTCLIENT: draw(hwnd, wparam >>> 0); return 1; // recorded
             case WM_CHAR: return character(hwnd, wparam & 0xffff);
             case WM_KEYDOWN: return keyDown(hwnd, wparam & 0xffff);

@@ -1,0 +1,1 @@
+{"runner":"demos/stage-631-reference-form-frame/verify.mjs","index":{"expected":"ReferenceForm's first frame (form, TableLayoutPanel, two labels, a focused TextBox and the default Apply button), rebuilt on Win32, equals the real Stage 72 app's recorded Windows x86 frame and replays pixel for pixel in Edge"}}

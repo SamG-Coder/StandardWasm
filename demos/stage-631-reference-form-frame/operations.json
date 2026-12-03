@@ -1,0 +1,670 @@
+{
+ "operations": [
+  {
+   "call": "Init",
+   "args": []
+  },
+  {
+   "call": "Build",
+   "args": []
+  },
+  {
+   "call": "Show",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Pump",
+   "args": []
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditValue",
+   "args": [
+    0
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditValue",
+   "args": [
+    1
+   ]
+  },
+  {
+   "call": "log",
+   "args": []
+  },
+  {
+   "call": "Capture",
+   "args": []
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    0,
+    39,
+    15,
+    16,
+    3,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    0,
+    39,
+    15,
+    16,
+    3,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    0,
+    39,
+    8,
+    16,
+    3,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    0,
+    39,
+    8,
+    16,
+    3,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    1,
+    50,
+    40,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    1,
+    50,
+    40,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    1,
+    50,
+    24,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    1,
+    50,
+    24,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    1,
+    50,
+    20,
+    17,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    1,
+    50,
+    20,
+    17,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    2,
+    40,
+    60,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    2,
+    40,
+    60,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    2,
+    20,
+    80,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    2,
+    20,
+    80,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    2,
+    40,
+    20,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    2,
+    40,
+    20,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    3,
+    40,
+    70,
+    17,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    3,
+    40,
+    70,
+    17,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    4,
+    45,
+    70,
+    18,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    4,
+    45,
+    70,
+    18,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    5,
+    5,
+    80,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    5,
+    5,
+    80,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    6,
+    12,
+    80,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    6,
+    12,
+    80,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    7,
+    30,
+    80,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    7,
+    30,
+    80,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    8,
+    100,
+    40,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    8,
+    100,
+    40,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    8,
+    100,
+    20,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    8,
+    100,
+    20,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    9,
+    30,
+    17,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    9,
+    30,
+    17,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    9,
+    30,
+    31,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    9,
+    30,
+    31,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    9,
+    30,
+    8,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    9,
+    30,
+    8,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    10,
+    50,
+    20,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    10,
+    50,
+    20,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    11,
+    35,
+    80,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    11,
+    35,
+    80,
+    16,
+    0,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    0,
+    39,
+    15,
+    36,
+    3,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    0,
+    39,
+    15,
+    36,
+    3,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    0,
+    39,
+    15,
+    48,
+    3,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    0,
+    39,
+    15,
+    48,
+    3,
+    1
+   ]
+  },
+  {
+   "call": "EditText",
+   "args": [
+    1,
+    50,
+    24,
+    16,
+    0,
+    0
+   ]
+  },
+  {
+   "call": "pixels",
+   "args": []
+  },
+  {
+   "call": "EditText",
+   "args": [
+    1,
+    50,
+    24,
+    16,
+    0,
+    1
+   ]
+  }
+ ]
+}
