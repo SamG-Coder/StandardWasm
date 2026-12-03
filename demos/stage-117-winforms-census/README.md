@@ -74,8 +74,18 @@ lowers the export first and then its callees in registration order:
 - **blocked in closure**: the method's own body lowered, and the first
   failure is in a callee. That callee site is recorded.
 - **export ABI (no body verdict)**: the export boundary rejects interface or
-  value-type parameters, value-type results and value-type receivers before
-  lowering. Such a method is judged only as some other method's callee.
+  value-type parameters (nested types included), byref parameters and results
+  (managed locations, such as `ref __DTString`), value-type results and
+  value-type receivers before lowering. Such a method is judged only as some
+  other method's callee.
+- **virtual method as export root (judged through dispatch)**: export
+  registration does not allow virtual bodies, so a virtual method with an IL
+  body, compiled as its own export, fails at method level before its body is
+  examined (`MethodShape`'s first check). The program reaches such a body
+  through dispatch, which allows it, so the export has no verdict. On main
+  245977a, 6,557 reached methods fall here, and 4,643 of them were counted as
+  blocked in their own body before (#329). This and the export ABI category
+  are excluded from the method-level evidence.
 - **export ABI (System.Type parameter at a Type comparison)**: the export
   declares a `System.Type` parameter, and its first stop is a call to
   `Type.op_Equality` or `op_Inequality`. Decision 0110 gives a non-exported

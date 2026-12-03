@@ -26,7 +26,8 @@ internal sealed class MethodLevelEvidence
 
     private readonly IReadOnlyDictionary<MethodId, SortedSet<string>> _tags;
 
-    public MethodLevelEvidence(AssemblySet set, IReadOnlyDictionary<MethodId, Verdict> results, IReadOnlyDictionary<MethodId, SortedSet<string>> tags)
+    public MethodLevelEvidence(AssemblySet set, IReadOnlyDictionary<MethodId, Verdict> results, IReadOnlyDictionary<MethodId, SortedSet<string>> tags,
+        Func<MethodId, bool> unjudgedExportRoot)
     {
         _set = set;
         _tags = tags;
@@ -42,6 +43,8 @@ internal sealed class MethodLevelEvidence
             // (it has no closed instantiation), so its types are no evidence against anything.
             if (failedHere && tags.TryGetValue(method, out SortedSet<string>? features) &&
                 (features.Contains("generic method definition") || features.Contains("member of generic type"))) continue;
+            // #329: so does a virtual method or an export-ABI rejection rooted as its own export.
+            if (failedHere && unjudgedExportRoot(method)) continue;
             string[] atoms = Atoms(method);
             _atoms[method] = atoms;
             Dictionary<string, int> counts = failedHere ? _failed : _passed;

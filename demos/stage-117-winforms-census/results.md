@@ -57,13 +57,33 @@ MethodDef 4340, IL_0000]. That is `Application.Run(Form)` calling
 70f8b6e the same census stopped at `ReferenceForm::.ctor` IL_0022 (#240), so the
 entry verdict follows the live drop as the compiler grows.
 
-| Verdict | Methods |
-| --- | ---: |
-| Whole closure compiles | 2,288 |
-| Blocked in own body | 13,062 |
-| Own body lowers, blocked in a callee | 2,829 |
-| Export ABI rejects the shape (no own verdict) | 8,923 |
-| No IL (P/Invoke, internal call, runtime, abstract) | 1,242 |
+The tables below the verdict counts were recorded on main e79167e. The verdict
+counts were re-measured on main 245977a, where the entry stops at -2
+[System.Private.CoreLib, MethodDef 2591, IL_003e] (`ldflda String::_firstChar`).
+The second column replays the same verdicts through the census before this
+correction:
+
+| Verdict | Methods | Before the export-root correction |
+| --- | ---: | ---: |
+| Whole closure compiles | 5,729 | 5,729 |
+| Blocked in own body | 1,420 | 6,063 |
+| Own body lowers, blocked in a callee | 5,216 | 5,216 |
+| Export ABI rejects the shape (no own verdict) | 7,537 | 8,638 |
+| Open generic export (no own verdict) | 643 | 1,456 |
+| Virtual method as export root (no own verdict) | 6,557 | — |
+| No IL (P/Invoke, internal call, runtime, abstract) | 1,242 | 1,242 |
+
+Export registration rejects a virtual method before it reads the body, so a
+virtual method rooted as its own export never got a body verdict. The census
+now counts those 6,557 methods as unjudged. Export ABI and open generic
+roots that are also virtual are counted as virtual roots instead. The export
+ABI check now also matches the compiler on byref parameters and results and on
+nested value types. 4,643 methods leave "blocked in own body". Of those, 3,463
+came from the method-level group with no distinguishing signature or local
+type (3,531 → 68) and 590 from "managed byref" (590 → 0). The method-level
+evidence no longer counts unjudged roots, so its leading suspects
+("value-type instance method" 2,526, "Span<T> (signature)" 1,120) were
+artifacts too. Only the static constructor suspect (538) remains.
 
 An IL offset of -1 doesn't mean the failure is in the method header. The
 compiler resets the location to -1 before stack analysis and emission, so the
@@ -183,8 +203,9 @@ points.
   reflection activation, `TypeDescriptor` attributes, resource deserialization
   and COM activation, and 115 reached methods call such APIs. It also ignores
   runtime-synthesized array interfaces.
-- 8,923 methods have value-type or interface parameters or results, so they
-  can't be compile roots. They get a verdict only as callees.
+- 14,737 methods can't be compile roots: 7,537 for value-type, interface or
+  byref parameters or results, 643 as open generics and 6,557 as virtual
+  methods. They get a verdict only as callees or through dispatch.
 - A method counts only once, under its first blocker, so later blockers in the
   same method stay hidden until that one is fixed. Rerun the census after each
   milestone.
