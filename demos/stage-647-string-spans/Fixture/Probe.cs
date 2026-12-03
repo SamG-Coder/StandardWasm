@@ -123,6 +123,15 @@ namespace StringSpans
             return hash;
         }
 
+        // String.Split(char): SplitInternal collects separator positions in a ValueListBuilder<int> over stackalloc.
+        public static int SplitChar()
+        {
+            string[] parts = "a,bb,,ccc".Split(',');
+            int hash = parts.Length;
+            foreach (string part in parts) hash = unchecked(hash * 31 + part.Length);
+            return hash;
+        }
+
         // String.Split with string separators views them as a ReadOnlySpan<string>.
         public static int SplitStrings()
         {

@@ -3644,6 +3644,17 @@ namespace PortableCompiler
                             records[slot + 1] = load ? 0x47 : 0x52;
                             continue;
                         }
+                        if (locationType == Int32Location && kind != BranchIl.InitializeValue)
+                        {
+                            // #232 (swarm G1): a closed Int32/UInt32 ldobj/stobj is ldind.i4/stind.i4. Those test for a
+                            // native view's null owner (a stackalloc'd Span<int>, as String.SplitInternal hands
+                            // ValueListBuilder<int>.Append's generic `span[pos] = item`); the managed-cell form below
+                            // would cast that owner to the Int32 vector and trap.
+                            bool load = kind == BranchIl.LoadObject;
+                            records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
+                            records[slot + 1] = load ? 0x4a : 0x54;
+                            continue;
+                        }
                         // Closed Int32 and UInt32 operations share the same
                         // managed cell, including the numeric zero of initobj.
                         bool int32Access = locationType == Int32Location;
