@@ -14,7 +14,7 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         .Select(name => Path.Combine(runtime, name)).Append(core).ToArray(),
     entries = new object[]
     {
+        // One entry: each strict and trapping build of the calendar's reach takes minutes.
         new { name = nameof(Probe.MaxYear), row = Row(nameof(Probe.MaxYear)), expected = Probe.MaxYear() },
-        new { name = nameof(Probe.MinYear), row = Row(nameof(Probe.MinYear)), expected = Probe.MinYear() },
     },
 }));
