@@ -177,7 +177,7 @@ namespace PortableCompiler
                 // Argument reads cannot replace the original span before the call.
                 // The descriptor snapshot still shares its backing storage.
                 int[] slice = FindSlice(bundle, image, layout, heaps, owner, context, methodArguments,
-                    records, call, spanType, objects, clauses, fieldCaller, field ? -1 : records[address + 1]);
+                    records, call, spanType, objects, clauses, fieldCaller, field ? -1 : records[address + 1], frame);
                 if (slice != null)
                 {
                     int sliceCall = slice[0];
@@ -240,7 +240,9 @@ namespace PortableCompiler
                     spanType == SignatureTypes.ReadOnlyByteSpan ? SignatureTypes.Bytes :
                     spanType == SignatureTypes.ReadOnlyInt32Span ? SignatureTypes.Ints :
                     spanType == SignatureTypes.ReadOnlyInt64Span ? SignatureTypes.Longs :
-                    ObjectLayouts.RegisterArray(objects, ObjectLayouts.ObjectReference);
+                    // Decision 0213: a ReadOnlySpan<string> reads string[]'s vector.
+                    ObjectLayouts.RegisterArray(objects, SignatureTypes.IsReferenceSpan(spanType) ?
+                        SignatureTypes.SpanElement(spanType) : ObjectLayouts.ObjectReference);
                 if (vector < 0) return vector;
                 records[call + 1] = vector;
                 records[call + 2] = records[load + 2];
@@ -333,7 +335,7 @@ namespace PortableCompiler
 
         private static int[] FindSlice(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int context, int[] methodArguments, int[] records, int first, int spanType, int[] objects,
-            int[] clauses, int caller, int spanLocal = -1)
+            int[] clauses, int caller, int spanLocal = -1, int[] frame = null)
         {
             // Track only the operand stack above the original span address.
             // Stack analysis later verifies that both accumulated arguments are Int32.
@@ -359,6 +361,18 @@ namespace PortableCompiler
                     depth++;
                     slot = AfterLengthRead(bundle, image, layout, heaps, owner, context, methodArguments, records, slot,
                         spanType, objects, clauses);
+                }
+                else if (kind == FrameAddress && frame != null && operand >= 0 && operand < frame.Length &&
+                    SignatureTypes.IsSpan(frame[operand]) &&
+                    AfterLengthRead(bundle, image, layout, heaps, owner, context, methodArguments, records, slot,
+                        frame[operand], objects, clauses) >= 0)
+                {
+                    // #593: another span's Length (ldarga separator; call get_Length), as in String.MakeSeparatorList's
+                    // source.Slice(index + separator.Length). It only reads that descriptor, so it cannot replace the
+                    // receiver's; its own address is lowered to Load and SpanLength when it is visited.
+                    depth++;
+                    slot = AfterLengthRead(bundle, image, layout, heaps, owner, context, methodArguments, records, slot,
+                        frame[operand], objects, clauses);
                 }
                 else if (StaticValueShape(image, layout, heaps, records, slot) >= 0 &&
                     depth >= StaticValueShape(image, layout, heaps, records, slot) / 2)

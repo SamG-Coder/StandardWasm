@@ -1,0 +1,1 @@
+{"runner": "demos/stage-647-string-spans/verify.mjs", "index": {"expected": "`ReadOnlySpan<string>` over `string[]` (decision 0213): default, conversion, slices and element reads match the x86 CLR in Edge; `MemoryExtensions.Split` and `String.Split(string[])` get past every span site and stop at `ProbabilisticMap..ctor`"}}

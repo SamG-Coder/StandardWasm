@@ -549,7 +549,8 @@ namespace PortableCompiler
             if (kind == ValueArrayAsSpan)
             {
                 // Decision 0211: [T[] or null] -> [Span<T>]; the array is T's cell vector.
-                if (!IsValueSpan(operand) || depth < 1) return -2;
+                // Decision 0213: [string[] or null] -> [ReadOnlySpan<string>].
+                if (!IsVectorSpan(operand) || depth < 1) return -2;
                 int vector = FindArray(objects, SpanElement(operand));
                 if (vector == 0 || stack[depth - 1] != vector && stack[depth - 1] != NullValue) return -2;
                 return Push(stack, allocated, depth - 1, operand);
@@ -568,6 +569,9 @@ namespace PortableCompiler
             if (kind == SpanAsReadOnly)
             {
                 bool signed = extra == ReadOnlyInt16Span;
+                // #593: Span<int> -> ReadOnlySpan<int> (ValueListBuilder<int>.AsSpan). The descriptor is unchanged;
+                // ReadOnlyInt32Span reads and slices accept the native owner a stackalloc'd Span<int> may have.
+                if (!signed && Match(stack, depth, WritableInt32Span)) return Push(stack, allocated, depth - 1, ReadOnlyInt32Span);
                 return Match(stack, depth, signed ? CharacterSpan : WritableCharacterSpan)
                     ? Push(stack, allocated, depth - 1, signed ? ReadOnlyInt16Span : CharacterSpan) : -2;
             }
@@ -604,7 +608,8 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - operand - 1, extra) : -2;
             if (kind == SpanRead)
                 return Match(stack, depth - 1, extra) && Match(stack, depth, I32)
-                    ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : extra == ReadOnlyInt64Span ? I64 : I32) : -2;
+                    ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : IsReferenceSpan(extra) ? SpanElement(extra) :
+                        extra == ReadOnlyInt64Span ? I64 : I32) : -2;
             if (kind == ObjectElementAddress)
             {
                 if (depth < 2 || !ArrayIndex(stack, depth)) return -1;

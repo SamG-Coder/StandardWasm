@@ -149,7 +149,8 @@ namespace PortableCompiler
             // ReadOnlySpan<char> is admitted for its (void*, int) native-view constructor and (#273) for
             // its char[] conversions (ReadOnlyCharacterArraySpan).
             bool value = IsValueSpan(type); // decision 0211
-            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && type != CharacterSpan && !value) return 0;
+            bool strings = IsReferenceSpan(type); // decision 0213
+            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && type != CharacterSpan && !value && !strings) return 0;
 
             int blob = reference[5];
             if (blob < 1 || blob >= heaps[1]) return 0;
@@ -169,6 +170,10 @@ namespace PortableCompiler
                     return native ? BranchIl.StackValueSpan :
                         size == 6 && U32(image, (uint)start) == 0x1d010120 && U16(image, (uint)(start + 4)) == 0x0013
                             ? BranchIl.ValueArrayAsSpan : 0;
+                // Decision 0213: a ReadOnlySpan<string> only views a string[] (its .ctor(!0[])).
+                if (strings)
+                    return size == 6 && U32(image, (uint)start) == 0x1d010120 && U16(image, (uint)(start + 4)) == 0x0013
+                        ? BranchIl.ValueArrayAsSpan : 0;
                 // #273: instance void .ctor(void*, int) gives a native byte view, as for characters;
                 // .ctor(!0[]) falls through to the array conversion below.
                 if (type == WritableByteSpan && (ranged || native))
@@ -200,8 +205,8 @@ namespace PortableCompiler
                     type == WritableInt32Span ? BranchIl.Int32ArrayAsSpan :
                     // #273: Span<byte>/Span<bool>.op_Implicit(byte[]/bool[]), as TryGetSingleRange's new bool[range].
                     type == WritableByteSpan ? BranchIl.WritableByteArrayAsSpan :
-                    value ? BranchIl.ValueArrayAsSpan : 0;
-            if (type == ReadOnlyByteSpan || type == CharacterSpan || value) return 0;
+                    value || strings ? BranchIl.ValueArrayAsSpan : 0;
+            if (type == ReadOnlyByteSpan || type == CharacterSpan || value || strings) return 0;
 
             int parameter = OpenSpan(image, layout, heaps, start + 2, end, next, false);
             if (parameter < 0) return 0;

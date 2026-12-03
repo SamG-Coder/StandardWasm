@@ -2232,11 +2232,12 @@ namespace PortableCompiler
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
                     int index = Spill(spills, maximum, spillFlags, I32, top);
                     used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span ||
-                        type == WritableByteSpan || type == ReadOnlyByteSpan || type == WritableInt32Span)
+                        type == WritableByteSpan || type == ReadOnlyByteSpan || type == WritableInt32Span || type == ReadOnlyInt32Span)
                         ? NativeCharacterViewWasm.Read(code, used, view, index, ElementShift(type))
                         : SpanWasm.Read(code, used, operand, view, index);
                     if (type == ReadOnlyInt16Span) code[used++] = 0xc1; // i32.extend16_s
-                    int resultType = type == ObjectSpan ? ObjectReference : type == ReadOnlyInt64Span ? I64 : I32;
+                    int resultType = type == ObjectSpan ? ObjectReference : IsReferenceSpan(type) ? SpanElement(type) :
+                        type == ReadOnlyInt64Span ? I64 : I32;
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, resultType, top - 1));
                 }
                 else if (kind == ObjectElementAddress)

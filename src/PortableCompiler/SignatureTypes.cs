@@ -68,7 +68,7 @@ namespace PortableCompiler
             type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == WritableInt32Span ||
             type == ReadOnlyInt16Span ||
             type == ReadOnlyInt64Span || // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
-            IsValueSpan(type);
+            IsValueSpan(type) || IsReferenceSpan(type);
 
         // Decision 0211: Span<T> of a value type T keeps T's layout id in the verifier. The range sits
         // between class layouts (FirstClass + MaxClasses) and reference locations (32768). Its Wasm
@@ -77,7 +77,18 @@ namespace PortableCompiler
         internal static int ValueSpan(int element) => ValueSpanBase + element;
         internal static bool IsValueSpan(int type) =>
             type >= ValueSpanBase + ObjectLayouts.FirstClass && type < ValueSpanBase + ObjectLayouts.FirstClass + ObjectLayouts.MaxClasses;
-        internal static int SpanElement(int valueSpan) => valueSpan - ValueSpanBase;
+
+        // Decision 0213: ReadOnlySpan<string> (MemoryExtensions.Split's separators) keeps its element type
+        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 21504) and
+        // below reference locations. The owner is string[]'s vector, so element reads give strings.
+        private const int ReferenceSpanBase = 24576;
+        internal static int ReferenceSpan(int element) => ReferenceSpanBase + element;
+        internal static bool IsReferenceSpan(int type) => type == ReferenceSpanBase + String;
+
+        // A span whose owner is the registered T[] vector of its element: value (0211) or reference (0213).
+        internal static bool IsVectorSpan(int type) => IsValueSpan(type) || IsReferenceSpan(type);
+        internal static int SpanElement(int vectorSpan) =>
+            IsReferenceSpan(vectorSpan) ? vectorSpan - ReferenceSpanBase : vectorSpan - ValueSpanBase;
 
         internal static bool IsWritableSpan(int type) =>
             type == WritableCharacterSpan || type == WritableByteSpan || type == WritableInt32Span;
