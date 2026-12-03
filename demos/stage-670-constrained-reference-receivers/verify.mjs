@@ -5,12 +5,12 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 660 (#329 milestone, #232): `constrained. T callvirt M` with a reference type T and an M without
+// Stage 670 (#329 milestone, #232): `constrained. T callvirt M` with a reference type T and an M without
 // arguments, where the receiver address is not the straight-line `ldarga; constrained.` form: a `ref T`
 // parameter, or CoreLib's ObjectEqualityComparer<T>.GetHashCode, which keeps its address across a branch.
 // ECMA-335 III.2.1 dereferences the address and makes an ordinary callvirt. Every kernel compiles strictly
 // and must match the x86 CLR in Edge, a null reference included.
-const stageName = "stage-660-constrained-reference-receivers";
+const stageName = "stage-670-constrained-reference-receivers";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });

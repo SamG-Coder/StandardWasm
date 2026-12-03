@@ -1,6 +1,6 @@
-# Stage 660 · Constrained reference receivers
+# Stage 670 · Constrained reference receivers
 
-Run `npm run demo -- stage-660-constrained-reference-receivers` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime and Microsoft Edge. The runner reads `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
+Run `npm run demo -- stage-670-constrained-reference-receivers` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime and Microsoft Edge. The runner reads `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
 
 This is part of the WinForms-compiles milestone (#329, #232). It covers the `-2 opcode: constrained.` traps whose constrained type is a reference type.
 
