@@ -3250,6 +3250,14 @@ namespace PortableCompiler
                         records[slot] = BranchIl.LoadFrameLocation;
                         records[slot + 3] = locationType;
                     }
+                    else if (lowered == -2 && (type == F32 || type == F64) && !nativeAddress)
+                    {
+                        // A float& or double& to the local (`out float`, `ref double`): every alias and
+                        // ordinary access share one cell holding the exact IEEE value.
+                        frameCells[local] = type == F32 ? Singles : Doubles;
+                        records[slot] = BranchIl.LoadFrameLocation;
+                        records[slot + 3] = type == F32 ? SingleLocation : DoubleLocation;
+                    }
                     else if (lowered < 0) return ManagedObjectCopy(records, slot, location, lowered);
                     continue;
                 }
@@ -4296,6 +4304,13 @@ namespace PortableCompiler
                         records[slot] = BranchIl.ArrayCopy;
                         records[slot + 1] = arity;
                         records[slot + 3] = arity == 5 && ArrayCopyMetadata.ChecksIndicesBeforeRanges(bundle) ? 1 : 0;
+                        continue;
+                    }
+                    if (ArrayCopyMetadata.IsBlockCopy(image, layout, heaps, records[slot + 1], kind == BranchIl.MemberCall))
+                    {
+                        records[slot] = BranchIl.ArrayCopy;
+                        records[slot + 1] = 5;
+                        records[slot + 3] = ArrayCopyMetadata.BlockCopy;
                         continue;
                     }
                 }

@@ -21,6 +21,9 @@ namespace PortableCompiler
         // The Mono line (8f248bc1) numbered ReadOnlyInt16Span 0x94, which main had given to
         // RuntimeTypeLocation; it takes the next free code when both histories meet.
         internal const int RuntimeTypeLocation = 0x94, ReadOnlyInt16Span = 0x95, ReadOnlyInt64Span = 0x97;
+        // float& and double& (lane C3b, #329): System.Drawing's `ref Matrix3x2` updates and `out float` locals.
+        // A cell holds the exact IEEE value, so ldind.r4/stind.r4 through it neither widen nor round.
+        internal const int SingleLocation = 0x98, DoubleLocation = 0x99;
         // Lane B type codes 0xA0-0xA7 (#273, #329).
         internal const int WritableInt32Span = 0xA0;
         internal const int Vector128Word = SimdValueStorage.Vector128Word; // Nominal Vector128<UInt16>, Wasm v128 (Stage 323).
@@ -30,7 +33,8 @@ namespace PortableCompiler
         internal static bool IsManagedLocation(int type) =>
             IsReferenceLocation(type) || IsPacked16ReadLocation(type) || type == BooleanLocation ||
             type == StaticByteLocation || type == WritableByteLocation ||
-            type == Int32Location || type == Int64Location || type == NativeIntLocation;
+            type == Int32Location || type == Int64Location || type == NativeIntLocation ||
+            type == SingleLocation || type == DoubleLocation;
 
         internal static bool IsPacked16Location(int type) => type == CharacterLocation || type == Int16Location;
 
@@ -54,11 +58,13 @@ namespace PortableCompiler
             type == GenericScalar.Key(5) ? StaticByteLocation :
             type == GenericScalar.Key(8) || type == GenericScalar.Key(9) ? Int32Location :
             type == GenericScalar.Key(0x0a) || type == GenericScalar.Key(0x0b) ? Int64Location :
+            type == GenericScalar.Key(0x0c) ? SingleLocation : type == GenericScalar.Key(0x0d) ? DoubleLocation :
             ObjectLayouts.IsValueType(objects, type) ? ValueLocation(type) :
             type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] ? ReferenceLocationBase + type : 0;
         internal static int CellValue(int location) =>
             IsValueLocation(location) ? LocatedValue(location) :
             location == BooleanLocation || location == Int32Location ? I32 : location == Int64Location ? I64 :
+            location == SingleLocation ? F32 : location == DoubleLocation ? F64 :
             location == NativeIntLocation ? Native : location == StringLocation ? String :
             location == ObjectLocation ? ObjectLayouts.ObjectReference :
             location == RuntimeTypeLocation ? RuntimeTypeMetadata.Type :

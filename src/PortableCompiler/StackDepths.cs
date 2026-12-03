@@ -607,6 +607,10 @@ namespace PortableCompiler
                 int start = depth - operand;
                 if (start < 0 || !Match(stack, depth, I32)) return -1;
                 if (operand == 5 && (stack[start + 1] != I32 || stack[start + 3] != I32)) return -1;
+                // Buffer.BlockCopy counts bytes: only arrays of one-byte elements (the Bytes heap) have
+                // byte offsets that are element indices. Any other array stays diagnosed.
+                if ((extra & ArrayCopyMetadata.BlockCopy) != 0)
+                    return stack[start] == Bytes && stack[start + 2] == Bytes ? start : -2;
                 int vector = ArrayCopyWasm.Vector(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)],
                     (extra & ArrayCopyElements.Exact) != 0);
                 return vector == 0 ? -2 : start;
@@ -649,6 +653,7 @@ namespace PortableCompiler
                     (address != BooleanLocation && address != StaticByteLocation && address != WritableByteLocation || operand != 0x47) &&
                     (address != Int32Location || operand != 0x4a && operand != 0x4b) &&
                     (address != Int64Location || operand != 0x4c) &&
+                    (address != SingleLocation || operand != 0x4e) && (address != DoubleLocation || operand != 0x4f) &&
                     (address != NativeIntLocation || operand != 0x4d)) return -2;
                 return Push(stack, allocated, depth - 1, IndirectType(operand));
             }
@@ -659,7 +664,8 @@ namespace PortableCompiler
                 if (!IsNativeInteger(address) && (!IsPacked16Location(address) || operand != 0x53) &&
                     (address != BooleanLocation && address != WritableByteLocation || operand != 0x52) &&
                     (address != Int32Location || operand != 0x54) &&
-                    (address != Int64Location || operand != 0x55) && (address != NativeIntLocation || operand != 0xdf)) return -2;
+                    (address != Int64Location || operand != 0x55) && (address != NativeIntLocation || operand != 0xdf) &&
+                    (address != SingleLocation || operand != 0x56) && (address != DoubleLocation || operand != 0x57)) return -2;
                 return depth - 2;
             }
             if (kind == GetObjectType)
