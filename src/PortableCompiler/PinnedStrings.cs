@@ -14,6 +14,9 @@ namespace PortableCompiler
         internal const int Array = 5;
         // pinned int32&, uint32&, int64&, uint64& or native int& (decision 0186, ScopedScalarPins).
         internal const int Scalar = 6;
+        // pinned valuetype& of a blittable struct (lane C2, #329: decision 0186's struct amendment).
+        // The local stays typed as a native pointer; ScopedCharacterPins may lend it to one P/Invoke.
+        internal const int Value = 7;
 
         internal static int Kind(byte[] image, int cursor, int end)
         {

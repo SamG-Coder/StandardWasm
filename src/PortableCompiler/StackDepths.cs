@@ -919,6 +919,15 @@ namespace PortableCompiler
                 }
                 return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
             }
+            if (kind == CallPinnedValueNative)
+            {
+                // Decision 0186 (struct amendment): argument extra & 31 is a pinned value cell; the
+                // thunk receives the native address of a copy of its struct (T*).
+                int count = arities[operand], at = extra & 31, position = depth - count + at;
+                if (at >= count || position < 0 || !IsValueLocation(stack[position])) return -2;
+                stack[position] = Native;
+                return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
+            }
             if (kind == CallDynamicNative || kind == CallPinnedCharacterNative)
             {
                 if (depth < 3 || !IsNativeInteger(stack[depth - 1]) || stack[depth - 3] != I32) return -2;
