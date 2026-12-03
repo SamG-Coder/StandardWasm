@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 const stage = join(root, "demos/stage-195-full-path-native-binding");
 const evidence = join(root, "artifacts/stage-195-full-path-native-binding");
@@ -70,12 +69,7 @@ assert.deepEqual(node, {
     relativePathResolved: true,
     imports: [["standardwasm:resources", "memory", "memory"], ["standardwasm:win32", "getFullPathNameW", "function"]]
 });
-const server = await serveLaunch(0, new Uint8Array());
-let browser;
-try {
-    browser = await chromium.launch({ channel: "msedge" });
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(new Uint8Array(), null, async (page, browser) => {
     const edge = await page.evaluate(async ({ input, source }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         return (0, eval)("(" + source + ")")(input, instantiateManagedModule);
@@ -87,7 +81,4 @@ try {
         nodeVersion: process.version, edgeVersion: browser.version(), node, edge
     }, null, 2) + "\n");
     console.log("Node and Edge verified the raw GetFullPathNameW import and resolved a UTF-16 relative path through the production host.");
-} finally {
-    await browser?.close();
-    await server.close();
-}
+});
