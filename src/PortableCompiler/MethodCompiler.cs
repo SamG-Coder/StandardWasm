@@ -1204,7 +1204,8 @@ namespace PortableCompiler
                             methodArguments, objects, globals, records, catchRegion, frame, scopedCalls);
                     }
                     status = NativeFrameWasm.BindAddresses(bundle, image, layout, heaps, bases[owner + 1] - bases[owner],
-                        objects, nativePlans, records, catchRegion, frame, parameters, localElements, frameCells, location, scopedCalls);
+                        objects, nativePlans, records, catchRegion, frame, parameters, localElements, frameCells, location, scopedCalls,
+                        new TransientPointerScope(bundle, owner, source, context, methodArguments, objects));
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (frameRoots != null) NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
                     if (stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0)
