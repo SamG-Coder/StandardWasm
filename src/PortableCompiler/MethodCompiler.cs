@@ -4347,6 +4347,19 @@ namespace PortableCompiler
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                             continue;
                         }
+                        if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan)
+                        {
+                            // Decision 0211: Span<T> of a value type, over T[] or this frame's stackalloc.
+                            int valueSpan = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
+                                owner, member, context, methodArguments, objects);
+                            if (!SignatureTypes.IsValueSpan(valueSpan)) return -2;
+                            if (span == BranchIl.StackValueSpan && (opcode != 0x73 || !StackValueSpans.Prove(records, clauses, slot)))
+                                return -2;
+                            records[slot] = span;
+                            records[slot + 1] = valueSpan;
+                            records[slot + 3] = 0;
+                            continue;
+                        }
                         if ((span == BranchIl.WritableByteArraySpan || span == BranchIl.ReadOnlyByteArraySpan) && opcode == 0x73)
                         {
                             records[slot] = span;

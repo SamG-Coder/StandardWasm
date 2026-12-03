@@ -67,7 +67,17 @@ namespace PortableCompiler
         internal static bool IsSpan(int type) => type == ObjectSpan || type == CharacterSpan || type == WritableCharacterSpan ||
             type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == WritableInt32Span ||
             type == ReadOnlyInt16Span ||
-            type == ReadOnlyInt64Span; // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
+            type == ReadOnlyInt64Span || // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
+            IsValueSpan(type);
+
+        // Decision 0211: Span<T> of a value type T keeps T's layout id in the verifier. The range sits
+        // between class layouts (FirstClass + MaxClasses) and reference locations (32768). Its Wasm
+        // descriptor is every span's (owner, start, length); the owner is T[]'s cell vector (0067).
+        private const int ValueSpanBase = 16384;
+        internal static int ValueSpan(int element) => ValueSpanBase + element;
+        internal static bool IsValueSpan(int type) =>
+            type >= ValueSpanBase + ObjectLayouts.FirstClass && type < ValueSpanBase + ObjectLayouts.FirstClass + ObjectLayouts.MaxClasses;
+        internal static int SpanElement(int valueSpan) => valueSpan - ValueSpanBase;
 
         internal static bool IsWritableSpan(int type) =>
             type == WritableCharacterSpan || type == WritableByteSpan || type == WritableInt32Span;

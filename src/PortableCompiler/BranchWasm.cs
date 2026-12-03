@@ -2098,6 +2098,31 @@ namespace PortableCompiler
                     else used = SpanWasm.FromOwner(code, used, Spill(spills, maximum, spillFlags, states[state + top], top), type, false);
                     used = Local(code, used, 0x21, target >= 0 ? target : Spill(spills, maximum, spillFlags, type, top));
                 }
+                else if (kind == ValueArrayAsSpan)
+                {
+                    // Decision 0211: a view of the whole cell vector; a null array gives the default span.
+                    int type = operand;
+                    if (states[state + top] == NullValue)
+                    {
+                        code[used++] = 0xd0; // ref.null
+                        used = WasmBinary.Signed(code, used, WasmBinary.HeapType(type));
+                    }
+                    else used = SpanWasm.FromOwner(code, used, Spill(spills, maximum, spillFlags, states[state + top], top), type, false);
+                    int target = records[slot + 3] - 1;
+                    used = Local(code, used, 0x21, target >= 0 ? target : Spill(spills, maximum, spillFlags, type, top));
+                }
+                else if (kind == StackValueSpan)
+                {
+                    // Decision 0211: stackalloc T[n] -> a fresh vector of n default (null) cells, viewed whole.
+                    int type = operand;
+                    int count = Spill(spills, maximum, spillFlags, I32, top);
+                    used = Local(code, used, 0x20, count);
+                    used = Gc(code, used, 0x07, PeLibrary.ObjectLayouts.FindArray(objects, SpanElement(type))); // array.new_default
+                    used = Const(code, used, 0);
+                    used = Local(code, used, 0x20, count);
+                    used = Gc(code, used, 0, ObjectSpan); // struct.new
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, type, top));
+                }
                 else if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 {
                     // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (NativeSpanPins).
@@ -2118,6 +2143,17 @@ namespace PortableCompiler
                     used = SpanWasm.Length(code, used, Spill(spills, maximum, spillFlags, type, top));
                     if (kind == SpanIsEmpty) code[used++] = 0x45; // i32.eqz
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
+                }
+                else if (kind == SpanAddress && IsValueSpan(records[slot + 3]))
+                {
+                    // Decision 0211: the element cell of a value span, as ldelema T takes it. Value spans
+                    // are always managed, even in frames that also hold native views.
+                    int type = records[slot + 3];
+                    int view = Spill(spills, maximum, spillFlags, type, top - 1);
+                    int index = Spill(spills, maximum, spillFlags, I32, top);
+                    used = SpanWasm.CheckIndex(code, used, view, index);
+                    used = ValueArrayWasm.TakeFromSpan(code, used, PeLibrary.ObjectLayouts.FindArray(objects, SpanElement(type)), view, index, rootLayout);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(SpanElement(type)), top - 1));
                 }
                 else if (kind == SpanAddress)
                 {
@@ -2152,7 +2188,7 @@ namespace PortableCompiler
                     int view = Spill(spills, maximum, spillFlags, type, top - operand);
                     int start = Spill(spills, maximum, spillFlags, I32, top - operand + 1);
                     int length = operand == 2 ? Spill(spills, maximum, spillFlags, I32, top) : -1;
-                    used = SpanWasm.Slice(code, used, type, view, start, length, frameShape[25] != 0);
+                    used = SpanWasm.Slice(code, used, type, view, start, length, frameShape[25] != 0 && !IsValueSpan(type));
                     used = Local(code, used, 0x21, view);
                 }
                 else if (kind == EqualCharacterSpans)

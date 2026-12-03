@@ -102,6 +102,14 @@ namespace PortableCompiler
             return CellInstruction(code, used, 0); // struct.new
         }
 
+        // Decision 0211: a cell taken through a value span is owned, for root tracking, by the span's
+        // owner vector, as an ldelema cell is owned by its array.
+        internal static int CreateSpanElementCell(byte[] code, int used, bool tracksRoots, int view)
+        {
+            if (tracksRoots) used = SpanWasm.LoadField(code, used, view, 0);
+            return CellInstruction(code, used, 0); // struct.new
+        }
+
         internal static int DefaultCellSize(bool tracksRoots) =>
             4 + WasmBinary.UnsignedSize(WasmBinary.ValueLocationHeap) + (tracksRoots ? 2 : 0);
 
