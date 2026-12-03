@@ -30,19 +30,23 @@ namespace PortableCompiler
     {
         private const int Other = 0, Fresh = 1, FreshLocation = 2, SourceLocation = 3, MaxDepth = 16;
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        // CoreLibCallLowering precondition: CoreLib's own bodies without exception handlers.
+        internal static bool Prepare(CoreLibCallScan scan)
         {
-            if (clauses.Length != 0) return;
-            var counts = new int[45];
-            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
-            if (first < 0 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return;
-            bool[] targets = null;
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                if (!IsAllocation(image, layout, heaps, counts, first, records, slot)) continue;
-                if (targets == null) targets = BranchTargets(records);
-                Follow(image, layout, heaps, counts, first, records, slot, targets);
-            }
+            if (scan.Clauses.Length != 0) return false;
+            int[] counts = scan.Counts();
+            return counts != null && PlatformAssemblyIdentity.IsCoreLibDefinition(scan.Image, scan.Heaps, scan.Layout, counts);
+        }
+
+        internal static void Visit(CoreLibCallScan scan, int slot)
+        {
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, counts = scan.Counts();
+            int first = scan.First;
+            if (!IsAllocation(image, layout, heaps, counts, first, records, slot)) return;
+            if (scan.BranchTargets == null) scan.BranchTargets = BranchTargets(records);
+            Follow(image, layout, heaps, counts, first, records, slot, scan.BranchTargets);
         }
 
         // Simulates the stack from the allocation until no tracked value remains, then rewrites.

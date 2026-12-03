@@ -16,42 +16,24 @@ namespace PortableCompiler
     {
         internal const int Capacity = 400;
 
-        // Rewrites `call void Array::Sort<T>(T[])` MethodSpec calls in decoded records.
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records)
+        // CoreLibCallLowering rule: `call void Array::Sort<T>(T[])` for a 32/64-bit integer element.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            int[] counts = null;
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                if (records[slot] != MethodSpecCall || records[slot + 3] != 0) continue;
-                if (counts == null)
-                {
-                    counts = new int[45];
-                    if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return;
-                }
-                var spec = new int[MethodSpecifications.Width];
-                if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0 ||
-                    spec[MethodSpecifications.Arity] != 1 ||
-                    spec[MethodSpecifications.Arguments] + 1 != spec[MethodSpecifications.End]) continue;
-                int element = image[spec[MethodSpecifications.Arguments]];
-                if (element < 0x08 || element > 0x0b) continue;
-                int target = spec[MethodSpecifications.Target];
-                if ((target & 1) == 0) continue;
-                var member = new int[AssemblyReferences.SymbolWidth];
-                if (AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, member) < 0 ||
-                    member[AssemblyReferences.Depth] != 0 || !MatchesAscii(image, heaps, (uint)member[4], "Sort") ||
-                    !SpanMetadata.IsPlatformType(image, layout, heaps, member[AssemblyReferences.ParentType], "System", "Array"))
-                    continue;
-                // void Sort<T>(T[]): generic, arity 1, one parameter, void, SZARRAY MVAR 0
-                int blob = member[5];
-                if (blob < 1 || !Fits((uint)blob, 8, (uint)heaps[1])) continue;
-                uint signature = (uint)(heaps[0] + blob);
-                if (image[signature] != 7 || image[signature + 1] != 0x10 || image[signature + 2] != 1 ||
-                    image[signature + 3] != 1 || image[signature + 4] != 1 || image[signature + 5] != 0x1d ||
-                    image[signature + 6] != 0x1e || image[signature + 7] != 0) continue;
-                records[slot] = SortPrimitiveArray;
-                records[slot + 1] = element;
-                records[slot + 3] = 0;
-            }
+            var member = new int[AssemblyReferences.SymbolWidth];
+            int element = CoreLibCallLowering.GenericArrayMethod(scan, slot, "Sort", member);
+            if (element < 0x08 || element > 0x0b) return;
+            byte[] image = scan.Image;
+            int[] heaps = scan.Heaps, records = scan.Records;
+            // void Sort<T>(T[]): generic, arity 1, one parameter, void, SZARRAY MVAR 0
+            int blob = member[5];
+            if (blob < 1 || !Fits((uint)blob, 8, (uint)heaps[1])) return;
+            uint signature = (uint)(heaps[0] + blob);
+            if (image[signature] != 7 || image[signature + 1] != 0x10 || image[signature + 2] != 1 ||
+                image[signature + 3] != 1 || image[signature + 4] != 1 || image[signature + 5] != 0x1d ||
+                image[signature + 6] != 0x1e || image[signature + 7] != 0) return;
+            records[slot] = SortPrimitiveArray;
+            records[slot + 1] = element;
+            records[slot + 3] = 0;
         }
 
         internal static int Vector(int element) => element <= 0x09 ? Ints : Longs;

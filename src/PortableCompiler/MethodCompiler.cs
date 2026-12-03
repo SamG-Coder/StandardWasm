@@ -1010,16 +1010,11 @@ namespace PortableCompiler
                     }
                     if (status < 0)
                         { methodFailure = status; goto MethodFailed; }
-                    // Decision 0104: constant-false hardware feature queries prune accelerated paths first.
-                    IsaFolding.Lower(image, layout, heaps, records, catchRegion, parameters);
-                    WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
-                    PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion, coreLibBundled);
-                    UnsafeCalls.Lower(image, layout, heaps, records, catchRegion,
-                        new UnsafeCalls.Context(bundle, owner, context, methodArguments, objects));
-                    VolatileCalls.Lower(image, layout, heaps, records, catchRegion);
-                    SimdVectors.Lower(image, layout, heaps, records);
-                    ArrayClone.Lower(image, layout, heaps, records);
-                    WideTuples.Lower(image, layout, heaps, records, catchRegion);
+                    // The CoreLib call and shape rewrites (CoreLibCallLowering), in table order. Decision 0104:
+                    // constant-false hardware feature queries prune accelerated paths first.
+                    var coreLibCalls = new CoreLibCallScan(image, layout, heaps, records, catchRegion, parameters,
+                        coreLibBundled, new UnsafeCalls.Context(bundle, owner, context, methodArguments, objects));
+                    CoreLibCallLowering.LowerDecoded(coreLibCalls);
                     status = FlatInlineArrays.Lower(image, layout, heaps, owner, objects, records, catchRegion, frame,
                         parameters, location);
                     if (status < 0)
@@ -1027,12 +1022,9 @@ namespace PortableCompiler
                         if (location.Length != 0) { location[0] = owner; location[1] = source; }
                         { methodFailure = status; goto MethodFailed; }
                     }
-                    ArraySortPrimitive.Lower(image, layout, heaps, records);
-                    ArrayBinarySearch.Lower(image, layout, heaps, records);
-                    ArrayFillPrimitive.Lower(image, layout, heaps, records);
-                    ArrayResizeField.Lower(image, layout, heaps, records, catchRegion);
+                    CoreLibCallLowering.LowerArrayCalls(coreLibCalls);
                     ArrayCopyElements.Lower(bundle, image, layout, heaps, records, catchRegion);
-                    PointerSpanFill.Lower(image, layout, heaps, records, catchRegion);
+                    CoreLibCallLowering.LowerPointerSpans(coreLibCalls);
                     // Decision 0111: 1 + the record of a fresh-string pin whose evaluation stack was rewritten.
                     int freshStringPin = 0;
                     // Decision 0105: proved alias-free pins of primitive arrays.
@@ -1088,8 +1080,7 @@ namespace PortableCompiler
                     CoreStringPointer.Lower(image, layout, heaps, source, body, records);
                     CoreStringConcat.Lower(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
                     // Buffer.Memmove<char> into a fresh FastAllocateString result (String.Insert and friends).
-                    FreshStringMoves.Lower(image, layout, heaps, records, catchRegion);
-                    StringByteViews.Lower(image, layout, heaps, records, catchRegion);
+                    CoreLibCallLowering.LowerFreshStrings(coreLibCalls);
                     CoreStringPointerConstructor.LowerCopy(image, layout, heaps, source, frame, parameters, locals, records, catchRegion);
                     if (falseBooleans.IsClone(bases[owner] + source, current))
                     {
@@ -1151,10 +1142,8 @@ namespace PortableCompiler
                             records, catchRegion, frame, parameters, locals, objects, nativePlans);
                     }
                     // #273: remaining CoreLib FastAllocateString calls, after every pass that matches them.
-                    CoreStringAllocation.Lower(image, layout, heaps, records);
-                    CopyBlockToNative.Lower(image, layout, heaps, records);
-                    // #273: Ascii UTF-16 case conversions, before calls are linked.
-                    AsciiCaseConversions.Lower(image, layout, heaps, records);
+                    // CopyBlockUnaligned, and #273: Ascii UTF-16 case conversions, before calls are linked.
+                    CoreLibCallLowering.LowerRemainingCalls(coreLibCalls);
                     virtualUsed[0] = 0;
                     var inlineLocations = new int[parameters + locals];
                     var frameCells = new int[parameters + locals];

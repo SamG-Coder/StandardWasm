@@ -12,9 +12,9 @@ namespace PortableCompiler
             int targetOwner, int target, int targetContext, AddressedFields addressed, int[] globals, byte[] literals, int[] size)
         {
             if (slot != 0 || clauses.Length != 0) return 0;
-            int asRef = Next(records, slot), asPointer = Next(records, asRef), finish = Next(records, asPointer);
+            int asRef = RecordWalk.NextOf(records, slot), asPointer = RecordWalk.NextOf(records, asRef), finish = RecordWalk.NextOf(records, asPointer);
             if (!DirectSpec(records, asRef) || !DirectSpec(records, asPointer) ||
-                !At(records, finish, Return) || Next(records, finish) != records.Length) return 0;
+                !At(records, finish, Return) || RecordWalk.NextOf(records, finish) != records.Length) return 0;
             var counts = new int[45];
             if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return -1;
             var spec = new int[MethodSpecifications.Width];
@@ -83,13 +83,13 @@ namespace PortableCompiler
             var records = new int[body[1] * Width];
             if (Decode(image, body[0], body[1], 0, 0, records, new int[0], false) < 0 ||
                 !At(records, 0, StaticFieldAddress) || records[3] != 0) return 0;
-            int length = Next(records, 0), span = Next(records, length), reference = Next(records, span);
-            int reinterpret = Next(records, reference), finish = Next(records, reinterpret);
+            int length = RecordWalk.NextOf(records, 0), span = RecordWalk.NextOf(records, length), reference = RecordWalk.NextOf(records, span);
+            int reinterpret = RecordWalk.NextOf(records, reference), finish = RecordWalk.NextOf(records, reinterpret);
             if (!At(records, length, Constant) || records[length + 1] != bytes ||
                 !At(records, span, MemberCall) || records[span + 3] != 0x73 ||
                 !SpanMetadata.IsBytePointerConstructor(bundle, image, layout, heaps, owner, records[span + 1], context, null, objects) ||
                 !DirectSpec(records, reference) || !DirectSpec(records, reinterpret) ||
-                !At(records, finish, Return) || Next(records, finish) != records.Length) return 0;
+                !At(records, finish, Return) || RecordWalk.NextOf(records, finish) != records.Length) return 0;
             var counts = new int[45];
             var spec = new int[MethodSpecifications.Width];
             if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0 ||
@@ -110,7 +110,5 @@ namespace PortableCompiler
         private static bool DirectSpec(int[] records, int at) => At(records, at, MethodSpecCall) && records[at + 3] == 0;
 
         private static bool At(int[] records, int at, int kind) => at >= 0 && at < records.Length && records[at] == kind;
-
-        private static int Next(int[] records, int at) => at >= 0 && at < records.Length ? records[at + 2] * Width : -1;
     }
 }

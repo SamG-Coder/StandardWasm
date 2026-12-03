@@ -17,7 +17,7 @@ namespace PortableCompiler
                     int receiver = ReflectionReceiver(records, allocation, clauses);
                     if (receiver >= 0 && IsDescriptorProducer(records, receiver, frame, parameters + locals))
                     {
-                        int store = Next(records, clauses, allocation);
+                        int store = RecordWalk.Forward(records, allocation, clauses);
                         if (store >= 0)
                             SpecializeLocal(records, frame, parameters, locals, records[allocation + 2 * Width + 2],
                                 records[allocation + 2 * Width + 1], store);
@@ -63,26 +63,26 @@ namespace PortableCompiler
 
         private static int ScanInitializer(int[] records, int allocation, int[] frame, int frameSize, int[] clauses)
         {
-            int cursor = Next(records, clauses, allocation);
+            int cursor = RecordWalk.Forward(records, allocation, clauses);
             bool descriptor = false;
             while (cursor >= 0 && records[cursor] == Dup)
             {
-                int index = Next(records, clauses, cursor);
+                int index = RecordWalk.Forward(records, cursor, clauses);
                 if (index < 0 || records[index] != Constant) break;
-                int value = Next(records, clauses, index);
+                int value = RecordWalk.Forward(records, index, clauses);
                 if (value < 0) break;
                 int kind = records[value], local = records[value + 1];
                 bool known = kind == Load && local >= 0 && local < frameSize && frame[local] == RuntimeTypeMetadata.Type;
                 if (kind == LoadTypeToken)
                 {
-                    value = Next(records, clauses, value);
+                    value = RecordWalk.Forward(records, value, clauses);
                     known = value >= 0 && records[value] == TypeFromHandle;
                 }
                 if (!known && kind != NullLiteral) break;
-                int store = Next(records, clauses, value);
+                int store = RecordWalk.Forward(records, value, clauses);
                 if (store < 0 || records[store] != ArraySet || records[store + 1] != 0xa2 || records[store + 3] != 0) break;
                 descriptor |= known;
-                cursor = Next(records, clauses, store);
+                cursor = RecordWalk.Forward(records, store, clauses);
             }
             // The duplicated reference is the fresh array. Each proof follows a
             // single fall-through path until stelem.ref consumes that duplicate.
@@ -103,13 +103,6 @@ namespace PortableCompiler
             }
             // An unknown local write or address could change the representation.
             frame[local] = type;
-        }
-
-        private static int Next(int[] records, int[] clauses, int slot)
-        {
-            int position = records[slot + 2];
-            int target = position * Width;
-            return target > slot && target < records.Length && !ValueOperands.Entry(records, position, clauses) ? target : -1;
         }
     }
 }

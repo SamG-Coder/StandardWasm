@@ -152,119 +152,115 @@ namespace PortableCompiler
             type == GenericScalar.Key(0x0a) || type == GenericScalar.Key(0x0b) ? Longs :
             type == GenericScalar.Key(0x03) ? Chars : 0;
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses,
-            Context context = null)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            int[] counts = null;
-            for (int slot = 0; slot < records.Length; slot += Width)
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, clauses = scan.Clauses;
+            Context context = scan.UnsafeContext;
+            if (records[slot] != MethodSpecCall || records[slot + 3] != 0) return;
+            int[] counts = scan.Counts();
+            if (counts == null) { scan.Stop(); return; }
+            var spec = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0) return;
+            int target = spec[MethodSpecifications.Target];
+            if ((target & 1) == 0)
             {
-                if (records[slot] != MethodSpecCall || records[slot + 3] != 0) continue;
-                if (counts == null)
+                // CoreLib's own Unsafe.AsRef<T>(ref readonly T) (Interlocked.Read) and
+                // Unsafe.As<TFrom, TTo>(ref TFrom) between integers that share one managed location
+                // (Interlocked.Decrement(ref uint) -> ref int): their IL bodies are
+                // `throw new PlatformNotSupportedException()` placeholders the JIT replaces. The
+                // managed location passes through unchanged, so the call is a no-op.
+                if (spec[MethodSpecifications.Arity] == 1 && IsCoreAsReference(image, layout, heaps, counts, target >> 1) ||
+                    spec[MethodSpecifications.Arity] == 2 &&
+                    (SameLocation(image, spec) || SameResolvedLocation(image, layout, heaps, spec, context)) &&
+                    IsCoreAsLocation(image, layout, heaps, counts, target >> 1))
                 {
-                    counts = new int[45];
-                    if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return;
+                    records[slot] = Nop;
+                    records[slot + 1] = 0;
                 }
-                var spec = new int[MethodSpecifications.Width];
-                if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0) continue;
-                int target = spec[MethodSpecifications.Target];
-                if ((target & 1) == 0)
+                // CoreLib's own Unsafe.Add/Subtract/IsAddressLessThan/IsAddressGreaterThan<T> over an
+                // int or long element T (SpanHelpers.ReverseInner<T>): placeholder bodies like As.
+                else if (context != null && spec[MethodSpecifications.Arity] == 1 &&
+                    CoreLocationCall(image, layout, heaps, counts, target >> 1, spec, context, records, slot))
+                    return;
+                // CoreLib's own MemoryMarshal.GetArrayDataReference<T>(T[]) (Array.IndexOf<T>, ArrayPool,
+                // SpanHelpers): its IL calls itself, so it is lowered here like the MemberRef form, with
+                // T resolved in the caller's generic context. Other element types keep lane G's -2.
+                else if (context != null && spec[MethodSpecifications.Arity] == 1 &&
+                    IsCoreArrayDataReference(image, layout, heaps, counts, target >> 1))
                 {
-                    // CoreLib's own Unsafe.AsRef<T>(ref readonly T) (Interlocked.Read) and
-                    // Unsafe.As<TFrom, TTo>(ref TFrom) between integers that share one managed location
-                    // (Interlocked.Decrement(ref uint) -> ref int): their IL bodies are
-                    // `throw new PlatformNotSupportedException()` placeholders the JIT replaces. The
-                    // managed location passes through unchanged, so the call is a no-op.
-                    if (spec[MethodSpecifications.Arity] == 1 && IsCoreAsReference(image, layout, heaps, counts, target >> 1) ||
-                        spec[MethodSpecifications.Arity] == 2 &&
-                        (SameLocation(image, spec) || SameResolvedLocation(image, layout, heaps, spec, context)) &&
-                        IsCoreAsLocation(image, layout, heaps, counts, target >> 1))
+                    var types = new int[1];
+                    if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
+                        context.Type, context.Objects, context.MethodArguments, spec, types) >= 0)
                     {
-                        records[slot] = Nop;
-                        records[slot + 1] = 0;
-                    }
-                    // CoreLib's own Unsafe.Add/Subtract/IsAddressLessThan/IsAddressGreaterThan<T> over an
-                    // int or long element T (SpanHelpers.ReverseInner<T>): placeholder bodies like As.
-                    else if (context != null && spec[MethodSpecifications.Arity] == 1 &&
-                        CoreLocationCall(image, layout, heaps, counts, target >> 1, spec, context, records, slot))
-                        continue;
-                    // CoreLib's own MemoryMarshal.GetArrayDataReference<T>(T[]) (Array.IndexOf<T>, ArrayPool,
-                    // SpanHelpers): its IL calls itself, so it is lowered here like the MemberRef form, with
-                    // T resolved in the caller's generic context. Other element types keep lane G's -2.
-                    else if (context != null && spec[MethodSpecifications.Arity] == 1 &&
-                        IsCoreArrayDataReference(image, layout, heaps, counts, target >> 1))
-                    {
-                        var types = new int[1];
-                        if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
-                            context.Type, context.Objects, context.MethodArguments, spec, types) >= 0)
+                        int vector = ResolvedDataVector(types[0]);
+                        if (vector != 0)
                         {
-                            int vector = ResolvedDataVector(types[0]);
-                            if (vector != 0)
-                            {
-                                records[slot] = ArrayDataReference;
-                                records[slot + 1] = vector;
-                                records[slot + 3] = 0;
-                            }
+                            records[slot] = ArrayDataReference;
+                            records[slot + 1] = vector;
+                            records[slot + 3] = 0;
                         }
                     }
-                    continue;
                 }
-                // Otherwise a MemberRef into the platform Unsafe class.
-                var member = new int[AssemblyReferences.SymbolWidth];
-                if (AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, member) < 0 ||
-                    member[AssemblyReferences.Depth] != 0) continue;
-                int single = spec[MethodSpecifications.Arity] == 1 &&
-                    spec[MethodSpecifications.Arguments] + 1 == spec[MethodSpecifications.End]
-                    ? image[spec[MethodSpecifications.Arguments]] : 0;
-                // MemoryMarshal.GetArrayDataReference<T>(T[]): the location of element 0, null-checked
-                // but not bounds-checked, as the CLR returns it even for an empty array. CoreLib's IL
-                // for it calls itself (a JIT intrinsic), so an unlowered call never returns.
-                // Decision 0145: char[] gives a character location (an ArrayPool buffer for a P/Invoke).
-                int dataVector = single == 0x03 ? Chars : ElementVector(single);
-                if (dataVector != 0 && MatchesAscii(image, heaps, (uint)member[4], "GetArrayDataReference") &&
-                    MatchesAscii(image, heaps, (uint)member[2], "MemoryMarshal") &&
-                    MatchesAscii(image, heaps, (uint)member[3], "System.Runtime.InteropServices") &&
-                    PlatformAssemblyIdentity.IsPlatformAssembly(image, heaps, layout, counts, member[AssemblyReferences.AssemblyRow]))
-                {
-                    records[slot] = ArrayDataReference;
-                    records[slot + 1] = dataVector;
-                    records[slot + 3] = 0;
-                    continue;
-                }
-                if (!MatchesAscii(image, heaps, (uint)member[2], "Unsafe") ||
-                    !MatchesAscii(image, heaps, (uint)member[3], "System.Runtime.CompilerServices") ||
-                    !PlatformAssemblyIdentity.IsUnsafeAssembly(image, heaps, layout, counts, member[AssemblyReferences.AssemblyRow]))
-                    continue;
-                uint name = (uint)member[4];
-                int arity = spec[MethodSpecifications.Arity], arguments = spec[MethodSpecifications.Arguments];
-                if (arity == 1 && MatchesAscii(image, heaps, name, "SkipInit"))
-                {
-                    int address = Producer(records, slot, clauses);
-                    if (address >= 0 && records[address] == FrameAddress)
-                    {
-                        records[address] = Nop;
-                        records[slot] = Nop;
-                    }
-                    else records[slot] = Pop; // an existing managed address (an out parameter): [address] -> []
-                    continue;
-                }
-                // Unsafe.Add<T>(ref T, int or nint): the location `offset` elements further on. A read or
-                // write outside the array traps, where the CLR's behavior is undefined.
-                if (arity == 1 && ElementVector(single) != 0 && MatchesAscii(image, heaps, name, "Add") &&
-                    AddsToReference(image, heaps, member[5]))
-                {
-                    records[slot] = OffsetLocation;
-                    records[slot + 1] = ElementVector(single);
-                    records[slot + 3] = 0;
-                    continue;
-                }
-                if (arity != 2 || !MatchesAscii(image, heaps, name, "BitCast") ||
-                    arguments + 2 != spec[MethodSpecifications.End]) continue;
-                int from = image[arguments], to = image[arguments + 1];
-                if (Size(from) == 0 || Size(from) != Size(to)) continue;
-                records[slot] = PrimitiveBitCast;
-                records[slot + 1] = from;
-                records[slot + 3] = to;
+                return;
             }
+            // Otherwise a MemberRef into the platform Unsafe class.
+            var member = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, member) < 0 ||
+                member[AssemblyReferences.Depth] != 0) return;
+            int single = spec[MethodSpecifications.Arity] == 1 &&
+                spec[MethodSpecifications.Arguments] + 1 == spec[MethodSpecifications.End]
+                ? image[spec[MethodSpecifications.Arguments]] : 0;
+            // MemoryMarshal.GetArrayDataReference<T>(T[]): the location of element 0, null-checked
+            // but not bounds-checked, as the CLR returns it even for an empty array. CoreLib's IL
+            // for it calls itself (a JIT intrinsic), so an unlowered call never returns.
+            // Decision 0145: char[] gives a character location (an ArrayPool buffer for a P/Invoke).
+            int dataVector = single == 0x03 ? Chars : ElementVector(single);
+            if (dataVector != 0 && MatchesAscii(image, heaps, (uint)member[4], "GetArrayDataReference") &&
+                MatchesAscii(image, heaps, (uint)member[2], "MemoryMarshal") &&
+                MatchesAscii(image, heaps, (uint)member[3], "System.Runtime.InteropServices") &&
+                PlatformAssemblyIdentity.IsPlatformAssembly(image, heaps, layout, counts, member[AssemblyReferences.AssemblyRow]))
+            {
+                records[slot] = ArrayDataReference;
+                records[slot + 1] = dataVector;
+                records[slot + 3] = 0;
+                return;
+            }
+            if (!MatchesAscii(image, heaps, (uint)member[2], "Unsafe") ||
+                !MatchesAscii(image, heaps, (uint)member[3], "System.Runtime.CompilerServices") ||
+                !PlatformAssemblyIdentity.IsUnsafeAssembly(image, heaps, layout, counts, member[AssemblyReferences.AssemblyRow]))
+                return;
+            uint name = (uint)member[4];
+            int arity = spec[MethodSpecifications.Arity], arguments = spec[MethodSpecifications.Arguments];
+            if (arity == 1 && MatchesAscii(image, heaps, name, "SkipInit"))
+            {
+                int address = Producer(records, slot, clauses);
+                if (address >= 0 && records[address] == FrameAddress)
+                {
+                    records[address] = Nop;
+                    records[slot] = Nop;
+                }
+                else records[slot] = Pop; // an existing managed address (an out parameter): [address] -> []
+                return;
+            }
+            // Unsafe.Add<T>(ref T, int or nint): the location `offset` elements further on. A read or
+            // write outside the array traps, where the CLR's behavior is undefined.
+            if (arity == 1 && ElementVector(single) != 0 && MatchesAscii(image, heaps, name, "Add") &&
+                AddsToReference(image, heaps, member[5]))
+            {
+                records[slot] = OffsetLocation;
+                records[slot + 1] = ElementVector(single);
+                records[slot + 3] = 0;
+                return;
+            }
+            if (arity != 2 || !MatchesAscii(image, heaps, name, "BitCast") ||
+                arguments + 2 != spec[MethodSpecifications.End]) return;
+            int from = image[arguments], to = image[arguments + 1];
+            if (Size(from) == 0 || Size(from) != Size(to)) return;
+            records[slot] = PrimitiveBitCast;
+            records[slot + 1] = from;
+            records[slot + 3] = to;
         }
 
         // The record whose only successor is `slot`, when `slot` is not a branch target.

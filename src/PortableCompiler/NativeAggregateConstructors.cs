@@ -27,15 +27,15 @@ namespace PortableCompiler
             for (int at = 0; at < records.Length; at += Width)
             {
                 if (records[at] != FrameAddress || !native[records[at + 1]]) continue;
-                int argument = Next(records, at, clauses);
+                int argument = RecordWalk.Forward(records, at, clauses);
                 if (argument < 0) continue;
-                int call = Next(records, argument, clauses);
+                int call = RecordWalk.Forward(records, argument, clauses);
                 if (call < 0) continue;
                 if (records[argument] == Constant)
                 {
                     if (records[call] != ConvertInteger || records[call + 1] != 0xd3 && records[call + 1] != 0xe0)
                         continue;
-                    call = Next(records, call, clauses);
+                    call = RecordWalk.Forward(records, call, clauses);
                     if (call < 0) continue;
                 }
                 else if (records[argument] != Load || frame[records[argument + 1]] != Native) continue;
@@ -53,13 +53,6 @@ namespace PortableCompiler
                 records[call + 1] = 0xdf; // stind.i
                 records[call + 3] = 0;
             }
-        }
-
-        private static int Next(int[] records, int at, int[] clauses)
-        {
-            int next = records[at + 2] * Width;
-            return next > at && next < records.Length && !ValueOperands.Entry(records, next / Width, clauses)
-                ? next : -1;
         }
 
         private static int ResolveOffset(BundleImages bundle, byte[] image, int[] layout, int[] heaps,

@@ -43,10 +43,10 @@ namespace PortableCompiler
             int caller, int context, int[] methodArguments, int[] objects, int[] globals, int[] records,
             int[] clauses, int address, int type, int[] path, bool convert)
         {
-            int first = Next(records, address);
+            int first = RecordWalk.Successor(records, address);
             if (first < 0 || records[first] != FieldAddress) return false;
             int end = first;
-            while (end >= 0 && records[end] == FieldAddress) end = Next(records, end);
+            while (end >= 0 && records[end] == FieldAddress) end = RecordWalk.Successor(records, end);
             if (end < 0 || (convert ? records[end] != ConvertInteger || records[end + 1] != 0xe0 && records[end + 1] != 0xd3 :
                 records[end] != LoadIndirect)) return false;
             int at = first, offset = 0;
@@ -86,12 +86,6 @@ namespace PortableCompiler
             path[2] = offset;
             path[3] = native[1];
             return true;
-        }
-
-        private static int Next(int[] records, int at)
-        {
-            int next = records[at + 2] * Width;
-            return next > at && next < records.Length ? next : -1;
         }
 
         private static void Collapse(int[] records, int[] path, int successor)
