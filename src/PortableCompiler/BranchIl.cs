@@ -184,6 +184,8 @@ namespace PortableCompiler
         // Swarm G1 records continue at 700-719 (#329).
         // Decision 0182: Span<T>.Clear() on a writable primitive span, [view] -> []; operand 3 is the span type.
         internal const int SpanClear = 700;
+        // Span<T>.Fill(T) on a writable primitive span, [view, I32 value] -> []; operand 3 is the span type (SpanFillWasm).
+        internal const int SpanFill = 702;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;
