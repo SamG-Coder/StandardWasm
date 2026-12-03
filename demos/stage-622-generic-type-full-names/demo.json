@@ -1,0 +1,1 @@
+{"runner":"demos/stage-622-generic-type-full-names/verify.mjs","index":{"expected":"Type.FullName for generic types, nested generics, arrays of generics and open definitions matches the x86 CLR exactly in Node and Edge, with assembly-qualified arguments"}}

@@ -7,8 +7,9 @@ namespace PortableCompiler
     // from linked metadata and cache the formatted String for each descriptor.
     internal static class RuntimeTypeNames
     {
-        // FullName equals the display text for a type with no generic arguments. A closed generic
-        // FullName uses assembly-qualified arguments, which is not implemented (decision 0110).
+        // FullName equals the display text for a type with no generic arguments. A generic type
+        // definition's FullName has no parameter list, and a closed generic lists each argument as
+        // [ArgFullName, AssemblyDisplayName] (#580, lifting decision 0110's limit; see AppendFullName).
         internal const int Display = 0, Simple = 1, Namespace = 2, FullName = 3;
         private const int CacheOwner = int.MaxValue - 1;
 
@@ -29,10 +30,13 @@ namespace PortableCompiler
                 int start = literalSize[0];
                 int module = RuntimeTypeTokens.ModuleSlot(owner) - 1;
                 int end = form == Namespace ? AppendNamespace(bundle, objects, module, row, literals, start, 0) :
+                    form == FullName ? AppendFullName(bundle, objects, module, row, literals, start, 0) :
                     AppendIdentity(bundle, objects, module, row, literals, start, 0, form == Simple);
-                if (end < 0) return end;
-                if (form == FullName && HasGenericArguments(literals, start, end))
+                // A FullName that still cannot be formatted (decision 0196) traps, named by its display text.
+                if (end == -2 && form == FullName)
                 {
+                    end = AppendIdentity(bundle, objects, module, row, literals, start, 0, false);
+                    if (end < 0) return end;
                     int ordinal = traps == null ? 0 : traps.AddNameTrap(module, index, literals, start, end);
                     if (ordinal == 0) return -2;
                     // Decision 0196: this descriptor's case names its trap in "\0trapMethod" and traps. The other
@@ -93,12 +97,113 @@ namespace PortableCompiler
             return used;
         }
 
-        // Display text lists generic arguments in brackets; "[]" alone is an array rank.
-        private static bool HasGenericArguments(byte[] data, int start, int end)
+        // #580: Type.FullName as the CLR formats it. A generic type definition prints without its parameter
+        // list (System.Collections.Generic.List`1); a closed generic lists every argument as
+        // [ArgFullName, AssemblyDisplayName] (List`1[[System.Int32, System.Private.CoreLib, Version=..., Culture=neutral,
+        // PublicKeyToken=...]]); an array appends [] to its element's FullName. Nested types use '+'.
+        private static int AppendFullName(BundleImages bundle, int[] objects, int owner, int row, byte[] data, int used, int depth)
         {
-            for (int at = start; at + 3 < end; at += 2)
-                if (data[at] == (byte)'[' && data[at + 1] == 0 && (data[at + 2] != (byte)']' || data[at + 3] != 0)) return true;
-            return false;
+            if (depth >= ObjectLayouts.MaxTypeDepth) return -2;
+            if (row >= RuntimeTypeTokens.PrimitiveVectorKey)
+            {
+                used = Primitive(row - RuntimeTypeTokens.PrimitiveVectorKey, data, used, false);
+                return Text(data, used, "[]");
+            }
+            if (row >= RuntimeTypeTokens.ClosedTypeKey)
+            {
+                int type = row - RuntimeTypeTokens.ClosedTypeKey;
+                int element = ObjectLayouts.ArrayElementKey(objects, type);
+                if (element != 0)
+                {
+                    used = AppendTypeFullName(bundle, objects, element, data, used, depth + 1);
+                    return Text(data, used, "[]");
+                }
+                used = AppendDefinition(bundle, owner, ObjectLayouts.TypeDef(objects, type), data, used, false, false);
+                used = Text(data, used, "[");
+                for (int index = 0; used >= 0; index++)
+                {
+                    int argument = ObjectLayouts.Argument(objects, type, index);
+                    if (argument < 0) break;
+                    used = Text(data, used, index == 0 ? "[" : ",[");
+                    used = AppendTypeFullName(bundle, objects, argument, data, used, depth + 1);
+                    used = Text(data, used, ", ");
+                    used = AppendAssemblyName(bundle, objects, argument, data, used, depth + 1);
+                    used = Text(data, used, "]");
+                }
+                return Text(data, used, "]");
+            }
+            return owner == AssemblyBundle.ObjectOwner && row == 0
+                ? Text(data, used, "System.Object") : AppendDefinition(bundle, owner, row, data, used, false, false);
+        }
+
+        private static int AppendTypeFullName(BundleImages bundle, int[] objects, int type, byte[] data, int used, int depth)
+        {
+            if (used < 0) return used;
+            if (GenericScalar.IsScalar(type)) return Primitive(GenericScalar.Element(type), data, used, false);
+            if (type == SignatureTypes.String) return Text(data, used, "System.String");
+            var identity = new int[2];
+            int status = RuntimeTypeTokens.ReadClosedIdentity(bundle, objects, type, identity);
+            return status < 0 ? status : AppendFullName(bundle, objects, identity[0], identity[1], data, used, depth);
+        }
+
+        // The display name of the assembly that defines type: "Name, Version=a.b.c.d, Culture=neutral,
+        // PublicKeyToken=0123456789abcdef" (or "null" without a public key). Primitives, String, Object and
+        // primitive vectors come from CoreLib; an array has its element's assembly; a generic instance its
+        // definition's.
+        private static int AppendAssemblyName(BundleImages bundle, int[] objects, int type, byte[] data, int used, int depth)
+        {
+            if (used < 0) return used;
+            int owner;
+            if (GenericScalar.IsScalar(type) || type == SignatureTypes.String) owner = AssemblyBundle.ObjectOwner;
+            else
+            {
+                var identity = new int[2];
+                int status = RuntimeTypeTokens.ReadClosedIdentity(bundle, objects, type, identity);
+                if (status < 0) return status;
+                owner = identity[0];
+            }
+            if (owner == AssemblyBundle.ObjectOwner)
+            {
+                var found = new int[2];
+                if (InitializerFailures.FindCoreLib(bundle, found) < 0 || found[0] < 0) return -2;
+                owner = found[0];
+            }
+            if (owner < 0 || owner >= bundle.Count) return -2;
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            var fields = new int[AssemblyDefinitionRecord.Width];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0 ||
+                AssemblyDefinitionRecord.Read(image, heaps, layout, fields) < 0) return -2;
+            used = Metadata(image, heaps, fields[AssemblyDefinitionRecord.Name], data, used, false);
+            used = Text(data, used, ", Version=");
+            used = Digits(data, used, fields[AssemblyDefinitionRecord.Major]);
+            used = Text(data, used, ".");
+            used = Digits(data, used, fields[AssemblyDefinitionRecord.Minor]);
+            used = Text(data, used, ".");
+            used = Digits(data, used, fields[AssemblyDefinitionRecord.Build]);
+            used = Text(data, used, ".");
+            used = Digits(data, used, fields[AssemblyDefinitionRecord.Revision]);
+            used = Text(data, used, ", Culture=");
+            int cultureEnd = Metadata(image, heaps, fields[AssemblyDefinitionRecord.Culture], data, used, false);
+            used = cultureEnd == used ? Text(data, used, "neutral") : cultureEnd;
+            used = Text(data, used, ", PublicKeyToken=");
+            if (fields[AssemblyDefinitionRecord.KeyLength] == 0) return Text(data, used, "null");
+            long token = StrongNames.TokenWords(image, fields[AssemblyDefinitionRecord.KeyStart], fields[AssemblyDefinitionRecord.KeyLength]);
+            const string hex = "0123456789abcdef";
+            for (int index = 0; index < 8 && used >= 0; index++)
+            {
+                int value = (int)(token >> (8 * index)) & 0xff;
+                used = Put(data, used, hex[value >> 4]);
+                used = Put(data, used, hex[value & 15]);
+            }
+            return used;
+        }
+
+        private static int Digits(byte[] data, int used, int value)
+        {
+            if (value >= 10) used = Digits(data, used, value / 10);
+            return Put(data, used, '0' + value % 10);
         }
 
         private static int Global(byte[] code, int used, byte op, int slot)
