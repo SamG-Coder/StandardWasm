@@ -1844,6 +1844,21 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, sourceType, top - 1),
                         sourceType == StaticByteLocation, Spill(spills, maximum, spillFlags, I32, top));
                 }
+                else if (kind == InitializeBlock)
+                {
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2));
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top - 1));
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top));
+                    code[used++] = 0xfc; code[used++] = 0x0b; code[used++] = 0; // memory.fill (low byte of value)
+                }
+                else if (kind == StaticDataCopy)
+                {
+                    // The static data segment (index 0) holds the field's bytes at operand.
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1));
+                    used = Const(code, used, operand);
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top));
+                    code[used++] = 0xfc; code[used++] = 0x08; code[used++] = 0; code[used++] = 0; // memory.init 0 0
+                }
                 else if (kind == PinCharacterSpan)
                 {
                     // Decision 0112: the String scratch bank supplies the Char[] and two i32 locals.
@@ -1933,7 +1948,8 @@ namespace PortableCompiler
                 else if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
                 {
                     // Operand 1 marks a ReadOnlySpan<char>(void*, int) view (NativeSpanPins).
-                    int viewType = kind == NativeByteSpan ? WritableByteSpan : kind == NativeInt32Span ? WritableInt32Span :
+                    int viewType = kind == NativeByteSpan ? operand == 1 ? ReadOnlyByteSpan : WritableByteSpan :
+                        kind == NativeInt32Span ? WritableInt32Span :
                         operand == 1 ? CharacterSpan : WritableCharacterSpan;
                     used = NativeCharacterViewWasm.Create(code, used,
                         Spill(spills, maximum, spillFlags, Native, top - 1), Spill(spills, maximum, spillFlags, I32, top), viewType);
@@ -2015,7 +2031,7 @@ namespace PortableCompiler
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
                     int index = Spill(spills, maximum, spillFlags, I32, top);
                     used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span ||
-                        type == WritableByteSpan || type == WritableInt32Span)
+                        type == WritableByteSpan || type == ReadOnlyByteSpan || type == WritableInt32Span)
                         ? NativeCharacterViewWasm.Read(code, used, view, index, ElementShift(type))
                         : SpanWasm.Read(code, used, operand, view, index);
                     if (type == ReadOnlyInt16Span) code[used++] = 0xc1; // i32.extend16_s
