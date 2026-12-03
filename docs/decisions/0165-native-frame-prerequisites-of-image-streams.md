@@ -1,7 +1,7 @@
 # 0165 · Native-frame prerequisites of `Image.FromStream`
 
-Status: proposed by lane C2 of #329 (#448 phase 3). Stage 516 covers it. It extends decision 0083
-(typed native imports), decision 0071 (native struct layouts) and decision 0158 (lending native-frame
+Status: proposed by lane C2 of #329 (#448 phase 3). Stage 516 covers it. It applies decision 0178 (lane E)
+and extends decision 0083 (typed native imports), decision 0071 (native struct layouts) and decision 0158 (lending native-frame
 structs to `ref` parameters, lane A).
 
 ## Problem
@@ -23,9 +23,11 @@ A single-method probe of `Image.FromStream(MemoryStream)` stopped at three place
 
 ## Decision
 
-1. **TypeRef pointees.** `NativeThunks.Pointee` resolves a TypeRef through the bundle
-   (`AssemblyBundle.ClassIdentity`) and measures the definition in its own assembly. The same exactness
-   rule as before applies, and a TypeSpec stays -2.
+1. **TypeRef pointees: decision 0178, not a new rule.** Lane E's decision 0178 (#526, Stage 535) resolves a
+   P/Invoke pointee's TypeRef through the bundle and measures it in its defining assembly. It keeps CoreLib
+   structs with pointer fields (the QCall handle structs) at -2. This PR carries 0178's `NativeThunks` change
+   verbatim (identical hunks, so #526 and this PR merge in either order), and Stage 516's
+   `CrossAssemblyPointees` adds GDI+'s case to 0178's evidence.
 2. **Read-only static borrows.** `ScopedNativeReceivers` also proves a static member of the scoped
    type when:
    - its only parameter is an `in`/`ref` location of that type;

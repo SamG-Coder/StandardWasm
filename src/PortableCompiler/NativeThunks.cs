@@ -284,6 +284,24 @@ namespace PortableCompiler
             return words == 1;
         }
 
+        // True when a TypeDef declares an instance field of pointer type (or its shape can't be read).
+        private static bool HasPointerField(byte[] image, int[] heaps, int[] layout, int type)
+        {
+            var shape = new int[6];
+            if (type < 1 || ObjectLayouts.ReadShape(image, heaps, layout, type, shape, true) < 0) return true;
+            var field = new int[3];
+            for (int row = shape[1]; row < shape[1] + shape[2]; row++)
+            {
+                AssemblyReferences.ReadField(image, layout, shape[0], row, field);
+                if ((field[0] & 0x10) != 0) continue; // static
+                if (field[2] <= 0 || field[2] >= heaps[1]) return true;
+                int at = heaps[0] + field[2];
+                if (image[at] < 2 || image[at + 1] != 0x06) return true;
+                if (image[at + 2] == 0x0f) return true;
+            }
+            return false;
+        }
+
         private static bool IsCoreLib(byte[] image, int[] heaps, int[] layout)
         {
             var counts = new int[45];
@@ -332,13 +350,18 @@ namespace PortableCompiler
         }
 
         // The type after an ELEMENT_TYPE_PTR. Admitted: void, the integer and floating-point
-        // primitives, IntPtr/UIntPtr, another pointer, and a value type (defined in this assembly
-        // or reached through a TypeRef) whose layout NativeValueLayouts measures exactly as the
-        // x86 CLR does (Stage 143). char* is admitted too (lane E, #206): a char is one UTF-16 unit in both
+        // primitives, IntPtr/UIntPtr, another pointer, and a value type defined in the same
+        // assembly whose sequential layout NativeValueLayouts measures exactly as the x86 CLR
+        // does (Stage 143). char* is admitted too (lane E, #206): a char is one UTF-16 unit in both
         // the CLR and Wasm, the CLR passes the caller's address unchanged, and the callee reads
         // UTF-16 there (CoreLib's System.Globalization.Native buffers, ucrtbase wcslen). bool* stays
         // -2: Win32 declarations usually mean a 4-byte BOOL* there. Custom modifiers, function
-        // pointers, generic instances, and Pack/Size or auto-layout structs are -2 too.
+        // pointers, generic instances, and Pack/Size or auto-layout structs are -2 too. A value type
+        // from another assembly (a TypeRef: WinForms' RECT, HANDLE and GpGraphics from
+        // System.Private.Windows.Core, CoreLib's Guid and NativeOverlapped through their facades)
+        // resolves through the bundle to its defining TypeDef and is measured there, as SignatureType
+        // already does for one-word values by value (lane E, Stage 535). The pointer itself still
+        // crosses as its address; only the callee's view of the pointee must match.
         private static int Pointee(byte[] image, int[] heaps, int[] layout, int end, int[] cursor, int depth,
             BundleImages bundle, int owner)
         {
@@ -360,13 +383,20 @@ namespace PortableCompiler
                     status = NativeValueLayouts.Measure(BundleImages.Single(image), 0, coded >> 2, measured);
                 else
                 {
-                    // Decision 0165: a TypeRef resolves through the bundle to its definition, measured there (#448:
-                    // System.Private.Windows.GdiPlus declares GdipGetImageWidth(GpImage*, uint*) with
-                    // CsWin32's GpImage through a TypeRef). A TypeSpec stays -2.
+                    // A TypeRef resolves to its defining assembly in the bundle; a TypeSpec stays -2.
                     if ((coded & 3) != 1 || bundle == null) return -2;
                     var identity = new int[2];
                     if (AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, coded, identity) < 0 ||
                         identity[0] < 0 || identity[1] < 1) return -2;
+                    // The same scope check as the by-value path: CoreLib's QCall handle structs
+                    // (ObjectHandleOnStack, QCallTypeHandle, QCallModule) hold pointers to managed
+                    // references and stay -2; CoreLib's plain values (Guid, NativeOverlapped) measure.
+                    byte[] target = bundle.Get(identity[0]);
+                    var targetLayout = new int[4];
+                    var targetHeaps = new int[8];
+                    if (target == null || CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps) < 0) return -2;
+                    if (IsCoreLib(target, targetHeaps, targetLayout) &&
+                        HasPointerField(target, targetHeaps, targetLayout, identity[1])) return -2;
                     status = NativeValueLayouts.Measure(bundle, identity[0], identity[1], measured);
                 }
                 return status == -1 ? -1 : status < 0 ? -2 : 0;
