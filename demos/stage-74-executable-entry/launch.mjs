@@ -61,10 +61,18 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     // trapping build: Census --trap-entry) runs as is. Compiling a large app such as WinForms inside
     // the page takes over an hour; small apps keep the in-page compile below.
     const prebuilt = platform?.prebuilt;
-    const compilerModule = await WebAssembly.compile(compilerBytes);
-    if (WebAssembly.Module.imports(compilerModule).length)
-        throw Error("Expected the standalone self-hosted StandardWasm compiler.");
-    const { exports: compiler } = await WebAssembly.instantiate(compilerModule);
+    // A prebuilt module needs the self-hosted compiler only for its embedded-resource lookups
+    // (standardwasm:resources reserveName/locate); skip compiling the compiler otherwise.
+    const prebuiltModule = prebuilt ? await WebAssembly.compile(prebuilt.code) : null;
+    const needsCompiler = !prebuiltModule || WebAssembly.Module.imports(prebuiltModule)
+        .some(item => item.module === "standardwasm:resources" && item.name !== "memory");
+    let compiler = {};
+    if (needsCompiler) {
+        const compilerModule = await WebAssembly.compile(compilerBytes);
+        if (WebAssembly.Module.imports(compilerModule).length)
+            throw Error("Expected the standalone self-hosted StandardWasm compiler.");
+        compiler = (await WebAssembly.instantiate(compilerModule)).exports;
+    }
     function upload(bytes) {
         const source = compiler.CreateBytes(bytes.length);
         bytes.forEach((value, index) => compiler.SetByte(source, index, value));
@@ -74,7 +82,7 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     // The PE reader verified the MethodDef token. The compiler takes its row.
     const row = entryToken & 0xffffff;
     const result = { entry: selection.entry.path, entryToken, target, runtimeTarget };
-    const origins = compiler.BundleModuleOrigins?.() === 1;
+    const origins = !prebuilt && compiler.BundleModuleOrigins?.() === 1;
     let compile, location, trapWarnings, trapMessages;
     if (prebuilt) {
         compile = null;
@@ -125,7 +133,7 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         if (!length || length > capacity) throw Error("The self-hosted compiler returned an invalid module length.");
         code = Uint8Array.from({ length }, (_, i) => compiler.ReadByte(output, i));
     }
-    const module = await WebAssembly.compile(code);
+    const module = prebuiltModule ?? await WebAssembly.compile(code);
     // File input exposes no Windows host path. Each launched program gets a
     // virtual working directory unless its platform supplies another one.
     const includedFrameworks = config.runtimeOptions?.includedFrameworks;
@@ -143,6 +151,14 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     } catch (error) {
         // Decision 0180: "\0trapMethod" holds the ordinal + 1 of the trap that fired last.
         const fired = trapWarnings || prebuilt?.traps ? exports["\0trapMethod"]?.value ?? 0 : 0;
+        // A managed exception that escapes the entry point is the program's outcome (the CLR ends the
+        // process with an unhandled exception), not a host failure. A WebAssembly.Exception has no
+        // message, so report it as its own state instead of rethrowing it to the worker.
+        if (!fired && error instanceof WebAssembly.Exception) {
+            const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
+            return { ...result, state: "exception", message: "An unhandled managed exception escaped the entry point.",
+                moduleBytes: length, moduleSha256: Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") };
+        }
         if (!fired) throw error;
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
         return { ...result, state: "trapped", trap: result.traps[fired - 1] ?? { ordinal: fired },
