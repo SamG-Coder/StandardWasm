@@ -11,19 +11,21 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, Probe.ReadElement, Probe.SplitArray, Probe.SplitStack,
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
-// Still located -2 (see the README): MemoryExtensions.Split (CoreLib MethodDef 6685) stops at IL 0x0F, a default
-// ReadOnlySpan<string>. FrameworkName..ctor (MethodDef 19845) compiles its own body and stops in Split too.
+// Still stopped (see the README): MemoryExtensions.Split gets past its spans (Stage 647) and stops in
+// ProbabilisticMap..ctor (CoreLib MethodDef 15178) at IL 0x40, a field ldflda stored to a byref local, which
+// the verifier reports as -1. FrameworkName..ctor (MethodDef 19845) compiles its own body and stops there too.
+int[] probabilisticMap = [4, 15178, 64];
 var rejections = new Dictionary<string, int[]>
 {
-    ["SplitArray"] = [4, 6685, 15], ["SplitStack"] = [4, 6685, 15], ["SplitOverflow"] = [4, 6685, 15],
-    ["FrameworkNameParse"] = [4, 6685, 15], ["FrameworkNameProfile"] = [4, 6685, 15],
+    ["SplitArray"] = probabilisticMap, ["SplitStack"] = probabilisticMap, ["SplitOverflow"] = probabilisticMap,
+    ["FrameworkNameParse"] = probabilisticMap, ["FrameworkNameProfile"] = probabilisticMap,
 };
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),
     // Decision 0211: stackalloc'd value spans are GC vectors, so no case imports linear memory.
     memory = false,
-    rejection = rejections.TryGetValue(run.Method.Name, out int[]? location) ? new { status = -2, location } : null,
+    rejection = rejections.TryGetValue(run.Method.Name, out int[]? location) ? new { status = -1, location } : null,
 }).ToList();
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new

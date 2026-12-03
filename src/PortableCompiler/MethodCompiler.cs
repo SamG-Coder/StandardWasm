@@ -4362,9 +4362,11 @@ namespace PortableCompiler
                         if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan)
                         {
                             // Decision 0211: Span<T> of a value type, over T[] or this frame's stackalloc.
+                            // Decision 0213: ReadOnlySpan<string> over string[] (never a stackalloc).
                             int valueSpan = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
                                 owner, member, context, methodArguments, objects);
-                            if (!SignatureTypes.IsValueSpan(valueSpan)) return -2;
+                            if (span == BranchIl.StackValueSpan ? !SignatureTypes.IsValueSpan(valueSpan) :
+                                !SignatureTypes.IsVectorSpan(valueSpan)) return -2;
                             if (span == BranchIl.StackValueSpan && (opcode != 0x73 || !StackValueSpans.Prove(records, clauses, slot)))
                                 return -2;
                             records[slot] = span;

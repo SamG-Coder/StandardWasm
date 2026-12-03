@@ -178,6 +178,13 @@ namespace PortableCompiler
                     arguments[0] == GenericScalar.Key(8) || arguments[0] == GenericScalar.Key(9) ? ReadOnlyInt32Span :
                     arguments[0] == GenericScalar.Key(0x0a) ? ReadOnlyInt64Span : 0;
                 if (type != 0 && SpanMetadata.IsDefinition(image, layout, heaps, head[0])) return type;
+                // Decision 0213: ReadOnlySpan<string>, over string[]'s vector (MemoryExtensions.Split's separators).
+                if (arguments[0] == String && SpanMetadata.IsDefinition(image, layout, heaps, head[0]))
+                {
+                    int vector = ObjectLayouts.RegisterArray(objects, String);
+                    if (vector < 0) return vector;
+                    return ReferenceSpan(String);
+                }
                 if (type == CharacterSpan && SpanMetadata.IsDefinition(image, layout, heaps, head[0], writable: true))
                     return WritableCharacterSpan;
                 if (type == ReadOnlyByteSpan && SpanMetadata.IsDefinition(image, layout, heaps, head[0], writable: true))
