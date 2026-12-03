@@ -6,7 +6,9 @@ namespace PortableCompiler
 {
     internal static class StaticByteIntrinsics
     {
-        internal const int CharacterElementOffset = 1, AddCharacterElements = -OffsetCharacterLocation;
+        // Operand 3 of OffsetCharacterLocation: CharacterElementOffset adds whole elements,
+        // CharacterElementBack subtracts them (Unsafe.Subtract<char>); 0 adds a byte offset.
+        internal const int CharacterElementOffset = 1, CharacterElementBack = 2, AddCharacterElements = -OffsetCharacterLocation;
 
         internal static bool IsLittleEndian(byte[] image, int[] layout, int[] heaps, int row)
         {

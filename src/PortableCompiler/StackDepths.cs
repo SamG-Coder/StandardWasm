@@ -363,8 +363,9 @@ namespace PortableCompiler
             {
                 if (depth < 2) return -2;
                 int source = stack[depth - 2];
-                if (kind == OffsetCharacterLocation && extra == StaticByteIntrinsics.CharacterElementOffset)
-                    return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && stack[depth - 1] == I32
+                if (kind == OffsetCharacterLocation && (extra == StaticByteIntrinsics.CharacterElementOffset ||
+                    extra == StaticByteIntrinsics.CharacterElementBack))
+                    return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && ArrayIndex(stack, depth)
                         ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
                 return source == location && IsNativeInteger(stack[depth - 1]) ? depth - 1 : -2;
@@ -943,6 +944,10 @@ namespace PortableCompiler
             if (kind == OffsetLocation)
                 return depth >= 2 && ArrayIndex(stack, depth) && Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
                     ? Push(stack, allocated, depth - 2, UnsafeCalls.ElementLocation(operand)) : -2;
+            if (kind == LocationCompare)
+                return depth >= 2 && Match(stack, depth, UnsafeCalls.ElementLocation(operand)) &&
+                    Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
+                    ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == NewRankTwo)
                 return Match(stack, depth, I32) && Match(stack, depth - 1, I32) ? Push(stack, allocated, depth - 2, operand) : -2;
             if (kind == SetRankTwo)
