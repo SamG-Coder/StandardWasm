@@ -472,7 +472,7 @@ namespace PortableCompiler
                     // A literal null argument: Type.GetTypeCode(null) is TypeCode.Empty.
                     used = Local(code, Const(code, used, 0), 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
-                else if (kind == RuntimeTypeIsGeneric || kind == RuntimeTypeGenericDefinition ||
+                else if (kind == RuntimeTypeIsGeneric || kind == RuntimeTypeGenericDefinition || kind == RuntimeTypeEnumUnderlying ||
                     kind == RuntimeTypeGenericArguments || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
                     kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode)
                 {
@@ -484,10 +484,11 @@ namespace PortableCompiler
                     bool predicate = kind == RuntimeTypeIsGeneric || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
                         kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode;
                     int[] fixups = predicate ? reflection.TypePredicateFixups(kind) :
-                        kind == RuntimeTypeGenericDefinition ? reflection.GenericDefinitions.Fixups : reflection.GenericArguments.Fixups;
+                        kind == RuntimeTypeGenericDefinition ? reflection.GenericDefinitions.Fixups :
+                        kind == RuntimeTypeEnumUnderlying ? reflection.EnumUnderlyingTypes.Fixups : reflection.GenericArguments.Fixups;
                     used = WasmIndexFixups.Write(code, used, frameShape[7], fixups);
                     int resultType = predicate ? I32 :
-                        kind == RuntimeTypeGenericDefinition ? PeLibrary.RuntimeTypeMetadata.Type : operand;
+                        kind == RuntimeTypeGenericDefinition || kind == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type : operand;
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, resultType, top));
                 }
                 else if (kind == EnumHasFlag)

@@ -95,6 +95,8 @@ namespace PortableCompiler
         internal const int BoxAggregateToInterface = 226; // [aggregate] -> [verified interface]
         internal const int RuntimeTypeIsGeneric = 227; // [canonical Type] -> [Boolean]
         internal const int RuntimeTypeGenericDefinition = 228; // [canonical Type] -> [canonical Type]
+        // Decision 0188 (#329 swarm G4, record ids 760-779): Type.GetEnumUnderlyingType on a descriptor.
+        internal const int RuntimeTypeEnumUnderlying = 760; // [canonical Type] -> [canonical Type]
         internal const int RuntimeTypeGenericArguments = 229; // [canonical Type] -> [descriptor Type[]]
         internal const int RuntimeTypeIsEnum = 230; // [canonical Type] -> [Boolean]
         internal const int WritableByteArraySpan = 233, ByteSpanAsReadOnly = 234;

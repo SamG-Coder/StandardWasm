@@ -141,7 +141,7 @@ namespace PortableCompiler
                 {
                     int arity = records[slot + 3];
                     int operation = records[slot + Width + 2];
-                    if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition ||
+                    if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
                         operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
                         operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
@@ -149,7 +149,7 @@ namespace PortableCompiler
                             operation == RuntimeTypeCode && stack[depth - 1] == NullValue))
                         next = Push(stack, allocated, depth - 1,
                             operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
-                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ? I32 : operation == RuntimeTypeGenericDefinition ? PeLibrary.RuntimeTypeMetadata.Type :
+                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
                     else if (operation == PeLibrary.MonoAssemblyNameMetadata.GetNameSlot && depth >= arity &&
                         stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)

@@ -2024,7 +2024,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.IndexOutOfRange | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition ||
-                                kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
+                                kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeEnumUnderlying ||
+                                kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
                                 kind == BranchIl.SetField || kind == BranchIl.ClearInteriorField || kind == BranchIl.TakeProjectedFieldAddress ||
                                 kind == BranchIl.NativeFieldPointer ||
                                 nativeField || kind == BranchIl.StringLength || kind == BranchIl.StringFirstCodeUnit ||
@@ -2232,6 +2233,22 @@ namespace PortableCompiler
                 length = reflection.GenericDefinitions.Write(bundle, moduleCode, length, objects, globals, hostImports);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.GenericDefinitions.Fixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            if (reflection.EnumUnderlyingTypes.Fixups[0] != 0)
+            {
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 1 >= signatures.Length) return -3;
+                signatures[offset] = RuntimeTypeMetadata.Type;
+                signatures[offset + 1] = RuntimeTypeMetadata.Type;
+                arities[functions] = 1;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = reflection.EnumUnderlyingTypes.Write(bundle, moduleCode, length, objects, globals, hostImports);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.EnumUnderlyingTypes.Fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
@@ -5161,6 +5178,8 @@ namespace PortableCompiler
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsGeneric;
             if (operation == RuntimeTypeMetadata.GenericDefinition)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeGenericDefinition;
+            if (operation == RuntimeTypeMetadata.EnumUnderlyingKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeEnumUnderlying;
             if (operation == RuntimeTypeMetadata.EnumKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsEnum;
             if (operation == RuntimeTypeMetadata.GenericDefinitionKind)
@@ -5206,6 +5225,7 @@ namespace PortableCompiler
                     !RuntimeTypeGenericKind.IsDescriptorReceiver(actual) && !ObjectLayouts.IsDescriptorReference(objects, actual))
                     return -2;
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
+                    operation == BranchIl.RuntimeTypeEnumUnderlying ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
                     (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
@@ -5223,6 +5243,13 @@ namespace PortableCompiler
                             bases, indices, arities, offsets, signatures, objects, functions);
                         if (functions < 0) return functions;
                         dispatch.AddAllocation(reflection.GenericDefinitions.ExceptionType);
+                    }
+                    if (operation == BranchIl.RuntimeTypeEnumUnderlying)
+                    {
+                        // Decision 0188: a non-enum descriptor runs CoreLib's own RuntimeType.ThrowMustBeEnum.
+                        functions = reflection.EnumUnderlyingTypes.BindFailure(bundle, owner, owners, rows, contexts,
+                            bases, indices, arities, offsets, signatures, objects, functions);
+                        if (functions < 0) return functions;
                     }
                     if (operation == BranchIl.RuntimeTypeGenericArguments)
                     {
