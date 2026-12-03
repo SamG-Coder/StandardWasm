@@ -647,6 +647,18 @@ namespace PortableCompiler
                             : ManagedLocationWasm.OffsetCharacter(code, used, target, offset);
                     used = Local(code, used, 0x21, target);
                 }
+                else if (kind == StringByteView)
+                {
+                    int view = Spill(spills, maximum, spillFlags, String, top);
+                    used = StringWasm.ByteView(code, used, view, scopedPinLocals, scopedPinLocals + 2, scopedPinLocals + 4,
+                        Spill(spills, maximum, spillFlags, Bytes, top));
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
+                }
+                else if (kind == ReadStaticUInt16 && records[slot + 3] == 4)
+                {
+                    used = ManagedLocationWasm.ReadStaticUInt32(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
+                }
                 else if (kind == ReadStaticUInt16)
                 {
                     used = ManagedLocationWasm.ReadStaticUInt16(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
