@@ -194,8 +194,10 @@ export function createWindowGeometry(windows) {
         // Stage 449: the owned windows go first, each completely, top of the z-order first.
         for (const owned of windows.ownedWindows(hwnd)) if (windows.hasWindow(owned)) destroyWindow(state, owned);
         if (!windows.hasWindow(hwnd)) return 1;
-        // Stage 441: destroying the active window deactivates the thread before WM_DESTROY.
-        if (windows.hasWindow(hwnd)) windows.releaseActivation(hwnd);
+        // Stage 441: destroying the active window deactivates the thread before WM_DESTROY. A shown one is
+        // hidden first and its activation then released without deactivation messages (Stage 633).
+        const shownTopLevel = !isChild(hwnd) && windows.isWindowVisible(hwnd);
+        if (windows.hasWindow(hwnd) && !shownTopLevel) windows.releaseActivation(hwnd);
         const parent = parentOf(hwnd);
         if (parent !== 0 && (extendedStyle(hwnd) & noParentNotify) === 0 && windows.hasWindow(parent)) {
             const id = windows.getWindowLong(hwnd, -12, () => {});
@@ -203,6 +205,7 @@ export function createWindowGeometry(windows) {
         }
         // Stage 520: a visible window is hidden before WM_DESTROY, and its parent repaints the area.
         if (windows.hasWindow(hwnd)) hideForDestroy?.(state, hwnd);
+        if (windows.hasWindow(hwnd) && shownTopLevel) windows.releaseShownActivation(hwnd);
         if (!windows.hasWindow(hwnd)) return 1;
         const tree = [];
         (function collect(window) {
