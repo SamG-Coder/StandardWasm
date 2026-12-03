@@ -171,6 +171,10 @@ namespace PortableCompiler
         internal const int CompareCharacterSpans = 476;
         // #273: Span<byte>/Span<bool> from a byte[] or bool[] (both Bytes), a writable managed view.
         internal const int WritableByteArrayAsSpan = 477;
+        // Decision 0158: [] -> [ValueLocation(S)]. A native-frame struct local lent to one call as `ref S`:
+        // a managed cell loaded from the slot, written back right after the consuming call (whose
+        // pc + 1 is kept in the ldloca operand byte's record, which has no IL entry).
+        internal const int BorrowNativeValue = 482; // 480 is CallUnmanagedIndirect (#475)
         // #315: Type.IsGenericTypeDefinition on a canonical descriptor ([canonical Type] -> [Boolean]).
         internal const int RuntimeTypeIsGenericDefinition = 478;
         // #315: static Type.GetTypeCode(Type) on a descriptor or null, [canonical Type] -> [TypeCode].
