@@ -17,7 +17,7 @@ var cases = checks.Select(run => new
     // One strict build checks where whole-program compilation stops.
     strict = run.Method.Name is "AsciiSeparators",
 }).ToList();
-Func<int> all = Probe.All, matching = Probe.Matching;
+Func<int> all = Probe.All;
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
 {
@@ -27,5 +27,4 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         Path.Combine(runtime, "System.Runtime.InteropServices.dll"), linkedCore },
     cases,
     all = new { name = all.Method.Name, row = all.Method.MetadataToken & 0xffffff, expected = all() },
-    matching = new { name = matching.Method.Name, row = matching.Method.MetadataToken & 0xffffff, expected = matching() },
 }));

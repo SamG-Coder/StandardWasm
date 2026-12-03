@@ -555,6 +555,15 @@ namespace PortableCompiler
                 if (vector == 0 || stack[depth - 1] != vector && stack[depth - 1] != NullValue) return -2;
                 return Push(stack, allocated, depth - 1, operand);
             }
+            if (kind == ValueArrayRangeSpan)
+            {
+                // [T[] or null, I32 start, I32 length] -> [span]; a null array admits only (0, 0) (SpanWasm.Slice).
+                if (!IsVectorSpan(operand) || depth < 3 || !Match(stack, depth, I32) || !Match(stack, depth - 1, I32)) return -2;
+                int vector = FindArray(objects, SpanElement(operand));
+                if (vector == 0 || stack[depth - 3] != vector && stack[depth - 3] != NullValue) return -2;
+                // Operand 3, when set, is the span local the constructor initializes in place.
+                return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
+            }
             if (kind == StackValueSpan)
                 return IsValueSpan(operand) && FindArray(objects, SpanElement(operand)) != 0 && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 1, operand) : -2;
@@ -598,6 +607,10 @@ namespace PortableCompiler
                 int start = depth - operand;
                 if (start < 0 || !Match(stack, depth, I32)) return -1;
                 if (operand == 5 && (stack[start + 1] != I32 || stack[start + 3] != I32)) return -1;
+                // Buffer.BlockCopy counts bytes: only arrays of one-byte elements (the Bytes heap) have
+                // byte offsets that are element indices. Any other array stays diagnosed.
+                if ((extra & ArrayCopyMetadata.BlockCopy) != 0)
+                    return stack[start] == Bytes && stack[start + 2] == Bytes ? start : -2;
                 int vector = ArrayCopyWasm.Vector(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)],
                     (extra & ArrayCopyElements.Exact) != 0);
                 return vector == 0 ? -2 : start;
@@ -616,7 +629,7 @@ namespace PortableCompiler
                 int array = stack[depth - 2];
                 if (array != operand && array != NullValue) return -2;
                 int location = extra >= FirstClass ? ValueLocation(extra) : operand == Ints ? Int32Location :
-                    operand == Longs ? Int64Location : operand == Bytes ? WritableByteLocation :
+                    operand == Longs ? Int64Location : operand == NativeVector ? NativeIntLocation : operand == Bytes ? WritableByteLocation :
                     operand == Chars ? CharacterLocation : ObjectLocation;
                 return Push(stack, allocated, depth - 2, location);
             }
@@ -640,6 +653,7 @@ namespace PortableCompiler
                     (address != BooleanLocation && address != StaticByteLocation && address != WritableByteLocation || operand != 0x47) &&
                     (address != Int32Location || operand != 0x4a && operand != 0x4b) &&
                     (address != Int64Location || operand != 0x4c) &&
+                    (address != SingleLocation || operand != 0x4e) && (address != DoubleLocation || operand != 0x4f) &&
                     (address != NativeIntLocation || operand != 0x4d)) return -2;
                 return Push(stack, allocated, depth - 1, IndirectType(operand));
             }
@@ -650,7 +664,8 @@ namespace PortableCompiler
                 if (!IsNativeInteger(address) && (!IsPacked16Location(address) || operand != 0x53) &&
                     (address != BooleanLocation && address != WritableByteLocation || operand != 0x52) &&
                     (address != Int32Location || operand != 0x54) &&
-                    (address != Int64Location || operand != 0x55) && (address != NativeIntLocation || operand != 0xdf)) return -2;
+                    (address != Int64Location || operand != 0x55) && (address != NativeIntLocation || operand != 0xdf) &&
+                    (address != SingleLocation || operand != 0x56) && (address != DoubleLocation || operand != 0x57)) return -2;
                 return depth - 2;
             }
             if (kind == GetObjectType)
@@ -673,6 +688,9 @@ namespace PortableCompiler
                     if (!Match(stack, depth - i, String)) return -1;
                 return Push(stack, allocated, depth - extra, String);
             }
+            if (kind == JoinStringSpans)
+                return (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan)) &&
+                    Match(stack, depth, ReferenceSpan(String)) ? Push(stack, allocated, depth - 2, String) : -2;
             if (kind == JoinStringArray)
             {
                 int vector = PeLibrary.ObjectLayouts.FindArray(objects, String);
@@ -902,6 +920,15 @@ namespace PortableCompiler
                     if (!ScopedCharacterPins.IsScalarCell(stack[first + i])) return -2;
                     stack[first + i] = Native;
                 }
+                return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
+            }
+            if (kind == CallPinnedValueNative)
+            {
+                // Decision 0186 (struct amendment): argument extra & 31 is a pinned value cell; the
+                // thunk receives the native address of a copy of its struct (T*).
+                int count = arities[operand], at = extra & 31, position = depth - count + at;
+                if (at >= count || position < 0 || !IsValueLocation(stack[position])) return -2;
+                stack[position] = Native;
                 return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
             }
             if (kind == CallDynamicNative || kind == CallPinnedCharacterNative)

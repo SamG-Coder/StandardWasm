@@ -59,27 +59,10 @@ namespace PortableCompiler
 
         internal static int Arity(byte[] image, int[] layout, int[] heaps, int row, bool member)
         {
-            int signature, parent;
-            uint name;
-            if (member)
-            {
-                var reference = new int[AssemblyReferences.SymbolWidth];
-                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference) < 0) return 0;
-                name = (uint)reference[4];
-                parent = reference[AssemblyReferences.ParentType];
-                signature = reference[5];
-            }
-            else
-            {
-                // Owner validates the row first: a malformed MethodDef token (Verify's LinkCases "unresolved method
-                // token", 0x06ffffff) must stay the caller's -1, not index past the table here.
-                int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
-                if (owner < 1) return 0;
-                name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
-                parent = owner << 2;
-                signature = MethodDefinitions.ReadColumn(image, layout, row, 4);
-            }
-            if (!IsArray(image, layout, heaps, parent)) return 0;
+            var callee = new int[3];
+            if (!ReadCallee(image, layout, heaps, row, member, callee) || !IsArray(image, layout, heaps, callee[1])) return 0;
+            uint name = (uint)callee[0];
+            int signature = callee[2];
             // Array.ConstrainedCopy(Array, int, Array, int, int) runs Copy's checks in the same order
             // (CoreLib: CopyImpl(..., reliable: true)) and differs only where elements need a
             // conversion, which it rejects. ArrayCopyWasm lowers only simple same-element copies,
@@ -89,6 +72,42 @@ namespace PortableCompiler
             if (!MatchesAscii(image, heaps, name, "Copy")) return 0;
             if (Matches(image, layout, heaps, signature, 3)) return 3;
             return Matches(image, layout, heaps, signature, 5) ? 5 : 0;
+        }
+
+        // Buffer.BlockCopy(Array, int, Array, int, int) copies bytes (MemoryStream.Read/Write, Stage 653).
+        // On arrays of one-byte elements its byte offsets and count are element indices and a length,
+        // so it lowers to ArrayCopy with this flag: StackDepths admits only that element width, and
+        // ArrayCopyWasm checks every negative argument before either range, as BlockCopy does.
+        internal const int BlockCopy = 4;
+
+        internal static bool IsBlockCopy(byte[] image, int[] layout, int[] heaps, int row, bool member)
+        {
+            var callee = new int[3];
+            return ReadCallee(image, layout, heaps, row, member, callee) && callee[1] > 0 &&
+                SpanMetadata.IsPlatformType(image, layout, heaps, callee[1], "System", "Buffer") &&
+                MatchesAscii(image, heaps, (uint)callee[0], "BlockCopy") && Matches(image, layout, heaps, callee[2], 5);
+        }
+
+        // callee: name string, parent TypeDefOrRef (coded), signature blob.
+        private static bool ReadCallee(byte[] image, int[] layout, int[] heaps, int row, bool member, int[] callee)
+        {
+            if (member)
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference) < 0) return false;
+                callee[0] = reference[4];
+                callee[1] = reference[AssemblyReferences.ParentType];
+                callee[2] = reference[5];
+                return true;
+            }
+            // Owner validates the row first: a malformed MethodDef token (Verify's LinkCases "unresolved method
+            // token", 0x06ffffff) must stay the caller's -1, not index past the table here.
+            int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            if (owner < 1) return false;
+            callee[0] = MethodDefinitions.ReadColumn(image, layout, row, 3);
+            callee[1] = owner << 2;
+            callee[2] = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            return true;
         }
 
         private static bool Matches(byte[] image, int[] layout, int[] heaps, int signature, int arity)

@@ -50,6 +50,4 @@ So the result is `values.Contains((char)ch)`, and the needle is already in `char
 
 - Strict builds now stop past `MakeSeparatorListAny`.
 - A trapping build has no trap in `MakeSeparatorListAny` or in `ProbabilisticMap`.
-- The cases that find no separator, including the filter's false positives, match the x86 CLR in Edge. They run the lowered search on every character.
-
-Cases that find separators reach `ValueListBuilder<int>.Append`. Its Wasm illegal cast is independent of this rule and belongs to lane G1.
+- Every case matches the x86 CLR in Edge, both the cases that find separators and those that don't, including the filter's false positives. The no-match cases run the lowered search on every character.

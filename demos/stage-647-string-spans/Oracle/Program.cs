@@ -10,13 +10,17 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.SeesArrayStores, Probe.NullArray, Probe.OutOfRange,
-    Probe.SplitRanges, Probe.SplitStrings];
-// Both Split routes get past every span site and, with the separator ProbabilisticMap removed (Stage 655,
+    Probe.RangeConstructor, Probe.RangeChecks, Probe.ValueRangeConstructor, Probe.JoinStrings, Probe.JoinEdges,
+    Probe.SplitRanges, Probe.SplitStrings, Probe.SplitChar];
+// The Split routes get past every span site and, with the separator ProbabilisticMap removed (Stage 655,
 // decision 0214), stop at SpanHelpers.IndexOfChar (CoreLib MethodDef 7910, IL 0x01): `Unsafe.As<char, short>`
 // over its `ref char`, a located -2.
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    ["SplitRanges"] = (-2, [4, 7910, 1]), ["SplitStrings"] = (-2, [4, 7910, 1]),
+    ["SplitRanges"] = (-2, [4, 7910, 1]), ["SplitStrings"] = (-2, [4, 7910, 1]), ["SplitChar"] = (-2, [4, 7910, 1]),
+    // String.Join(string, string[], int, int)'s argument checks reach Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333,
+    // IL 0x0e, Stage 470's located -2); JoinCore itself is lowered (JoinStringSpans).
+    ["JoinStrings"] = (-2, [4, 14333, 14]),
 };
 var cases = checks.Select(run => new
 {

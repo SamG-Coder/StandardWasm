@@ -109,7 +109,8 @@ namespace PortableCompiler
                     {
                         int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
                         if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1],
-                            ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1])))
+                            ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1]),
+                            ScopedNativeReceivers.PureGetter(scopedCalls, call, records[at + 1])))
                         {
                             records[at] = BranchIl.BorrowNativeValue;
                             records[at + 3] = frame[records[at + 1]];
@@ -290,21 +291,25 @@ namespace PortableCompiler
         // readsOnly: the callee provably never writes the lent value (ScopedNativeReceivers.ReadsOnly), so
         // a throw from it leaves no partial write and the exception-region rule below does not apply.
         private static bool BorrowIsExact(byte[] image, int[] layout, int[] heaps, int methodCount,
-            int[] records, int[] clauses, int at, int call, int local, bool readsOnly)
+            int[] records, int[] clauses, int at, int call, int local, bool readsOnly, bool pureGetter = false)
         {
             int callPc = call / BranchIl.Width;
             for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
             {
                 int kind = records[slot];
-                if (kind == BranchIl.Switch && slot > call) return false;
+                // A loop back to the call could run a later pointer site first. A pure field getter runs no code
+                // that could write the slot, so where the pointers were taken does not matter for it.
+                if (kind == BranchIl.Switch && slot > call && !pureGetter) return false;
                 if ((kind == BranchIl.Branch || kind == BranchIl.Conditional || kind == BranchIl.Leave) &&
-                    slot > call && records[slot + 1] <= callPc) return false;
-                if (kind == BranchIl.FrameAddress && records[slot + 1] == local && slot < call &&
+                    slot > call && records[slot + 1] <= callPc && !pureGetter) return false;
+                // An earlier native address of the slot could be written through, unless the callee runs no code
+                // that could reach it (a pure field getter, Stage 637).
+                if (kind == BranchIl.FrameAddress && records[slot + 1] == local && slot < call && !pureGetter &&
                     ConvertsToPointer(records, slot, clauses)) return false;
                 // An earlier site this pass already bound to the slot's address: a pointer, unless it
                 // only feeds one field store (#343).
                 if (kind == BranchIl.LoadFrameLocation && records[slot + 3] == Native && records[slot + 1] == local &&
-                    slot < call && !StoresField(image, layout, heaps, methodCount, records, slot, clauses)) return false;
+                    slot < call && !pureGetter && !StoresField(image, layout, heaps, methodCount, records, slot, clauses)) return false;
             }
             if (readsOnly) return true;
             for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)

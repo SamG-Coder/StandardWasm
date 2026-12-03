@@ -54,25 +54,14 @@ namespace SplitSeparators
         public static int FalsePositivesOnly() =>
             Hash(new string(new[] { 'A', AMacron, 'B', 'A', 'C' }).Split(Shared));
 
-        // The cases that find no separator, in one entry, so the runner needs one trapping build. They run the
-        // lowered Contains on every character without appending to the separator list. Each value is folded in
-        // order; the oracle also reports the individual values.
+        // Every case in one entry, so the runner needs one trapping build. Each value is folded in order; the
+        // oracle also reports the individual values. The cases that find no separator run the lowered Contains on
+        // every character without appending to the separator list.
         public static int All()
         {
             int hash = 17;
-            foreach (int value in new[] { NoSeparatorPresent(), FalsePositivesOnly() })
-                hash = unchecked(hash * 31 + value);
-            return hash;
-        }
-
-        // The cases that find separators. In Edge they reach ValueListBuilder<int>.Append, which fails with a
-        // Wasm illegal cast independent of this lowering (G1's ValueListBuilder<int> work), so the runner
-        // compiles but does not yet run them.
-        public static int Matching()
-        {
-            int hash = 17;
-            foreach (int value in new[] { AsciiSeparators(), EmptyParts(), RemoveEmpty(), WideSeparators(),
-                FilterFalsePositives(), CountLimit() })
+            foreach (int value in new[] { AsciiSeparators(), EmptyParts(), RemoveEmpty(), NoSeparatorPresent(),
+                WideSeparators(), FilterFalsePositives(), CountLimit(), FalsePositivesOnly() })
                 hash = unchecked(hash * 31 + value);
             return hash;
         }

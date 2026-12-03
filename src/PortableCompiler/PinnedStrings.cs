@@ -14,6 +14,9 @@ namespace PortableCompiler
         internal const int Array = 5;
         // pinned int32&, uint32&, int64&, uint64& or native int& (decision 0186, ScopedScalarPins).
         internal const int Scalar = 6;
+        // pinned valuetype& of a blittable struct (lane C2, #329: decision 0186's struct amendment).
+        // The local stays typed as a native pointer; ScopedCharacterPins may lend it to one P/Invoke.
+        internal const int Value = 7;
 
         internal static int Kind(byte[] image, int cursor, int end)
         {
@@ -23,6 +26,10 @@ namespace PortableCompiler
             if (end - cursor >= 2 && image[cursor] == 0x10 && IsScalarElement(image[cursor + 1])) return Scalar;
             return 0;
         }
+
+        // The pinned-byref kind of a primitive element (a closed `!!N&`), or 0.
+        internal static int ElementKind(int element) =>
+            element == 0x03 ? Character : element == 0x05 ? Byte : IsScalarElement(element) ? Scalar : 0;
 
         // I4, U4, I8, U8 and I. UIntPtr& is not a managed location yet (ManagedReferenceSignatures).
         private static bool IsScalarElement(int element) =>

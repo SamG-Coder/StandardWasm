@@ -150,6 +150,28 @@ namespace PortableCompiler
                     }
                 }
             }
+            // #593: ldloca span; ldloc array; start; length; call .ctor(!0[], int, int) on a value or string span
+            // local initializes it in place. The argument reads cannot reach the span's address.
+            if (!field && SignatureTypes.IsVectorSpan(spanType) && records[call] == Load)
+            {
+                int start = RecordWalk.Following(records, call, clauses);
+                int length = start >= 0 && (records[start] == Load || records[start] == Constant)
+                    ? RecordWalk.Following(records, start, clauses) : -1;
+                int constructor = length >= 0 && (records[length] == Load || records[length] == Constant)
+                    ? RecordWalk.Following(records, length, clauses) : -1;
+                if (constructor >= 0 && IsDirectMemberCall(records, constructor) &&
+                    SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
+                        context, methodArguments, objects, constructor: true) == ValueArrayRangeSpan &&
+                    SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps, owner, records[constructor + 1],
+                        context, methodArguments, objects) == spanType)
+                {
+                    records[address] = Nop;
+                    records[constructor] = ValueArrayRangeSpan;
+                    records[constructor + 1] = spanType;
+                    records[constructor + 3] = records[address + 1] + 1;
+                    return 1;
+                }
+            }
             // #593: span[range] (C#'s Range indexer lowering), as in FrameworkName..ctor.
             if (!field && HeldRangeSlice(bundle, image, layout, heaps, owner, context, methodArguments, records, address,
                 spanType, objects, clauses)) return 1;

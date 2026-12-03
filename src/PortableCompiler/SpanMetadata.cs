@@ -166,6 +166,8 @@ namespace PortableCompiler
                     U32(image, (uint)(start + 4)) == 0x08080013;
                 bool native = size == 6 && U32(image, (uint)start) == 0x0f010220 && U16(image, (uint)(start + 4)) == 0x0801;
                 // Decision 0211: a value span over T[], or over this method's own stackalloc (proved by the caller).
+                // Decisions 0211/0213: .ctor(!0[], int, int) views part of the array (String.JoinCore).
+                if ((value || strings) && ranged) return BranchIl.ValueArrayRangeSpan;
                 if (value)
                     return native ? BranchIl.StackValueSpan :
                         size == 6 && U32(image, (uint)start) == 0x1d010120 && U16(image, (uint)(start + 4)) == 0x0013

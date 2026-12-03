@@ -21,6 +21,9 @@ namespace PortableCompiler
         // The Mono line (8f248bc1) numbered ReadOnlyInt16Span 0x94, which main had given to
         // RuntimeTypeLocation; it takes the next free code when both histories meet.
         internal const int RuntimeTypeLocation = 0x94, ReadOnlyInt16Span = 0x95, ReadOnlyInt64Span = 0x97;
+        // float& and double& (lane C3b, #329): System.Drawing's `ref Matrix3x2` updates and `out float` locals.
+        // A cell holds the exact IEEE value, so ldind.r4/stind.r4 through it neither widen nor round.
+        internal const int SingleLocation = 0x98, DoubleLocation = 0x99;
         // Lane B type codes 0xA0-0xA7 (#273, #329).
         internal const int WritableInt32Span = 0xA0;
         internal const int Vector128Word = SimdValueStorage.Vector128Word; // Nominal Vector128<UInt16>, Wasm v128 (Stage 323).
@@ -30,7 +33,8 @@ namespace PortableCompiler
         internal static bool IsManagedLocation(int type) =>
             IsReferenceLocation(type) || IsPacked16ReadLocation(type) || type == BooleanLocation ||
             type == StaticByteLocation || type == WritableByteLocation ||
-            type == Int32Location || type == Int64Location || type == NativeIntLocation;
+            type == Int32Location || type == Int64Location || type == NativeIntLocation ||
+            type == SingleLocation || type == DoubleLocation;
 
         internal static bool IsPacked16Location(int type) => type == CharacterLocation || type == Int16Location;
 
@@ -50,15 +54,18 @@ namespace PortableCompiler
             type == ObjectLayouts.EventHandlerReference ? EventHandlerLocation :
             type == GenericScalar.Key(3) ? CharacterLocation : type == GenericScalar.Key(2) ? BooleanLocation :
             type == GenericScalar.Key(6) ? Int16Location :
-            type == GenericScalar.Key(0x18) ? NativeIntLocation :
+            // IntPtr& and UIntPtr& share the native-word cell, as int& and uint& share Int32Location.
+            type == GenericScalar.Key(0x18) || type == GenericScalar.Key(0x19) ? NativeIntLocation :
             type == GenericScalar.Key(5) ? StaticByteLocation :
             type == GenericScalar.Key(8) || type == GenericScalar.Key(9) ? Int32Location :
             type == GenericScalar.Key(0x0a) || type == GenericScalar.Key(0x0b) ? Int64Location :
+            type == GenericScalar.Key(0x0c) ? SingleLocation : type == GenericScalar.Key(0x0d) ? DoubleLocation :
             ObjectLayouts.IsValueType(objects, type) ? ValueLocation(type) :
             type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] ? ReferenceLocationBase + type : 0;
         internal static int CellValue(int location) =>
             IsValueLocation(location) ? LocatedValue(location) :
             location == BooleanLocation || location == Int32Location ? I32 : location == Int64Location ? I64 :
+            location == SingleLocation ? F32 : location == DoubleLocation ? F64 :
             location == NativeIntLocation ? Native : location == StringLocation ? String :
             location == ObjectLocation ? ObjectLayouts.ObjectReference :
             location == RuntimeTypeLocation ? RuntimeTypeMetadata.Type :
@@ -79,9 +86,9 @@ namespace PortableCompiler
             type >= ValueSpanBase + ObjectLayouts.FirstClass && type < ValueSpanBase + ObjectLayouts.FirstClass + ObjectLayouts.MaxClasses;
 
         // Decision 0213: ReadOnlySpan<string> (MemoryExtensions.Split's separators) keeps its element type
-        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 21504) and
-        // below reference locations. The owner is string[]'s vector, so element reads give strings.
-        private const int ReferenceSpanBase = 24576;
+        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 29696, decision 0214)
+        // and below reference locations. The owner is string[]'s vector, so element reads give strings.
+        private const int ReferenceSpanBase = 29696;
         internal static int ReferenceSpan(int element) => ReferenceSpanBase + element;
         internal static bool IsReferenceSpan(int type) => type == ReferenceSpanBase + String;
 
@@ -323,6 +330,23 @@ namespace PortableCompiler
                     // A pinned string stays a String reference (Wasm GC never moves it); a
                     // pinned char& holds the native address of the frame's UTF-16 copy.
                     int kind = locals && pinned != null && cursor < end ? PinnedLocals.Kind(image, cursor, end) : 0;
+                    // Lane C2 (#329): a pinned `!!N&` of a closed generic method (`fixed (TChar* p =
+                    // &MemoryMarshal.GetReference(value))` in CoreLib's Number parsing) takes the kind of
+                    // its primitive argument: char, byte or an integer cell. The pin lowerings then see
+                    // the same records as for the non-generic form.
+                    if (kind == 0 && locals && pinned != null && methodArguments != null && end - cursor > 2 &&
+                        image[cursor] == 0x10 && image[cursor + 1] == 0x1e && image[cursor + 2] < 0x80 &&
+                        image[cursor + 2] < methodArguments.Length && GenericScalar.IsScalar(methodArguments[image[cursor + 2]]))
+                    {
+                        int closed = PinnedLocals.ElementKind(GenericScalar.Element(methodArguments[image[cursor + 2]]));
+                        if (closed != 0)
+                        {
+                            pinned[i] = closed;
+                            cursor += 3;
+                            types[target] = Native;
+                            continue;
+                        }
+                    }
                     if (kind == 0 && locals && pinned != null && end - cursor > 2 &&
                         image[cursor] == 0x10 && image[cursor + 1] == 0x11)
                     {
@@ -331,6 +355,9 @@ namespace PortableCompiler
                         if (storage != Native) return storage < 0 ? storage : -2;
                         cursor = next[0];
                         types[target] = Native;
+                        // Decision 0186 (struct amendment): a managed value cell stored here may be lent
+                        // to one P/Invoke thunk call; every other store keeps its located -2.
+                        pinned[i] = PinnedLocals.Value;
                         continue;
                     }
                     if (kind == 0 && locals && pinned != null && end - cursor > 2 &&

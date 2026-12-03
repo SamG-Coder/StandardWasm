@@ -15,10 +15,8 @@ This .NET 10 library splits strings over four or more separators:
 The runner checks the following:
 
 1. A strict build of `AsciiSeparators` now stops past `MakeSeparatorListAny`, at `Ordinal.EqualsIgnoreCase_Scalar` [CoreLib 14333, IL 0x0E], lane A's `Unsafe.AddByteOffset` site.
-2. Trapping builds of `Probe.Matching` and `Probe.All` have no trap in `MakeSeparatorListAny`, in `ProbabilisticMap::.ctor` or in `ProbabilisticMap::Contains`.
-3. `Probe.All` folds the cases that find no separator, so every character runs the lowered search. It matches the x86 CLR in Edge without reaching a trap.
-
-`Probe.Matching` holds the cases that find separators. It is compiled but not yet run. In Edge it reaches `ValueListBuilder<int>.Append`, which fails with a Wasm illegal cast independent of this lowering; lane G1 owns `ValueListBuilder<int>`. The oracle still records every case's x86 CLR value.
+2. A trapping build of `Probe.All` has no trap in `MakeSeparatorListAny`, in `ProbabilisticMap::.ctor` or in `ProbabilisticMap::Contains`.
+3. `Probe.All` folds every case and matches the x86 CLR in Edge without reaching a trap. The cases that find no separator run the lowered search on every character without appending to the separator list; the others also exercise `ValueListBuilder<int>.Append` over `SplitInternal`'s stackalloc span (lane G1, 14298d0f).
 
 ```sh
 npm run demo -- stage-655-split-separator-sets

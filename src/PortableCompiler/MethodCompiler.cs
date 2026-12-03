@@ -1237,7 +1237,7 @@ namespace PortableCompiler
                     }
 
                     if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase,
-                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures)) &&
+                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures, objects, nativePlans)) &&
                         frameRoots != null)
                     {
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
@@ -1705,7 +1705,7 @@ namespace PortableCompiler
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
-                            kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1732,10 +1732,11 @@ namespace PortableCompiler
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
                                 kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
-                            if (kind == BranchIl.PinScopedValue)
+                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative)
                             {
                                 // Both directions walk the verified native aggregate.
-                                int size = NativeAggregates.Size(nativePlans.Plans, records[slot + 3]);
+                                int size = NativeAggregates.Size(nativePlans.Plans,
+                                    kind == BranchIl.PinScopedValue ? records[slot + 3] : records[slot + 3] >> 5);
                                 if (size > (int.MaxValue - allocationBytes) / 32) return -3;
                                 allocationBytes += size * 32;
                             }
@@ -1943,7 +1944,7 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - 480) return -3;
                                 capacity += 480;
                             }
-                            if (kind == BranchIl.FormatPrimitive || kind == BranchIl.JoinStringArray)
+                            if (kind == BranchIl.FormatPrimitive || kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans)
                             {
                                 if (capacity > int.MaxValue - EnumFormattingWasm.Capacity) return -3;
                                 capacity += EnumFormattingWasm.Capacity;
@@ -1980,6 +1981,7 @@ namespace PortableCompiler
                             else if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan ||
                                 kind == BranchIl.NativeInt32Span || kind == BranchIl.SpanSlice ||
                                 kind == BranchIl.WritableByteArraySpan || kind == BranchIl.ReadOnlyByteArraySpan ||
+                                kind == BranchIl.ValueArrayRangeSpan ||
                                 kind == BranchIl.StringAsSpan && operation != 0)
                                 tags = ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.TryCopyCharacterSpan)
@@ -2170,9 +2172,9 @@ namespace PortableCompiler
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
                             kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
-                            kind == BranchIl.StringByteView) frameShape[5] |= 2;
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
-                            kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
+                            kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
                             kind == BranchIl.NativeMemoryCall || kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) frameShape[5] |= 5;
                         if (kind == BranchIl.NativeSpanFill || kind == BranchIl.FailFast) frameShape[5] |= 1; // string scratch
@@ -2995,6 +2997,13 @@ namespace PortableCompiler
                             records[slot + 1] = primitive <= 9 ? Ints : Longs;
                             continue;
                         }
+                        // IntPtr[] and UIntPtr[] elements (ScreenDcCache's Interlocked.Exchange(ref s_items[i], 0)) share
+                        // the native-word vector; the location admits ldind.i/stind.i, as a native int local's cell does.
+                        if (primitive == 0x18 || primitive == 0x19)
+                        {
+                            records[slot + 1] = NativeVector;
+                            continue;
+                        }
                         // byte[] elements use the packed byte location. Decision 0105: so do bool[]
                         // elements. The location admits only ldind.u1 and stind.i1, which are the CLR's
                         // bool& accesses, and the element is the same byte either way. sbyte[] needs
@@ -3112,6 +3121,14 @@ namespace PortableCompiler
                         return ManagedObjectCopy(records, slot, location, lowered);
                     continue;
                 }
+                if (kind == BranchIl.JoinStringSpans)
+                {
+                    // #232: CoreStringJoin's record takes the String.Empty literal it may return.
+                    int empty = StringLiterals.Empty(globals);
+                    if (empty < 0) return empty;
+                    records[slot + 1] = empty;
+                    continue;
+                }
                 if (kind == BranchIl.FrameAddress)
                 {
                     // The value-type this argument is already a managed address.
@@ -3120,6 +3137,14 @@ namespace PortableCompiler
                     int local = records[slot + 1];
                     int type = frame[local];
                     int next = records[slot + 2] * BranchIl.Width;
+                    // #232: ldloca x; initobj T on a primitive local is `x = default(T)` (generic CoreLib code).
+                    int scalarDefault = ScalarDefaults.Fold(bundle, image, layout, heaps, owner, records, slot, type, objects,
+                        clauses, context, methodArguments);
+                    if (scalarDefault != 0)
+                    {
+                        if (scalarDefault < 0) return scalarDefault;
+                        continue;
+                    }
                     if (type == I32 && PrimitiveHashCalls.LowerFrame(bundle, image, layout, heaps, owner,
                         context, methodArguments, objects, records, clauses, slot)) continue;
                     // #326: ldloca x; call {Int32,UInt32,Int64,UInt64}::ToString() formats the loaded value.
@@ -3248,6 +3273,14 @@ namespace PortableCompiler
                         records[slot] = BranchIl.LoadFrameLocation;
                         records[slot + 3] = locationType;
                     }
+                    else if (lowered == -2 && (type == F32 || type == F64) && !nativeAddress)
+                    {
+                        // A float& or double& to the local (`out float`, `ref double`): every alias and
+                        // ordinary access share one cell holding the exact IEEE value.
+                        frameCells[local] = type == F32 ? Singles : Doubles;
+                        records[slot] = BranchIl.LoadFrameLocation;
+                        records[slot + 3] = type == F32 ? SingleLocation : DoubleLocation;
+                    }
                     else if (lowered < 0) return ManagedObjectCopy(records, slot, location, lowered);
                     continue;
                 }
@@ -3260,6 +3293,10 @@ namespace PortableCompiler
                         records[slot + 3] = Int32Location;
                         continue;
                     }
+                    int dereferenced = ConstrainedReferenceCalls.LowerDereference(bundle, image, layout, heaps, owner,
+                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner]);
+                    if (dereferenced < 0) return dereferenced;
+                    if (dereferenced > 0) continue;
                     var overrideSymbol = new int[3];
                     int receiver = ConstrainedValueCalls.Resolve(bundle, image, layout, heaps, owner,
                         records[slot + 1], records[slot + 3], context, methodArguments, objects, overrideSymbol);
@@ -3633,6 +3670,17 @@ namespace PortableCompiler
                             bool load = kind == BranchIl.LoadObject;
                             records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
                             records[slot + 1] = load ? 0x47 : 0x52;
+                            continue;
+                        }
+                        if (locationType == Int32Location && kind != BranchIl.InitializeValue)
+                        {
+                            // #232 (swarm G1): a closed Int32/UInt32 ldobj/stobj is ldind.i4/stind.i4. Those test for a
+                            // native view's null owner (a stackalloc'd Span<int>, as String.SplitInternal hands
+                            // ValueListBuilder<int>.Append's generic `span[pos] = item`); the managed-cell form below
+                            // would cast that owner to the Int32 vector and trap.
+                            bool load = kind == BranchIl.LoadObject;
+                            records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
+                            records[slot + 1] = load ? 0x4a : 0x54;
                             continue;
                         }
                         // Closed Int32 and UInt32 operations share the same
@@ -4296,6 +4344,13 @@ namespace PortableCompiler
                         records[slot + 3] = arity == 5 && ArrayCopyMetadata.ChecksIndicesBeforeRanges(bundle) ? 1 : 0;
                         continue;
                     }
+                    if (ArrayCopyMetadata.IsBlockCopy(image, layout, heaps, records[slot + 1], kind == BranchIl.MemberCall))
+                    {
+                        records[slot] = BranchIl.ArrayCopy;
+                        records[slot + 1] = 5;
+                        records[slot + 3] = ArrayCopyMetadata.BlockCopy;
+                        continue;
+                    }
                 }
                 if ((kind == BranchIl.Call || kind == BranchIl.MemberCall) && records[slot + 3] ==
                     (kind == BranchIl.Call ? 0 : 0x28) && records[slot + BranchIl.Width + 1] == 0)
@@ -4359,7 +4414,8 @@ namespace PortableCompiler
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                             continue;
                         }
-                        if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan)
+                        if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan ||
+                            span == BranchIl.ValueArrayRangeSpan && opcode == 0x73)
                         {
                             // Decision 0211: Span<T> of a value type, over T[] or this frame's stackalloc.
                             // Decision 0213: ReadOnlySpan<string> over string[] (never a stackalloc).

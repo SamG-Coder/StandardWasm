@@ -86,10 +86,6 @@ function trappingBuild(item) {
     return { length, traps };
 }
 
-// Probe.Matching (the cases that find separators) is compiled only: in Edge it reaches
-// ValueListBuilder<int>.Append, whose Wasm illegal cast is independent of this lowering (G1).
-trappingBuild(oracle.matching);
-// Probe.All runs in Edge.
 const all = oracle.all;
 const { length, traps } = trappingBuild(all);
 const count = traps.length;
@@ -123,8 +119,8 @@ try {
     writeFileSync(join(evidence, "results.json"), JSON.stringify(results, null, 2) + "\n");
     assert.ok(!edge.trap, "All reached trap " + edge.trap + ": " + JSON.stringify(results.all.fired));
     assert.equal(edge.value, all.expected, "All in Edge");
-    console.log("Edge " + browser.version() + " matched the x86 CLR " + oracle.runtime + " on Probe.All (" + all.expected + ")" +
-        " (no-match String.Split separator-set cases; one trapping build with " + count + " trap(s), none reached; strict builds stop past " +
+    console.log("Edge " + browser.version() + " matched the x86 CLR " + oracle.runtime + " on all " + oracle.cases.length +
+        " String.Split separator-set cases (one trapping build with " + count + " trap(s), none reached; strict builds stop past " +
         "MakeSeparatorListAny at [" + strictStop + "])");
 } finally {
     await browser.close();
