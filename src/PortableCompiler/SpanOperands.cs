@@ -471,6 +471,12 @@ namespace PortableCompiler
                 (records[next] == Call && records[next + 3] == 0 && IsStaticValueCall(image, layout, heaps, records[next + 1]) ||
                     IsDirectMemberCall(records, next) && IsStaticValueMember(image, layout, heaps, records[next + 1])))
                 next = Next(records, next, clauses);
+            // Swarm G1 (#329): an index read through a `ref int` (span[i] with `ref int i` in CoreLib's
+            // ParseNumbers.GrabInts). ldind.i4/u4 reads an Int32 cell and yields a value; the cell is not the
+            // span's own local or argument, so the read cannot replace the span before the call.
+            else if (next >= 0 && records[read] == Load && records[read + 1] != span && records[next] == LoadIndirect &&
+                (records[next + 1] == 0x4a || records[next + 1] == 0x4b))
+                next = Next(records, next, clauses);
             // #273: an index plus or minus a constant (span[i + 1] in CoreLib's InvariantModeCasing.ToLower).
             // Both operands are values, so the arithmetic cannot reach the span's address.
             else if (next >= 0 && records[read] == Load && records[next] == Constant)
