@@ -9,9 +9,9 @@ allocates the block with `localloc` and fills it in one of four ways. Each way n
 
 | Initializer | Roslyn IL | Lowering |
 | --- | --- | --- |
-| distinct byte constants | `ldsflda <RVA field>; ldc N; unaligned. cpblk` | `memory.init` from the static data segment (record 581) |
+| distinct byte constants | `ldsflda <RVA field>; ldc N; unaligned. cpblk` | `memory.init` from the static data segment (record 621) |
 | distinct wider constants | `RuntimeHelpers.CreateSpan<T>`, then `ReadOnlySpan<T>[0]` as the `cpblk` source | the same `memory.init`; the temporary span is never built |
-| one repeated constant | `ldc value; ldc N; initblk` | `memory.fill` (record 580) |
+| one repeated constant | `ldc value; ldc N; initblk` | `memory.fill` (record 620) |
 | run-time values | one `stind` per element | existing indirect stores |
 
 `unaligned.` before `cpblk` or `initblk` is only an alignment hint, which Wasm block operations do not need.

@@ -173,12 +173,14 @@ namespace PortableCompiler
         internal const int WritableByteArrayAsSpan = 477;
         // #315: Type.IsGenericTypeDefinition on a canonical descriptor ([canonical Type] -> [Boolean]).
         internal const int RuntimeTypeIsGenericDefinition = 478;
-        // Lane B records continue at 580-589 (#273).
+        // #315: static Type.GetTypeCode(Type) on a descriptor or null, [canonical Type] -> [TypeCode].
+        internal const int RuntimeTypeCode = 479;
+        // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
-        internal const int InitializeBlock = 580;
+        internal const int InitializeBlock = 620;
         // A stackalloc initializer's RVA bytes: [native destination, I32 count] -> [] (memory.init from the
         // static data segment at operand). StackallocInitializers proves the count is within the field's data.
-        internal const int StaticDataCopy = 581;
+        internal const int StaticDataCopy = 621;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].

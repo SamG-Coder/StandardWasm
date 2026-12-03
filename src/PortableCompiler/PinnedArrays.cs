@@ -400,7 +400,13 @@ namespace PortableCompiler
             // instructions and calls scanned below.
             var body = new int[6];
             uint rva = unchecked((uint)MethodDefinitions.ReadColumn(image, layout, row, 0));
-            if (rva == 0) return false;
+            // A P/Invoke has no IL. Native code receives only what its signature passes; with no
+            // array, byref, object or generic instance parameter (SafeSignature), it can reach the
+            // pinned data only through a pointer the caller passes, which is the pinned copy, and
+            // the unpin copies that back. So it cannot alias the array behind the pin (#275).
+            if (rva == 0)
+                return (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x2000) != 0 && // PinvokeImpl
+                    SafeSignature(image, layout, heaps, MethodDefinitions.ReadColumn(image, layout, row, 4));
             if (MethodBodies.Read(image, rva, body) != 0) return false;
             return SafeIl(bundle, image, layout, heaps, owner, body[0], body[1], vector, depth + 1, visited);
         }

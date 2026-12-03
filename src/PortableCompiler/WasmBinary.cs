@@ -188,6 +188,7 @@ namespace PortableCompiler
             // Decision 0104: Environment.Exit publishes its status through an exported global.
             int exitStatus = ProcessExit.StatusGlobal(globals);
             if (exitStatus >= 0) exportCount++;
+            exportCount += pointers.DispatcherCount; // decision 0148
             int exportSize = UnsignedSize(exportCount) + (overflow ? ExceptionTagsWasm.OverflowExportSize : 0) +
                 (divide ? ExceptionTagsWasm.DivideExportSize : 0) + (bounds ? ExceptionTagsWasm.IndexExportSize : 0) +
                 (nullReference ? ExceptionTagsWasm.NullExportSize : 0) + (invalidCast ? ExceptionTagsWasm.InvalidCastExportSize : 0) +
@@ -198,6 +199,11 @@ namespace PortableCompiler
             if (argumentArray != 0) exportSize += EntryArgumentsWasm.ExportBytes(builderIndex);
             if (rootProbe) exportSize += RootStackWasm.ExportSize(rootCount, rootWalker);
             if (exitStatus >= 0) exportSize += ProcessExit.ExportBytes(exitStatus);
+            for (int d = 0; d < pointers.DispatcherCount; d++)
+            {
+                int nameLength = VtableDispatchers.NameLength(pointers.DispatcherKeys[d]);
+                exportSize += UnsignedSize(nameLength) + nameLength + 1 + UnsignedSize(hostImports + pointers.Dispatchers[d]);
+            }
             int tagSize = 1 + (tagCount - (objectTag ? 1 : 0)) * (1 + UnsignedSize(tagType)) +
                 (objectTag ? 1 + UnsignedSize(objectTagType) : 0);
             for (int i = 0; i < exports.Length; i++)
@@ -548,6 +554,14 @@ namespace PortableCompiler
             if (objectTag) cursor = ExceptionTagsWasm.WriteObjectExport(output, cursor);
             if (rootProbe) cursor = RootStackWasm.WriteExports(output, cursor, rootCount, rootWalker);
             if (exitStatus >= 0) cursor = ProcessExit.WriteExport(output, cursor, exitStatus);
+            for (int d = 0; d < pointers.DispatcherCount; d++)
+            {
+                int key = pointers.DispatcherKeys[d];
+                cursor = Unsigned(output, cursor, VtableDispatchers.NameLength(key));
+                cursor = VtableDispatchers.WriteName(output, cursor, key);
+                output[cursor++] = 0; // function export
+                cursor = Unsigned(output, cursor, hostImports + pointers.Dispatchers[d]);
+            }
 
             if (elements)
             {

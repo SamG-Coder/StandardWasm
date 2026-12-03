@@ -463,16 +463,22 @@ namespace PortableCompiler
                     used = WasmIndexFixups.Write(code, used, frameShape[7], fixups);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, String, top));
                 }
+                else if (kind == RuntimeTypeCode && states[state + top] == NullValue)
+                {
+                    // A literal null argument: Type.GetTypeCode(null) is TypeCode.Empty.
+                    used = Local(code, Const(code, used, 0), 0x21, Spill(spills, maximum, spillFlags, I32, top));
+                }
                 else if (kind == RuntimeTypeIsGeneric || kind == RuntimeTypeGenericDefinition ||
                     kind == RuntimeTypeGenericArguments || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
-                    kind == RuntimeTypeIsGenericDefinition)
+                    kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode)
                 {
                     int receiver = Spill(spills, maximum, spillFlags, states[state + top], top);
-                    used = GuardNull(code, used, receiver);
+                    // Type.GetTypeCode(null) is TypeCode.Empty; the generated table returns 0 for null.
+                    if (kind != RuntimeTypeCode) used = GuardNull(code, used, receiver);
                     used = Local(code, used, 0x20, receiver);
                     code[used++] = 0x10;
                     bool predicate = kind == RuntimeTypeIsGeneric || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
-                        kind == RuntimeTypeIsGenericDefinition;
+                        kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode;
                     int[] fixups = predicate ? reflection.TypePredicateFixups(kind) :
                         kind == RuntimeTypeGenericDefinition ? reflection.GenericDefinitions.Fixups : reflection.GenericArguments.Fixups;
                     used = WasmIndexFixups.Write(code, used, frameShape[7], fixups);

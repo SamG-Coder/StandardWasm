@@ -13,6 +13,13 @@ namespace PortableCompiler
             var enumIdentity = new int[2];
             var valueIdentity = new int[2];
             bool generic = operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeIsGenericDefinition;
+            bool typeCode = operation == BranchIl.RuntimeTypeCode;
+            int[] codes = null;
+            if (typeCode)
+            {
+                codes = RuntimeTypeCodes.Identities(bundle);
+                if (codes == null) return -1;
+            }
             if (!generic)
             {
                 int status = RuntimeTypeTokens.FindCoreType(bundle, "Enum", enumIdentity);
@@ -33,7 +40,8 @@ namespace PortableCompiler
                 int module = RuntimeTypeTokens.ModuleSlot(owner) - 1;
                 // #315: IsGenericTypeDefinition holds only for a TypeDef descriptor that owns generic parameters
                 // (typeof(Nullable<>)); a closed instantiation's descriptor (ClosedTypeKey) is not a definition.
-                int result = operation == BranchIl.RuntimeTypeIsGenericDefinition ?
+                int result = typeCode ? RuntimeTypeCodes.Of(bundle, objects, module, row, layout, heaps, codes, enumIdentity, parent) :
+                    operation == BranchIl.RuntimeTypeIsGenericDefinition ?
                     (row >= RuntimeTypeTokens.ClosedTypeKey ? 0 : RuntimeTypeGenericKind.Definition(bundle, objects, module, row, layout, heaps)) :
                     operation == BranchIl.RuntimeTypeIsGeneric ?
                     RuntimeTypeGenericKind.Definition(bundle, objects, module, row, layout, heaps) :
@@ -47,16 +55,31 @@ namespace PortableCompiler
                 code[used++] = 0xd3; // ref.eq
                 code[used++] = 0x04;
                 code[used++] = 0x40;
-                used = Const(code, used, result > 0 ? 1 : 0);
+                used = Const(code, used, typeCode ? result : result > 0 ? 1 : 0);
                 code[used++] = 0x0f;
                 code[used++] = 0x0b;
+            }
+            if (typeCode)
+            {
+                // Type.GetTypeCode(null) is TypeCode.Empty. A descriptor whose TypeCode was not established
+                // above (an enum over char or bool, a synthesized row) traps instead of guessing Object.
+                if (code.Length - used < 10) return -3;
+                used = Local(code, used, 0x20, 0);
+                code[used++] = 0xd1; // ref.is_null
+                code[used++] = 0x45; // i32.eqz
+                code[used++] = 0x04; code[used++] = 0x40;
+                code[used++] = 0x00; // unreachable
+                code[used++] = 0x0b;
+                used = Const(code, used, 0);
+                code[used++] = 0x0b;
+                return used;
             }
             code[used++] = 0x00; // An unrepresented descriptor cannot establish a result.
             code[used++] = 0x0b;
             return used;
         }
 
-        private static int ValueKind(BundleImages bundle, int[] objects, int owner, int row, int[] layout, int[] heaps,
+        internal static int ValueKind(BundleImages bundle, int[] objects, int owner, int row, int[] layout, int[] heaps,
             int[] enumIdentity, int[] valueIdentity, int[] parent, int operation)
         {
             if (row >= RuntimeTypeTokens.PrimitiveVectorKey)
