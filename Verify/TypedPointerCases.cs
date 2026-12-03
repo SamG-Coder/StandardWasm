@@ -118,15 +118,21 @@ internal static class TypedPointerCases
             signature.RemainingBytes != 0)
             throw new InvalidOperationException("Missing linked NativeFont pointer signature.");
 
-        var other = metadata.TypeReferences.Single(handle => metadata.GetString(metadata.GetTypeReference(handle).Name) == nameof(NativePen));
-        var replacement = new BlobBuilder();
-        replacement.WriteCompressedInteger(MetadataTokens.GetRowNumber(other) << 2 | 1);
-        int offset = pe.PEHeaders.MetadataStartOffset + metadata.GetHeapMetadataOffset(HeapIndex.Blob) +
-            MetadataTokens.GetHeapOffset(member.Signature);
-        if (image[offset] != 3 + replacement.Count)
-            throw new InvalidOperationException("The fixture needs equal-width TypeRef encodings.");
+        // Point this MemberRef's Signature at the blob of the fixture's own DrawingSlot.Pen reference,
+        // which is `field NativePen*`. The blob heap index has a fixed width, so the patch fits whatever
+        // TypeRef rows the compiler sources (compiled into this fixture) happen to produce. Rewriting the
+        // TypeRef coded index inside the blob broke once NativePen's row needed a wider compressed integer.
+        var pen = metadata.MemberReferences.Select(metadata.GetMemberReference)
+            .Single(reference => metadata.GetString(reference.Name) == nameof(DrawingSlot.Pen));
+        int row = MetadataTokens.GetRowNumber((MemberReferenceHandle)MetadataTokens.Handle(token));
+        int blobIndexSize = metadata.GetHeapSize(HeapIndex.Blob) < 0x10000 ? 2 : 4;
+        // Signature is the last MemberRef column (Class, Name, Signature; ECMA-335 II.22.25).
+        int column = pe.PEHeaders.MetadataStartOffset + metadata.GetTableMetadataOffset(TableIndex.MemberRef) +
+            row * metadata.GetTableRowSize(TableIndex.MemberRef) - blobIndexSize;
+        int penBlob = MetadataTokens.GetHeapOffset(pen.Signature);
         byte[] mismatch = (byte[])image.Clone();
-        replacement.ToArray().CopyTo(mismatch.AsSpan(offset + 4));
+        if (blobIndexSize == 2) BinaryPrimitives.WriteUInt16LittleEndian(mismatch.AsSpan(column), (ushort)penBlob);
+        else BinaryPrimitives.WriteInt32LittleEndian(mismatch.AsSpan(column), penBlob);
         return mismatch;
     }
 
