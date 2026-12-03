@@ -474,7 +474,7 @@ namespace PortableCompiler
                     // A literal null argument: Type.GetTypeCode(null) is TypeCode.Empty.
                     used = Local(code, Const(code, used, 0), 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
-                else if (kind == RuntimeTypeAssignableFrom)
+                else if (kind == RuntimeTypeAssignableFrom || kind == RuntimeTypeSubclassOf)
                 {
                     // Decision 0188: [receiver descriptor, argument] -> Boolean through the linker's relation table.
                     int argumentState = states[state + top];
@@ -488,7 +488,8 @@ namespace PortableCompiler
                     }
                     else used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, argumentState, top));
                     code[used++] = 0x10;
-                    used = WasmIndexFixups.Write(code, used, frameShape[7], reflection.TypeRelations.AssignableFromFixups);
+                    used = WasmIndexFixups.Write(code, used, frameShape[7], kind == RuntimeTypeAssignableFrom ?
+                        reflection.TypeRelations.AssignableFromFixups : reflection.TypeRelations.SubclassOfFixups);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top - 1));
                 }
                 else if (kind == RuntimeTypeIsGeneric || kind == RuntimeTypeGenericDefinition || kind == RuntimeTypeEnumUnderlying ||
