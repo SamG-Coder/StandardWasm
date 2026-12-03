@@ -329,7 +329,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // families over the captured design metrics (decision 0149).
         Object.assign(registry, createMemoryStreams().registry);
         Object.assign(registry, createStreamHelpers(guestCallbacks));
-        Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, extensions: [createGdiplusCodecs, createGdiplusFonts] }).registry);
+        Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, callbacks: guestCallbacks, extensions: [createGdiplusCodecs, createGdiplusFonts] }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.
         Object.assign(registry, createUxThemeHost({ gdi, appThemed: platform?.visualStyles !== false,
             dpi: platform?.displayCapabilities?.[88] ?? 96, windows }).registry);
