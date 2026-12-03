@@ -65,8 +65,11 @@ run.addEventListener("click", async () => {
         const { browserDisplayCapabilities } = await import("/launch/display-context.mjs");
         // Decision 0180: ?traps builds with located run-time traps instead of failing on a -2.
         const traps = new URLSearchParams(location.search).has("traps");
+        // ?prebuilt: run the module compiled natively ahead of time (served at /prebuilt/) instead of
+        // compiling in the page, as npm run winforms:traps does for the WinForms app.
+        const prebuilt = new URLSearchParams(location.search).has("prebuilt");
         if (current === revision && active === cancel)
-            worker.postMessage({ ...selection, framework, displayCapabilities: browserDisplayCapabilities(), traps });
+            worker.postMessage({ ...selection, framework, displayCapabilities: browserDisplayCapabilities(), traps, prebuilt });
     } catch (error) {
         finish("error", error.message);
     }
