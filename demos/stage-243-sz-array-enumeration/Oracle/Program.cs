@@ -24,7 +24,9 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
             row,
             expected = run(),
             rejection = run.Method.Name == nameof(Probe.CovariantTargetDiagnostic)
-                ? new { status = -1, location = new[] { 0, row, 16 } } : null
+                // An Item[] passed as IEnumerable<object> is valid IL: unsupported (-2) since #401's
+                // array-argument fix (Stage 556), not malformed.
+                ? new { status = -2, location = new[] { 0, row, 16 } } : null
         };
     })
 }));

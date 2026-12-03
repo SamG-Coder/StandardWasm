@@ -21,7 +21,9 @@ var cases = inputs.Select(run =>
         int call = Array.IndexOf(code, dispatch ? (byte)0x6f : (byte)0x28);
         if (call < 0 || code.Length != call + 6 || code[^1] != 0x2a)
             throw new InvalidDataException("Expected a call immediately before ret.");
-        rejection = new { status = dispatch ? -2 : -1, location = new[] { 0, row, call } };
+        // RequiresVariance passes a Reference[] to covariant parameters: valid IL, unsupported (-2)
+        // since #401's array-argument fix (Stage 556), not malformed.
+        rejection = new { status = -2, location = new[] { 0, row, call } };
     }
     return new { name = run.Method.Name, row, expected = run(), rejection };
 });
