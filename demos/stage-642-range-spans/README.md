@@ -33,7 +33,7 @@ The other cases still stop at one located -2 that isn't about value spans, and t
   char, StringSplitOptions)` [CoreLib, MethodDef 6685, IL_000f] initializes a default
   `ReadOnlySpan<string>` for `SplitCore`. Spans of strings have no representation yet.
 - **FrameworkNameParse, FrameworkNameProfile:** `FrameworkName..ctor` now compiles its whole body:
-  its `Span<Range>` (IL_0029), the element reads and, with Stage 643, `span[ranges[i]]` (IL_006c).
+  its `Span<Range>` (IL_0029), the element reads and, with Stage 644, `span[ranges[i]]` (IL_006c).
   It stops at the same `Split` site.
 
 That stop remains on #593.

@@ -1,6 +1,6 @@
-# Stage 643 · Indexing a span by a Range
+# Stage 644 · Indexing a span by a Range
 
-Run `npm run demo -- stage-643-span-range-index` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime and
+Run `npm run demo -- stage-644-span-range-index` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime and
 Microsoft Edge. Pass `--release` to also compare Node. The runner reads
 `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
 
