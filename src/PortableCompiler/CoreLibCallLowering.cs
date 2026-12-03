@@ -30,7 +30,7 @@ namespace PortableCompiler
             VolatileCall, Simd, ArrayCloneCall, 0, Tuples, 0,
         };
 
-        // After FlatInlineArrays: the generic Array helpers, then Array.Resize over a field.
+        // After FlatInlineArrays: the generic Array helpers, then Array.Resize over a field, static or local.
         private static readonly int[] ArrayCalls = { ArraySort, ArrayBinarySearchCall, ArrayFill, 0, ArrayResize, 0 };
 
         // After ArrayCopyElements.

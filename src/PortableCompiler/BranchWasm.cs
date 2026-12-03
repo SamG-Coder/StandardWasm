@@ -1596,11 +1596,15 @@ namespace PortableCompiler
                 }
                 else if (kind == ResizeArrayField)
                 {
-                    int field = operand * Width, aux = records[slot + 3];
-                    int vector = ArrayResizeField.Vector(aux);
-                    used = ArrayResizeField.Emit(code, used, vector, Spill(spills, maximum, spillFlags, vector, top - 1),
-                        Spill(spills, maximum, spillFlags, I32, top), ArrayResizeField.Receiver(aux),
-                        FieldAccess.Owner(records[field + 3]), records[field + 1], Spill(spills, maximum, spillFlags, vector, top));
+                    // Decisions 0105 and 0191: [old T[], size] -> [], storing into the original location.
+                    int address = operand * Width, aux = records[slot + 3];
+                    int shape = ArrayResizeField.Shape(aux), element = ArrayResizeField.Element(aux);
+                    int vector = element != 0 ? PinnedArrays.Vector(element) : states[state + top - 1];
+                    int target = shape == ArrayResizeField.StaticField ? records[address + 1] : ArrayResizeField.Location(aux);
+                    used = ArrayResizeField.Emit(code, used, vector, element, primitiveArrays, frameShape[7],
+                        Spill(spills, maximum, spillFlags, vector, top - 1), Spill(spills, maximum, spillFlags, I32, top),
+                        shape, target, FieldAccess.Owner(records[address + 3]), records[address + 1],
+                        Spill(spills, maximum, spillFlags, vector, top));
                 }
                 else if (kind == FillPrimitiveArray)
                 {

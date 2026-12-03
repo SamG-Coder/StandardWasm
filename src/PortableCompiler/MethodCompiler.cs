@@ -1216,8 +1216,9 @@ namespace PortableCompiler
                             contexts, arities, offsets, signatures, objects, functions, pointers, location, natives, nativeBase);
                         if (functions < 0)
                             { methodFailure = functions; goto MethodFailed; }
-                        // Decision 0105: a resized field must be a plain class field of the array type.
-                        int resized = ArrayResizeField.Validate(records, objects, frameCells, inlineLocations);
+                        // Decisions 0105 and 0191: a resized location must be a plain class field,
+                        // static global or Wasm local of a supported array type.
+                        int resized = ArrayResizeField.Validate(records, objects, frame, frameCells, inlineLocations);
                         if (resized >= 0)
                         {
                             if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = resized; }
