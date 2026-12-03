@@ -1775,6 +1775,11 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - ProcessExit.FailFastCapacity) return -3;
                                 capacity += ProcessExit.FailFastCapacity;
                             }
+                            if (kind == BranchIl.SpanClear)
+                            {
+                                if (capacity > int.MaxValue - SpanClearWasm.Capacity) return -3;
+                                capacity += SpanClearWasm.Capacity;
+                            }
                             if (kind == BranchIl.NativeSpanFill)
                             {
                                 if (capacity > int.MaxValue - PointerSpanFill.Capacity) return -3;
