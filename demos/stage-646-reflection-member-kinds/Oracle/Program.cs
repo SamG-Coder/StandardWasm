@@ -1,4 +1,4 @@
-// Stage 645 (#329 lane C2). Run on the 32-bit CLR: its runtime directory supplies the CoreLib and facades
+// Stage 646 (#329 lane C2). Run on the 32-bit CLR: its runtime directory supplies the CoreLib and facades
 // the Wasm runner bundles, and its results are the expected values.
 using System.Runtime.InteropServices;
 using System.Text.Json;

@@ -1,6 +1,6 @@
-# Stage 645 · MemberType on Type descriptors
+# Stage 646 · MemberType on Type descriptors
 
-Run `npm run demo -- stage-645-reflection-member-kinds` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime and Microsoft Edge. The runner reads `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
+Run `npm run demo -- stage-646-reflection-member-kinds` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime and Microsoft Edge. The runner reads `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
 
 This is lane C2's follow-up to #599 on #329. The WinForms reference app's trapping build had one dispatcher trap left, at `Type.FilterNameImpl` IL 44: `callvirt MemberInfo::get_MemberType` on a `MemberInfo` parameter that holds a Type descriptor. A descriptor isn't a `RuntimeType`, so the upstream override can't run on it (decision 0188).
 
@@ -39,4 +39,4 @@ Main 815922ab stops every kernel with -2 (strict native compiles): at the `get_M
 
 **Not covered:** `Type.FilterName` itself is a `MemberFilter` delegate whose `Invoke` takes the descriptor argument, which is still -2 (delegate work). `String.Substring` and `String.StartsWith` reach an unrelated `SearchValues`/raw-string stop, so the fixture compares characters directly.
 
-Results are written to `artifacts/stage-645-reflection-member-kinds/`.
+Results are written to `artifacts/stage-646-reflection-member-kinds/`.

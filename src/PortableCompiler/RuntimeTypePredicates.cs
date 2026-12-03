@@ -88,7 +88,7 @@ namespace PortableCompiler
         // when IsPublic or IsNotPublic holds, that is when the TypeDef's visibility (TypeAttributes & 7) is
         // NotPublic or Public, and NestedType for the six nested visibilities. A closed generic has its
         // definition's flags. Arrays have no TypeDef: the CLR gives an array the Public visibility whatever its
-        // element (checked by Stage 645's oracle), so an array is TypeInfo. A descriptor not handled here
+        // element (checked by Stage 646's oracle), so an array is TypeInfo. A descriptor not handled here
         // (a synthesized row) gets no entry, and the helper traps rather than answer a default.
         internal static int MemberKind(BundleImages bundle, int[] objects, int owner, int row, int[] layout, int[] heaps)
         {

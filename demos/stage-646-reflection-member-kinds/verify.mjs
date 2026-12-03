@@ -5,11 +5,11 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 645 (#329 lane C2): MemberInfo.MemberType on runtime Type descriptors (decision 0188), from the
+// Stage 646 (#329 lane C2): MemberInfo.MemberType on runtime Type descriptors (decision 0188), from the
 // WinForms trapping build's Type.FilterNameImpl trap. Every kernel compiles strictly and must return the x86
 // CLR's value in Edge: top-level, nested, generic, enum and array descriptors, descriptors widened to
 // MemberInfo, CoreLib's own Type.FilterName, and a null receiver.
-const stageName = "stage-645-reflection-member-kinds";
+const stageName = "stage-646-reflection-member-kinds";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });
