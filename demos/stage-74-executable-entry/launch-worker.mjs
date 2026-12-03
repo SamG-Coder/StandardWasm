@@ -17,16 +17,20 @@ self.addEventListener("message", async ({ data }) => {
         const { displayCapabilities, traps, prebuilt: usePrebuilt, ...selection } = data;
         // A natively compiled module and its trap list (winforms:traps), instead of compiling in the page.
         let prebuilt;
+        // Progress lines for long runs (a large prebuilt module); the page logs them.
+        const progress = text => self.postMessage({ progress: text });
         if (usePrebuilt) {
+            progress("fetching the prebuilt module");
             const [module, list] = await Promise.all(["/prebuilt/module.wasm", "/prebuilt/traps.json"].map(path => fetch(path)));
             if (!module.ok || !list.ok) throw Error("The prebuilt module or its trap list is unavailable.");
             prebuilt = { code: new Uint8Array(await module.arrayBuffer()), traps: await list.json() };
+            progress("prebuilt module: " + prebuilt.code.length + " bytes, " + prebuilt.traps.length + " traps");
         }
         const onWinEvent = event => self.postMessage({ winEvent: event });
         // The presenter (decision 0128) posts window scenes and transferred frames to the page.
         const present = (message, transfer) => self.postMessage(message, transfer);
         self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection,
-            { displayCapabilities, onWinEvent, present, traps, prebuilt }) });
+            { displayCapabilities, onWinEvent, present, traps, prebuilt, progress }) });
     } catch (error) {
         // A thrown non-Error (a WebAssembly.Exception) has no message; always send text.
         self.postMessage({ error: error?.message || String(error) });
