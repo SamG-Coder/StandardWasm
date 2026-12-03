@@ -54,7 +54,8 @@ namespace PortableCompiler
             type == ObjectLayouts.EventHandlerReference ? EventHandlerLocation :
             type == GenericScalar.Key(3) ? CharacterLocation : type == GenericScalar.Key(2) ? BooleanLocation :
             type == GenericScalar.Key(6) ? Int16Location :
-            type == GenericScalar.Key(0x18) ? NativeIntLocation :
+            // IntPtr& and UIntPtr& share the native-word cell, as int& and uint& share Int32Location.
+            type == GenericScalar.Key(0x18) || type == GenericScalar.Key(0x19) ? NativeIntLocation :
             type == GenericScalar.Key(5) ? StaticByteLocation :
             type == GenericScalar.Key(8) || type == GenericScalar.Key(9) ? Int32Location :
             type == GenericScalar.Key(0x0a) || type == GenericScalar.Key(0x0b) ? Int64Location :
