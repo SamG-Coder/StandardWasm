@@ -16,9 +16,11 @@ now get the same cells:
 - **Flat blittable struct parameters** use the struct's native layout. The argument is copied into
   the cell at entry, and later `ldarg`/`starg` use the cell, so writes through the pointer are seen
   by ordinary reads. Structs with nested struct fields stay a located -2.
-- **Anything else**, such as a `float` parameter, is a located -2 at the `ldarga`, not -1.
+- **`float` and `double` parameters** use four- and eight-byte IEEE cells (Stage 562).
+- **Anything else**, such as a struct with nested struct fields, is a located -2 at the `ldarga`, not -1.
 
 The fixture is an ordinary net10.0 library. Its cases read and write through `&param` for `int`,
 `long`, a two-field struct and a mixed `long`/`int`/`double` struct. They also pass the address
 to a callee, use an instance method's parameter, and check that the caller's arguments are
-unchanged. `FloatParameter` records the located -2. All results match the x86 CLR in Edge.
+unchanged. `FloatParameter` reads a `float` parameter through `float*`; it was a located -2 until Stage 562.
+All results match the x86 CLR in Edge.
