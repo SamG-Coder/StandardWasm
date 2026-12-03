@@ -1,1 +1,8 @@
-{"runner":"demos/stage-559-dispatch-traps/verify.mjs"}
+{
+  "runner": "demos/stage-559-dispatch-traps/verify.mjs",
+  "index": {
+    "title": "Dispatch traps",
+    "command": "npm run demo -- stage-559-dispatch-traps",
+    "expected": "A virtual call whose dispatch cannot be completed becomes a located site trap in trapping mode (decision 0196): bound receivers match the x86 CLR in Edge, an unsupported receiver stops at the named trap"
+  }
+}
