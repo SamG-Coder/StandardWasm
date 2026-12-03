@@ -1013,7 +1013,8 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
     // given integer advances. clip: an extra device rectangle (ETO_CLIPPED) or null. Fills the cell
     // with the background colour in OPAQUE mode, blends the glyph coverage with the text colour,
     // then draws underline and strike-out bars. Text ignores the ROP2 mix mode.
-    // Text on a window surface (decision 0209, tools/GdiGlyphs re-checks every rule). ClearType and gray
+    // TRANSPARENT text on a window surface (decision 0209, tools/GdiGlyphs re-checks every rule; Stage 630
+    // records them, and that OPAQUE text blends as on a memory DC). ClearType and gray
     // touch the whole text cell (the run's advance width by tmHeight, widened by one pixel on each side)
     // as well as every covered pixel; each touched pixel goes through the window table, level 0 included,
     // except that a ClearType pixel at level 6 in all channels takes the exact text colour; and the
@@ -1087,7 +1088,7 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             if (rects.length) surfaceOf(dc, entry).patternBlt(onSurface(dc, rects), pixelOf(entry, dc.state.bkColor), 0xf0);
         }
         // A window surface touches a ClearType or gray run's cell even where no glyph covers it.
-        if (!placed.length && !dc.memory && mode !== "mono" && width > 0) {
+        if (!placed.length && !dc.memory && dc.state.bkMode !== 2 && mode !== "mono" && width > 0) {
             const text = [textPixel >>> 16 & 0xff, textPixel >>> 8 & 0xff, textPixel & 0xff];
             windowGlyphRun(surfaceOf(dc, entry), ...(dc.origin ?? [0, 0]), region, mode, new Uint8Array(0), channelsOf(mode),
                 [deviceLeft, deviceTop, deviceLeft, deviceTop], textPixel, text, [deviceLeft - 1, deviceTop, deviceLeft + width + 1, deviceTop + font.height]);
@@ -1106,7 +1107,9 @@ export function createGdiHost({ backend = createCanvasBackend(), displayCapabili
             const surface = surfaceOf(dc, entry);
             const [ox, oy] = dc.origin ?? [0, 0];
             const text = [textPixel >>> 16 & 0xff, textPixel >>> 8 & 0xff, textPixel & 0xff];
-            if (!dc.memory) {
+            // OPAQUE background mode composes the cell off the window (recorded: its glyphs blend as on a
+            // memory DC), so only TRANSPARENT text takes the window path.
+            if (!dc.memory && dc.state.bkMode !== 2) {
                 windowGlyphRun(surface, ox, oy, region, mode, coverage, channels, [minX, minY, maxX, maxY], textPixel, text,
                     [deviceLeft - 1, deviceTop, deviceLeft + width + 1, deviceTop + font.height]);
             } else for (const [l, t, r, b] of Region.clipRect([minX, minY, maxX, maxY], region)) {
