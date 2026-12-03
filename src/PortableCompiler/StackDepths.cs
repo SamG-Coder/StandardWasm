@@ -310,12 +310,19 @@ namespace PortableCompiler
                 if (DescriptorAsClass(argument, parameter, objects)) return -2;
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
-                        ArrayAsReference(argument, parameter, objects) ? -2 : -1;
+                        ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
+
+        // #401: a value-type constructor's own receiver (`ldarg.0`, ConstructorAddress) passed to an
+        // instance method of its type after a branch join, as WinForms' CsWin32 HandleRef<T>::.ctor does
+        // (`Handle = obj is null ? default : obj.Handle`). ValueOperands.LowerReceiver binds the receiver
+        // only to a straight-line consumer, so this valid IL is unsupported, not malformed.
+        private static bool ConstructorReceiver(int argument, int parameter) =>
+            argument == ConstructorAddress && IsValueLocation(parameter);
 
         // #401: an array passed where System.Array or an interface it implements is expected, as in
         // Array.ConstrainedCopy(uint[], ...), ICollection.CopyTo(object[], int) or WinForms'
