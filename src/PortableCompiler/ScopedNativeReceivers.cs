@@ -33,14 +33,20 @@ namespace PortableCompiler
 
                 int proof = records[call] == NativeFieldPointer ? BorrowsField :
                     ProveCall(bundle, image, layout, heaps, owner, callerType, context, methodArguments, objects, globals,
-                        records, call, type);
-                if (proof == 0) continue;
+                        records, call, type, false);
+                // #448: a static member of the scoped type taking it as its only `in`/`ref` parameter, such as
+                // ComScope<T>.op_Implicit(in ComScope<T>) => (T*)scope._value, that only reads its fields. If
+                // the local also gets a native cell, decision 0158 lends the slot's value to this call.
+                bool readOnly = proof == 0 && records[call] != NativeFieldPointer &&
+                    ProveCall(bundle, image, layout, heaps, owner, callerType, context, methodArguments, objects, globals,
+                        records, call, type, true) == ReadsField;
+                if (proof == 0 && !readOnly) continue;
                 if (sites == null)
                 {
                     sites = new int[records.Length / Width];
                     promoted = new bool[frame.Length];
                 }
-                sites[call / Width] = local + 1;
+                sites[call / Width] = readOnly ? -(local + 1) : local + 1;
                 if (proof == BorrowsField) promoted[local] = true;
             }
             if (sites != null)
@@ -48,14 +54,23 @@ namespace PortableCompiler
                 // A field read alone can keep the ordinary managed receiver.
                 // One real borrow selects the native owner for all proven calls.
                 for (int pc = 0; pc < sites.Length; pc++)
-                    if (sites[pc] != 0 && !promoted[sites[pc] - 1]) sites[pc] = 0;
+                    if (sites[pc] > 0 && !promoted[sites[pc] - 1]) sites[pc] = 0;
             }
             return sites;
         }
 
+        // True when FindCalls proved that the call at `call` only reads the fields of `local`, lent to it
+        // as a static method's only `in`/`ref` argument. Such a callee never writes the borrowed value, so
+        // decision 0158's write-back stores the bytes the slot already holds, even when the call throws.
+        internal static bool ReadsOnly(int[] calls, int call, int local) =>
+            calls != null && call / Width < calls.Length && calls[call / Width] == -(local + 1);
+
+        // ReadsField or BorrowsField when every use of the scoped value in the callee is proven: `this`
+        // of an instance method, or (staticArgument) the only parameter of a static method, passed as
+        // a managed location of `type`.
         private static int ProveCall(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int callerType, int context, int[] methodArguments, int[] objects, int[] globals, int[] records, int call,
-            int type)
+            int type, bool staticArgument)
         {
             int row = records[call + 1];
             int targetOwner = ObjectLayouts.AssemblyOf(objects, type);
@@ -66,7 +81,10 @@ namespace PortableCompiler
                 var symbol = new int[7];
                 if (AssemblyBundle.Resolve(bundle, image, layout, heaps, owner, row, 0x28, false, objects, symbol,
                     context, callerType, callerMethodArguments: methodArguments) < 0 ||
-                    symbol[0] != targetOwner || symbol[3] != targetContext || symbol[6] != definition) return 0;
+                    symbol[0] != targetOwner || symbol[3] != targetContext ||
+                    symbol[6] != definition && !(staticArgument && symbol[6] == 0)) return 0;
+                // A static member resolves with no receiver definition (symbol[6] = 0); its declaring
+                // type is checked against `definition` below.
                 row = symbol[1];
                 if (targetOwner != owner)
                 {
@@ -83,13 +101,16 @@ namespace PortableCompiler
             if (records[call] == Call && access != 6 && access != 3 && access != 5 &&
                 (access != 1 || callerType != definition)) return 0;
             int implementation = MethodDefinitions.ReadColumn(image, layout, row, 1);
+            // Static (0x10) only with staticArgument; SpecialName (0x800) admits operators and accessors.
             if (ObjectLayouts.Owner(image, heaps, layout, row, false) != definition ||
-                ObjectLayouts.IsConstructor(image, heaps, layout, row) || (flags & ~0x0887) != 0 ||
+                ObjectLayouts.IsConstructor(image, heaps, layout, row) ||
+                (flags & ~(staticArgument ? 0x0897 : 0x0887)) != 0 || staticArgument != ((flags & 0x10) != 0) ||
                 (implementation != 0 && implementation != 0x100)) return 0;
             var signature = new int[2];
             int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
-            if (SignatureTypes.Read(bundle, image, heaps, blob, signature, 0, type, layout, objects, targetOwner,
-                targetContext) != 1) return 0;
+            if (SignatureTypes.Read(bundle, image, heaps, blob, signature, 0, staticArgument ? 0 : type, layout, objects,
+                targetOwner, targetContext) != 1) return 0;
+            if (staticArgument && (!IsValueLocation(signature[1]) || LocatedValue(signature[1]) != type)) return 0;
 
             var body = new int[6];
             uint rva = unchecked((uint)MethodDefinitions.ReadColumn(image, layout, row, 0));
@@ -130,6 +151,7 @@ namespace PortableCompiler
                 if (!ConsumesBorrow(decoded, next, noClauses) ||
                     NativeAggregateFieldPointers.BorrowOffset(bundle, image, layout, heaps, targetOwner,
                         definition, targetContext, null, objects, globals, decoded, next, type) < 0) return 0;
+                if (staticArgument) return 0; // a borrowed field address could be written through
                 proof = BorrowsField;
             }
             return proof;
