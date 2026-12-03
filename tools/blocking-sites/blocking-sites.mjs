@@ -84,10 +84,13 @@ function classify(methods) {
         if (!verdict || (verdict.status !== -2 && verdict.status !== -1)) continue;
         result.blocked++;
         if (verdict.status === -2) result.minusTwo++; else result.minusOne++;
-        const category = verdict.category ?? "", detail = verdict.detail ?? "";
+        // A verdict with no site (a compile that threw, recorded by the census as uncompiled) is kept as a
+        // method-level cause of its own, so it is counted and visible rather than dropped.
+        const category = verdict.category ?? (verdict.site ? "" : "no site: compile threw (counted as uncompiled)"),
+            detail = verdict.detail ?? "";
         if (/^export ABI|^no IL body/u.test(category)) { result.unjudged++; continue; }
-        const match = /^\[([^,]+), MethodDef (\d+), IL (.+)\]$/u.exec(verdict.site);
-        const il = match ? match[3] : "?";
+        const match = verdict.site ? /^\[([^,]+), MethodDef (\d+), IL (.+)\]$/u.exec(verdict.site) : null;
+        const il = match ? match[3] : verdict.site ? "?" : "-1";
         if (il === "-1") {
             const key = verdict.status + "|" + category + "|" + detail;
             const group = methodLevel.get(key) ?? { status: verdict.status, category, detail, count: 0, examples: [],
