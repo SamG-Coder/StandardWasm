@@ -22,8 +22,12 @@ internal static class AllocatedReceiverCases
             Kernels.ReplacementElement(5) != 45)
             throw new InvalidOperationException("CLR virtual dispatch did not reach the expected override.");
 
-        Reject(nameof(Kernels.Unknown));
-        Reject(nameof(Kernels.MixedJoin));
+        // #443 (issue 426) dispatches an unknown receiver over the bundle's allocated overrides, so
+        // these former -2 cases compile. Stage 490 compares exchanged real receivers; here a null
+        // receiver throws and an allocated one dispatches, as on the CLR.
+        Accept(nameof(Kernels.Unknown), [null], () => Kernels.Unknown(null!));
+        foreach (int input in new[] { -1, 0, 1, 7 })
+            Accept(nameof(Kernels.MixedJoin), [null, input], () => Kernels.MixedJoin(null!, input));
         Check(nameof(Kernels.ReplacementCall), Kernels.ReplacementCall);
         Check(nameof(Kernels.ReplacementField), Kernels.ReplacementField);
         Check(nameof(Kernels.ReplacementElement), Kernels.ReplacementElement);
@@ -51,22 +55,23 @@ internal static class AllocatedReceiverCases
                 });
         }
 
-        void Reject(string name)
+        void Accept(string name, object[] arguments, Func<int> oracle)
         {
             byte[] entries = BundleCases.Manifest(typeof(Kernels), name);
-            int row = typeof(Kernels).GetMethod(name)!.MetadataToken & 0xffffff;
-            int call = Find(name, OpCodes.Callvirt, 0);
-            int[] diagnostic = [0, row, call];
-            Array.Fill(output, (byte)0xa5);
-            int status = CompilerExports.CompileBundleDetailed(bundle, entries, output, location);
-            if (call < 0 || status != -2 || !location.SequenceEqual(diagnostic) || output.Any(value => value != 0xa5))
-                throw new InvalidOperationException($"{name} returned {status} at [{string.Join(", ", location)}], expected -2 at [{string.Join(", ", diagnostic)}].");
+            int length = CompilerExports.CompileBundleDetailed(bundle, entries, output, location);
+            if (length < 1)
+                throw new InvalidOperationException($"{name} returned {length} at [{string.Join(", ", location)}].");
+            string hex = Convert.ToHexString(output.AsSpan(0, length)).ToLowerInvariant();
+            int? expected = null;
+            string exception = null;
+            try { expected = oracle(); }
+            catch (NullReferenceException error) { exception = error.GetType().FullName; }
             cases.Add(new
             {
                 module = "BootstrapLibrary", method = "CompileBundle", fixture = "unknown receiver " + name,
                 inputs = new[] { encodedBundle, Encode(entries) },
-                generated = new { capacity, bundle = true, arguments = Array.Empty<int>(), reject = true, diagnostic },
-                expected = -2
+                generated = new { capacity, bundle = true, arguments, hex, exceptionType = exception },
+                expected, exception
             });
         }
     }

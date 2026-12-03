@@ -32,8 +32,10 @@ internal static class PrimitiveGenericCases
         Check(nameof(Kernels.Read), [null], () => Kernels.Read(null));
         RejectChangedField(nameof(Kernels.Read), vector: false);
         RejectChangedField(nameof(Kernels.ReadVector), vector: true);
-        int namedLoad = FieldOffset(nameof(Kernels.Read), OpCodes.Ldfld);
-        RejectFieldImage(EncodeNamedArgument(image), nameof(Kernels.Read), namedLoad, "named primitive encoding");
+        // A Cecil rewrite may renumber MethodDefs (ImageRows), so the row and offset come from it.
+        byte[] named = EncodeNamedArgument(image);
+        int namedLoad = FieldOffset(named, nameof(Kernels.Read), OpCodes.Ldfld);
+        RejectFieldImage(named, nameof(Kernels.Read), namedLoad, "named primitive encoding");
         string constrained = nameof(Kernels.ReadReferenceSlot);
         Check(constrained, [null], () => Kernels.ReadReferenceSlot(null));
         byte[] invalidConstraint = EncodeInvalidConstraint(image);
@@ -44,7 +46,7 @@ internal static class PrimitiveGenericCases
         {
             if (!compiled.TryGetValue(name, out var fixture))
             {
-                byte[] entries = Manifest(name);
+                byte[] entries = Manifest(Row(name));
                 int length = CompilerExports.CompileBundleDetailed(bundle, entries, output, location);
                 if (length <= 0)
                     throw new InvalidOperationException($"{name} returned {length} at [{string.Join(", ", location)}].");
@@ -79,8 +81,9 @@ internal static class PrimitiveGenericCases
 
         void RejectImage(byte[] changed, string name, int load, int expected, string label)
         {
-            byte[] input = BundleCases.Pack(changed, dependency), entries = Manifest(name);
-            int[] diagnostic = [0, Row(name), load];
+            int row = Row(changed, name);
+            byte[] input = BundleCases.Pack(changed, dependency), entries = Manifest(row);
+            int[] diagnostic = [0, row, load];
             Array.Fill(output, (byte)0xa5);
             int status = CompilerExports.CompileBundleDetailed(input, entries, output, location);
             if (status != expected || !location.SequenceEqual(diagnostic) || output.Any(value => value != 0xa5))
@@ -182,10 +185,19 @@ internal static class PrimitiveGenericCases
     }
 
     private static int Row(string name) => typeof(Kernels).GetMethod(name)!.MetadataToken & 0xffffff;
-    private static byte[] Manifest(string name)
+
+    private static int Row(byte[] image, string name) => ImageRows.Find(image, typeof(Kernels), name);
+
+    private static int FieldOffset(byte[] image, string name, OpCode opcode)
+    {
+        int offset = IlOffsets.Find(ImageRows.Body(image, typeof(Kernels), name), opcode);
+        return offset >= 0 ? offset : throw new InvalidOperationException($"Missing field access in rewritten {name}.");
+    }
+
+    private static byte[] Manifest(int row)
     {
         byte[] entries = new byte[11];
-        BinaryPrimitives.WriteInt32LittleEndian(entries, Row(name));
+        BinaryPrimitives.WriteInt32LittleEndian(entries, row);
         entries[4] = 3;
         "run"u8.CopyTo(entries.AsSpan(8));
         return entries;
