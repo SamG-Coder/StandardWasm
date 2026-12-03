@@ -10,16 +10,16 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.SeesArrayStores, Probe.NullArray, Probe.OutOfRange,
-    Probe.RangeConstructor, Probe.RangeChecks, Probe.ValueRangeConstructor, Probe.JoinStrings,
+    Probe.RangeConstructor, Probe.RangeChecks, Probe.ValueRangeConstructor, Probe.JoinStrings, Probe.JoinEdges,
     Probe.SplitRanges, Probe.SplitStrings, Probe.SplitChar];
 // Both Split routes get past every span site and stop at ProbabilisticMap..ctor (CoreLib MethodDef 15178), at
 // `ref uint map = ref _e0`: an ldflda of a field of `this` (IL 0x3b) stored to a byref local, a located -2 (#605).
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
     ["SplitRanges"] = (-2, [4, 15178, 59]), ["SplitStrings"] = (-2, [4, 15178, 59]), ["SplitChar"] = (-2, [4, 15178, 59]),
-    // String.JoinCore (MethodDef 2608) gets past its spans and stops at `ref Unsafe.Add(ref result._firstChar, n)`,
-    // a write into the string it is building (IL 0xe5).
-    ["JoinStrings"] = (-2, [4, 2608, 229]),
+    // String.Join(string, string[], int, int)'s argument checks reach Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333,
+    // IL 0x0e, Stage 470's located -2); JoinCore itself is lowered (JoinStringSpans).
+    ["JoinStrings"] = (-2, [4, 14333, 14]),
 };
 var cases = checks.Select(run => new
 {

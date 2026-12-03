@@ -551,6 +551,14 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, accumulator);
                     }
                 }
+                else if (kind == JoinStringSpans)
+                {
+                    int vector = PeLibrary.ObjectLayouts.FindArray(objects, String);
+                    int separator = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    used = StringSpanJoinWasm.Emit(code, used, vector, Spill(spills, maximum, spillFlags, states[state + top], top),
+                        separator, operand, scratch, scratch + 1, scratch + 3, scratch + 4, enumLocals, enumLocals + 1, frameShape[25] != 0);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, String, top - 1));
+                }
                 else if (kind == JoinStringArray)
                 {
                     int vector = PeLibrary.ObjectLayouts.FindArray(objects, String);

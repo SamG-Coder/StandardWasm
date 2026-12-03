@@ -432,9 +432,9 @@ try {
             return route.fulfill({ contentType: "application/octet-stream", body: runtimeAssets[runtimeIndex] });
         if (path === "/test-framework")
             return route.fulfill({ contentType: "application/octet-stream", body: framework.bytes });
-        if (path === "/scripts/native-imports.mjs")
+        if (path === "/scripts/native-imports.mjs" || path === "/scripts/runtime-hash-host.mjs")
             return route.fulfill({ contentType: "text/javascript",
-                body: readFileSync(new URL("../../scripts/native-imports.mjs", import.meta.url)) });
+                body: readFileSync(new URL("../.." + path, import.meta.url)) });
         if (path === "/stage-73-executable-intake/loader/pe.mjs")
             return route.fulfill({ contentType: "text/javascript",
                 body: readFileSync(new URL("../stage-73-executable-intake/loader/pe.mjs", import.meta.url)) });
