@@ -29,7 +29,7 @@ WinForms' TextBox is the system EDIT class. The browser host had no EDIT, so the
 
 ## Still diagnosed
 
-- **The immediate redraw of a shown edit** (after a change, or on `WM_SETFOCUS`). Windows' pixels for it are fully opaque, with ClearType levels 57, 143, 230 and 247. `WM_PAINT`'s text and GDI text on the window give alpha 0 and other levels. Probes on Windows ruled out GDI text on the window and uxtheme's buffered paint as the cause. This is the next step for typing into a shown TextBox. It may need lane D's renderer.
+- **The immediate redraw of a shown edit** (after a change, or on `WM_SETFOCUS`). Windows' pixels for it are fully opaque, and its ClearType edges include levels 230 and 247. GDI text on a shown window (through `GetDC` or `BeginPaint`, probed on Windows) leaves alpha 0 with the levels 0, 57, 102, 143, 182, 219 and 255, as `WM_PAINT`'s text does, and uxtheme's buffered paint keeps alpha 0 too, so neither explains it. This is the next step for typing into a shown TextBox. It may need lane D's renderer.
 - **Password painting:** U+25CF isn't in the font snapshot.
 - **Unsupported forms and input:** multiline and aligned edits, edits without a client edge, horizontal scrolling, the clipboard, the mouse, Shift and Ctrl combinations, arrows over a selection, undoing typing, and restyling, re-margining or re-fonting a shown edit.
 

@@ -195,9 +195,9 @@ export function createEditClass(context) {
 
     // Draws the client area at once through the edit's own DC, as the edit does after a change and on
     // WM_SETFOCUS. For a hidden edit that only asks the parent for its colours (recorded). A shown edit's
-    // immediate redraw is a named error: Windows leaves every pixel of it opaque (alpha 0xFF) with ClearType
-    // levels (57, 143, 230, 247) that neither WM_PAINT's text nor GDI text on the window produce, and the
-    // host does not model that path yet (Stage 521).
+    // immediate redraw is a named error: Windows leaves every pixel of it opaque (alpha 0xFF), with ClearType
+    // edge levels (230, 247) that neither WM_PAINT's text nor GDI text on the window produce (alpha 0 there),
+    // and the host does not model that path yet (Stage 521).
     function redraw(hwnd) {
         if (windows.isWindowVisible(hwnd))
             throw failEdit("the immediate redraw of a shown edit (after a change or on WM_SETFOCUS) is not implemented yet");

@@ -45,7 +45,7 @@ To re-record on Windows x86, run with `STANDARDWASM_RECORD_ORACLE=1`. `tools/Edi
 
 ## Still located diagnostics
 
-- **The immediate redraw of a shown edit,** after a change or on `WM_SETFOCUS`. Windows leaves every pixel of that redraw opaque, with ClearType levels (57, 143, 230, 247) that `WM_PAINT`'s text doesn't produce. Probes on Windows ruled out GDI text on the window and uxtheme's buffered paint as the cause, so the path is not modeled yet. A hidden edit's redraw only asks the parent for colours, and works.
+- **The immediate redraw of a shown edit,** after a change or on `WM_SETFOCUS`. Windows leaves every pixel of that redraw opaque, and its ClearType edges include levels 230 and 247. GDI text on a shown window and uxtheme's buffered paint both leave alpha 0 with the usual levels (probed on Windows), so the path is not modeled yet. A hidden edit's redraw only asks the parent for colours, and works.
 - **Password painting.** U+25CF is outside lane D's font snapshot.
 - **Unsupported forms and input:**
   - multiline, centred or right-aligned edits, and edits without `WS_EX_CLIENTEDGE`
