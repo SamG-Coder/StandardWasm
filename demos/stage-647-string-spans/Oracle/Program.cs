@@ -14,10 +14,11 @@ Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.S
     Probe.SplitRanges, Probe.SplitStrings, Probe.SplitChar];
 // The Split routes get past every span site and, with the separator ProbabilisticMap removed (Stage 655,
 // decision 0214), stop at SpanHelpers.IndexOfChar (CoreLib MethodDef 7910, IL 0x01): `Unsafe.As<char, short>`
-// over its `ref char`, a located -2.
+// over its `ref char`, a located -2. String.Split(char) stops earlier, at Ordinal.EqualsIgnoreCase_Scalar
+// (MethodDef 14333, IL 0x0e, Stage 470's site).
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    ["SplitRanges"] = (-2, [4, 7910, 1]), ["SplitStrings"] = (-2, [4, 7910, 1]), ["SplitChar"] = (-2, [4, 7910, 1]),
+    ["SplitRanges"] = (-2, [4, 7910, 1]), ["SplitStrings"] = (-2, [4, 7910, 1]), ["SplitChar"] = (-2, [4, 14333, 14]),
     // String.Join(string, string[], int, int)'s argument checks reach Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333,
     // IL 0x0e, Stage 470's located -2); JoinCore itself is lowered (JoinStringSpans).
     ["JoinStrings"] = (-2, [4, 14333, 14]),
