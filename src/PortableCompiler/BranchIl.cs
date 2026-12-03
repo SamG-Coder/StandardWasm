@@ -174,7 +174,7 @@ namespace PortableCompiler
         // Decision 0158: [] -> [ValueLocation(S)]. A native-frame struct local lent to one call as `ref S`:
         // a managed cell loaded from the slot, written back right after the consuming call (whose
         // pc + 1 is kept in the ldloca operand byte's record, which has no IL entry).
-        internal const int BorrowNativeValue = 480;
+        internal const int BorrowNativeValue = 482; // 480 is CallUnmanagedIndirect (#475)
         // #315: Type.IsGenericTypeDefinition on a canonical descriptor ([canonical Type] -> [Boolean]).
         internal const int RuntimeTypeIsGenericDefinition = 478;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global

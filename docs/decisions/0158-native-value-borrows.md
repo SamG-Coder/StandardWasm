@@ -19,7 +19,7 @@ the managed byref ABI has no representation for linear memory.
 
 ## Rule
 
-An `ldloca` of a native-frame struct local is **lent** to one call (`BorrowNativeValue`, record 480):
+An `ldloca` of a native-frame struct local is **lent** to one call (`BorrowNativeValue`, record 482):
 - it pushes a managed value cell loaded from the slot (`NativeAggregates.Load`);
 - the consuming call's emitter writes the cell back to the slot right after `call`, before the
   call's result is stored and before any managed IL resumes.
