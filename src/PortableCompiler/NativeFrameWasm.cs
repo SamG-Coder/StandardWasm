@@ -46,6 +46,10 @@ namespace PortableCompiler
                 int local = records[at + 1], type = frame[local];
                 if (cells[local] != 0) continue;
                 int element = local >= parameters ? localElements[local - parameters] : 0;
+                // Decision 0165 (#448): an enum local has its underlying integer's frame type. Declared as a value type
+                // (0x11), an I32 one is an int32/uint32 enum, never a Boolean, so `&imageType` passed to
+                // GDI+'s GdipGetImageType gets the same four-byte cell as an int.
+                if (type == I32 && element == 0x11) element = 8;
                 // Native and explicit int32/uint32 use the same four-byte cell.
                 // An I32 evaluation value alone could also come from a Boolean.
                 // #317: an I32 parameter is int32, uint32 or bool (narrow types keep their own
@@ -104,7 +108,8 @@ namespace PortableCompiler
                     if (cells[records[at + 1]] < 0 && at + BranchIl.Width < records.Length)
                     {
                         int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
-                        if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1]))
+                        if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1],
+                            ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1])))
                         {
                             records[at] = BranchIl.BorrowNativeValue;
                             records[at + 3] = frame[records[at + 1]];
@@ -273,8 +278,10 @@ namespace PortableCompiler
         // - the call is in no handler, and every clause protecting it either never resumes this frame
         //   with the local in use: all records naming the local lie in that try range, the handler
         //   never names it, and nothing re-enters the try from after it.
+        // readsOnly: the callee provably never writes the lent value (ScopedNativeReceivers.ReadsOnly), so
+        // a throw from it leaves no partial write and the exception-region rule below does not apply.
         private static bool BorrowIsExact(byte[] image, int[] layout, int[] heaps, int methodCount,
-            int[] records, int[] clauses, int at, int call, int local)
+            int[] records, int[] clauses, int at, int call, int local, bool readsOnly)
         {
             int callPc = call / BranchIl.Width;
             for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
@@ -290,6 +297,7 @@ namespace PortableCompiler
                 if (kind == BranchIl.LoadFrameLocation && records[slot + 3] == Native && records[slot + 1] == local &&
                     slot < call && !StoresField(image, layout, heaps, methodCount, records, slot, clauses)) return false;
             }
+            if (readsOnly) return true;
             for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
             {
                 if (ExceptionClauses.InHandler(clauses, clause, callPc)) return false;
