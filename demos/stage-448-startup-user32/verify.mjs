@@ -26,45 +26,10 @@ const companions = ["System.Private.CoreLib", "System.Runtime", "System.Runtime.
     .map(name => readFileSync(join(runtime.directory, name + ".dll")));
 
 async function exercise(compilerBytes, images, oracle, instantiateManagedModule, createWindowState, modules) {
-    const { instance: { exports: tool } } = await WebAssembly.instantiate(compilerBytes);
-    const encoder = new TextEncoder();
-    function upload(bytes) {
-        const target = tool.CreateBytes(bytes.length);
-        for (let i = 0; i < bytes.length; i++) tool.SetByte(target, i, bytes[i]);
-        return target;
-    }
-    const packed = new Uint8Array(images.reduce((size, image) => size + 4 + image.length, 0));
-    let offset = 0;
-    for (const image of images) {
-        new DataView(packed.buffer).setUint32(offset, image.length, true);
-        packed.set(image, offset + 4);
-        offset += 4 + image.length;
-    }
-    const bundle = upload(packed), source = upload(images[0]);
-    const row = name => tool.FindRow(source, upload(encoder.encode(name)));
-    function manifest(names) {
-        const parts = names.map(name => {
-            const bytes = encoder.encode(name), record = new Uint8Array(8 + bytes.length);
-            const view = new DataView(record.buffer);
-            view.setUint32(0, row(name), true);
-            view.setUint32(4, bytes.length, true);
-            record.set(bytes, 8);
-            return record;
-        });
-        const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
-        let at = 0;
-        for (const part of parts) { all.set(part, at); at += part.length; }
-        return upload(all);
-    }
-    const capacity = 1 << 22;
-    const output = tool.CreateBytes(capacity), diagnostic = tool.CreateDiagnostic();
-    const location = () => [0, 1, 2].map(index => tool.ReadDiagnostic(diagnostic, index));
     const names = ["StartupError", "SetStartupError", "SystemDpi", "HostingBehavior", "SetHostingBehavior", "MetricForDpi",
         "SetText", "TextLength", "ReadText", "BufferUnit", "RelatedWindow", "ReadPlacement", "PlacementWord", "SystemMenu",
         "EnableItem", "KeyboardLayout", "CurrentThread"];
-    const count = tool.CompileBundleDetailed(bundle, manifest(names), output, diagnostic);
-    if (count < 1 || count > capacity) throw Error("Fixture compilation " + count + " at " + location());
-    const module = new WebAssembly.Module(Uint8Array.from({ length: count }, (_, i) => tool.ReadByte(output, i)));
+    const { tool, module } = await compileFixtureBundle(compilerBytes, images, names);
     const imports = WebAssembly.Module.imports(module).map(({ module, name }) => module + "/" + name);
     for (const name of ["GetDpiForSystem", "GetThreadDpiHostingBehavior", "SetThreadDpiHostingBehavior", "GetSystemMetricsForDpi", "SetWindowTextW", "GetWindowTextLengthW", "GetWindowTextW", "GetWindow", "GetWindowPlacement", "GetSystemMenu", "EnableMenuItem", "GetKeyboardLayout"])
         if (!imports.includes("native:USER32.dll/" + name)) throw Error("Expected a typed user32 import for " + name);

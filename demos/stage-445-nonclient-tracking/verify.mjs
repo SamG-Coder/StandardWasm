@@ -7,6 +7,7 @@ import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { installFixtureCompiler } from "../../scripts/launch-page.mjs";
 
 // Stage 445 (#329 lane C3, decision 0134): non-client clicks and drags. Edge replays the Windows x86
 // oracle (hidden windows: DefWindowProcW's answers to the move/size loop's messages and to the
@@ -23,42 +24,8 @@ const companions = ["System.Private.CoreLib", "System.Runtime", "System.Runtime.
     .map(name => readFileSync(join(runtime.directory, name + ".dll")));
 
 async function exercise(compilerBytes, images, oracle, instantiateManagedModule, createWindowState) {
-    const { instance: { exports: tool } } = await WebAssembly.instantiate(compilerBytes);
-    const encoder = new TextEncoder();
-    function upload(bytes) {
-        const target = tool.CreateBytes(bytes.length);
-        for (let i = 0; i < bytes.length; i++) tool.SetByte(target, i, bytes[i]);
-        return target;
-    }
-    const packed = new Uint8Array(images.reduce((size, image) => size + 4 + image.length, 0));
-    let offset = 0;
-    for (const image of images) {
-        new DataView(packed.buffer).setUint32(offset, image.length, true);
-        packed.set(image, offset + 4);
-        offset += 4 + image.length;
-    }
-    const bundle = upload(packed), source = upload(images[0]);
-    const row = name => tool.FindRow(source, upload(encoder.encode(name)));
-    function manifest(names) {
-        const parts = names.map(name => {
-            const bytes = encoder.encode(name), record = new Uint8Array(8 + bytes.length);
-            new DataView(record.buffer).setUint32(0, row(name), true);
-            new DataView(record.buffer).setUint32(4, bytes.length, true);
-            record.set(bytes, 8);
-            return record;
-        });
-        const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
-        let at = 0;
-        for (const part of parts) { all.set(part, at); at += part.length; }
-        return upload(all);
-    }
-    const capacity = 1 << 22;
-    const output = tool.CreateBytes(capacity), diagnostic = tool.CreateDiagnostic();
-    const location = () => [0, 1, 2].map(index => tool.ReadDiagnostic(diagnostic, index));
     const names = ["Slot", "DefaultTracking", "DefaultWithRect", "DefaultWithMinMax", "TakenWord", "PumpOne"];
-    const count = tool.CompileBundleDetailed(bundle, manifest(names), output, diagnostic);
-    if (count < 1 || count > capacity) throw Error("Fixture compilation " + count + " at " + location());
-    const module = new WebAssembly.Module(Uint8Array.from({ length: count }, (_, i) => tool.ReadByte(output, i)));
+    const { tool, module } = await compileFixtureBundle(compilerBytes, images, names);
     return { results: await replay(), live: await live() };
 
     async function replay() {
@@ -172,6 +139,7 @@ const server = await serveLaunch(0, compilerPath);
 const browser = await chromium.launch({ channel: "msedge" });
 try {
     const page = await browser.newPage({ viewport: { width: 700, height: 500 } });
+    await installFixtureCompiler(page);
     const warnings = [];
     page.on("console", message => { if (message.type() === "warning") warnings.push(message.text()); });
     const images = [fixture, ...companions];
