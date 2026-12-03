@@ -188,6 +188,10 @@ namespace PortableCompiler
         internal const int SpanClear = 700;
         // Span<T>.Fill(T) on a writable primitive span, [view, I32 value] -> []; operand 3 is the span type (SpanFillWasm).
         internal const int SpanFill = 702;
+        // Swarm G3 records are 740-759 (#329).
+        // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
+        // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
+        internal const int CallPinnedScalarNative = 740;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

@@ -12,6 +12,10 @@ namespace PortableCompiler
     // (`fixed (char* p = &buffer) return __PInvoke(name, p, size);`, Kernel32.GetEnvironmentVariable).
     // The lend happens exactly around that call, so managed code between the pin and the call sees
     // the owner array as the CLR does.
+    //
+    // Decision 0186: a pinned int32&, int64& or native int& (`fixed (int* p = &value)` in a
+    // LibraryImport stub for `out int value`) takes the same thunk-mode path. ScopedScalarPinWasm
+    // lends the cell, or the owner array's suffix, around the one P/Invoke call.
     internal static class ScopedCharacterPins
     {
         // The linked functions a thunk-mode call can name.
@@ -38,15 +42,24 @@ namespace PortableCompiler
             bool lowered = false;
             for (int i = 0; i < locals; i++)
             {
-                if (pinned[i] != PinnedLocals.Character) continue;
-                if (LowerLocal(records, frame, parameters, parameters + i, clauses, frameCells, imports, nativeBase, thunks)) lowered = true;
+                bool scalar = pinned[i] == PinnedLocals.Scalar;
+                if (pinned[i] != PinnedLocals.Character && !scalar) continue;
+                if (LowerLocal(records, frame, parameters, parameters + i, clauses, frameCells, imports, nativeBase,
+                    thunks, scalar)) lowered = true;
             }
             return lowered;
         }
 
+        // Decision 0186: the scalar cells a pinned int32&, int64& or native int& can lend.
+        internal static bool IsScalarCell(int location) =>
+            location == Int32Location || location == Int64Location || location == NativeIntLocation;
+
         private static bool LowerLocal(int[] records, int[] frame, int parameters, int local, int[] clauses, int[] frameCells, NativeImportTable imports, int nativeBase,
-            Thunks thunks)
+            Thunks thunks, bool scalar)
         {
+            // The pinned local's managed cell type: char& for decision 0145, else the scalar cell
+            // of the location it is stored from.
+            int cell = scalar ? 0 : CharacterLocation;
             if (frameCells[local] != 0) return false;
             int start = -1, load = -1, clear = -1, zero = -1, clearConvert = -1;
             int previous = -1, beforePrevious = -1;
@@ -58,8 +71,11 @@ namespace PortableCompiler
                     if (kind == Load && load < 0)
                         load = slot;
                     else if (kind == Store && start < 0 && previous >= 0 && records[previous] == Load &&
-                        frame[records[previous + 1]] == CharacterLocation)
+                        (scalar ? IsScalarCell(frame[records[previous + 1]]) : frame[records[previous + 1]] == CharacterLocation))
+                    {
                         start = slot;
+                        cell = frame[records[previous + 1]];
+                    }
                     else if (kind == Store && clear < 0 && IsUnsignedConversion(records, previous) &&
                         beforePrevious >= 0 && records[beforePrevious] == Constant && records[beforePrevious + 1] == 0)
                     {
@@ -94,7 +110,8 @@ namespace PortableCompiler
             int call = -1, position = -1;
             if (token < records.Length && records[token] == Load && IsNativeInteger(frame[records[token + 1]]))
                 call = Next(records, token);
-            if (call < 0 || call >= records.Length || records[call] != CallDynamicNative)
+            // A scalar pin has no dynamic-export form: only thunk mode below applies.
+            if (scalar || call < 0 || call >= records.Length || records[call] != CallDynamicNative)
             {
                 // Thunk mode: after the pointer, only argument pushes, then a P/Invoke thunk call
                 // whose parameter at the pointer's position is a native pointer.
@@ -105,18 +122,20 @@ namespace PortableCompiler
                 {
                     int kind = records[at];
                     if (kind == Load || kind == Constant || kind == WideConstant) pushes++;
-                    else if (kind == Call)
+                    // Decision 0186: a scalar pin may join a call that an earlier scalar pin of
+                    // the same stub already rewrote (GetProcessTimes passes four).
+                    else if (kind == Call || scalar && kind == CallPinnedScalarNative)
                     {
                         call = at;
                         break;
                     }
                     else if (kind != ConvertInteger && kind != Nop) return false;
                 }
-                if (call < 0 || records[call + 3] != 0) return false;
+                if (call < 0 || records[call] == Call && records[call + 3] != 0) return false;
                 int function = records[call + 1];
                 if (function < 0 || function >= thunks.Arities.Length) return false;
                 position = thunks.Arities[function] - 1 - pushes;
-                if (position < 0 || thunks.Signatures[thunks.Offsets[function] + 1 + position] != Native ||
+                if (position < 0 || scalar && position >= 31 || thunks.Signatures[thunks.Offsets[function] + 1 + position] != Native ||
                     !IsPlatformInvoke(thunks, function)) return false;
             }
             if (clear >= 0 && clear <= call) return false;
@@ -129,19 +148,22 @@ namespace PortableCompiler
                     ValueOperands.Entry(records, slot / Width, clauses)) return false;
             }
 
-            frame[local] = CharacterLocation;
+            frame[local] = cell;
             records[start + 3] = 0;
-            if (pointer >= 0) frame[pointer] = CharacterLocation;
+            if (pointer >= 0) frame[pointer] = cell;
             records[conversion] = Nop;
-            records[call] = CallPinnedCharacterNative;
-            if (position >= 0) records[call + 3] = position + 1; // thunk mode keeps the function operand
+            records[call] = scalar ? CallPinnedScalarNative : CallPinnedCharacterNative;
+            // Thunk mode keeps the function operand. A scalar call records the set of pinned
+            // argument positions as a bit mask; a character call records one position + 1.
+            if (scalar) records[call + 3] |= 1 << position;
+            else if (position >= 0) records[call + 3] = position + 1;
             else records[call + 1] = nativeBase + NativeIndirectImports.RegisterScopedUtf16(imports);
             if (clear >= 0)
             {
                 records[zero] = Nop;
                 records[clear + 3] = 0;
                 records[clearConvert] = NullManagedLocation;
-                records[clearConvert + 3] = CharacterLocation;
+                records[clearConvert + 3] = cell;
             }
             return true;
         }

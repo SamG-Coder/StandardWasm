@@ -12,14 +12,21 @@ namespace PortableCompiler
         internal const int Character = 2, Byte = 3, StaticPointer = 4;
         // pinned T[] over a primitive element (decision 0105, PinnedArrays).
         internal const int Array = 5;
+        // pinned int32&, uint32&, int64&, uint64& or native int& (decision 0186, ScopedScalarPins).
+        internal const int Scalar = 6;
 
         internal static int Kind(byte[] image, int cursor, int end)
         {
             if (image[cursor] == 0x0e) return Text;
             if (end - cursor >= 2 && image[cursor] == 0x10 && image[cursor + 1] == 0x03) return Character;
             if (end - cursor >= 2 && image[cursor] == 0x10 && image[cursor + 1] == 5) return Byte;
+            if (end - cursor >= 2 && image[cursor] == 0x10 && IsScalarElement(image[cursor + 1])) return Scalar;
             return 0;
         }
+
+        // I4, U4, I8, U8 and I. UIntPtr& is not a managed location yet (ManagedReferenceSignatures).
+        private static bool IsScalarElement(int element) =>
+            element == 0x08 || element == 0x09 || element == 0x0a || element == 0x0b || element == 0x18;
     }
 
     // Stage 149 (decision 0077): fixed (char* p = s) pins nothing in Wasm GC. Its character
