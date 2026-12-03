@@ -22,6 +22,16 @@ using System.Text.Json;
 // from a black-on-white TextOutW of that glyph alone), plus the blend tables for the two
 // antialiased modes. Every invariant above is checked while capturing; a failure throws.
 //
+// Lane C3b (decision 0209, taking over lane D's text work) adds the blend on a window surface. Text that
+// GDI draws straight onto a shown window (GetDC, BeginPaint) differs from text on a memory DC:
+//   * ClearType and gray blend through other gamma tables (gray is no longer a function of the
+//     difference), and touch the whole text cell, the extent by tmHeight widened by one pixel on each
+//     side, their zero-coverage pixels included;
+//   * ClearType and gray keep the destination's alpha byte; mono makes the pixels it changes opaque. A
+//     memory DC writes zero into every touched pixel. The tool therefore also captures both tables on a popup window it shows on a private
+// desktop (CreateDesktop, never switched to, so nothing appears on the user's screen), checks the
+// window rules, and records them as blend.window.
+//
 // Run on Windows: dotnet run --project tools/GdiGlyphs -- <output.json>
 if (args.Length != 1) throw new ArgumentException("usage: GdiGlyphs <output.json>");
 
@@ -40,6 +50,14 @@ var modes = new (string Name, int Quality, int Channels)[] { ("mono", 3, 1), ("g
 using var target = new Target(192, 80);
 var grayBlend = Blend.Gray(target);
 var clearTypeBlend = Blend.ClearType(target);
+Blend windowGray, windowClearType;
+using (var window = new WindowTarget(192, 80))
+{
+    windowGray = Blend.Gray(window, differenceOnly: false);
+    windowClearType = Blend.ClearType(window);
+    WindowRules.Check(window, target);
+    WindowRules.CheckModel(window, windowGray, windowClearType);
+}
 
 var fonts = new List<object>();
 var versions = new Dictionary<string, string>();
@@ -86,7 +104,15 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         // clearType: raw-deflated, for levels 0..6 (0: a zero channel of a touched pixel), text 0..255 and destination 0..255: the output
         // channel, delta-coded along the destination axis (byte differences, modulo 256).
         clearType = Convert.ToBase64String(Deflate(clearTypeBlend.Encode())),
-        clearTypeFormat = "deflate-raw; levels 0..6 (0 = zero channel of a touched pixel) x text 0..255 x destination 0..255: uint8 output, delta-coded along destination"
+        clearTypeFormat = "deflate-raw; levels 0..6 (0 = zero channel of a touched pixel) x text 0..255 x destination 0..255: uint8 output, delta-coded along destination",
+        // The same two tables for text drawn on a window surface (decision 0209). On a window, ClearType
+        // and gray touch the whole text cell and keep the destination's alpha; mono makes its pixels opaque.
+        window = new
+        {
+            gray = Convert.ToBase64String(Deflate(windowGray.EncodeFull())),
+            grayFormat = "deflate-raw; levels 0..16 x text 0..255 x destination 0..255: uint8 output, delta-coded along destination",
+            clearType = Convert.ToBase64String(Deflate(windowClearType.Encode()))
+        }
     },
     fonts
 }, new JsonSerializerOptions { WriteIndented = true }) + "\n");
@@ -99,19 +125,12 @@ static byte[] Deflate(byte[] data)
     return output.ToArray();
 }
 
-// A 32-bpp memory DC; the oracle never shows a window.
-sealed unsafe class Target : IDisposable
+// Where the tool draws: a DC of Width x Height 32-bpp pixels it can fill and read back.
+abstract unsafe class Surface : IDisposable
 {
-    public readonly IntPtr Dc, Bitmap, Previous;
-    public readonly int Width, Height;
-    public Target(int width, int height)
-    {
-        Width = width; Height = height;
-        Dc = Native.CreateCompatibleDC(IntPtr.Zero);
-        Bitmap = Native.CreateBitmap(width, height, 1, 32, null);
-        Previous = Native.SelectObject(Dc, Bitmap);
-        Native.SetBkMode(Dc, 1); // TRANSPARENT: only the glyph coverage touches the destination
-    }
+    public IntPtr Dc { get; protected set; }
+    public int Width { get; protected set; }
+    public int Height { get; protected set; }
 
     public void Fill(int colorRef)
     {
@@ -127,6 +146,29 @@ sealed unsafe class Target : IDisposable
         Fill(destination);
         Native.SetTextColor(Dc, textColor);
         fixed (char* chars = text) Native.TextOutW(Dc, x, y, chars, text.Length);
+        return Read();
+    }
+
+    // The pixels, alpha byte included, rows top-down.
+    public abstract int[] Read();
+    public abstract void Dispose();
+}
+
+// A 32-bpp memory DC.
+sealed unsafe class Target : Surface
+{
+    public readonly IntPtr Bitmap, Previous;
+    public Target(int width, int height)
+    {
+        Width = width; Height = height;
+        Dc = Native.CreateCompatibleDC(IntPtr.Zero);
+        Bitmap = Native.CreateBitmap(width, height, 1, 32, null);
+        Previous = Native.SelectObject(Dc, Bitmap);
+        Native.SetBkMode(Dc, 1); // TRANSPARENT: only the glyph coverage touches the destination
+    }
+
+    public override int[] Read()
+    {
         int[] pixels = new int[Width * Height];
         int* info = stackalloc int[10];
         info[0] = 40; info[1] = Width; info[2] = -Height; info[3] = 1 | (32 << 16);
@@ -134,11 +176,158 @@ sealed unsafe class Target : IDisposable
         return pixels;
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         Native.SelectObject(Dc, Previous);
         Native.DeleteObject(Bitmap);
         Native.DeleteDC(Dc);
+    }
+}
+
+// The client DC of a borderless popup shown (without activation) on a private desktop that is never
+// switched to. Read copies the client area into a DIB section with BitBlt, alpha byte included.
+sealed unsafe class WindowTarget : Surface
+{
+    readonly IntPtr desktop, window;
+    readonly Native.WindowProcedure procedure = (hwnd, message, wParam, lParam) =>
+        message == 0x0014 ? 1 : message == 0x000f ? Validated(hwnd) : Native.DefWindowProcW(hwnd, message, wParam, lParam);
+    static IntPtr Validated(IntPtr hwnd) { Native.ValidateRect(hwnd, null); return IntPtr.Zero; }
+
+    public WindowTarget(int width, int height)
+    {
+        Width = width; Height = height;
+        desktop = Native.CreateDesktopW("StandardWasmGdiGlyphs-" + Guid.NewGuid().ToString("N"), IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
+        // SetThreadDesktop needs a thread without windows; the memory captures create none.
+        if (desktop == IntPtr.Zero || !Native.SetThreadDesktop(desktop))
+            throw new InvalidOperationException("Could not move the capture thread to a private desktop.");
+        window = Native.CreatePopup(procedure, width, height);
+        if (window == IntPtr.Zero) throw new InvalidOperationException("Could not create the capture window (error " + Marshal.GetLastWin32Error() + ").");
+        Native.ShowWindow(window, 4); // SW_SHOWNOACTIVATE
+        Native.PumpMessages();
+        Dc = Native.GetDC(window);
+        Native.SetBkMode(Dc, 1);
+    }
+
+    public override int[] Read()
+    {
+        IntPtr memory = Native.CreateCompatibleDC(Dc);
+        int* info = stackalloc int[10];
+        for (int i = 0; i < 10; i++) info[i] = 0;
+        info[0] = 40; info[1] = Width; info[2] = -Height; info[3] = 1 | (32 << 16);
+        void* bits;
+        IntPtr section = Native.CreateDIBSection(memory, info, 0, &bits, IntPtr.Zero, 0);
+        IntPtr previous = Native.SelectObject(memory, section);
+        Native.BitBlt(memory, 0, 0, Width, Height, Dc, 0, 0, 0x00CC0020);
+        int[] pixels = new int[Width * Height];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = ((int*)bits)[i];
+        Native.SelectObject(memory, previous);
+        Native.DeleteObject(section);
+        Native.DeleteDC(memory);
+        return pixels;
+    }
+
+    // Writes every pixel as 0xFF000000 | colour, an opaque destination (as a themed fill leaves).
+    public void FillOpaque(int rgb)
+    {
+        int* info = stackalloc int[10];
+        for (int i = 0; i < 10; i++) info[i] = 0;
+        info[0] = 40; info[1] = Width; info[2] = -Height; info[3] = 1 | (32 << 16);
+        int[] pixels = Enumerable.Repeat(unchecked((int)0xff000000) | rgb, Width * Height).ToArray();
+        fixed (int* p = pixels) Native.SetDIBitsToDevice(Dc, 0, 0, Width, Height, 0, 0, 0, Height, p, info, 0);
+    }
+
+    public override void Dispose()
+    {
+        Native.ReleaseDC(window, Dc);
+        Native.DestroyWindow(window);
+        Native.CloseDesktop(desktop);
+    }
+}
+
+// The window-surface rules beside the tables (decision 0209): mono text is the same on a window as on a
+// memory DC; the colours over an opaque destination are those over a zero-alpha one; ClearType and gray
+// text keep each pixel's alpha byte, while mono text makes the pixels it changes opaque.
+static class WindowRules
+{
+    // The window model, over every pixel of coloured samples: the text cell (the string's extent by
+    // tmHeight, widened by one pixel on each side, as an OPAQUE cell is for ClearType) is touched whole,
+    // its zero-coverage pixels included; outside it, only covered pixels are. A touched pixel goes
+    // through the window table per channel (ClearType) or per pixel (gray), except that a ClearType pixel
+    // at level 6 in all channels takes the exact text colour.
+    public static void CheckModel(WindowTarget window, Blend gray, Blend clearType)
+    {
+        const string text = "Hello, Wg!fiAVry@MW%&";
+        foreach (var (quality, blend) in new[] { (4, gray), (5, clearType) })
+        {
+            IntPtr font = Native.Create("Segoe UI", -16, 400, 0, quality);
+            IntPtr previous = Native.SelectObject(window.Dc, font);
+            var (width, height) = Native.Extent(window.Dc, text);
+            int[] reference = window.Draw(text, 2, 2, 0, 0xffffff);
+            bool InCell(int i) { int x = i % window.Width, y = i / window.Width; return x >= 1 && x < 2 + width + 1 && y >= 2 && y < 2 + height; }
+            foreach (var (fg, bg) in new[] { (0x5ac80a, 0x781efa), (0x808080, 0x404040), (0x33ccff, 0x404040), (0x102030, 0xe0d0c0), (0xc8c8c8, 0x1e1e1e) })
+            {
+                int[] colored = window.Draw(text, 2, 2, fg, bg);
+                for (int i = 0; i < reference.Length; i++)
+                {
+                    bool covered = (reference[i] & 0xffffff) != 0xffffff;
+                    bool full = (reference[i] & 0xffffff) == 0;
+                    for (int shift = 16; shift >= 0; shift -= 8)
+                    {
+                        int textChannel = (fg >> (16 - shift)) & 0xff, destinationChannel = (bg >> (16 - shift)) & 0xff;
+                        int level = blend.LevelOf((reference[i] >> shift) & 0xff);
+                        int expected = !covered && !InCell(i) ? destinationChannel
+                            : quality == 5 && full ? textChannel
+                            : blend.Output(level, textChannel, destinationChannel);
+                        if (((colored[i] >> shift) & 0xff) != expected)
+                            throw new InvalidOperationException("Window quality " + quality + " pixel " + i + (InCell(i) ? " (in the cell)" : "") + " for " + fg.ToString("x6") + " on " +
+                                bg.ToString("x6") + ": reference " + reference[i].ToString("x8") + ", channel shift " + shift + ", expected " + expected + ", got " + ((colored[i] >> shift) & 0xff) + ".");
+                    }
+                }
+            }
+            Native.SelectObject(window.Dc, previous);
+            Native.DeleteObject(font);
+        }
+    }
+
+    public static void Check(WindowTarget window, Target memory)
+    {
+        const string text = "Hello, Wg!fiAVry@MW%&";
+        foreach (int quality in new[] { 3, 4, 5 })
+        {
+            IntPtr font = Native.Create("Segoe UI", -16, 400, 0, quality);
+            IntPtr previousWindow = Native.SelectObject(window.Dc, font), previousMemory = Native.SelectObject(memory.Dc, font);
+            foreach (var (fg, bg) in new[] { (0x000000, 0xffffff), (0x102030, 0xe0d0c0), (0xffffff, 0xd47800) })
+            {
+                int[] plain = window.Draw(text, 2, 2, fg, bg);
+                window.FillOpaque(((bg & 0xff) << 16) | (bg & 0xff00) | ((bg >> 16) & 0xff));
+                Native.SetTextColor(window.Dc, fg);
+                unsafe { fixed (char* chars = text) Native.TextOutW(window.Dc, 2, 2, chars, text.Length); }
+                int[] opaque = window.Read();
+                var outcomes = new SortedSet<string>();
+                for (int i = 0; i < plain.Length; i++)
+                {
+                    if ((plain[i] & 0xffffff) != (opaque[i] & 0xffffff))
+                        throw new InvalidOperationException("Window text over an opaque destination blends differently (quality " + quality + ").");
+                    bool touched = (plain[i] & 0xffffff) != (((bg & 0xff) << 16) | (bg & 0xff00) | ((bg >> 16) & 0xff));
+                    outcomes.Add((touched ? "touched" : "untouched") + " " + ((uint)plain[i] >> 24).ToString("x") + "/" + ((uint)opaque[i] >> 24).ToString("x"));
+                }
+                // Mono writes an opaque alpha into the pixels it changes; ClearType and gray keep the
+                // destination's alpha everywhere (a memory DC writes zero into every touched pixel).
+                var expected = quality == 3 ? new SortedSet<string> { "touched ff/ff", "untouched 0/ff" } : new SortedSet<string> { "touched 0/ff", "untouched 0/ff" };
+                if (!outcomes.SetEquals(expected))
+                    throw new InvalidOperationException("Window alpha under quality " + quality + " text is " + string.Join(", ", outcomes) + ", not " + string.Join(", ", expected) + ".");
+                if (quality == 3)
+                {
+                    int[] onMemory = memory.Draw(text, 2, 2, fg, bg);
+                    for (int i = 0; i < plain.Length; i++)
+                        if ((plain[i] & 0xffffff) != (onMemory[i] & 0xffffff))
+                            throw new InvalidOperationException("Mono text differs between a window and a memory DC.");
+                }
+            }
+            Native.SelectObject(window.Dc, previousWindow);
+            Native.SelectObject(memory.Dc, previousMemory);
+            Native.DeleteObject(font);
+        }
     }
 }
 
@@ -174,14 +363,15 @@ sealed class Blend
                 // ClearType rows go through its gamma table even at levels 0 and 6 (see ClearType),
                 // so only the gray table has exact ends.
                 if (maxLevel == 16 && (blend.table[0, text, destination] != destination || blend.table[16, text, destination] != text))
-                    throw new InvalidOperationException("Gray coverage 0 must keep the destination and 16 must write the text colour.");
+                    throw new InvalidOperationException("Gray coverage 0 must keep the destination and 16 must write the text colour: text " + text + " over " + destination +
+                        " gives " + blend.table[0, text, destination] + " at 0 and " + blend.table[16, text, destination] + " at 16.");
             }
         return blend;
     }
 
     // ANTIALIASED_QUALITY. GGO_GRAY4_BITMAP gives the level of each pixel of a string GDI renders
     // antialiased (Segoe UI 16 px is antialiased by its gasp table).
-    public static unsafe Blend Gray(Target target)
+    public static unsafe Blend Gray(Surface target, bool differenceOnly = true)
     {
         const string text = "Hello, Wg!@#MW";
         IntPtr font = Native.Create("Segoe UI", -16, 400, 0, 4);
@@ -207,7 +397,10 @@ sealed class Blend
         });
         Native.SelectObject(target.Dc, previous);
         Native.DeleteObject(font);
-        // Decision 0117: the gray output depends only on the level and text - destination.
+        // Decision 0117: on a memory DC the gray output depends only on the level and text - destination.
+        // On a window surface it goes through a gamma table like ClearType (decision 0209), so the full
+        // table is kept (EncodeFull) and this check does not apply.
+        if (differenceOnly)
         for (int level = 0; level <= 16; level++)
             for (int fg = 0; fg < 256; fg++)
                 for (int bg = 0; bg < 256; bg++)
@@ -227,7 +420,7 @@ sealed class Blend
     //   * anything else: every channel goes through the gamma table, so even a level 0 or 6 channel
     //     is quantized (64 over 128 gives 65).
     // Row 0 of the table is therefore "level 0 in a touched pixel", sampled at such a channel.
-    public static Blend ClearType(Target target)
+    public static Blend ClearType(Surface target)
     {
         const string text = "Hello, Wg!fiAVry@MW%&";
         IntPtr font = Native.Create("Segoe UI", -16, 400, 0, 5);
@@ -250,7 +443,9 @@ sealed class Blend
             int[] pixels = target.Draw(text, 2, 2, fg * 0x010101, bg * 0x010101);
             return byLevel.Select(p => Channel(pixels[p.Pixel], p.Shift)).ToArray();
         });
-        // The three pixel kinds, and per-channel independence, over every pixel of coloured samples.
+        // The three pixel kinds, and per-channel independence, over every pixel of coloured samples. A
+        // window surface touches the whole text cell instead (WindowRules checks it).
+        if (target is not WindowTarget)
         foreach (var (fg, bg) in new[] { (0x5ac80a, 0x781efa), (0x808080, 0x404040), (0x33ccff, 0x404040), (0x102030, 0xe0d0c0) })
         {
             int[] colored = target.Draw(text, 2, 2, fg, bg);
@@ -261,7 +456,9 @@ sealed class Blend
                     int expected = Untouched(reference[i]) ? destinationChannel : Full(reference[i]) ? textChannel
                         : blend.Output(LevelOfValue(byLevel, reference, Channel(reference[i], shift)), textChannel, destinationChannel);
                     if (Channel(colored[i], shift) != expected)
-                        throw new InvalidOperationException("ClearType pixel " + i + " does not follow the three-kind model for " + fg.ToString("x6") + " on " + bg.ToString("x6") + ".");
+                        throw new InvalidOperationException("ClearType pixel " + i + " does not follow the three-kind model for " + fg.ToString("x6") + " on " + bg.ToString("x6") +
+                            ": reference " + reference[i].ToString("x8") + ", channel shift " + shift + ", expected " + expected + ", got " + Channel(colored[i], shift) +
+                            " (pixel " + colored[i].ToString("x8") + ").");
                 }
         }
         Native.SelectObject(target.Dc, previous);
@@ -274,6 +471,20 @@ sealed class Blend
         for (int level = 0; level < byLevel.Length; level++)
             if (((reference[byLevel[level].Pixel] >> byLevel[level].Shift) & 0xff) == value) return level;
         throw new InvalidOperationException("Channel value " + value + " is not a ClearType level.");
+    }
+
+    // Every level's (text, destination) output, delta-coded along the destination axis: ClearType's
+    // format, also used for the window surface's gray table (decision 0209).
+    public byte[] EncodeFull()
+    {
+        var data = new List<byte>();
+        for (int level = 0; level <= maxLevel; level++)
+            for (int fg = 0; fg < 256; fg++)
+            {
+                int previous = 0;
+                for (int bg = 0; bg < 256; bg++) { data.Add((byte)(Output(level, fg, bg) - previous)); previous = Output(level, fg, bg); }
+            }
+        return data.ToArray();
     }
 
     public byte[] Encode()
@@ -357,6 +568,53 @@ static unsafe class Native
     }
 
     [DllImport("gdi32", CharSet = CharSet.Unicode)] static extern IntPtr CreateFontIndirectW(ref LogFont font);
+    // Decision 0209's window surface.
+    public delegate IntPtr WindowProcedure(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr CreateDesktopW(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr attributes);
+    [DllImport("user32", SetLastError = true)] public static extern bool SetThreadDesktop(IntPtr desktop);
+    [DllImport("user32")] public static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32")] public static extern IntPtr DefWindowProcW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32")] public static extern int ValidateRect(IntPtr hwnd, int* rect);
+    [DllImport("user32")] public static extern bool ShowWindow(IntPtr hwnd, int command);
+    [DllImport("user32")] public static extern bool DestroyWindow(IntPtr hwnd);
+    [DllImport("user32")] static extern bool PeekMessageW(int* message, IntPtr hwnd, uint first, uint last, uint remove);
+    [DllImport("user32")] static extern IntPtr DispatchMessageW(int* message);
+    [DllImport("user32")] public static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32")] public static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("kernel32")] static extern IntPtr GetModuleHandleW(char* name);
+    [DllImport("gdi32")] public static extern IntPtr CreateDIBSection(IntPtr dc, int* info, int usage, void** bits, IntPtr section, int offset);
+    [DllImport("gdi32")] public static extern int BitBlt(IntPtr dc, int x, int y, int width, int height, IntPtr source, int sx, int sy, int rop);
+    [DllImport("gdi32")] public static extern int SetDIBitsToDevice(IntPtr dc, int x, int y, int width, int height, int sx, int sy, int start, int lines, int* bits, int* info, int usage);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WindowClass
+    {
+        public uint Style;
+        public IntPtr Procedure;
+        public int ClassExtra, WindowExtra;
+        public IntPtr Instance, Icon, Cursor, Background;
+        public string? MenuName, ClassName;
+    }
+    [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)] static extern ushort RegisterClassW(ref WindowClass definition);
+    [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateWindowExW(int extended, string kind, IntPtr name, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr module, IntPtr value);
+
+    static readonly List<WindowProcedure> procedures = new();
+    // A borderless WS_POPUP of the given client size at (0, 0), hidden until shown.
+    public static IntPtr CreatePopup(WindowProcedure procedure, int width, int height)
+    {
+        procedures.Add(procedure);
+        IntPtr module = GetModuleHandleW(null);
+        var type = new WindowClass { Procedure = Marshal.GetFunctionPointerForDelegate(procedure), Instance = module, ClassName = "StandardWasmGdiGlyphs" };
+        if (RegisterClassW(ref type) == 0)
+            throw new InvalidOperationException("Could not register the capture window class (error " + Marshal.GetLastWin32Error() + ").");
+        return CreateWindowExW(0, "StandardWasmGdiGlyphs", IntPtr.Zero, 0x80000000, 0, 0, width, height, IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
+    }
+
+    public static void PumpMessages()
+    {
+        int* message = stackalloc int[8];
+        while (PeekMessageW(message, IntPtr.Zero, 0, 0, 1)) DispatchMessageW(message);
+    }
     [DllImport("gdi32")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32")] public static extern IntPtr CreateBitmap(int width, int height, int planes, int bitCount, void* bits);
     [DllImport("gdi32")] public static extern IntPtr CreateSolidBrush(int color);
@@ -391,6 +649,16 @@ static unsafe class Native
         int Int(int offset) => *(int*)(metric + offset);
         if (Int(96) != 2048) throw new InvalidOperationException("Unexpected otmEMSquare " + Int(96) + "; the layout assumption is wrong.");
         return new { strikeoutSize = Int(184), strikeoutPosition = Int(188), underscoreSize = Int(192), underscorePosition = Int(196) };
+    }
+
+    [DllImport("gdi32", CharSet = CharSet.Unicode)] static extern int GetTextExtentPoint32W(IntPtr dc, string text, int count, out long size);
+    // The string's GetTextExtentPoint32W width and the font's tmHeight.
+    public static (int Width, int Height) Extent(IntPtr dc, string text)
+    {
+        GetTextExtentPoint32W(dc, text, text.Length, out long size);
+        int* metric = stackalloc int[15];
+        GetTextMetricsW(dc, metric);
+        return ((int)(size & 0xffffffff), metric[0]);
     }
 
     public static int Ascent(IntPtr dc)
