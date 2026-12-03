@@ -555,6 +555,15 @@ namespace PortableCompiler
                 if (vector == 0 || stack[depth - 1] != vector && stack[depth - 1] != NullValue) return -2;
                 return Push(stack, allocated, depth - 1, operand);
             }
+            if (kind == ValueArrayRangeSpan)
+            {
+                // [T[] or null, I32 start, I32 length] -> [span]; a null array admits only (0, 0) (SpanWasm.Slice).
+                if (!IsVectorSpan(operand) || depth < 3 || !Match(stack, depth, I32) || !Match(stack, depth - 1, I32)) return -2;
+                int vector = FindArray(objects, SpanElement(operand));
+                if (vector == 0 || stack[depth - 3] != vector && stack[depth - 3] != NullValue) return -2;
+                // Operand 3, when set, is the span local the constructor initializes in place.
+                return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
+            }
             if (kind == StackValueSpan)
                 return IsValueSpan(operand) && FindArray(objects, SpanElement(operand)) != 0 && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 1, operand) : -2;
