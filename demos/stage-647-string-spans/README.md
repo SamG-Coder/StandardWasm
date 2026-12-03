@@ -37,9 +37,9 @@ Four cases still stop at a located -2, and the runner checks it:
 - **SplitRanges** (`MemoryExtensions.Split` with a char), **SplitStrings** (`String.Split(string[],
   ...)`) and **SplitChar** (`"a,bb,,ccc".Split(',')`): all get past every span site, including
   `ValueListBuilder<int>`. SplitChar's trapping build runs `Split` to the CLR's value in Edge (Stage 657).
-- **The stop:** `ProbabilisticMap..ctor` [CoreLib MethodDef 15178, IL_003b], reached through
-  `IndexOfAny`. It does `ref uint map = ref this._e0`, a value-type field `ldflda` stored to a byref
-  local; #605 reports it as a located -2. That site isn't a span; lane G1b owns it.
+- **The stop:** `SpanHelpers.IndexOfChar` [CoreLib MethodDef 7910, IL_0001], an
+  `Unsafe.As<char, short>` over its `ref char`. [Stage 655](../stage-655-split-separator-sets/README.md)
+  (decision 0216) removed the earlier stop, the separator `ProbabilisticMap..ctor` [15178, IL_003b].
 - **JoinStrings** (`string.Join` over a whole array and over part of it): strictly, it stops in
   `Join(string, string[], int, int)`'s argument checks at `Ordinal.EqualsIgnoreCase_Scalar` [CoreLib 14333,
   IL_000e] (Stage 470's site). A decision 0180 trapping build runs it to the CLR's value in Edge without

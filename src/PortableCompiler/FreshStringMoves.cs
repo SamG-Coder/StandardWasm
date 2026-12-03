@@ -45,7 +45,7 @@ namespace PortableCompiler
             int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, counts = scan.Counts();
             int first = scan.First;
             if (!IsAllocation(image, layout, heaps, counts, first, records, slot)) return;
-            if (scan.BranchTargets == null) scan.BranchTargets = BranchTargets(records);
+            if (scan.BranchTargets == null) scan.BranchTargets = RecordWalk.BranchTargets(records);
             Follow(image, layout, heaps, counts, first, records, slot, scan.BranchTargets);
         }
 
@@ -182,25 +182,5 @@ namespace PortableCompiler
         private static bool IsCharacterOffset(int[] records, int at) =>
             records[at] == OffsetCharacterLocation && (records[at + 3] == StaticByteIntrinsics.CharacterElementOffset ||
                 records[at + 3] == StaticByteIntrinsics.CharacterElementBack);
-
-        // Every pc that a branch, conditional or switch can enter other than by falling through.
-        private static bool[] BranchTargets(int[] records)
-        {
-            int length = records.Length / Width;
-            var targets = new bool[length];
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                int kind = records[slot];
-                if ((kind == Branch || kind == Conditional) && records[slot + 1] >= 0 && records[slot + 1] < length)
-                    targets[records[slot + 1]] = true;
-                else if (kind == Switch)
-                    for (int i = 0; i < records[slot + 3]; i++)
-                    {
-                        int target = SwitchTarget(records, records[slot + 1], i);
-                        if (target >= 0 && target < length) targets[target] = true;
-                    }
-            }
-            return targets;
-        }
     }
 }
