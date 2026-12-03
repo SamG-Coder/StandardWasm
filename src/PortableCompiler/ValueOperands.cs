@@ -225,7 +225,7 @@ namespace PortableCompiler
                 if (construction || kind == Call && records[next + 3] == 0 || kind == MemberCall && records[next + 3] == 0x28)
                 {
                     int after = TemporaryCallDepth(image, layout, heaps, methodCount,
-                        kind, records[next + 1], depth, construction);
+                        kind, records[next + 1], depth, construction, temporaryReceiver: !construction);
                     if (after >= 0)
                     {
                         // The call or construction consumes only temporary operands.
@@ -260,12 +260,24 @@ namespace PortableCompiler
                 }
                 else if (kind == FieldAddress && depth > 0)
                 {
-                    // A nested field read can use a temporary receiver above
-                    // the pending destination. Its address must be consumed
-                    // immediately so no call can observe or retain it.
+                    // A nested field address replaces its temporary owner above
+                    // the pending destination: an immediate field read, or an
+                    // operand of a later temporary call (Interlocked.Add(ref
+                    // this._state, n) in an argument). It addresses that owner,
+                    // never the pending location, and the scan below fails if
+                    // anything other than a call or field read consumes it.
                     int read = records[next + 2] * Width;
-                    if (read >= records.Length || records[read] != GetField ||
-                        Entry(records, read / Width, clauses)) return -2;
+                    if (read >= records.Length || Entry(records, read / Width, clauses)) return -2;
+                }
+                else if (kind == FrameAddress)
+                {
+                    // Another frame slot's address is a temporary operand that
+                    // only a temporary call can consume (size.Height in
+                    // new Point(1, h - size.Height)). The pending location's
+                    // own address would let the argument code observe or write
+                    // it before the call takes its snapshot, so it stays diagnosed.
+                    if (records[next + 1] == local && fieldReceiver == 0) return -2;
+                    depth++;
                 }
                 // A field read of an operand above the address (for example
                 // this.X = this.Y) observes the location's current contents.
@@ -286,14 +298,19 @@ namespace PortableCompiler
 
         // Read only the stack effect. Normal call binding still validates the
         // signature, the target and the types of every argument and result.
+        // With temporaryReceiver, an instance call whose receiver and arguments
+        // all lie above the pending address is a temporary call too. One that
+        // would reach the pending address keeps returning -1, so the caller's
+        // receiver path binds it as before.
         internal static int TemporaryCallDepth(byte[] image, int[] layout, int[] heaps, int methodCount,
-            int kind, int row, int depth, bool construction)
+            int kind, int row, int depth, bool construction, bool temporaryReceiver = false)
         {
             int blob;
             if (kind == Call || kind == NewObject)
             {
-                if (row < 1 || row > methodCount ||
-                    ((MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) != 0) == construction) return -1;
+                if (row < 1 || row > methodCount) return -1;
+                bool isStatic = (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) != 0;
+                if (construction ? isStatic : !isStatic && !temporaryReceiver) return -1;
                 blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
             }
             else
@@ -311,10 +328,16 @@ namespace PortableCompiler
             int start = cursor[0];
             // Default calling convention. A constructor has a receiver in its signature,
             // but newobj supplies it and consumes only the explicit arguments.
-            if (size < 3 || size > limit - start || image[start] != (construction ? 0x20 : 0)) return -1;
+            bool instance = temporaryReceiver && !construction && image[start] == 0x20;
+            if (size < 3 || size > limit - start || image[start] != (construction ? 0x20 : 0) && !instance) return -1;
             int end = start + size;
             int parameters = ImageBytes.CompressedUnsigned(image, start + 1, end, cursor);
             if (parameters < 0 || cursor[0] >= end) return -1;
+            if (instance)
+            {
+                if (parameters + 1 > depth) return -1;
+                parameters++;
+            }
             if (parameters > depth) return CallConsumesAddress;
             int result = image[cursor[0]];
             if (result == 0x1f || result == 0x20) return -1; // Return custom modifiers.
