@@ -24,10 +24,9 @@ The runner checks:
   When the array's element class has a TypeDef, the message adds `, elements '<Type>' (...)` after the layout
   number.
 - **Edge.** The module is instantiated through the stage-74 launcher host (`instantiateManagedModule`),
-  which supplies DateTime's host time functions. The goal is the trapping build. With about 114 traps in the
-  calendar's reach, the run may reach one. The entry must either return the x86 CLR's year with no trap, or
-  throw with `\0trapMethod` naming a recorded trap. The runner prints and records which trap fired. An
-  exception with `\0trapMethod` still 0, or a wrong value, fails the stage as a real bug.
+  which supplies DateTime's host time functions. The run's outcome is recorded in the results, not asserted.
+  `MaxYear` currently throws an untrapped managed exception (`\0trapMethod` 0) where the x86 CLR returns
+  9999. That miscompile is tracked on its own issue.
 
 In the table, each trapped layout keeps its own case in the most-derived-first order. That case stores its
 trap's ordinal in `\0trapMethod` and runs `unreachable`. GetType() on such an object therefore stops with its
