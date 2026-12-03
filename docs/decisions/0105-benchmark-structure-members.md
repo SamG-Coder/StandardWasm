@@ -32,6 +32,16 @@ compares all of them with the x86 CLR in Node and Edge.
   `char[]`, `short[]` and `ushort[]`, and the CLR raises `ArrayTypeMismatchException` between
   them. A copy is lowered only when the instructions that produce both arrays (`ldfld`, `ldsfld`
   or `newarr`) prove the same element type.
+
+  *Amendment (swarm G5, #329, Stage 582):* an array held in a local is proved when the local is not
+  a parameter, its address is never taken, and every store to it has a straight-line producer that
+  proves the same element: `ldfld`/`ldsfld`/`newarr`, an array initializer
+  (`newarr; dup; ldtoken; call RuntimeHelpers.InitializeArray`, or `dup; index; value; stelem`
+  chains), or CoreLib's `GC.AllocateUninitializedArray<T>`/`AllocateArray<T>`, which return a new
+  `T[]`. A local that is never assigned is null, which `Array.Copy` rejects whatever its type.
+  CoreLib's own `Array.Copy` calls (MethodDef, not MemberRef) get the same proof, which unblocks
+  `StringBuilder.set_Length`. Any other producer, or two different proved elements, stays a
+  located -2 at the call.
 - **`Array.Clone()`** on a one-dimensional array copies it into a new array of the same vector. A
   `castclass` or `isinst` to `int[]`/`uint[]`, `long[]`/`ulong[]`, `float[]` or `double[]` tests
   that vector; the CLR treats each signed/unsigned pair as one array type for casts too. Casts to
