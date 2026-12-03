@@ -19,10 +19,9 @@ string runtime = Path.GetDirectoryName(core)!;
 string coreLib = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 var cases = inputs.Select(run =>
 {
-    object? rejection = run.Method.Name == nameof(Probe.UnsignedControl)
-        ? new { status = -2, location = new[] { 0, compareRow, prefix } }
-        : null;
-    return new { name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(), rejection };
+    // UnsignedControl (constrained. uint32 CompareTo) compiles since #376 (Stage 431) and is
+    // compared with the CLR like the int32 cases.
+    return new { name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run() };
 });
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
 {

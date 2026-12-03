@@ -5,6 +5,8 @@ import { comImportModule, isNativeImportModule, nativeImports, nativeIndirectImp
 import { comActivationName, createComHost, isComDispatchSignature } from "./com-host.mjs";
 import { callbackImportModule, createCallbackImports, parseRetainName } from "./callback-host.mjs";
 import { createNativeCallImports, nativeCallModule, parseNativeCallName } from "./native-call-host.mjs";
+import { createGuestCallbacks } from "./guest-callbacks.mjs";
+import { createStreamHelpers } from "./stream-helpers.mjs";
 import { createDynamicLibraryHost, createNativeIndirectDispatch, nativeIndirectSignature, scopedUtf16Signature } from "./dynamic-library-host.mjs";
 import { bindMonoLocale, monoLocaleEntry, monoLocaleModule } from "./mono-locale-host.mjs";
 import { createNativeSymbolLookup, createWin32Host, win32ImportModule, win32ImportNames, win32MemoryImports } from "./win32-host.mjs";
@@ -137,6 +139,8 @@ const resourceImportKinds = new Map([
 ]);
 
 export function instantiateManagedModule(module, compiler, assets, runtimeImports = {}, executablePath, windows, configureCom, platform = {}) {
+    // Decision 0148: host calls into guest vtable slots, bound to the instance's dispatchers below.
+    const guestCallbacks = createGuestCallbacks();
     const requestedFatal = new Set();
     const requestedResources = new Set();
     const requestedWin32 = new Set();
@@ -324,6 +328,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // Lane D2: PNG/BMP decoding from host memory streams (decision 0146), and GDI+ fonts and
         // families over the captured design metrics (decision 0149).
         Object.assign(registry, createMemoryStreams().registry);
+        Object.assign(registry, createStreamHelpers(guestCallbacks));
         Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, extensions: [createGdiplusCodecs, createGdiplusFonts] }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.
         Object.assign(registry, createUxThemeHost({ gdi, appThemed: platform?.visualStyles !== false,
@@ -358,6 +363,18 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     }
     if (requestedNativeCalls.size)
         imports[nativeCallModule] = createNativeCallImports(requestedNativeCalls, () => ({ com: comHost, dynamicLibraries }));
+    // A host token met while the host calls through a guest vtable (decision 0148).
+    const hostCall = (token, words, returns) => {
+        const fromCom = comHost?.invokeWords(token, words);
+        if (fromCom !== undefined) return fromCom;
+        const fromLibrary = dynamicLibraries?.invokeWords(token, words, returns);
+        if (fromLibrary !== undefined) return fromLibrary;
+        throw Error("StandardWasm: unmanaged call through unregistered native pointer 0x" + (token >>> 0).toString(16));
+    };
+    const bindCallbacks = result => {
+        guestCallbacks.bind((result.instance ?? result).exports, hostCall);
+        return result;
+    };
     if (wantsWindowsVersion) imports[windowsVersionModule] = createWindowsVersionHost(memory, platform?.windowsVersion);
     if (wantsMonitor) imports[threadingModule] = createMonitorHost();
     if (wantsDebugger) {
@@ -373,8 +390,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         return import("./fatal-host.mjs").then(({ createFatalHost }) => {
             const fatal = createFatalHost();
             imports[fatalImportModule] = fatal.imports;
-            return fatal.instantiate(module, imports);
+            return fatal.instantiate(module, imports).then(bindCallbacks);
         });
     }
-    return WebAssembly.instantiate(module, imports);
+    return WebAssembly.instantiate(module, imports).then(bindCallbacks);
 }

@@ -13,6 +13,21 @@ namespace PortableCompiler
         internal int[] Carriers = new int[4];  // carrier function indices
         internal int[] Heads = new int[4];     // fixup chain head per carrier
         internal int CarrierCount;
+        // Decision 0148: exported host-to-guest dispatchers, one per word ABI (VtableDispatchers).
+        internal int[] Dispatchers = new int[4];    // function index
+        internal int[] DispatcherKeys = new int[4]; // VtableDispatchers.Key
+        internal int DispatcherCount;
+
+        internal void AddDispatcher(int function, int key)
+        {
+            if (DispatcherCount == Dispatchers.Length)
+            {
+                Dispatchers = Grow(Dispatchers);
+                DispatcherKeys = Grow(DispatcherKeys);
+            }
+            Dispatchers[DispatcherCount] = function;
+            DispatcherKeys[DispatcherCount++] = key;
+        }
 
         // The slot for function, assigned once so two loads of &M compare equal.
         internal int Slot(int function)
