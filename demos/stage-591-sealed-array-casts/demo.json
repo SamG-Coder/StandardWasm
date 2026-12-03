@@ -1,1 +1,1 @@
-{"runner":"demos/stage-591-sealed-array-casts/verify.mjs"}
+{"runner":"demos/stage-591-sealed-array-casts/verify.mjs","index":{"expected":"`castclass`/`isinst T[]` for `string` and sealed classes (the `cache as Pen[]` of `SystemPens.FromSystemColor`) as an exact vector test, including `InvalidCastException`, matching the x86 CLR in Edge, with a located -2 for an unsealed element class (decision 0195)"}}
