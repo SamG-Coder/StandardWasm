@@ -24,3 +24,4 @@ The coordinator checks the branch head about every 30 minutes (build, Verify, ke
 
 | Commit | Lane | Stop or sites cleared |
 |---|---|---|
+| da7c60fc | A | Stage 627: identity-compare coverage for #606 (no new stop). The head then built in 138 s with 429 traps and stopped at -1 at [System.Private.CoreLib, MethodDef 2598, IL 0x35], value-type newobj |
