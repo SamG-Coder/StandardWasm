@@ -116,12 +116,27 @@ not rely on one either: it receives one variable, not an array. CsWin32 gives ar
 `Span<T>` overloads, as in `MapWindowPoints(HWND, HWND, Span<POINT>)`, never `ref T`. Exception exits,
 managed writes between the pin and the call, and the shadow-stack bound behave as for scalars.
 
+**CsWin32's `SetLastError = true` wrapper.** CsWin32 routes such a function through a managed wrapper
+around a local extern function, and the friendly overload's pin calls that wrapper, not the P/Invoke:
+
+```csharp
+Marshal.SetLastSystemError(0);
+BOOL __retVal = LocalExternFunction(hWnd, lpRect);
+Marshal.SetLastPInvokeError(Marshal.GetLastSystemError());
+return __retVal;
+```
+
+Thunk mode accepts this wrapper as the call (`ScopedValuePins.ForwardingLeaf`, which Stage 295's
+`AdjustWindowRectEx` match already used). Its body must be exactly this sequence. It must pass every
+argument once, in order, to a static PreserveSig PinvokeImpl method of the same declaring type and
+signature. The wrapper touches only the thread's last-error state, so a lend around the wrapper's
+call is a lend around exactly the leaf's host call. This applies to all three pin kinds (character,
+scalar and struct).
+
 Still -2:
 
 - the pointer kept on the evaluation stack across other statements. Roslyn does this when the pointer
   is the call's first argument and statements come between the pin and the call;
-- a pin reaching the P/Invoke through a managed wrapper, as in CsWin32's `SetLastError = true`
-  functions;
 - generic `T&` pins such as `SystemParametersInfo<T>(..., ref T)`;
 - pins of `ldloca`/`ldflda` sources.
 

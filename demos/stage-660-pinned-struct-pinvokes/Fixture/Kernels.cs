@@ -57,6 +57,24 @@ namespace PinnedStructs
             }
         }
 
+        // CsWin32's `SetLastError = true` shape: the friendly overload pins and calls a wrapper that
+        // clears the last error, calls its local extern function and records the error.
+        public static bool ToSystemTimeChecked(FileTime* fileTime, out SystemTime systemTime)
+        {
+            fixed (SystemTime* pointer = &systemTime) return FileTimeToSystemTimeChecked(fileTime, pointer) != 0;
+        }
+
+        internal static int FileTimeToSystemTimeChecked(FileTime* fileTime, SystemTime* systemTime)
+        {
+            Marshal.SetLastSystemError(0);
+            int result = LocalExternFunction(fileTime, systemTime);
+            Marshal.SetLastPInvokeError(Marshal.GetLastSystemError());
+            return result;
+
+            [DllImport("kernel32.dll", ExactSpelling = true, EntryPoint = "FileTimeToSystemTime")]
+            static extern int LocalExternFunction(FileTime* fileTime, SystemTime* systemTime);
+        }
+
         // The pointer escapes into a static: it must stay diagnosed.
         public static bool Escape(FileTime* fileTime, out SystemTime systemTime)
         {
@@ -127,6 +145,22 @@ namespace PinnedStructs
             FileTime fileTime = new FileTime { Low = 5, High = 6 };
             bool ok = Stubs.ToFileTime(systemTime, &fileTime);
             return (ok ? 1 : 0) + (int)fileTime.Low * 2 + (int)fileTime.High * 32 + systemTime.Month * 1024;
+        }
+
+        public static int WrapperOutLocal()
+        {
+            FileTime fileTime = Sample();
+            bool ok = Stubs.ToSystemTimeChecked(&fileTime, out SystemTime systemTime);
+            return (ok ? 1 : 0) + Digest(systemTime) * 2;
+        }
+
+        public static int WrapperFailure()
+        {
+            // The top bit set fails with ERROR_INVALID_PARAMETER, leaving the output untouched.
+            FileTime fileTime = new FileTime { Low = 0, High = 0x80000000 };
+            var systemTime = new SystemTime { Year = 1234, Month = 5 };
+            bool ok = Stubs.ToSystemTimeChecked(&fileTime, out systemTime);
+            return (ok ? 1 : 0) + Marshal.GetLastPInvokeError() * 2 + systemTime.Year * 1000 + systemTime.Month;
         }
 
         public static int RejectEscapedPointer()
