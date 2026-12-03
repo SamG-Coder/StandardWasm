@@ -3277,6 +3277,10 @@ namespace PortableCompiler
                         records[slot + 3] = Int32Location;
                         continue;
                     }
+                    int dereferenced = ConstrainedReferenceCalls.LowerDereference(bundle, image, layout, heaps, owner,
+                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner]);
+                    if (dereferenced < 0) return dereferenced;
+                    if (dereferenced > 0) continue;
                     var overrideSymbol = new int[3];
                     int receiver = ConstrainedValueCalls.Resolve(bundle, image, layout, heaps, owner,
                         records[slot + 1], records[slot + 3], context, methodArguments, objects, overrideSymbol);

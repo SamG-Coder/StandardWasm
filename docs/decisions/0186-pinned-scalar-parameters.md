@@ -137,8 +137,13 @@ Still -2:
 
 - the pointer kept on the evaluation stack across other statements. Roslyn does this when the pointer
   is the call's first argument and statements come between the pin and the call;
-- generic `T&` pins such as `SystemParametersInfo<T>(..., ref T)`;
 - pins of `ldloca`/`ldflda` sources.
+
+**Closed generic pins (Stage 661).** A `!!N& pinned` local of a closed generic method takes the kind of
+its primitive argument. `char` is the decision 0145 character pin, so the decision 0112 read-only span
+pin applies (`Number.TryStringToNumber`). `int`, `uint`, `long`, `ulong` and `nint` are the scalar pin
+above (`SystemParametersInfo<T>`). Any other argument, including `byte` and value types, keeps the
+method-level -2.
 
 ## Evidence
 

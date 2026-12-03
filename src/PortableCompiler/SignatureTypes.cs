@@ -86,9 +86,9 @@ namespace PortableCompiler
             type >= ValueSpanBase + ObjectLayouts.FirstClass && type < ValueSpanBase + ObjectLayouts.FirstClass + ObjectLayouts.MaxClasses;
 
         // Decision 0213: ReadOnlySpan<string> (MemoryExtensions.Split's separators) keeps its element type
-        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 21504) and
-        // below reference locations. The owner is string[]'s vector, so element reads give strings.
-        private const int ReferenceSpanBase = 24576;
+        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 29696, decision 0214)
+        // and below reference locations. The owner is string[]'s vector, so element reads give strings.
+        private const int ReferenceSpanBase = 29696;
         internal static int ReferenceSpan(int element) => ReferenceSpanBase + element;
         internal static bool IsReferenceSpan(int type) => type == ReferenceSpanBase + String;
 
@@ -330,6 +330,23 @@ namespace PortableCompiler
                     // A pinned string stays a String reference (Wasm GC never moves it); a
                     // pinned char& holds the native address of the frame's UTF-16 copy.
                     int kind = locals && pinned != null && cursor < end ? PinnedLocals.Kind(image, cursor, end) : 0;
+                    // Lane C2 (#329): a pinned `!!N&` of a closed generic method (`fixed (TChar* p =
+                    // &MemoryMarshal.GetReference(value))` in CoreLib's Number parsing) takes the kind of
+                    // its primitive argument: char, byte or an integer cell. The pin lowerings then see
+                    // the same records as for the non-generic form.
+                    if (kind == 0 && locals && pinned != null && methodArguments != null && end - cursor > 2 &&
+                        image[cursor] == 0x10 && image[cursor + 1] == 0x1e && image[cursor + 2] < 0x80 &&
+                        image[cursor + 2] < methodArguments.Length && GenericScalar.IsScalar(methodArguments[image[cursor + 2]]))
+                    {
+                        int closed = PinnedLocals.ElementKind(GenericScalar.Element(methodArguments[image[cursor + 2]]));
+                        if (closed != 0)
+                        {
+                            pinned[i] = closed;
+                            cursor += 3;
+                            types[target] = Native;
+                            continue;
+                        }
+                    }
                     if (kind == 0 && locals && pinned != null && end - cursor > 2 &&
                         image[cursor] == 0x10 && image[cursor + 1] == 0x11)
                     {

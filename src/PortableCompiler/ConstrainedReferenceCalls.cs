@@ -51,6 +51,43 @@ namespace PortableCompiler
             return 0;
         }
 
+        // ECMA-335 III.2.1: `constrained. T callvirt M` with a reference type T dereferences the receiver
+        // address and makes an ordinary callvirt. Lower folds the straight-line `ldarga; args; constrained.`
+        // form at its address load. This handles any other receiver when M takes no arguments, so the address
+        // is the top of the stack wherever it came from: an address kept across a branch, as in
+        // ObjectEqualityComparer<T>.GetHashCode, or a `ref T` parameter, as in WinForms' IsOwnerHandleCreated.
+        // The fused record at `slot` becomes ldind.ref, and the call moves to the callvirt's own offset, which
+        // no IL record uses (the prefix's record covered it). Returns 1 when lowered, 0 to keep the value path's
+        // handling or diagnostic (a value T, arguments, or a non-TypeSpec token), or a negative status.
+        internal static int LowerDereference(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
+            int owner, int context, int[] objects, int[] methodArguments, int[] records, int slot, int methodCount)
+        {
+            int token = records[slot + 1];
+            if (token >> 24 != 0x1b) return 0;
+            int exact = ManagedReferenceSignatures.TypeSpecIdentity(bundle, image, layout, heaps,
+                owner, token & 0xffffff, context, objects, methodArguments);
+            if (exact < 0) return exact;
+            if (!IsObjectReference(exact) || ObjectLayouts.IsValueType(objects, exact)) return 0;
+            int method = records[slot + 3];
+            if (MemberArity(image, layout, heaps, method, methodCount) != 0) return 0;
+            // constrained. (6 bytes: FE 16 and the token) precedes the callvirt.
+            int call = slot + 6 * Width;
+            if (call >= records.Length || records[call] != 0) return 0;
+            int array = ObjectLayouts.RegisterArray(objects, ObjectLayouts.ObjectReference);
+            if (array < 0) return array;
+            bool local = method >> 24 == 6;
+            records[call] = local ? Call : MemberCall;
+            records[call + 1] = method & 0xffffff;
+            records[call + 2] = records[slot + 2];
+            records[call + 3] = local ? 1 : 0x6f;
+            // ldind.ref through the object cell vector, as MethodCompiler links an IL ldind.ref.
+            records[slot] = LoadObjectIndirect;
+            records[slot + 1] = array;
+            records[slot + 2] = call / Width;
+            records[slot + 3] = 0;
+            return 1;
+        }
+
         private static int MemberArity(byte[] image, int[] layout, int[] heaps, int method, int methodCount)
         {
             int row = method & 0xffffff;
