@@ -1968,7 +1968,7 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - 480) return -3;
                                 capacity += 480;
                             }
-                            if (kind == BranchIl.FormatPrimitive || kind == BranchIl.JoinStringArray)
+                            if (kind == BranchIl.FormatPrimitive || kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans)
                             {
                                 if (capacity > int.MaxValue - EnumFormattingWasm.Capacity) return -3;
                                 capacity += EnumFormattingWasm.Capacity;
@@ -2198,7 +2198,7 @@ namespace PortableCompiler
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
-                            kind == BranchIl.JoinStringArray || kind == BranchIl.MultiplyDivideUInt64 ||
+                            kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
                             kind == BranchIl.NativeMemoryCall || kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) frameShape[5] |= 5;
                         if (kind == BranchIl.NativeSpanFill || kind == BranchIl.FailFast) frameShape[5] |= 1; // string scratch
@@ -3143,6 +3143,14 @@ namespace PortableCompiler
                         records[slot] = BranchIl.LoadConstructorAddress;
                     else if (lowered < 0)
                         return ManagedObjectCopy(records, slot, location, lowered);
+                    continue;
+                }
+                if (kind == BranchIl.JoinStringSpans)
+                {
+                    // #232: CoreStringJoin's record takes the String.Empty literal it may return.
+                    int empty = StringLiterals.Empty(globals);
+                    if (empty < 0) return empty;
+                    records[slot + 1] = empty;
                     continue;
                 }
                 if (kind == BranchIl.FrameAddress)

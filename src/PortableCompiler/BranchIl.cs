@@ -198,6 +198,9 @@ namespace PortableCompiler
         // Decisions 0211/0213: newobj Span<T>/ReadOnlySpan<string>(T[], int start, int length), [array, I32, I32] -> [span];
         // operand 1 is the vector span type. The whole-array view is sliced with the CLR's range checks (String.JoinCore).
         internal const int ValueArrayRangeSpan = 705;
+        // #232: String.JoinCore(ReadOnlySpan<char>, ReadOnlySpan<string>), [separator, values] -> [String];
+        // operand 1 is the String.Empty literal global (StringSpanJoinWasm).
+        internal const int JoinStringSpans = 706;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
