@@ -49,9 +49,12 @@ applies decision 0145's thunk-mode match unchanged:
   native-typed local stays a located -2. That covers an escaping pointer, a managed callee, a
   second use, and a pin of `ldloca` or `ldflda`.
 
-The call becomes `CallPinnedScalarNative` (record 740). Its extra slot holds the argument
-position + 1, and its operand stays the thunk's function index. `ScopedScalarPinWasm` lends the
-callee a shadow-stack block (decision 0065) and publishes it back after the host call returns,
+The call becomes `CallPinnedScalarNative` (record 740). Its operand stays the thunk's function
+index. Its extra slot is a bit mask of the pinned argument positions: a stub may pin several, and
+`Kernel32.GetProcessTimes` pins four. Each later pin of the same stub joins the already rewritten
+call. `ScopedScalarPinWasm` lends the
+callee a shadow-stack block (decision 0065) per pinned argument. Each lend has its own scratch
+locals. The blocks are published back and released in reverse order after the host call returns,
 before the result is stored and before any managed IL resumes:
 
 - **Vector owner:** the suffix `[index, Length)` is lent. On the CLR the array can't move while it
@@ -90,9 +93,13 @@ reads and writes through its pointer. The kernels cover:
 
 - locals, array elements (including the last one), class and struct fields, and `uint`;
 - repeated calls through one cell;
+- several pins of one call: `GetProcessTimes` with four `out long`, and `GetProcessWorkingSetSize`
+  with two `out nint`, one into a class field. They return only relations, such as a written exit
+  time of 0 or a maximum above the minimum, so the CLR's real values and the host's fixed ones
+  agree;
 - 64-bit locals, array elements and fields, exchanged and unchanged;
 - `nint` locals and fields;
 - an escaping pointer, which stays -2.
 
 The x86 CLR runs them against the real kernel32. Node and Edge run them with host entries over
-memory 0, and all 14 results match.
+memory 0, and all 16 results match.

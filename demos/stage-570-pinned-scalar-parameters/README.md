@@ -20,7 +20,7 @@ else stays a located -2.
 
 The fixture is an ordinary net10.0 library with `[LibraryImport]` declarations of the x86
 kernel32 exports `InterlockedExchangeAdd`, `InterlockedCompareExchange64` and
-`InterlockedExchange`. The source generator emits the same stub shape as in CoreLib. Each callee
+`InterlockedExchange`, plus `GetProcessTimes` and `GetProcessWorkingSetSize`. The source generator emits the same stub shape as in CoreLib. Each callee
 returns the old value and writes a new one, so every kernel observes both directions. The x86 CLR
 runs the fixture against the real kernel32. Node and Edge run it with host entries implementing
 those exports over memory 0. They must return the CLR's values for each kernel:
@@ -30,5 +30,8 @@ those exports over memory 0. They must return the CLR's values for each kernel:
 - `ClassField`, `StructField`: a field, with its neighbours unchanged.
 - `WideLocalExchanged`, `WideLocalUnchanged`, `WideArrayElement`, `WideClassField`: `long` cells.
 - `NativeLocal`, `NativeClassField`: `nint` cells.
+- `SeveralWideOuts`, `SeveralNativeOuts`: several pinned arguments of one call, with
+  `GetProcessTimes` (four `out long`) and `GetProcessWorkingSetSize` (two `out nint`, one into a
+  field). Only relations are returned, so the machine's values and the host's fixed ones agree.
 
 `RejectEscapingPointer` (a pinned parameter's pointer stored to a static) must be diagnosed (-2).
