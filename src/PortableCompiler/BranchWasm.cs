@@ -2029,6 +2029,11 @@ namespace PortableCompiler
                     }
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, location, top - 1));
                 }
+                else if (kind == SpanClear)
+                {
+                    int type = records[slot + 3];
+                    used = SpanClearWasm.Emit(code, used, type, Spill(spills, maximum, spillFlags, type, top), frameShape[25] != 0);
+                }
                 else if (kind == SpanSlice)
                 {
                     int type = records[slot + 3];
