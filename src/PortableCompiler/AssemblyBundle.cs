@@ -36,6 +36,10 @@ namespace PortableCompiler
                 if (closed == SignatureTypes.CharacterSpan && opcode == 0x28 && !valueAddress && methodArity == 0)
                     return CompactSpanStatics.Resolve(bundle, caller, layout, heaps, owner, reference, symbol);
                 if (closed < ObjectLayouts.FirstClass) return closed < 0 ? closed : -2;
+                // A verifier-only key above the class layouts (a value or reference span, decisions 0211 and 0213) has
+                // no TypeDef to search. A member no span lowering claimed is unsupported, not malformed: reading the
+                // key as a layout would hand MethodRange an arbitrary row (String.JoinCore's span .ctor, #232).
+                if (closed - ObjectLayouts.FirstClass >= objects[0]) return -2;
                 if (ObjectLayouts.IsInterface(objects, closed) && (opcode != 0x6f || !allowVirtual || methodArity != 0)) return -2;
                 // Direct calls to closed value types can carry a managed
                 // receiver. The linked signature proves its exact stack type.
@@ -171,7 +175,7 @@ namespace PortableCompiler
                 symbol[2] = constructor ? declaring : 0;
                 if (symbol.Length > 6 && !isStatic && !constructor) symbol[6] = declaring;
                 if (symbol.Length > 7 && opcode == 0x28 && !valueAddress && closed == 0 && !constructor)
-                    symbol[7] = PrimitiveReceivers.DirectInt32(target, targetLayout, targetHeaps, declaring, candidate);
+                    symbol[7] = PrimitiveReceivers.DirectReceiver(target, targetLayout, targetHeaps, declaring, candidate);
                 if (allowVirtual) symbol[4] = flags; // Declaration attributes for deferred call binding.
                 if (family && !constructor) symbol[5] = familyReceiver;
             }

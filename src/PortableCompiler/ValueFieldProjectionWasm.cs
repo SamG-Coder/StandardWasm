@@ -7,7 +7,8 @@ namespace PortableCompiler
 {
     internal static class ValueFieldProjectionWasm
     {
-        internal const int FirstSnapshotHelper = 4, FirstBooleanHelper = 6, FirstWideHelper = 8, FirstNativeHelper = 10, HelperCount = 12;
+        internal const int FirstSnapshotHelper = 4, FirstBooleanHelper = 6, FirstWideHelper = 8, FirstNativeHelper = 10,
+            FirstSingleHelper = 12, FirstDoubleHelper = 14, HelperCount = 16;
 
         internal static bool IsSnapshotHelper(int helper) => helper >= FirstSnapshotHelper && helper < FirstBooleanHelper;
 
@@ -49,6 +50,16 @@ namespace PortableCompiler
             if (source >= 0) used = Local(code, used, 0x20, source);
             else if (vector == Bytes || vector == Ints || vector == NativeVector) used = Const(code, used, 0);
             else if (vector == Longs) used = WideConst(code, used, 0, 0);
+            else if (vector == Singles)
+            {
+                code[used++] = 0x43; // f32.const +0
+                code[used++] = 0; code[used++] = 0; code[used++] = 0; code[used++] = 0;
+            }
+            else if (vector == Doubles)
+            {
+                code[used++] = 0x44; // f64.const +0
+                for (int i = 0; i < 8; i++) code[used++] = 0;
+            }
             else
             {
                 code[used++] = 0xd0; // ref.null eq
@@ -61,7 +72,8 @@ namespace PortableCompiler
         {
             int helper = location == Int32Location ? 0 : location == BooleanLocation ? FirstBooleanHelper :
                 location == Int64Location ? FirstWideHelper :
-                location == NativeIntLocation ? FirstNativeHelper : 2;
+                location == NativeIntLocation ? FirstNativeHelper : location == SingleLocation ? FirstSingleHelper :
+                location == DoubleLocation ? FirstDoubleHelper : 2;
             if (write) helper++;
             return CallHelper(code, used, start, helper, projections);
         }
@@ -75,7 +87,8 @@ namespace PortableCompiler
             return WasmIndexFixups.WriteAt(code, used, start, projections.Fixups, helper);
         }
 
-        internal static int ValueType(int helper) => helper >= FirstNativeHelper ? Native :
+        internal static int ValueType(int helper) => helper >= FirstDoubleHelper ? F64 : helper >= FirstSingleHelper ? F32 :
+            helper >= FirstNativeHelper ? Native :
             helper >= FirstWideHelper ? I64 :
             helper < 2 || helper >= FirstBooleanHelper ? I32 : ObjectReference;
 
@@ -84,10 +97,12 @@ namespace PortableCompiler
             bool write = (helper & 1) != 0;
             bool aggregate = IsSnapshotHelper(helper);
             int kind = aggregate ? Aggregate : helper < 2 ? Scalar :
+                helper >= FirstDoubleHelper ? DoubleScalar : helper >= FirstSingleHelper ? SingleScalar :
                 helper >= FirstNativeHelper ? NativeScalar : helper >= FirstWideHelper ? WideScalar : helper >= FirstBooleanHelper ? BooleanScalar : Reference;
             int value = ValueType(helper);
             int vector = kind == Scalar ? Ints : kind == BooleanScalar ? Bytes :
-                kind == WideScalar ? Longs : kind == NativeScalar ? NativeVector : projections.ReferenceVector;
+                kind == WideScalar ? Longs : kind == NativeScalar ? NativeVector : kind == SingleScalar ? Singles :
+                kind == DoubleScalar ? Doubles : projections.ReferenceVector;
             int scalarLocation = kind == Scalar ? Int32Location : kind == WideScalar ? Int64Location :
                 kind == BooleanScalar ? BooleanLocation : kind == NativeScalar ? NativeIntLocation : 0;
             const int address = 0, replacement = 1;

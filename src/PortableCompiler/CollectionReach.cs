@@ -70,7 +70,8 @@ namespace PortableCompiler
                     AddEdge(function, records[slot + Width + 1] - 1);
                 else if (kind == GarbageCollectorCall && operand != GarbageCollectorMembers.KeepAlive ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
-                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == VirtualCall || kind == CallNative ||
+                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallPinnedValueNative ||
+                    kind == VirtualCall || kind == CallNative ||
                     kind == CallUnmanagedIndirect ||
                     TypeInitializerWasm.HasFieldTrigger(kind, operand, fieldInitializers))
                     flags |= 2;

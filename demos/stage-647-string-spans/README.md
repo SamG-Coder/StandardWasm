@@ -24,13 +24,21 @@ The fixture is an ordinary net10.0 library:
 - **SeesArrayStores:** a store into the array is seen through the span.
 - **NullArray:** a null `string[]` converts to the empty span.
 - **OutOfRange:** an index past the end throws `IndexOutOfRangeException`.
+- **RangeConstructor, RangeChecks:** `new ReadOnlySpan<string>(array, start, length)`, the form
+  `String.JoinCore` uses [CoreLib 2598, IL_0035]. A bad range throws `ArgumentOutOfRangeException`, and a
+  null array admits only `(0, 0)`.
+- **ValueRangeConstructor:** the same constructor on a `Span<Range>` local, initialized in place
+  (`ldloca; ...; call .ctor`). A store through it is seen in the array.
 
-All six match the x86 CLR in Edge.
+All ten match the x86 CLR in Edge.
 
-Two cases still stop at one site, and the runner checks it:
+Three cases still stop at a located -2, and the runner checks it:
 
 - **SplitRanges** (`MemoryExtensions.Split` with a char) and **SplitStrings** (`String.Split(string[],
   ...)`): both get past every span site, including `ValueListBuilder<int>`.
 - **The stop:** `ProbabilisticMap..ctor` [CoreLib MethodDef 15178, IL_003b], reached through
   `IndexOfAny`. It does `ref uint map = ref this._e0`, a value-type field `ldflda` stored to a byref
   local; #605 reports it as a located -2. That site isn't a span; lane G1b owns it.
+- **JoinStrings** (`string.Join` over a whole array and over part of it): gets past both span
+  constructors and stops in `String.JoinCore` [CoreLib 2608, IL_00e5] at
+  `ref Unsafe.Add(ref result._firstChar, n)`, a write into the string being built.
