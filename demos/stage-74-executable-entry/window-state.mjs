@@ -896,6 +896,9 @@ export function createDefaultWindowProcedure(memory, windows) {
         // WM_USER and above are class-private, WM_APP and registered-string messages. DefWindowProc
         // processes none of them and returns 0 for any window (Stage 421 oracle).
         if (message >= userMessage) return 0;
+        // Stage 520: WM_DWMNCRENDERINGCHANGED, posted on a framed window's first show, is only a
+        // notification; DefWindowProc answers 0.
+        if (message === 0x031f) return 0;
         // Stage 441: activation and focus defaults apply to every window.
         const activation = defaultActivationMessage(windows, hwnd, message, wparam, lparam);
         if (activation !== undefined) return activation;

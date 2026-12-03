@@ -1,3 +1,5 @@
+import { threadMessageQueue } from "./window-messages.mjs";
+
 // Stage 442 (#329 lane C3, decision 0132): ShowWindow, SetWindowPos with SWP_SHOWWINDOW or
 // SWP_HIDEWINDOW, IsIconic and IsZoomed.
 //
@@ -43,6 +45,7 @@ const showActivateFlags = showFlag | noSize | noMove;
 const invalidWindow = 1400;
 const pageBytes = 65536;
 
+const nonClientRenderingChanged = 0x031f; // WM_DWMNCRENDERINGCHANGED
 const pack = (low, high) => ((low & 0xffff) | (high << 16)) | 0;
 
 function diagnostic(detail) {
@@ -133,6 +136,13 @@ export function createWindowShow(windows) {
             // child that appears or disappears has its parent repaint the area (window-paint.mjs).
             // Without a painter (a launch without window-paint) the frame alone is painted.
             if (showing && treeOnScreen(hwnd)) {
+                // Stage 520: Windows' compositor starts drawing a framed window's non-client area on
+                // its first show on the screen and posts it WM_DWMNCRENDERINGCHANGED(TRUE).
+                const attributes = windows.getWindowAttributes(hwnd);
+                if (windows.hasFramedWindow(hwnd) && !attributes.nonClientRenderingPosted) {
+                    attributes.nonClientRenderingPosted = true;
+                    threadMessageQueue(windows).post(hwnd, nonClientRenderingChanged, 1, 0);
+                }
                 if (painter) painter.shown(hwnd);
                 else if (!isChild(hwnd)) windows.dispatchWindowMessage(hwnd, 0x0085, 1, 0); // WM_NCPAINT, whole window
                 if (!windows.hasWindow(hwnd)) return;

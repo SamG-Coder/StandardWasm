@@ -1,1 +1,1 @@
-{"runner":"demos/stage-520-child-painting/verify.mjs"}
+{"runner":"demos/stage-520-child-painting/verify.mjs","index":{"expected":"All 145 Windows x86 operations match in Edge: paint order, update regions, clipping and pixel-exact captures of shown forms with a themed button, a label and overlapping children"}}
