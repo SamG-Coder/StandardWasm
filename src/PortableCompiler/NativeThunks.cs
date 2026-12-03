@@ -236,7 +236,7 @@ namespace PortableCompiler
                 int scalar = WasmType(element, result);
                 return scalar < 0 ? -2 : scalar;
             }
-            int pointee = Pointee(image, end, cursor, 0);
+            int pointee = Pointee(image, heaps, layout, end, cursor, 0, bundle, owner);
             return pointee < 0 ? pointee : 0x7f;
         }
 
@@ -332,31 +332,43 @@ namespace PortableCompiler
         }
 
         // The type after an ELEMENT_TYPE_PTR. Admitted: void, the integer and floating-point
-        // primitives, IntPtr/UIntPtr, another pointer, and a value type defined in the same
-        // assembly whose sequential layout NativeValueLayouts measures exactly as the x86 CLR
-        // does (Stage 143). char* is admitted too (lane E, #206): a char is one UTF-16 unit in both
+        // primitives, IntPtr/UIntPtr, another pointer, and a value type (defined in this assembly
+        // or reached through a TypeRef) whose layout NativeValueLayouts measures exactly as the
+        // x86 CLR does (Stage 143). char* is admitted too (lane E, #206): a char is one UTF-16 unit in both
         // the CLR and Wasm, the CLR passes the caller's address unchanged, and the callee reads
         // UTF-16 there (CoreLib's System.Globalization.Native buffers, ucrtbase wcslen). bool* stays
         // -2: Win32 declarations usually mean a 4-byte BOOL* there. Custom modifiers, function
-        // pointers, generic instances, value types from other assemblies, and Pack/Size or
-        // auto-layout structs are -2 too.
-        private static int Pointee(byte[] image, int end, int[] cursor, int depth)
+        // pointers, generic instances, and Pack/Size or auto-layout structs are -2 too.
+        private static int Pointee(byte[] image, int[] heaps, int[] layout, int end, int[] cursor, int depth,
+            BundleImages bundle, int owner)
         {
             if (cursor[0] >= end) return -1;
             if (depth > 8) return -2;
             int element = image[cursor[0]++];
             if (element == 0x01) return 0;                                       // void*
             if (element == 0x03) return 0;                                       // char*: UTF-16 units
-            if (element == 0x0f) return Pointee(image, end, cursor, depth + 1);  // T**
+            if (element == 0x0f) return Pointee(image, heaps, layout, end, cursor, depth + 1, bundle, owner); // T**
             if (element == 0x11)                                                 // VALUETYPE TypeDefOrRef
             {
                 var read = new int[1];
                 int coded = ImageBytes.CompressedUnsigned(image, cursor[0], end, read);
                 if (coded < 0) return -1;
                 cursor[0] = read[0];
-                if ((coded & 3) != 0) return -2; // a TypeRef or TypeSpec
                 var measured = new int[3];
-                int status = NativeValueLayouts.Measure(BundleImages.Single(image), 0, coded >> 2, measured);
+                int status;
+                if ((coded & 3) == 0)
+                    status = NativeValueLayouts.Measure(BundleImages.Single(image), 0, coded >> 2, measured);
+                else
+                {
+                    // A TypeRef resolves through the bundle to its definition, measured there (#448:
+                    // System.Private.Windows.GdiPlus declares GdipGetImageWidth(GpImage*, uint*) with
+                    // CsWin32's GpImage through a TypeRef). A TypeSpec stays -2.
+                    if ((coded & 3) != 1 || bundle == null) return -2;
+                    var identity = new int[2];
+                    if (AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, coded, identity) < 0 ||
+                        identity[0] < 0 || identity[1] < 1) return -2;
+                    status = NativeValueLayouts.Measure(bundle, identity[0], identity[1], measured);
+                }
                 return status == -1 ? -1 : status < 0 ? -2 : 0;
             }
             return WasmType(element, false) > 0 ? 0 : -2;
