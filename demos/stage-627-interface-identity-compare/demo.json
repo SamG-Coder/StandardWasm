@@ -1,0 +1,1 @@
+{"runner":"demos/stage-627-interface-identity-compare/verify.mjs","index":{"expected":"A class reference compared by identity with an interface reference the class does not implement, as Form.AfterControlRemoved compares a Control with its IButtonControl, matches the x86 CLR in Node and Edge"}}
