@@ -130,11 +130,14 @@ namespace PortableCompiler
         internal static bool IsReference(int type) =>
             type == Delegate || IsObjectReference(type);
 
+        // ECMA-335 III.1.5 (Table III.4): ceq, beq and bne.un accept any two object references, and
+        // equality is identity. Neither static type has to be assignable to the other: WinForms'
+        // Form.AfterControlRemoved compares a Control with an IButtonControl (Stage 645). Every object
+        // reference lowers to a GC struct or array reference (or eqref), so ref.eq validates for any pair.
         internal static bool ReferenceComparison(int left, int right, int[] objects) =>
             (left == NullValue && (right == NullValue || IsReference(right))) ||
             (right == NullValue && IsReference(left)) ||
-            (IsObjectReference(left) && IsObjectReference(right) &&
-                (Assignable(left, right, objects) || Assignable(right, left, objects)));
+            (IsObjectReference(left) && IsObjectReference(right));
 
         internal static bool Assignable(int source, int target, int[] objects)
         {

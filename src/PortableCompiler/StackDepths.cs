@@ -1276,7 +1276,10 @@ namespace PortableCompiler
                 if (depth == 0) return -1;
                 int receiver = stack[depth - 1];
                 if (receiver == ConstructorAddress) receiver = frame[0];
-                if (IsValueLocation(receiver) && !IsExplicitValue(objects, LocatedValue(receiver)))
+                // A read through a managed location loads the location's current snapshot first; an
+                // explicit-layout value then reads its overlapping slot (ExplicitValueWasm.LoadSlot).
+                // WinForms reads VARIANT's `ref data` this way (ActiveXImpl.get_AmbientBackColor, Stage 645).
+                if (IsValueLocation(receiver))
                     receiver = LocatedValue(receiver);
                 if (!Assignable(receiver, FieldAccess.Owner(extra), objects)) return -1;
                 return Push(stack, allocated, depth - 1, StackType(FieldAccess.Storage(extra)));
@@ -1293,10 +1296,12 @@ namespace PortableCompiler
                 int owner = FieldAccess.Owner(extra), receiver = stack[depth - 2];
                 // Aggregate stores replace the snapshot at an actual managed
                 // location. A value on the stack is only a copy.
-                bool valid = IsValueType(objects, owner)
-                    ? !IsExplicitValue(objects, owner) && receiver == ValueLocation(owner)
-                    : Assignable(receiver, owner, objects);
-                return valid ? depth - 2 : -1;
+                if (!IsValueType(objects, owner)) return Assignable(receiver, owner, objects) ? depth - 2 : -1;
+                if (receiver != ValueLocation(owner)) return -1;
+                // Valid IL, but a store into an explicit-layout value through a managed location is
+                // not lowered: it would have to rewrite the overlapping slot inside the location's
+                // snapshot (ExplicitValueWasm.UpdateSlot works on frame locals only). Stage 645.
+                return IsExplicitValue(objects, owner) ? -2 : depth - 2;
             }
             if (kind == UpdateConstructorField)
                 return depth >= 2 && stack[depth - 2] == ConstructorAddress &&
