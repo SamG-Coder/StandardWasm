@@ -76,6 +76,23 @@ lowers the export first and then its callees in registration order:
 - **export ABI (no body verdict)**: the export boundary rejects interface or
   value-type parameters, value-type results and value-type receivers before
   lowering. Such a method is judged only as some other method's callee.
+- **export ABI (System.Type parameter at a Type comparison)**: the export
+  declares a `System.Type` parameter, and its first stop is a call to
+  `Type.op_Equality` or `op_Inequality`. Decision 0110 gives a non-exported
+  `Type` parameter the runtime-type descriptor that these comparisons need,
+  and every real caller passes one, but an export keeps the linked `Type`
+  class. Other uses of such a parameter compile, so only this stop is
+  unjudged.
+- **compiler exception**: the portable compiler threw while compiling the
+  method. The census records a method-level -1 with the exception type and
+  frame and carries on with the other methods.
+- **open generic definition (judged at closed instantiations)**: a generic
+  method definition or a member of a generic type, compiled as its own
+  export, fails at method level because the compiler only lowers closed
+  instantiations (decisions 0037 and 0064). Its body is judged where a
+  caller's closure reaches a closed instantiation, and a failure there is
+  located in the definition's own row. Such exports are excluded from the
+  method-level evidence.
 
 Every failure site is classified by the instruction at its IL offset and the
 resolved operand. Examples are a value-type instance call, interface

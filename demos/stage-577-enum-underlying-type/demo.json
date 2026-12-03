@@ -1,0 +1,1 @@
+{"runner": "demos/stage-577-enum-underlying-type/verify.mjs", "index": {"expected": "Answer `GetEnumUnderlyingType` from runtime type descriptors (every enum width, `typeof` identity, CoreLib's own `ArgumentException` for non-enums, null receivers; decision 0188), matching the x86 CLR in Edge"}}

@@ -65,6 +65,27 @@ namespace PeLibrary
             return type > 0 && next[0] == end && (type & 3) != 2 ? type : 0;
         }
 
+        // Swarm G4 (#329): the GENERICINST argument of the same CompareExchange<T> MethodSpec, for a
+        // field-like event of a closed generic delegate type (event EventHandler<T>, Action<T>).
+        // range[0..1] receives the argument's signature bytes [start, end); false otherwise.
+        internal static bool ExchangeInstantiation(byte[] image, int[] heaps, int[] methods, int row, int[] range)
+        {
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0) return false;
+            var signature = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, methods, counts, row, signature) < 0) return false;
+            int member = signature[MethodSpecifications.Target];
+            if ((member & 1) != 1 || Member(image, heaps, methods, member >> 1) != ExchangeMember ||
+                signature[MethodSpecifications.Arity] != 1)
+                return false;
+            int argument = signature[MethodSpecifications.Arguments], end = signature[MethodSpecifications.End];
+            if (argument >= end || image[argument] != 0x15) return false;
+            range[0] = argument;
+            range[1] = end;
+            return true;
+        }
+
         internal static int Member(byte[] image, int[] heaps, int[] methods, int row)
         {
             var counts = new int[45];

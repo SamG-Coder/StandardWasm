@@ -97,29 +97,25 @@ namespace PortableCompiler
 
         // Rewrites the platform vector members in decoded records into SimdOp records
         // (operand = member, aux = the tag that fixes width and lane).
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            int[] counts = null;
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                int kind = records[slot];
-                if (kind != MethodSpecCall && kind != MemberCall && kind != GetField &&
-                    kind != LoadObject && kind != StoreObject) continue;
-                if (counts == null)
-                {
-                    counts = new int[45];
-                    if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return;
-                }
-                var result = new int[2];
-                int found = kind == MethodSpecCall ? GenericMember(image, layout, heaps, counts, records[slot + 1], records[slot + 3], result)
-                    : kind == MemberCall ? Member(image, layout, heaps, records[slot + 1], records[slot + 3], result)
-                    : kind == GetField ? TupleField(image, layout, heaps, records[slot + 1], records[slot + 3], result)
-                    : IndirectVector(image, layout, heaps, records[slot + 1], kind, result);
-                if (found == 0) continue;
-                records[slot] = SimdOp;
-                records[slot + 1] = result[0];
-                records[slot + 3] = result[1];
-            }
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records;
+            int kind = records[slot];
+            if (kind != MethodSpecCall && kind != MemberCall && kind != GetField &&
+                kind != LoadObject && kind != StoreObject) return;
+            int[] counts = scan.Counts();
+            if (counts == null) { scan.Stop(); return; }
+            var result = new int[2];
+            int found = kind == MethodSpecCall ? GenericMember(image, layout, heaps, counts, records[slot + 1], records[slot + 3], result)
+                : kind == MemberCall ? Member(image, layout, heaps, records[slot + 1], records[slot + 3], result)
+                : kind == GetField ? TupleField(image, layout, heaps, records[slot + 1], records[slot + 3], result)
+                : IndirectVector(image, layout, heaps, records[slot + 1], kind, result);
+            if (found == 0) return;
+            records[slot] = SimdOp;
+            records[slot + 1] = result[0];
+            records[slot + 3] = result[1];
         }
 
         // ldobj/stobj of a vector TypeSpec token: result = [LoadIndirect/StoreIndirect, tag].

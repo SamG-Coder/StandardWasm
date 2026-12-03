@@ -37,58 +37,53 @@ namespace PortableCompiler
         // The call record: operand = the address record index (now a load); aux = location << 10 |
         // shape << 8 | element, where location is the receiver's or the local's frame index and
         // element is the primitive CLI element, or 0 when T[] comes from the location's type.
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses,
-            UnsafeCalls.Context context = null)
+        // CoreLibCallLowering rule: `Array.Resize<T>(ref location, size)` at the call slot.
+        internal static void Visit(CoreLibCallScan scan, int call)
         {
-            int[] counts = null;
-            for (int call = 0; call < records.Length; call += Width)
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, clauses = scan.Clauses;
+            // Bit 0 of a MethodSpecCall's flags marks a branch target; the region check below
+            // admits branches into the call only from inside the size expression.
+            if (records[call] != MethodSpecCall || (records[call + 3] & ~1) != 0) return;
+            int[] counts = scan.Counts();
+            if (counts == null) { scan.Stop(); return; }
+            int element = Element(image, layout, heaps, counts, records[call + 1], scan.UnsafeContext);
+            if (element < 0) return;
+            // The nearest earlier address whose region up to the call is a pure size expression.
+            int address = -1;
+            for (int at = call - Width, tried = 0; at >= 0 && tried < 8; at -= Width)
             {
-                // Bit 0 of a MethodSpecCall's flags marks a branch target; the region check below
-                // admits branches into the call only from inside the size expression.
-                if (records[call] != MethodSpecCall || (records[call + 3] & ~1) != 0) continue;
-                if (counts == null)
+                int kind = records[at];
+                if (kind != FieldAddress && kind != StaticFieldAddress && kind != FrameAddress) continue;
+                tried++;
+                if (PureRegion(records, clauses, at, call, kind == StaticFieldAddress))
                 {
-                    counts = new int[45];
-                    if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return;
+                    address = at;
+                    break;
                 }
-                int element = Element(image, layout, heaps, counts, records[call + 1], context);
-                if (element < 0) continue;
-                // The nearest earlier address whose region up to the call is a pure size expression.
-                int address = -1;
-                for (int at = call - Width, tried = 0; at >= 0 && tried < 8; at -= Width)
-                {
-                    int kind = records[at];
-                    if (kind != FieldAddress && kind != StaticFieldAddress && kind != FrameAddress) continue;
-                    tried++;
-                    if (PureRegion(records, clauses, at, call, kind == StaticFieldAddress))
-                    {
-                        address = at;
-                        break;
-                    }
-                }
-                if (address < 0) continue;
-                int shape = records[address] == FieldAddress ? InstanceField :
-                    records[address] == StaticFieldAddress ? StaticField : FrameLocal;
-                int location = 0;
-                if (shape == InstanceField)
-                {
-                    int receiver = Previous(records, clauses, address);
-                    if (receiver < 0 || records[receiver] != Load || records[receiver + 1] < 0) continue;
-                    location = records[receiver + 1];
-                    records[address] = GetField;
-                }
-                else if (shape == StaticField) records[address] = LoadStaticField;
-                else
-                {
-                    location = records[address + 1];
-                    records[address] = Load;
-                    // A Load that is a branch target carries flag 1 (BranchIl.NoteTarget).
-                    records[address + 3] = ValueOperands.Entry(records, address / Width, clauses) ? 1 : 0;
-                }
-                records[call] = ResizeArrayField;
-                records[call + 1] = address / Width;
-                records[call + 3] = location << 10 | shape << 8 | element;
             }
+            if (address < 0) return;
+            int shape = records[address] == FieldAddress ? InstanceField :
+                records[address] == StaticFieldAddress ? StaticField : FrameLocal;
+            int location = 0;
+            if (shape == InstanceField)
+            {
+                int receiver = RecordWalk.OnlyFallthroughPredecessor(records, clauses, address);
+                if (receiver < 0 || records[receiver] != Load || records[receiver + 1] < 0) return;
+                location = records[receiver + 1];
+                records[address] = GetField;
+            }
+            else if (shape == StaticField) records[address] = LoadStaticField;
+            else
+            {
+                location = records[address + 1];
+                records[address] = Load;
+                // A Load that is a branch target carries flag 1 (BranchIl.NoteTarget).
+                records[address + 3] = ValueOperands.Entry(records, address / Width, clauses) ? 1 : 0;
+            }
+            records[call] = ResizeArrayField;
+            records[call + 1] = address / Width;
+            records[call + 3] = location << 10 | shape << 8 | element;
         }
 
         // Decision 0191: whether every path from `address` to `call` runs only pure records and forward
@@ -201,20 +196,6 @@ namespace PortableCompiler
                 depth += effect;
             }
             return depth == 1;
-        }
-
-        // The unique straight-line predecessor of `slot` that is not a branch target, or -1.
-        private static int Previous(int[] records, int[] clauses, int slot)
-        {
-            if (ValueOperands.Entry(records, slot / Width, clauses)) return -1;
-            int found = -1;
-            for (int at = 0; at < records.Length; at += Width)
-                if (records[at] != 0 && records[at] != Branch && records[at] != Return && records[at + 2] * Width == slot)
-                {
-                    if (found >= 0) return -1;
-                    found = at;
-                }
-            return found;
         }
 
         // `void Array.Resize<T>(!!0[]&, int32)`, through a MemberRef or CoreLib's own MethodDef:

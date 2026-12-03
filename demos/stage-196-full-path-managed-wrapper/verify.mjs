@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 const stage = join(root, "demos/stage-196-full-path-managed-wrapper");
 const evidence = join(root, "artifacts/stage-196-full-path-managed-wrapper");
@@ -53,12 +52,7 @@ const input = { compiler: compiler.toString("base64"), image: image.toString("ba
 const node = await verify(input, instantiateManagedModule);
 assert.deepEqual(node, oracle.results);
 assert.ok(Object.values(node).every(value => value === 1));
-const server = await serveLaunch(0, new Uint8Array());
-let browser;
-try {
-    browser = await chromium.launch({ channel: "msedge" });
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(new Uint8Array(), null, async (page, browser) => {
     const edge = await page.evaluate(async ({ input, source }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         return (0, eval)("(" + source + ")")(input, instantiateManagedModule);
@@ -69,7 +63,4 @@ try {
         clr: oracle.clr, nodeVersion: process.version, edgeVersion: browser.version(), oracle: oracle.results, node, edge
     }, null, 2) + "\n");
     console.log("Node and Edge matched the Windows x86 CLR on all managed full-path wrapper cases.");
-} finally {
-    await browser?.close();
-    await server.close();
-}
+});

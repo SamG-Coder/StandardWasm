@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 const stage = join(root, "demos/stage-159-routed-com-calls");
 const evidence = join(root, "artifacts/stage-159-routed-com-calls");
@@ -80,11 +79,7 @@ assert.deepEqual(node, { scalar: oracle.scalar, wrapped: oracle.wrapped, calls: 
     clear: oracle.clear, volatilePointer: oracle.volatilePointer, imports: [
     ["standardwasm:resources", "memory", "memory"], ["standardwasm:native-call", "stdcall:i32(i32)", "function"] // decision 0148
 ] });
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(compilerPath, null, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, assembly, caseRows }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const response = await fetch("/StandardWasm.Compiler.wasm");
@@ -98,7 +93,4 @@ try {
         clrArchitecture: oracle.architecture, node: process.version, edge: browser.version(), outcomes: node };
     writeFileSync(join(evidence, "results.json"), JSON.stringify(results, null, 2) + "\n");
     console.log(JSON.stringify(results));
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

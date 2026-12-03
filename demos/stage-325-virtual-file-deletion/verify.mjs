@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 const stage = join(root, "demos/stage-325-virtual-file-deletion");
 const evidence = join(root, "artifacts/stage-325-virtual-file-deletion");
@@ -104,11 +103,7 @@ assert.deepEqual(node.invalidAddress, { result: 0, error: 998 });
 assert.deepEqual(node.noMount, { result: 0, error: 2 });
 assert.deepEqual(node.outsideMount, { result: 0, error: 2 });
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    await page.goto(server.url);
+await withLaunchPage(compilerPath, null, async (page, browser) => {
     const edge = await page.evaluate(async ({ input, source }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         return (0, eval)("(" + source + ")")(input, instantiateManagedModule);
@@ -120,7 +115,4 @@ try {
         edgeVersion: browser.version(), ...node
     }, null, 2) + "\n");
     console.log("Virtual DeleteFileW matched " + node.cases.length + " Windows x86 results in Node and Edge.");
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

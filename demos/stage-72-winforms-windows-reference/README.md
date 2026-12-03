@@ -17,3 +17,18 @@ declarations. Static metadata does not establish which imports were executed
 or how the CLR bound them. The application here is the Windows baseline for
 the browser loader and framework work. The staged runner does not compile or
 launch this executable in the browser.
+
+## Trapping build in Edge (decision 0180)
+
+`npm run winforms:traps` publishes this app and runs it in a hidden Edge page. The self-hosted
+compiler (`artifacts/StandardWasm.Compiler.wasm`, or `STANDARDWASM_COMPILER_PATH`) builds it with
+located run-time traps: every method it cannot compile becomes a trap instead of failing the build.
+The run ends in one of three ways:
+- startup finishes;
+- a trap fires, named through the module's `\0trapMethod` export;
+- the build stops at a -1 (or another non-trappable status).
+
+The result goes to `artifacts/winforms-traps/report.html` (open it in a browser) and `report.json`.
+`npm run winforms:traps -- --serve` also keeps the launcher page
+(`http://127.0.0.1:5174/?run&traps`) open for an interactive run. The page takes the publish
+folder and the framework DLLs. A trapping WinForms compile takes about 25 minutes in Edge.

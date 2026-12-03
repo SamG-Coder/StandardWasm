@@ -1,1 +1,1 @@
-{"runner":"demos/stage-581-array-resize/verify.mjs"}
+{"runner": "demos/stage-581-array-resize/verify.mjs", "index": {"expected": "`Array.Resize` over static fields, locals and instance fields, with primitive, reference and generic elements and CoreLib's own `Stack<T>`, allocates the exact `T[]` and matches the x86 CLR in Edge; other-static size expressions and struct elements stay located -2"}}

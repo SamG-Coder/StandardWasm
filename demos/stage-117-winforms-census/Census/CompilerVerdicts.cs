@@ -94,7 +94,7 @@ internal sealed class CompilerVerdicts
     }
 
     /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>
-    public TrapBuild CompileTrapping(MethodId method)
+    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false)
     {
         var entries = new byte[8 + RunName.Length];
         BitConverter.GetBytes(method.Row).CopyTo(entries, 0);
@@ -110,7 +110,9 @@ internal sealed class CompilerVerdicts
         while (true)
         {
             output = new byte[capacity];
-            status = CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
+            status = collectStops
+                ? CompilerExports.CompileBundleCollectingStops(bundle, entries, output, location, warnings, messages)
+                : CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
             if (status != -3 || capacity >= 256 << 20) break;
             capacity *= 4;
         }
@@ -137,6 +139,14 @@ internal sealed class CompilerVerdicts
     /// parameters and value-type results before lowering. Such a method can
     /// still be judged as a callee of another export, but not as its own root.
     /// </summary>
+    /// <summary>Whether the method declares a System.Type parameter (see TypeParameterExport).</summary>
+    public bool HasTypeParameter(MethodId method)
+    {
+        MethodDefinition definition = _set.Definition(method);
+        MethodSignature<string> signature = Signatures.Decode(_set, _set.All[method.Assembly], definition.Signature);
+        return signature.ParameterTypes.Any(p => p == "System.Type");
+    }
+
     public bool ExportShapeRejected(MethodId method)
     {
         MethodDefinition definition = _set.Definition(method);

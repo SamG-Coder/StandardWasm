@@ -11,7 +11,7 @@ namespace PeLibrary
     //   [next, ordinal, kind, assembly, row, result, helper, count, nominal count,
     //    parameter storages..., nominal arguments...]
     // helper is the invoke helper's function index + 1 for the current pass, or 0.
-    // A platform delegate (System.Func`n, System.Action`n) is identified by kind, arity and its
+    // A platform delegate (System.Func`n, System.Action`n, Predicate`1, Comparison`1, EventHandler`1) is identified by kind, arity and its
     // nominal generic arguments, so the same instantiation from any assembly is one entry. Nominal,
     // not storage: Action<int> and Action<uint> share an Invoke shape but are distinct types, and a
     // closed generic over them (Slot<Action<int>>) must not alias (Codex review of f6e0ba1). A
@@ -20,6 +20,11 @@ namespace PeLibrary
     {
         internal const int KeyBase = 0x300, MaxDelegates = 256;
         internal const int PlatformFunc = 1, PlatformAction = 2;
+        // Swarm G4 (#329): the other single-argument platform delegates the WinForms closure builds.
+        // Kind 3 is GeneralDelegates.DefinedDelegate. Each kind fixes its own Invoke shape over the
+        // one nominal argument T: Predicate`1 (T) -> bool, Comparison`1 (T, T) -> int and
+        // EventHandler`1 (object, T) -> void.
+        internal const int PlatformPredicate = 4, PlatformComparison = 5, PlatformEventHandler = 6;
         private const int Next = 0, Ordinal = 1, Kind = 2, Assembly = 3, Row = 4, Result = 5, Helper = 6, Count = 7, NominalCount = 8, Parameters = 9;
 
         internal static bool IsKey(int type) => type >= KeyBase && type < KeyBase + MaxDelegates;

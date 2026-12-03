@@ -15,31 +15,44 @@ namespace PortableCompiler
     {
         internal const int Capacity = 160, Cleared = 0x100;
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        // CoreLibCallLowering setup. Candidates: [create, store, address, value, call, local, lane | Cleared] per site.
+        internal static bool Prepare(CoreLibCallScan scan)
         {
-            // Candidates: [create, store, address, value, call, local, lane | Cleared] per site.
-            var sites = new int[records.Length / Width * 7 + 7];
-            int count = 0;
-            for (int create = 0; create < records.Length; create += Width)
-            {
-                if (records[create] != MemberCall || records[create + 3] != 0x73) continue;
-                if (PinnedArrays.PointerSpanMember(image, layout, heaps, records[create + 1]) != 1) continue;
-                int lane = PinnedArrays.PointerSpanLane(image, layout, heaps, records[create + 1]);
-                int store = Next(records, create, clauses), address = Next(records, store, clauses);
-                if (address < 0 || records[store] != Store || records[address] != FrameAddress ||
-                    records[address + 1] != records[store + 1]) continue;
-                int value = Next(records, address, clauses);
-                if (value < 0) continue;
-                bool clear = records[value] == MemberCall &&
-                    PinnedArrays.PointerSpanMember(image, layout, heaps, records[value + 1]) == 3;
-                int call = clear ? value : Next(records, value, clauses);
-                if (call < 0 || records[call] != MemberCall || records[call + 3] != 0x28) continue;
-                if (!clear && (PinnedArrays.PointerSpanMember(image, layout, heaps, records[call + 1]) != 2 ||
-                    !IsLaneConstant(records, value, lane))) continue;
-                int at = count++ * 7;
-                sites[at] = create; sites[at + 1] = store; sites[at + 2] = address; sites[at + 3] = value;
-                sites[at + 4] = call; sites[at + 5] = records[store + 1]; sites[at + 6] = lane | (clear ? Cleared : 0);
-            }
+            scan.PointerSites = new int[scan.Records.Length / Width * 7 + 7];
+            scan.PointerSiteCount = 0;
+            return true;
+        }
+
+        internal static void Visit(CoreLibCallScan scan, int create)
+        {
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, clauses = scan.Clauses;
+            if (records[create] != MemberCall || records[create + 3] != 0x73) return;
+            if (PinnedArrays.PointerSpanMember(image, layout, heaps, records[create + 1]) != 1) return;
+            int lane = PinnedArrays.PointerSpanLane(image, layout, heaps, records[create + 1]);
+            int store = RecordWalk.FollowingFrom(records, create, clauses), address = RecordWalk.FollowingFrom(records, store, clauses);
+            if (address < 0 || records[store] != Store || records[address] != FrameAddress ||
+                records[address + 1] != records[store + 1]) return;
+            int value = RecordWalk.FollowingFrom(records, address, clauses);
+            if (value < 0) return;
+            bool clear = records[value] == MemberCall &&
+                PinnedArrays.PointerSpanMember(image, layout, heaps, records[value + 1]) == 3;
+            int call = clear ? value : RecordWalk.FollowingFrom(records, value, clauses);
+            if (call < 0 || records[call] != MemberCall || records[call + 3] != 0x28) return;
+            if (!clear && (PinnedArrays.PointerSpanMember(image, layout, heaps, records[call + 1]) != 2 ||
+                !IsLaneConstant(records, value, lane))) return;
+            int[] sites = scan.PointerSites;
+            int at = scan.PointerSiteCount++ * 7;
+            sites[at] = create; sites[at + 1] = store; sites[at + 2] = address; sites[at + 3] = value;
+            sites[at + 4] = call; sites[at + 5] = records[store + 1]; sites[at + 6] = lane | (clear ? Cleared : 0);
+        }
+
+        // After the scan: rewrite each candidate whose span local only ever holds fills.
+        internal static void Finish(CoreLibCallScan scan)
+        {
+            int[] records = scan.Records, sites = scan.PointerSites;
+            int count = scan.PointerSiteCount;
             for (int site = 0; site < count; site++)
             {
                 int at = site * 7;
@@ -71,13 +84,6 @@ namespace PortableCompiler
                 if (!fill) return false;
             }
             return true;
-        }
-
-        private static int Next(int[] records, int slot, int[] clauses)
-        {
-            if (slot < 0) return -1;
-            int next = records[slot + 2] * Width;
-            return next < records.Length && !ValueOperands.Entry(records, next / Width, clauses) ? next : -1;
         }
 
         // The fill value is a constant of the lane's stack type.

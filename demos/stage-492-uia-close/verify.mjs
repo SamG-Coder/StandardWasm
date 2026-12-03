@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 import { createAccessibilityRegistry } from "../stage-74-executable-entry/accessibility-host.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 492 (lane E of #329, decision 0157): UI Automation entries WinForms binds when text changes and when a window closes
 // (lane F's interaction capture, #474), for a launch with no UIA clients. The Windows x86 CLR ran a fixed script on an STA
@@ -96,16 +95,8 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
     return results;
 }
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    const assets = new Map([["/fixture.dll", fixture], ...companions.map((bytes, i) => ["/companion-" + i + ".dll", bytes])]);
-    await page.route("**/*.dll", route => {
-        const bytes = assets.get(new URL(route.request().url()).pathname);
-        return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
-    });
-    await page.goto(server.url);
+const assets = new Map([["/fixture.dll", fixture], ...companions.map((bytes, i) => ["/companion-" + i + ".dll", bytes])]);
+await withLaunchPage(compilerPath, assets, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, oracle, paths }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -133,7 +124,4 @@ try {
         operations: oracle.operations.length
     }, null, 2) + "\n");
     console.log(`UI Automation entries matched ${oracle.operations.length - Object.keys(differences).length} Windows x86 operations in Edge ${browser.version()}; ${Object.keys(differences).length} recorded profile differences.`);
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

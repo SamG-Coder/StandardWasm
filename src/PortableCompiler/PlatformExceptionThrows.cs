@@ -25,24 +25,25 @@ namespace PortableCompiler
         // constructor arguments, which the throw discards instead of an int32 operand.
         internal const int DiscardsArguments = 1;
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses, bool coreLibBundled)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                if (records[slot] != MemberCall || records[slot + 3] != 0x73) continue;
-                int next = records[slot + 2] * Width;
-                if (next >= records.Length || records[next] != ThrowNull ||
-                    ValueOperands.Entry(records, next / Width, clauses)) continue;
-                int tag = Tag(image, layout, heaps, records[slot + 1]);
-                if (tag == 0 || tag == Trap && coreLibBundled) continue;
-                // [arguments...] stays on the stack, never deeper than before the newobj (so the
-                // body's maxstack still holds); ThrowFrameworkArgument ends the block and drops it.
-                records[slot] = Nop;
-                records[slot + 3] = 0;
-                records[next] = ThrowFrameworkArgument;
-                records[next + 1] = tag;
-                records[next + 3] = DiscardsArguments;
-            }
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records, clauses = scan.Clauses;
+            bool coreLibBundled = scan.CoreLibBundled;
+            if (records[slot] != MemberCall || records[slot + 3] != 0x73) return;
+            int next = records[slot + 2] * Width;
+            if (next >= records.Length || records[next] != ThrowNull ||
+                ValueOperands.Entry(records, next / Width, clauses)) return;
+            int tag = Tag(image, layout, heaps, records[slot + 1]);
+            if (tag == 0 || tag == Trap && coreLibBundled) return;
+            // [arguments...] stays on the stack, never deeper than before the newobj (so the
+            // body's maxstack still holds); ThrowFrameworkArgument ends the block and drops it.
+            records[slot] = Nop;
+            records[slot + 3] = 0;
+            records[next] = ThrowFrameworkArgument;
+            records[next + 1] = tag;
+            records[next + 3] = DiscardsArguments;
         }
 
         // The fixed tag for the platform exception constructor, Trap, or 0 for any other member.

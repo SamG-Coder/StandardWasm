@@ -14,12 +14,14 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 // parent's message log and printed pixels (<stage>/oracle.json; STANDARDWASM_RECORD_ORACLE=1
 // re-records). Edge compiles the same DLL and replays each stage's operations through the Stage 74
 // host, whose system classes are host window procedures.
-export async function runControlStage(stageName, summary) {
+// fixtureName is the fixture assembly's name (Stage 520 runs its own ChildPainting fixture). desktop makes
+// the launch a desktop one (platform.win32Desktop), whose user32.dll module exports DefWindowProcW (Stage 522).
+export async function runControlStage(stageName, summary, { fixtureName = "Controls", desktop = false } = {}) {
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });
 const runtime = wasm32Runtime();
-const { oracle, fixture } = recordedOracle(stage, "Controls", runtime, [join(stage, "operations.json")]);
+const { oracle, fixture } = recordedOracle(stage, fixtureName, runtime, [join(stage, "operations.json")]);
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts/StandardWasm.Compiler.wasm");
 const compiler = readFileSync(compilerPath);
 const companions = ["System.Private.CoreLib", "System.Runtime", "System.Runtime.InteropServices", "netstandard"]
@@ -27,7 +29,7 @@ const companions = ["System.Private.CoreLib", "System.Runtime", "System.Runtime.
 const exportNames = [...new Set([...oracle.operations.map(({ call }) => call).filter(call => call !== "log" && call !== "pixels"),
     "LogCount", "LogField", "ClearLog", "PixelCount", "PixelAt", "InitStep"])];
 
-async function exercise(compilerBytes, images, operations, names, instantiateManagedModule, createWindowState) {
+async function exercise(compilerBytes, images, operations, names, instantiateManagedModule, createWindowState, desktop) {
     const { instance: { exports: tool } } = await WebAssembly.instantiate(compilerBytes);
     const encoder = new TextEncoder();
     function upload(bytes) {
@@ -65,7 +67,7 @@ async function exercise(compilerBytes, images, operations, names, instantiateMan
     // The launch mount gives Init's cc6.manifest a place to live (Stages 393, 394 and 410).
     const directory = String.raw`C:\Users\Guest\AppData\Local\Temp\stage497`;
     const win32FileSystem = { currentDirectory: directory, longPathMount: { root: directory, entries: [] } };
-    const { exports: guest } = await instantiateManagedModule(module, tool, [], {}, "Fixture.exe", windows, undefined, { win32FileSystem });
+    const { exports: guest } = await instantiateManagedModule(module, tool, [], {}, "Fixture.exe", windows, undefined, { win32FileSystem, win32Desktop: desktop });
     const results = [];
     for (const { call, args } of operations) {
         try {
@@ -95,7 +97,7 @@ try {
         return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
     });
     await page.goto(server.url);
-    const edge = await page.evaluate(async ({ source, operations, names, paths }) => {
+    const edge = await page.evaluate(async ({ source, operations, names, paths, desktop }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
         const fetched = await Promise.all(["/StandardWasm.Compiler.wasm", ...paths].map(async path => {
@@ -103,9 +105,9 @@ try {
             if (!response.ok) throw Error(path + " returned HTTP " + response.status);
             return new Uint8Array(await response.arrayBuffer());
         }));
-        return (0, eval)("(" + source + ")")(fetched[0], fetched.slice(1), operations, names, instantiateManagedModule, createWindowState);
+        return (0, eval)("(" + source + ")")(fetched[0], fetched.slice(1), operations, names, instantiateManagedModule, createWindowState, desktop);
     }, { source: exercise.toString(), operations: oracle.operations.map(({ call, args }) => ({ call, args })), names: exportNames,
-        paths: [...assets.keys()] });
+        paths: [...assets.keys()], desktop });
 
     writeFileSync(join(evidence, "edge-results.json"), JSON.stringify(edge, null, 1) + "\n");
     for (const [index, operation] of oracle.operations.entries())

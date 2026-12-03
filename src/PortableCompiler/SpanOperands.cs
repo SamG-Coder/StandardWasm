@@ -45,28 +45,36 @@ namespace PortableCompiler
             bool ints = spanType == SignatureTypes.WritableInt32Span;
             if (spanType == SignatureTypes.CharacterSpan || spanType == SignatureTypes.WritableCharacterSpan || ints)
             {
-                int copy = records[call] == Load ? Next(records, call, clauses) : -1;
+                int copy = records[call] == Load ? RecordWalk.Following(records, call, clauses) : -1;
+                // Swarm G1 (#329): the destination array is a field of the loaded object, as in
+                // StringBuilder(string, ...)'s value.AsSpan(...).CopyTo(m_ChunkChars). ldfld reads a
+                // reference, so it cannot replace the source span before the copy.
+                if (copy >= 0 && !ints && records[copy] == GetField && !field)
+                {
+                    int converted = RecordWalk.Following(records, copy, clauses);
+                    if (converted >= 0 && IsDirectMemberCall(records, converted)) copy = converted;
+                }
                 if (copy >= 0 && records[copy] == FieldAddress && !ints)
                 {
                     // The destination's descriptor lives in a field. Its
                     // load and Slice are lowered when that address is visited.
-                    int index = Next(records, copy, clauses);
+                    int index = RecordWalk.Following(records, copy, clauses);
                     int[] slice = FindSlice(bundle, image, layout, heaps, owner, context, methodArguments,
                         records, index, SignatureTypes.WritableCharacterSpan, objects, clauses, fieldCaller);
-                    copy = slice == null ? -1 : Next(records, slice[0], clauses);
+                    copy = slice == null ? -1 : RecordWalk.Following(records, slice[0], clauses);
                 }
                 else if (copy >= 0 && IsDirectMemberCall(records, copy) &&
                     SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[copy + 1],
                         context, methodArguments, objects, constructor: false) == (ints ? Int32ArrayAsSpan : CharacterArrayAsSpan))
                 {
-                    copy = Next(records, copy, clauses);
+                    copy = RecordWalk.Following(records, copy, clauses);
                 }
                 if (records[call] == FrameAddress && frame[records[call + 1]] == SignatureTypes.WritableCharacterSpan)
                 {
-                    int index = Next(records, call, clauses);
+                    int index = RecordWalk.Following(records, call, clauses);
                     int slice = SliceWithSpanLength(bundle, image, layout, heaps, owner, context, methodArguments,
                         records, index, frame, objects, clauses);
-                    if (slice >= 0) copy = Next(records, slice, clauses);
+                    if (slice >= 0) copy = RecordWalk.Following(records, slice, clauses);
                 }
                 if (copy >= 0 && IsDirectMemberCall(records, copy) &&
                     SpanMetadata.IsCharacterCopyTo(bundle, image, layout, heaps, owner, records[copy + 1],
@@ -104,10 +112,10 @@ namespace PortableCompiler
                 records[call] == Load &&
                 SignatureTypes.IsNativeInteger(frame[records[call + 1]]))
             {
-                int size = Next(records, call, clauses);
+                int size = RecordWalk.Following(records, call, clauses);
                 if (size >= 0 && (records[size] == Constant || records[size] == Load))
                 {
-                    int constructor = Next(records, size, clauses);
+                    int constructor = RecordWalk.Following(records, size, clauses);
                     int native = constructor >= 0 && IsDirectMemberCall(records, constructor)
                         ? SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
                             context, methodArguments, objects, constructor: true) : 0;
@@ -132,16 +140,16 @@ namespace PortableCompiler
             {
                 // Both copies observe the same descriptor. Only a length read and
                 // integer arithmetic intervene before the element accessor.
-                lengthCall = Next(records, call, clauses);
+                lengthCall = RecordWalk.Following(records, call, clauses);
                 if (lengthCall < 0 || !IsDirectMemberCall(records, lengthCall) ||
                     SpanMetadata.Accessor(bundle, image, layout, heaps, owner, records[lengthCall + 1],
                         context, methodArguments, spanType, objects) != SpanLength) return 0;
-                int offset = Next(records, lengthCall, clauses);
+                int offset = RecordWalk.Following(records, lengthCall, clauses);
                 if (offset < 0 || records[offset] != Constant) return 0;
-                int arithmetic = Next(records, offset, clauses);
+                int arithmetic = RecordWalk.Following(records, offset, clauses);
                 if (arithmetic < 0 || records[arithmetic] != Binary ||
                     (records[arithmetic + 1] != 0x6a && records[arithmetic + 1] != 0x6b)) return 0;
-                call = Next(records, arithmetic, clauses);
+                call = RecordWalk.Following(records, arithmetic, clauses);
                 if (call < 0) return 0;
                 indexed = true;
             }
@@ -185,13 +193,15 @@ namespace PortableCompiler
             int accessor = SpanMetadata.Accessor(bundle, image, layout, heaps, owner,
                 records[call + 1], context, methodArguments, spanType, objects);
             int element = SignatureTypes.IsWritableSpan(spanType) ? SpanAddress : SpanRead;
-            if (indexed ? accessor != element : accessor != SpanLength && accessor != SpanIsEmpty) return 0;
+            // Swarm G1 (#329): Fill(value) takes its one argument where an indexed accessor takes the index.
+            if (indexed ? accessor != element && accessor != SpanFill :
+                accessor != SpanLength && accessor != SpanIsEmpty && accessor != SpanClear) return 0;
 
             if (accessor == SpanRead)
             {
                 // ReadOnlySpan<T>.get_Item returns a readonly reference. Fuse
                 // its immediate read so it never becomes a writable location.
-                int load = Next(records, call, clauses);
+                int load = RecordWalk.Following(records, call, clauses);
                 if (load < 0) return 0;
                 int indirect = spanType == SignatureTypes.CharacterSpan ? 0x49 :
                     spanType == SignatureTypes.ReadOnlyByteSpan ? 0x47 :
@@ -261,7 +271,7 @@ namespace PortableCompiler
                 else if (kind == Binary && depth >= 2 && IsIntegerBinary(operand))
                 {
                     depth--;
-                    slot = Next(records, slot, clauses);
+                    slot = RecordWalk.Following(records, slot, clauses);
                 }
                 else if (kind == FrameAddress && operand == spanLocal && spanLocal >= 0 &&
                     AfterLengthRead(bundle, image, layout, heaps, owner, context, methodArguments, records, slot,
@@ -280,7 +290,7 @@ namespace PortableCompiler
                     // MemoryExtensions.LastIndexOf<char>(span, '+') in CoreLib's Type.FilterNameImpl.
                     // It cannot reach the span's address beneath its arguments.
                     depth = depth - shape / 2 + (shape & 1);
-                    slot = Next(records, slot, clauses);
+                    slot = RecordWalk.Following(records, slot, clauses);
                 }
                 else
                 {
@@ -344,11 +354,11 @@ namespace PortableCompiler
         private static int AfterLengthRead(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int context, int[] methodArguments, int[] records, int address, int spanType, int[] objects, int[] clauses)
         {
-            int length = Next(records, address, clauses);
+            int length = RecordWalk.Following(records, address, clauses);
             if (length < 0 || !IsDirectMemberCall(records, length) ||
                 SpanMetadata.Accessor(bundle, image, layout, heaps, owner, records[length + 1],
                     context, methodArguments, spanType, objects) != SpanLength) return -1;
-            return Next(records, length, clauses);
+            return RecordWalk.Following(records, length, clauses);
         }
 
         private static bool IsIntegerBinary(int operation) =>
@@ -359,11 +369,11 @@ namespace PortableCompiler
         {
             if (index < 0 || records[index] != FrameAddress ||
                 frame[records[index + 1]] != SignatureTypes.CharacterSpan) return -1;
-            int size = Next(records, index, clauses);
+            int size = RecordWalk.Following(records, index, clauses);
             if (size < 0 || !IsDirectMemberCall(records, size) ||
                 SpanMetadata.Accessor(bundle, image, layout, heaps, owner, records[size + 1],
                     context, methodArguments, SignatureTypes.CharacterSpan, objects) != SpanLength) return -1;
-            int slice = Next(records, size, clauses);
+            int slice = RecordWalk.Following(records, size, clauses);
             return slice >= 0 && IsDirectMemberCall(records, slice) &&
                 SpanMetadata.IsSlice(bundle, image, layout, heaps, owner, records[slice + 1],
                     context, methodArguments, SignatureTypes.WritableCharacterSpan, objects, 1) ? slice : -1;
@@ -374,7 +384,7 @@ namespace PortableCompiler
         private static int ByteIndexCall(int[] records, int first, int[] clauses)
         {
             int depth = 0;
-            for (int slot = first; slot >= 0; slot = Next(records, slot, clauses))
+            for (int slot = first; slot >= 0; slot = RecordWalk.Following(records, slot, clauses))
             {
                 int kind = records[slot], operand = records[slot + 1];
                 if (kind == Load || kind == Constant) depth++;
@@ -415,20 +425,20 @@ namespace PortableCompiler
             int context, int[] methodArguments, int[] records, int pointer, int[] frame, int[] objects, int[] clauses, int spanType)
         {
             if (records[pointer] != Load || !SignatureTypes.IsNativeInteger(frame[records[pointer + 1]])) return -1;
-            int size = Next(records, pointer, clauses);
+            int size = RecordWalk.Following(records, pointer, clauses);
             // An optional constant byte offset: pointer + k or pointer - k.
-            int offset = size >= 0 && records[size] == Constant ? Next(records, size, clauses) : -1;
+            int offset = size >= 0 && records[size] == Constant ? RecordWalk.Following(records, size, clauses) : -1;
             if (offset >= 0 && records[offset] == Binary && (records[offset + 1] == 0x6a || records[offset + 1] == 0x6b))
-                size = Next(records, offset, clauses);
+                size = RecordWalk.Following(records, offset, clauses);
             if (size < 0 || records[size] != Constant && records[size] != Load) return -1;
-            int constructor = Next(records, size, clauses);
+            int constructor = RecordWalk.Following(records, size, clauses);
             if (constructor >= 0 && records[size] == Load && records[constructor] == Call && records[constructor + 3] != 0 &&
                 StringMetadata.AccessorDefinition(image, heaps, layout, records[constructor + 1]) == StringMetadata.Length)
-                constructor = Next(records, constructor, clauses);
+                constructor = RecordWalk.Following(records, constructor, clauses);
             if (constructor < 0 || records[constructor] != MemberCall || records[constructor + 3] != 0x73 ||
                 SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[constructor + 1],
                     context, methodArguments, objects, constructor: true) != NativeCharacterSpan) return -1;
-            int copy = Next(records, constructor, clauses);
+            int copy = RecordWalk.Following(records, constructor, clauses);
             if (copy < 0 || !IsDirectMemberCall(records, copy) ||
                 !SpanMetadata.IsCharacterCopyTo(bundle, image, layout, heaps, owner, records[copy + 1],
                     context, methodArguments, spanType, objects)) return -1;
@@ -437,22 +447,16 @@ namespace PortableCompiler
             return copy;
         }
 
-        private static int Next(int[] records, int slot, int[] clauses)
-        {
-            int next = records[slot + 2];
-            return next < records.Length / Width && !ValueOperands.Entry(records, next, clauses) ? next * Width : -1;
-        }
-
         private static int AfterArgumentRead(byte[] image, int[] layout, int[] heaps, int[] records, int read, int[] clauses, int caller,
             int span = -1)
         {
-            int next = Next(records, read, clauses);
+            int next = RecordWalk.Following(records, read, clauses);
             // A receiver load followed by a field read supplies one argument,
             // for example this._pos in Span<T>.Slice(this._pos).
             if (next >= 0 && records[read] == Load && (records[next] == GetField ||
                 caller != 0 && records[next] == Call && records[next + 3] == 0 &&
                 ScopedFieldReaders.IsInt32(image, layout, heaps, caller, records[next + 1])))
-                next = Next(records, next, clauses);
+                next = RecordWalk.Following(records, next, clauses);
             // #273: a static one-argument call on that value (for example BitOperations.Log2(value)
             // in CoreLib's FormattingHelpers.CountDigits). It receives only the value, never the
             // span's address beneath it, so it cannot replace the span.
@@ -460,25 +464,31 @@ namespace PortableCompiler
             {
                 // #273: an index local's post-increment or decrement (format[i++] in CoreLib's
                 // Number.ParseFormatSpecifier). The store writes the index local, not the span.
-                int step = Next(records, next, clauses), arithmetic = Next(records, step, clauses);
-                int store = Next(records, arithmetic, clauses);
+                int step = RecordWalk.Following(records, next, clauses), arithmetic = RecordWalk.Following(records, step, clauses);
+                int store = RecordWalk.Following(records, arithmetic, clauses);
                 if (store >= 0 && records[step] == Constant && records[arithmetic] == Binary &&
                     (records[arithmetic + 1] == 0x6a || records[arithmetic + 1] == 0x6b) &&
                     records[store] == Store && records[store + 1] == records[read + 1] && records[read + 1] != span)
-                    next = Next(records, store, clauses);
+                    next = RecordWalk.Following(records, store, clauses);
             }
             else if (next >= 0 && (records[read] == Load || records[read] == Constant) &&
                 (records[next] == Call && records[next + 3] == 0 && IsStaticValueCall(image, layout, heaps, records[next + 1]) ||
                     IsDirectMemberCall(records, next) && IsStaticValueMember(image, layout, heaps, records[next + 1])))
-                next = Next(records, next, clauses);
+                next = RecordWalk.Following(records, next, clauses);
+            // Swarm G1 (#329): an index read through a `ref int` (span[i] with `ref int i` in CoreLib's
+            // ParseNumbers.GrabInts). ldind.i4/u4 reads an Int32 cell and yields a value; the cell is not the
+            // span's own local or argument, so the read cannot replace the span before the call.
+            else if (next >= 0 && records[read] == Load && records[read + 1] != span && records[next] == LoadIndirect &&
+                (records[next + 1] == 0x4a || records[next + 1] == 0x4b))
+                next = RecordWalk.Following(records, next, clauses);
             // #273: an index plus or minus a constant (span[i + 1] in CoreLib's InvariantModeCasing.ToLower).
             // Both operands are values, so the arithmetic cannot reach the span's address.
             else if (next >= 0 && records[read] == Load && records[next] == Constant)
             {
-                int arithmetic = Next(records, next, clauses);
+                int arithmetic = RecordWalk.Following(records, next, clauses);
                 if (arithmetic >= 0 && records[arithmetic] == Binary &&
                     (records[arithmetic + 1] == 0x6a || records[arithmetic + 1] == 0x6b))
-                    next = Next(records, arithmetic, clauses);
+                    next = RecordWalk.Following(records, arithmetic, clauses);
             }
             return next;
         }

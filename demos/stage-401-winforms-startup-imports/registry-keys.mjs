@@ -14,7 +14,9 @@ import { createMemoryStreams } from "../stage-74-executable-entry/memory-streams
 import { monoLocaleEntry, monoLocaleModule } from "../stage-74-executable-entry/mono-locale-host.mjs";
 import { createPlatformServices } from "../stage-74-executable-entry/platform-services.mjs";
 import { createUser32Registry } from "../stage-74-executable-entry/user32-host.mjs";
+import { createStreamHelpers } from "../stage-74-executable-entry/stream-helpers.mjs";
 import { createUxThemeHost } from "../stage-74-executable-entry/uxtheme-host.mjs";
+import { createWindowClassQueries } from "../stage-74-executable-entry/window-class-queries.mjs";
 import { createWindowState } from "../stage-74-executable-entry/window-state.mjs";
 import { win32ImportNames } from "../stage-74-executable-entry/win32-host.mjs";
 import { createWindowsVersionHost } from "../stage-74-executable-entry/windows-version.mjs";
@@ -23,13 +25,17 @@ import { createWindowsVersionHost } from "../stage-74-executable-entry/windows-v
 // "win32" (the compiler's named standardwasm:win32 imports, matched by lower-camel entry name as
 // win32-host.mjs lists them), "windows-version" (the CoreLib version leaf), "compiler" (an allocator the
 // compiler lowers onto the module's native heap, decision 0138, so no host answers it), or null for none.
+// Some entries reach a named import under another entry's name: the compiler binds SetClassLongPtrW to
+// the SetClassLongW member (src/PortableCompiler/Win32ModuleBinding.cs), so x64 WinForms' close step is
+// answered by setClassLongW (Stage 236 calls both names; Stage 522 records the close behaviour).
+const namedImportAliases = new Map([["setClassLongPtrW", "setClassLongW"]]);
 export function createServedBy() {
     const keys = registryKeys();
     const version = new Set(Object.keys(createWindowsVersionHost()));
     return (module, entry) => {
         const camel = entry.charAt(0).toLowerCase() + entry.slice(1);
         if (keys.has(module + "!" + entry)) return "registry";
-        if (win32ImportNames.has(camel)) return "win32";
+        if (win32ImportNames.has(namedImportAliases.get(camel) ?? camel)) return "win32";
         if (version.has(camel)) return "windows-version";
         if (compilerHeapEntries.has(module + "!" + entry)) return "compiler";
         return null;
@@ -40,7 +46,7 @@ export function createServedBy() {
 // registry entries. checkMirror() fails when resource-host.mjs gains one that is in neither list.
 export const mirrored = {
     factories: ["createPlatformServices", "createUser32Registry", "createGdiHost", "createGdiPalettes", "createIconHost",
-        "createMemoryStreams", "createGdiplusHost", "createGdiplusCodecs", "createGdiplusFonts", "createUxThemeHost"],
+        "createMemoryStreams", "createStreamHelpers", "createGdiplusHost", "createGdiplusCodecs", "createGdiplusFonts", "createUxThemeHost", "createWindowClassQueries"],
     keys: ["qcall!NativeLibrary_GetSymbol", "kernel32!FreeLibrary"],
     unrelated: ["createWindowState", "createNativeSymbolLookup", "createPresenterSource", "createWindowManagerAdapter"]
 };
@@ -70,11 +76,15 @@ export function registryKeys() {
     const registry = { ...windowsScalars, ...windowsClock, ...createPlatformServices({ windows }),
         "qcall!NativeLibrary_GetSymbol": null, "kernel32!FreeLibrary": null };
     Object.assign(registry, createUser32Registry(windows));
+    // Decision 0170: the class queries read win32-host's class state only when called.
+    Object.assign(registry, createWindowClassQueries(windows));
     const gdi = createGdiHost({ extensions: [createGdiPalettes] });
     Object.assign(registry, gdi.registry);
     const icons = createIconHost({ gdi });
     Object.assign(registry, icons.registry);
     Object.assign(registry, createMemoryStreams().registry);
+    // The stream helpers call back into the guest only when called, so no callbacks are needed here.
+    Object.assign(registry, createStreamHelpers(undefined));
     Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, extensions: [createGdiplusCodecs, createGdiplusFonts] }).registry);
     Object.assign(registry, createUxThemeHost({ gdi, appThemed: true, dpi: 96, windows }).registry);
     registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = null;
