@@ -652,8 +652,10 @@ namespace PortableCompiler
                     int target = Spill(spills, maximum, spillFlags, locationType, top - 1);
                     int offset = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = !characters ? ManagedLocationWasm.OffsetStaticByte(code, used, target, offset) :
-                        records[slot + 3] == StaticByteIntrinsics.CharacterElementOffset
-                            ? ManagedLocationWasm.OffsetCharacterElements(code, used, target, offset)
+                        records[slot + 3] == StaticByteIntrinsics.CharacterElementOffset ||
+                        records[slot + 3] == StaticByteIntrinsics.CharacterElementBack
+                            ? ManagedLocationWasm.OffsetCharacterElements(code, used, target, offset,
+                                records[slot + 3] == StaticByteIntrinsics.CharacterElementBack)
                             : ManagedLocationWasm.OffsetCharacter(code, used, target, offset);
                     used = Local(code, used, 0x21, target);
                 }
@@ -860,7 +862,14 @@ namespace PortableCompiler
                     {
                         int source = states[state + first + i], target = signatures[shape + 1 + i];
                         int spill = Spill(spills, maximum, spillFlags, source, first + i);
-                        if (IsNativeWordValue(objects, target))
+                        int wordView = IsNativeWordValue(objects, target) ? NativeValueWords.Find(nativePlans, target) : -1;
+                        if (wordView >= 0)
+                        {
+                            // Decision 0164: a copied struct crosses as the words of its native bytes.
+                            used = NativeValueWords.Emit(code, used, nativePlans, objects, wordView, spill, spills,
+                                maximum, spillFlags, first + i);
+                        }
+                        else if (IsNativeWordValue(objects, target))
                         {
                             // Decision 0107: a one-word wrapper crosses as its field. A null
                             // representation is the default value, whose field is zero.
@@ -1501,10 +1510,16 @@ namespace PortableCompiler
                     used = ManagedLocationWasm.LoadField(code, used, location, 0);
                     used = ManagedLocationWasm.LoadField(code, used, location, 1);
                     used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top], top));
-                    code[used++] = 0x6a; // i32.add
+                    code[used++] = (byte)(records[slot + 3] == 1 ? 0x6b : 0x6a); // i32.sub (Subtract) or i32.add
                     used = Gc(code, used, 0, ObjectLocation);
                     used = Local(code, used, 0x21, location);
                 }
+                else if (kind == LocationCompare)
+                    used = UnsafeLocationWasm.Compare(code, used,
+                        Spill(spills, maximum, spillFlags, UnsafeCalls.ElementLocation(operand), top - 1),
+                        Spill(spills, maximum, spillFlags, UnsafeCalls.ElementLocation(operand), top),
+                        Spill(spills, maximum, spillFlags, I32, top - 1), records[slot + 3] == 1,
+                        operand == Chars ? CharacterLocation : ObjectLocation);
                 else if (kind == NewRankTwo)
                     used = MdArrays.EmitNew(code, used, operand, Spill(spills, maximum, spillFlags, I32, top - 1),
                         Spill(spills, maximum, spillFlags, I32, top), Spill(spills, maximum, spillFlags, operand, top - 1));

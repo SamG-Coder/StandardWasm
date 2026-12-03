@@ -44,6 +44,82 @@ namespace PortableCompiler
                 (from == 0x0a || from == 0x0b) && (to == 0x0a || to == 0x0b);
         }
 
+        // SameLocation after resolving generic type arguments in the caller's context. CoreLib's
+        // SpanHelpers.Reverse<T>(ref T, nuint) dispatches on sizeof(T) through
+        // `Unsafe.As<T, int>(ref buf)`: with T = int (or uint) both byrefs are one managed location,
+        // so the call is a no-op. Unequal widths keep the placeholder call; they are unreachable
+        // under the sizeof(T) guard, and a reachable one still throws rather than reinterpreting
+        // a typed location.
+        private static bool SameResolvedLocation(byte[] image, int[] layout, int[] heaps, int[] spec, Context context)
+        {
+            if (context == null) return false;
+            var types = new int[2];
+            if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
+                context.Type, context.Objects, context.MethodArguments, spec, types) < 0) return false;
+            int from = ScalarElement(types[0]), to = ScalarElement(types[1]);
+            return from != 0 && to != 0 &&
+                (from == to || (from == 8 || from == 9) && (to == 8 || to == 9) ||
+                    (from == 0x0a || from == 0x0b) && (to == 0x0a || to == 0x0b));
+        }
+
+        // The primitive element type (bool through double) a resolved type key names, or 0.
+        private static int ScalarElement(int type)
+        {
+            for (int element = 2; element <= 0x0d; element++)
+                if (type == GenericScalar.Key(element)) return element;
+            return 0;
+        }
+
+        // Lowers a call of CoreLib's own generic Unsafe.Add<T>(ref T, int/nint/nuint),
+        // Subtract<T>(ref T, int/nint/nuint), IsAddressLessThan<T> or IsAddressGreaterThan<T>(ref T, ref T)
+        // when T resolves, in the caller's context, to an element type with a lowered location (int,
+        // uint, long, ulong). Their IL bodies throw PlatformNotSupportedException for the JIT to
+        // replace, so a call left as written throws where the CLR computes an address.
+        private static bool CoreLocationCall(byte[] image, int[] layout, int[] heaps, int[] counts, int row,
+            int[] spec, Context context, int[] records, int slot)
+        {
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
+            if (first < 0 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return false;
+            const string Space = "System.Runtime.CompilerServices";
+            int kind = 0, flag = 0;
+            for (int offset = 0; offset < 3 && kind == 0; offset++)
+            {
+                // static ref T Add/Subtract<T>(ref T, int32 | native int | native uint)
+                var offsetSignature = new byte[] { 0x10, 1, 2, 0x10, 0x1e, 0, 0x10, 0x1e, 0,
+                    (byte)(offset == 0 ? 0x08 : offset == 1 ? 0x18 : 0x19) };
+                if (CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, Space, "Unsafe", "Add",
+                    offsetSignature, true)) kind = OffsetLocation;
+                else if (CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, Space, "Unsafe", "Subtract",
+                    offsetSignature, true)) { kind = OffsetLocation; flag = 1; }
+            }
+            // static bool IsAddressLessThan/GreaterThan<T>(ref T, ref T)
+            var compareSignature = new byte[] { 0x10, 1, 2, 2, 0x10, 0x1e, 0, 0x10, 0x1e, 0 };
+            if (kind == 0 && CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, Space, "Unsafe",
+                "IsAddressLessThan", compareSignature, true)) kind = LocationCompare;
+            if (kind == 0 && CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, Space, "Unsafe",
+                "IsAddressGreaterThan", compareSignature, true)) { kind = LocationCompare; flag = 1; }
+            if (kind == 0) return false;
+            var types = new int[1];
+            if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
+                context.Type, context.Objects, context.MethodArguments, spec, types) < 0) return false;
+            int element = ScalarElement(types[0]);
+            if (element == 0x03 && kind == OffsetLocation)
+            {
+                // Character locations keep their own bounds-checked element offset (decision 0145).
+                records[slot] = OffsetCharacterLocation;
+                records[slot + 1] = 0;
+                records[slot + 3] = flag == 1 ? StaticByteIntrinsics.CharacterElementBack
+                    : StaticByteIntrinsics.CharacterElementOffset;
+                return true;
+            }
+            int vector = element == 0x03 ? Chars : ElementVector(element);
+            if (vector == 0) return false;
+            records[slot] = kind;
+            records[slot + 1] = vector;
+            records[slot + 3] = flag;
+            return true;
+        }
+
         // The caller's generic context, to resolve CoreLib's own `GetArrayDataReference<T>` over T.
         internal sealed class Context
         {
@@ -99,12 +175,18 @@ namespace PortableCompiler
                     // `throw new PlatformNotSupportedException()` placeholders the JIT replaces. The
                     // managed location passes through unchanged, so the call is a no-op.
                     if (spec[MethodSpecifications.Arity] == 1 && IsCoreAsReference(image, layout, heaps, counts, target >> 1) ||
-                        spec[MethodSpecifications.Arity] == 2 && SameLocation(image, spec) &&
+                        spec[MethodSpecifications.Arity] == 2 &&
+                        (SameLocation(image, spec) || SameResolvedLocation(image, layout, heaps, spec, context)) &&
                         IsCoreAsLocation(image, layout, heaps, counts, target >> 1))
                     {
                         records[slot] = Nop;
                         records[slot + 1] = 0;
                     }
+                    // CoreLib's own Unsafe.Add/Subtract/IsAddressLessThan/IsAddressGreaterThan<T> over an
+                    // int or long element T (SpanHelpers.ReverseInner<T>): placeholder bodies like As.
+                    else if (context != null && spec[MethodSpecifications.Arity] == 1 &&
+                        CoreLocationCall(image, layout, heaps, counts, target >> 1, spec, context, records, slot))
+                        continue;
                     // CoreLib's own MemoryMarshal.GetArrayDataReference<T>(T[]) (Array.IndexOf<T>, ArrayPool,
                     // SpanHelpers): its IL calls itself, so it is lowered here like the MemberRef form, with
                     // T resolved in the caller's generic context. Other element types keep lane G's -2.
