@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <ItemGroup>
+    <!-- Stage 497's control fixture: the same exports, driven by this stage's operations. -->
+    <Compile Include="../../stage-497-button-control/Fixture/Controls.cs" Link="Controls.cs" />
+  </ItemGroup>
+</Project>

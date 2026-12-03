@@ -6,7 +6,8 @@
 // are kept apart:
 // - located sites: a method and IL offset;
 // - method-level verdicts (IL -1): the compiler rejects the method as a whole; grouped by the census's suspected cause;
-// - unjudged: the census could not compile the method as a standalone export (export ABI, no IL body), so it has no verdict
+// - unjudged: the census could not compile the method as a standalone export (export ABI, no IL body, an open generic
+//   definition that only its closed instantiations in callers can judge), so it has no verdict
 //   on the body. These are a measurement limit, not blockers.
 //
 // With --trace (Stage 401's recorded startup and interaction traces), it also reports the blocked methods on executed
@@ -88,7 +89,7 @@ function classify(methods) {
         // method-level cause of its own, so it is counted and visible rather than dropped.
         const category = verdict.category ?? (verdict.site ? "" : "no site: compile threw (counted as uncompiled)"),
             detail = verdict.detail ?? "";
-        if (/^export ABI|^no IL body/u.test(category)) { result.unjudged++; continue; }
+        if (/^export ABI|^no IL body|^open generic definition/u.test(category)) { result.unjudged++; continue; }
         const match = verdict.site ? /^\[([^,]+), MethodDef (\d+), IL (.+)\]$/u.exec(verdict.site) : null;
         const il = match ? match[3] : verdict.site ? "?" : "-1";
         if (il === "-1") {

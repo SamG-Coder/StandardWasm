@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 374 (#329 lane C): keyboard state, the US layout and browser keyboard input. The Windows
 // x86 oracle (recorded; one hidden popup, thread-local SetKeyboardState, no synthesized input)
@@ -129,17 +128,9 @@ async function typeInto(page) {
     await page.keyboard.up("KeyA");
 }
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    const images = [fixture, ...companions];
-    const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
-    await page.route("**/*.dll", route => {
-        const bytes = assets.get(new URL(route.request().url()).pathname);
-        return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
-    });
-    await page.goto(server.url);
+const images = [fixture, ...companions];
+const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
+await withLaunchPage(compilerPath, assets, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, oracle, paths }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -191,7 +182,4 @@ try {
         keystrokes: typed.messages.length }, null, 2) + "\n");
     console.log(`Keyboard state and US translation matched ${oracle.operations.length} Windows x86 results, and ` +
         `${typed.messages.length} keystroke messages from real browser input, in Edge ${browser.version()}.`);
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

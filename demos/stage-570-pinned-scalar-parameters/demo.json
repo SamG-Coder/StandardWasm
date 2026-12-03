@@ -1,1 +1,1 @@
-{"runner":"demos/stage-570-pinned-scalar-parameters/verify.mjs"}
+{"runner": "demos/stage-570-pinned-scalar-parameters/verify.mjs", "index": {"expected": "Lend a pinned `ref int`/`ref long`/`ref nint` parameter to one P/Invoke (CoreLib LibraryImport stubs): array and frame-cell suffixes or the exact field through a written-back shadow-stack copy, matching the x86 CLR in Node and Edge; escaping pointers stay diagnosed"}}

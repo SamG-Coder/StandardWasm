@@ -24,7 +24,12 @@ namespace PortableCompiler
         // Decision 0180: set by CompileBundleTrapping. Traps[i] marks a trap stub; Sites holds its
         // located (bundle index, MethodDef row, IL offset) triple.
         internal bool Trapping;
+        // Decision 0180 amendment: the census's discovery mode; any status but -3 becomes a trap.
+        internal bool CollectStops;
         internal bool[] Traps = new bool[8];
+        // Decision 0196: a trap on a virtual call site (its dispatcher), not on a method. Find skips
+        // it, so it never stubs the caller; it shares the ordinal space and the warnings report.
+        internal bool[] SiteTraps = new bool[8];
         internal int[] Sites = new int[24];
         // The missing assembly's display name per stub, as UTF-16 code units in one pool.
         internal int[] NameStart = new int[8], NameLength = new int[8];
@@ -34,7 +39,7 @@ namespace PortableCompiler
         internal int Find(int owner, int row)
         {
             for (int i = 0; i < Count; i++)
-                if (Owners[i] == owner && Rows[i] == row) return i;
+                if (Owners[i] == owner && Rows[i] == row && !SiteTraps[i]) return i;
             return -1;
         }
 
@@ -86,7 +91,7 @@ namespace PortableCompiler
         // Decision 0180: records a trap stub for (owner, row), whose compile failed with a located
         // -2 at location, and builds its message. False outside trapping mode, or when the
         // metadata names cannot be read; the caller then keeps the strict diagnostic.
-        internal bool AddTrap(int owner, int row, BundleImages bundle, int[] location)
+        internal bool AddTrap(int owner, int row, BundleImages bundle, int[] location, int status = -2)
         {
             if (!Trapping || location.Length < CompileLocation.Size) return false;
             Reserve();
@@ -101,8 +106,15 @@ namespace PortableCompiler
                 Text(", which");
             }
             Text(offset >= 0 ? " uses an unsupported operation at IL_" : " is unsupported as a whole");
-            if (offset >= 0) Hex(offset, 4);
-            Text(" (StandardWasm status -2). The method fails on every call.");
+            if (offset >= 0)
+            {
+                Hex(offset, 4);
+                ByRefFieldDetail(bundle, siteOwner, siteRow, offset);
+            }
+            Text(" (StandardWasm status ");
+            Append('-');
+            Number(-status);
+            Text("). The method fails on every call.");
             Owners[Count] = owner;
             Rows[Count] = row;
             NameStart[Count] = start;
@@ -113,6 +125,36 @@ namespace PortableCompiler
             Sites[3 * Count + 2] = offset;
             Count++;
             return true;
+        }
+
+        // Decision 0196: records a trap for the virtual call at (callerOwner, callerRow, offset) to
+        // (declaredOwner, declaredRow), whose dispatch failed with a located -2. Returns the trap's
+        // ordinal (index + 1), the existing one for the same call site, or 0 when not trapping.
+        internal int AddSiteTrap(BundleImages bundle, int callerOwner, int callerRow, int offset, int declaredOwner, int declaredRow)
+        {
+            if (!Trapping) return 0;
+            for (int i = 0; i < Count; i++)
+                if (SiteTraps[i] && Owners[i] == callerOwner && Rows[i] == callerRow && Sites[3 * i + 2] == offset) return i + 1;
+            Reserve();
+            int start = UnitCount;
+            Text("StandardWasm cannot dispatch the virtual call to ");
+            int named = UnitCount;
+            if (!MethodName(bundle, declaredOwner, declaredRow)) { UnitCount = named; Text("a virtual method"); }
+            Text(offset >= 0 ? " at IL_" : " in ");
+            if (offset >= 0) { Hex(offset, 4); Text(" of "); }
+            if (!MethodName(bundle, callerOwner, callerRow)) { UnitCount = start; return 0; }
+            Text(" for some receiver types (StandardWasm status -2). The call fails when it reaches one.");
+            Owners[Count] = callerOwner;
+            Rows[Count] = callerRow;
+            NameStart[Count] = start;
+            NameLength[Count] = UnitCount - start;
+            Traps[Count] = true;
+            SiteTraps[Count] = true;
+            Sites[3 * Count] = callerOwner;
+            Sites[3 * Count + 1] = callerRow;
+            Sites[3 * Count + 2] = offset;
+            Count++;
+            return Count;
         }
 
         // Appends `'Namespace.Type::Method' (Assembly, MethodDef 0x06xxxxxx)`.
@@ -142,6 +184,46 @@ namespace PortableCompiler
             Hex(0x06000000 | row, 8);
             Append(')');
             return true;
+        }
+
+        // Stage 620: when the site is a ldfld, ldflda or stfld of the field reference that ResolveField
+        // refused as a byref field (`ref T`, such as ReadOnlySpan<T>._reference), names that field. The
+        // record must match the site exactly, so it never describes a different failure. Nothing is
+        // appended when the site or the names cannot be read.
+        private void ByRefFieldDetail(BundleImages bundle, int siteOwner, int siteRow, int offset)
+        {
+            if (bundle.ByRefFieldCaller < 0 || bundle.ByRefFieldCaller != siteOwner || siteOwner >= bundle.Count) return;
+            byte[] image = bundle.Get(siteOwner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            var body = new int[6];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0 ||
+                MethodBodies.Read(image, (uint)MethodDefinitions.ReadColumn(image, layout, siteRow, 0), body) != 0 ||
+                offset + 5 > body[1]) return;
+            int at = body[0] + offset, opcode = image[at];
+            if (opcode != 0x7b && opcode != 0x7c && opcode != 0x7d) return;
+            if (U32(image, (uint)at + 1) != (0x0a000000u | (uint)bundle.ByRefFieldMember)) return;
+            if (bundle.ByRefFieldOwner < 0 || bundle.ByRefFieldOwner >= bundle.Count) return;
+            byte[] target = bundle.Get(bundle.ByRefFieldOwner);
+            var targetLayout = new int[4];
+            var targetHeaps = new int[8];
+            var names = new int[2];
+            var field = new int[3];
+            if (CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps) < 0 ||
+                ObjectLayouts.TypeDefinitionNames(target, targetHeaps, targetLayout, bundle.ByRefFieldType, names) < 0) return;
+            int table = AssemblyReferences.FieldTable(target, targetHeaps, targetLayout);
+            if (table < 0) return;
+            AssemblyReferences.ReadField(target, targetLayout, table, bundle.ByRefFieldRow, field);
+            int start = UnitCount;
+            Text(": '");
+            int before = UnitCount;
+            bool named = AppendName(target, targetHeaps, names[1]);
+            if (named && UnitCount != before) Append('.');
+            named = named && AppendName(target, targetHeaps, names[0]);
+            if (named) Text("::");
+            named = named && AppendName(target, targetHeaps, field[1]);
+            if (!named) { UnitCount = start; return; }
+            Text("' is a byref field (ref T), which StandardWasm does not represent");
         }
 
         // Appends the #Strings entry at index, ASCII only (metadata names in these messages).
@@ -178,8 +260,10 @@ namespace PortableCompiler
             if (Count < Owners.Length) return;
             Owners = Grow(Owners); Rows = Grow(Rows); NameStart = Grow(NameStart); NameLength = Grow(NameLength);
             var traps = new bool[Traps.Length * 2];
-            for (int i = 0; i < Traps.Length; i++) traps[i] = Traps[i];
+            var siteTraps = new bool[Traps.Length * 2];
+            for (int i = 0; i < Traps.Length; i++) { traps[i] = Traps[i]; siteTraps[i] = SiteTraps[i]; }
             Traps = traps;
+            SiteTraps = siteTraps;
             Sites = Grow(Sites);
         }
 

@@ -1,0 +1,1 @@
+{"runner":"demos/stage-592-generic-byte-objects/verify.mjs","index":{"expected":"`ldobj`/`stobj !!T` through a `T*` with `T = byte` (CoreLib's UTF-8 `UInt32ToDecChars<byte>` shape) lowers to `ldind.u1`/`stind.i1`, matching the x86 CLR in Edge"}}

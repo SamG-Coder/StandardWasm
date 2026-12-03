@@ -19,8 +19,8 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         name = run.Method.Name,
         row = run.Method.MetadataToken & 0xffffff,
         expected = run(),
-        memory = true,
-        rejection = run.Method.Name == nameof(Probe.ManagedByrefAlongsidePointer)
-            ? new { status = -2, location = new[] { 0, run.Method.MetadataToken & 0xffffff, 8 } } : null
+        // ManagedByrefAlongsidePointer was a located -2 (the managed byref call had no native
+        // adapter); it now compiles and must return the CLR's value.
+        memory = true
     })
 }));

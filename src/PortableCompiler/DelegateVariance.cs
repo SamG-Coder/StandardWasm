@@ -9,8 +9,12 @@ namespace PortableCompiler
         {
             if (depth >= ObjectLayouts.MaxTypeDepth) return false;
             int family = DelegateShapes.Family(objects, source);
-            if ((family != DelegateShapes.PlatformFunc && family != DelegateShapes.PlatformAction) ||
-                family != DelegateShapes.Family(objects, target)) return false;
+            if (family != DelegateShapes.Family(objects, target)) return false;
+            // Swarm G4 (#329): Predicate<in T> and Comparison<in T> are contravariant in their one
+            // nominal argument. EventHandler<TEventArgs> is invariant, so only identical keys match.
+            if (family == DelegateShapes.PlatformPredicate || family == DelegateShapes.PlatformComparison)
+                return ArgumentAssignable(objects, target, source, 0, depth);
+            if (family != DelegateShapes.PlatformFunc && family != DelegateShapes.PlatformAction) return false;
             int parameters = DelegateShapes.InvokeParameterCount(objects, source);
             if (parameters < 0 || parameters != DelegateShapes.InvokeParameterCount(objects, target)) return false;
             // Contravariance requires every argument accepted by the view to be

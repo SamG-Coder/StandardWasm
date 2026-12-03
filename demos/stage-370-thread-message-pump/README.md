@@ -31,7 +31,7 @@ Edge replays the 107 recorded operations on guest windows that run the same scri
 - **Waiting.** With an empty queue, `GetMessageW` is a JSPI suspending import (decision 0026). Windows wakes on a post from a second thread, and the browser wakes on a host-side post 30 ms later. The page must run tasks while the guest is suspended.
 
 The browser also checks:
-- `WindowFromPoint(POINT)` (a two-word struct by value) is a located -2 diagnostic at its P/Invoke MethodDef.
+- `WindowFromPoint(POINT)` (a two-word struct by value) compiles to a typed user32 import ([decision 0164](../../docs/decisions/0164-by-value-native-structs.md)). It isn't run: its result depends on the desktop, and the host doesn't implement it yet.
 - An unimplemented user32 entry (`LockWorkStation`) raises `EntryPointNotFoundException`.
 - `SendMessageW(HWND_BROADCAST)` is a host diagnostic.
 

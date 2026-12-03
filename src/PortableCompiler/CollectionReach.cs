@@ -65,6 +65,9 @@ namespace PortableCompiler
             {
                 int kind = records[slot], operand = records[slot + 1];
                 if (kind == Call || kind == NewObject || kind == ConstructValue) AddEdge(function, operand);
+                // #273: an Ascii conversion with two spans may call its bound overlap helper (function + 1).
+                else if (kind == AsciiChangeCase && slot + Width + 1 < records.Length && records[slot + Width + 1] > 0)
+                    AddEdge(function, records[slot + Width + 1] - 1);
                 else if (kind == GarbageCollectorCall && operand != GarbageCollectorMembers.KeepAlive ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
                     kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == VirtualCall || kind == CallNative ||

@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 447 (#329 lane C3, decision 0147): the caret. The Windows x86 CLR runs the fixture against
 // three hidden popups, which fixes the API's state rules. Edge replays those operations, then checks
@@ -168,16 +167,8 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
     }
 }
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    const assets = new Map([["/fixture.dll", fixture], ...companions.map((bytes, i) => ["/companion-" + i + ".dll", bytes])]);
-    await page.route("**/*.dll", route => {
-        const bytes = assets.get(new URL(route.request().url()).pathname);
-        return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
-    });
-    await page.goto(server.url);
+const assets = new Map([["/fixture.dll", fixture], ...companions.map((bytes, i) => ["/companion-" + i + ".dll", bytes])]);
+await withLaunchPage(compilerPath, assets, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, oracle, paths }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -216,7 +207,4 @@ try {
         operations: oracle.operations.length, drawing: edge.checks
     }, null, 2) + "\n");
     console.log(`Carets matched ${oracle.operations.length} Windows x86 operations, and ${Object.keys(edge.checks).length} drawing checks passed, in Edge ${browser.version()}.`);
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

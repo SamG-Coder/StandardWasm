@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 373 (#329 lane C, decision 0107): one-word values that are TypeRefs into another
 // assembly. Library B (CrossAssemblyWords) declares user32 entries with HWND (void*), BOOL,
@@ -88,17 +87,9 @@ async function exercise(compilerBytes, images, oracle, instantiateManagedModule,
     return { results, imports };
 }
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    const images = [fixture, words, ...companions];
-    const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
-    await page.route("**/*.dll", route => {
-        const bytes = assets.get(new URL(route.request().url()).pathname);
-        return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
-    });
-    await page.goto(server.url);
+const images = [fixture, words, ...companions];
+const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
+await withLaunchPage(compilerPath, assets, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, oracle, paths }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -117,7 +108,4 @@ try {
     writeFileSync(join(evidence, "results.json"), JSON.stringify({ compiler: sha256(compiler), fixture: sha256(fixture),
         words: sha256(words), clr: oracle.clr, edge: browser.version(), operations: oracle.operations.length }, null, 2) + "\n");
     console.log(`Cross-assembly one-word values matched ${oracle.operations.length} Windows x86 results in Edge ${browser.version()}.`);
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

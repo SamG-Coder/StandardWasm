@@ -39,7 +39,7 @@ namespace PortableCompiler
             int start = call;
             for (int step = 0; step < 32; step++)
             {
-                start = Previous(records, clauses, start);
+                start = RecordWalk.OnlyFallthroughPredecessor(records, clauses, start);
                 if (start < 0) return false;
                 int result = Simulate(records, start, call, producers);
                 if (result == producers.Length) return true;
@@ -82,18 +82,6 @@ namespace PortableCompiler
         }
 
         // The unique straight-line predecessor of `slot` that is not a branch target, or -1.
-        private static int Previous(int[] records, int[] clauses, int slot)
-        {
-            if (ValueOperands.Entry(records, slot / Width, clauses)) return -1;
-            int found = -1;
-            for (int at = 0; at < records.Length; at += Width)
-                if (records[at] != 0 && records[at] != Branch && records[at] != Return && records[at + 2] * Width == slot)
-                {
-                    if (found >= 0) return -1;
-                    found = at;
-                }
-            return found;
-        }
 
         // The packed primitive element (bool, char, sbyte, byte, short, ushort) of the SZARRAY a
         // producer pushes, or 0 when it is unknown or not packed.

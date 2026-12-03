@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 515 (#329 lane C2, decision 0164): by-value structs passed to native imports as the words of their
 // x86 bytes. user32 PtInRect takes a POINT, oleaut32 VarR8FromCy and VarCyCmp take 8-byte CYs declared in
@@ -72,16 +71,8 @@ async function exercise(compilerBytes, images, cases, rejectedCases, instantiate
     return { imports, statuses, results: cases.map(({ name }) => String(guest[name]())) };
 }
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
-    await page.route("**/*.dll", route => {
-        const bytes = assets.get(new URL(route.request().url()).pathname);
-        return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
-    });
-    await page.goto(server.url);
+const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
+await withLaunchPage(compilerPath, assets, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, cases, rejectedCases, paths }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const fetched = await Promise.all(["/StandardWasm.Compiler.wasm", ...paths].map(async path => {
@@ -109,7 +100,4 @@ try {
     }, null, 2) + "\n");
     console.log("Edge " + browser.version() + " matched " + accepted.length + " by-value native struct results from the x86 CLR " +
         oracle.runtime + " (POINT, CY shapes, CsWin32 VARIANT); " + rejected.length + " marshalled or non-empty values stay diagnosed.");
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

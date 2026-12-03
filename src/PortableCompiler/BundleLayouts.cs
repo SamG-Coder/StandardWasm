@@ -56,8 +56,15 @@ namespace PortableCompiler
         {
             var shape = new int[5];
             var deferred = new int[8];
-            int status = GenericParameters.Check(image, heaps, layout, row, arguments, objects, deferred);
+            // A `new()` parameter (SafeHandleMarshaller<T>.ManagedToUnmanagedOut) holds when the closed
+            // argument is a value type, Object, or a non-abstract class with a public parameterless
+            // constructor, as for a method specialization (Stage 255). An open argument stays -2.
+            var constructors = new int[arguments.Length];
+            int status = GenericParameters.Check(image, heaps, layout, row, arguments, objects, deferred,
+                constructors: constructors);
             if (status < 0) return status;
+            int constructed = GenericConstructorConstraints.Check(bundle, objects, arguments, constructors);
+            if (constructed < 0) return constructed;
             if (status != 0)
             {
                 status = BundleConstraints.Check(bundle, image, layout, heaps, owner, objects, arguments, deferred);

@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { recordedOracle } from "../stage-370-thread-message-pump/recorded-oracle.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 370 (#329 lane C, decision 0107): the thread message pump. The Windows x86 CLR runs the
 // fixture against real user32 and two hidden popups, recording every result and the scripted
@@ -66,11 +65,14 @@ async function exercise(compilerBytes, images, operations, instantiateManagedMod
     const imports = WebAssembly.Module.imports(module).map(({ module, name }) => module + "/" + name);
     for (const name of ["GetMessageW", "TranslateMessage", "DispatchMessageW", "SendMessageW", "PostQuitMessage"])
         if (!imports.includes("native:USER32.dll/" + name)) throw Error("Expected a typed user32 import for " + name);
-    const rejected = ["RejectPointValue:WindowFromPoint"].map(pair => {
-        const [entry, native] = pair.split(":");
-        const status = tool.CompileBundleDetailed(bundle, manifest([entry]), output, diagnostic);
-        return { entry, status, located: location().join() === [0, row(native), -1].join() };
-    });
+    // Decision 0164: a POINT by value crosses as its two words, so WindowFromPoint compiles to a typed import.
+    // The fixture keeps its old name, RejectPointValue, because the recorded Windows oracle is keyed to the
+    // fixture's bytes. It isn't run: its result depends on the desktop, and the host doesn't implement it yet.
+    const pointStatus = tool.CompileBundleDetailed(bundle, manifest(["RejectPointValue"]), output, diagnostic);
+    if (pointStatus < 1 || pointStatus > capacity) throw Error("RejectPointValue compilation " + pointStatus + " at " + location());
+    const pointModule = new WebAssembly.Module(Uint8Array.from({ length: pointStatus }, (_, i) => tool.ReadByte(output, i)));
+    const pointImport = WebAssembly.Module.imports(pointModule).some(({ module, name }) =>
+        module === "native:USER32.dll" && name === "WindowFromPoint");
 
     const windows = createWindowState();
     const queue = threadMessageQueue(windows);
@@ -183,19 +185,11 @@ async function exercise(compilerBytes, images, operations, instantiateManagedMod
     } catch (error) {
         broadcast = String(error.message).includes("HWND_BROADCAST");
     }
-    return { results, rejected, ticks, broadcast, missing: guest.MissingEntry() };
+    return { results, pointImport, ticks, broadcast, missing: guest.MissingEntry() };
 }
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    const assets = new Map([["/fixture.dll", fixture], ...companions.map((bytes, i) => ["/companion-" + i + ".dll", bytes])]);
-    await page.route("**/*.dll", route => {
-        const bytes = assets.get(new URL(route.request().url()).pathname);
-        return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
-    });
-    await page.goto(server.url);
+const assets = new Map([["/fixture.dll", fixture], ...companions.map((bytes, i) => ["/companion-" + i + ".dll", bytes])]);
+await withLaunchPage(compilerPath, assets, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, operations, paths }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const { createWindowState } = await import("/launch/window-state.mjs");
@@ -211,21 +205,15 @@ try {
 
     for (const [index, operation] of oracle.operations.entries())
         assert.deepEqual(edge.results[index], operation.expected ?? null, `Windows parity for operation ${index} (${operation.kind})`);
-    for (const { entry, status, located } of edge.rejected) {
-        assert.equal(status, -2, entry + " status");
-        assert.equal(located, true, entry + " location");
-    }
+    assert.equal(edge.pointImport, true, "WindowFromPoint(POINT) compiles to a typed user32 import");
     assert.ok(edge.ticks > 0, "the page ran tasks while GetMessageW was suspended");
     assert.equal(edge.broadcast, true, "SendMessageW(HWND_BROADCAST) is a host diagnostic");
     assert.equal(edge.missing, -7, "an unimplemented user32 entry raises EntryPointNotFoundException");
     const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
         compiler: sha256(compiler), fixture: sha256(fixture), clr: oracle.clr, edge: browser.version(),
-        operations: oracle.operations.length, ticksWhileSuspended: edge.ticks, rejected: edge.rejected
+        operations: oracle.operations.length, ticksWhileSuspended: edge.ticks, pointImport: edge.pointImport
     }, null, 2) + "\n");
     console.log(`The message pump matched ${oracle.operations.length} Windows x86 operations in Edge ` +
         `${browser.version()} (${edge.ticks} page tasks ran while GetMessageW waited).`);
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

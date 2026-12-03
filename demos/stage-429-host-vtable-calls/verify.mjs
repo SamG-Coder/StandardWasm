@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
-import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
+import { withLaunchPage } from "../../scripts/launch-page.mjs";
 
 // Stage 429 (#448 phase 2b, #329 lane C2, decision 0148 item 3): native code calling a guest vtable. A
 // managed IStream with [UnmanagedCallersOnly] slots is read through shlwapi's IStream_Read and IStream_Size,
@@ -65,16 +64,8 @@ async function exercise(compilerBytes, images, cases, instantiateManagedModule) 
     return { imports, results: cases.map(({ name }) => String(guest[name]())) };
 }
 
-const server = await serveLaunch(0, compilerPath);
-const browser = await chromium.launch({ channel: "msedge" });
-try {
-    const page = await browser.newPage();
-    const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
-    await page.route("**/*.dll", route => {
-        const bytes = assets.get(new URL(route.request().url()).pathname);
-        return bytes ? route.fulfill({ body: bytes, contentType: "application/octet-stream" }) : route.continue();
-    });
-    await page.goto(server.url);
+const assets = new Map(images.map((bytes, i) => ["/image-" + i + ".dll", bytes]));
+await withLaunchPage(compilerPath, assets, async (page, browser) => {
     const edge = await page.evaluate(async ({ source, cases, paths }) => {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         const fetched = await Promise.all(["/StandardWasm.Compiler.wasm", ...paths].map(async path => {
@@ -95,7 +86,4 @@ try {
     }, null, 2) + "\n");
     console.log("Edge " + browser.version() + " matched " + oracle.cases.length + " host-to-guest vtable-call results from the x86 CLR " +
         oracle.runtime + " (shlwapi IStream_Read and IStream_Size over a managed IStream).");
-} finally {
-    await browser.close();
-    await server.close();
-}
+});

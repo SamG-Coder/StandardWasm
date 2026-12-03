@@ -14,27 +14,22 @@ namespace PortableCompiler
     // an ordinary load or store of the same width and signedness.
     internal static class VolatileCalls
     {
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records, int[] clauses)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            int[] counts = null;
-            int first = 0;
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                bool member = records[slot] == MemberCall && records[slot + 3] == 0x28;
-                bool definition = records[slot] == Call && records[slot + 3] == 0;
-                if (!member && !definition) continue;
-                if (counts == null)
-                {
-                    counts = new int[45];
-                    first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
-                    if (first < 0) return;
-                }
-                int opcode = Access(image, layout, heaps, counts, first, records[slot + 1], member);
-                if (opcode == 0) continue;
-                records[slot] = opcode <= 0x4f ? LoadIndirect : StoreIndirect;
-                records[slot + 1] = opcode;
-                records[slot + 3] = 0;
-            }
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records;
+            bool member = records[slot] == MemberCall && records[slot + 3] == 0x28;
+            bool definition = records[slot] == Call && records[slot + 3] == 0;
+            if (!member && !definition) return;
+            int[] counts = scan.Counts();
+            if (counts == null) { scan.Stop(); return; }
+            int first = scan.First;
+            int opcode = Access(image, layout, heaps, counts, first, records[slot + 1], member);
+            if (opcode == 0) return;
+            records[slot] = opcode <= 0x4f ? LoadIndirect : StoreIndirect;
+            records[slot + 1] = opcode;
+            records[slot + 3] = 0;
         }
 
         // The ldind (Read) or stind (Write) opcode for a Volatile.Read/Write member over a

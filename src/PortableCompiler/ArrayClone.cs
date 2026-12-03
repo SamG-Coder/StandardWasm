@@ -14,24 +14,24 @@ namespace PortableCompiler
     {
         internal const int Capacity = 64;
 
-        internal static void Lower(byte[] image, int[] layout, int[] heaps, int[] records)
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int slot)
         {
-            for (int slot = 0; slot < records.Length; slot += Width)
-            {
-                if (records[slot] != MemberCall || records[slot + 3] != 0x6f) continue;
-                var member = new int[AssemblyReferences.SymbolWidth];
-                if (AssemblyReferences.ReadMember(image, heaps, layout, records[slot + 1], member) < 0 ||
-                    member[AssemblyReferences.Depth] != 0 || !MatchesAscii(image, heaps, (uint)member[4], "Clone") ||
-                    !SpanMetadata.IsPlatformType(image, layout, heaps, member[AssemblyReferences.ParentType], "System", "Array"))
-                    continue;
-                int blob = member[5];
-                // instance object Clone(): 03 20 00 1c
-                if (blob < 1 || !Fits((uint)blob, 4, (uint)heaps[1]) ||
-                    U32(image, (uint)(heaps[0] + blob)) != 0x1c002003) continue;
-                records[slot] = CloneArray;
-                records[slot + 1] = 0;
-                records[slot + 3] = 0;
-            }
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records;
+            if (records[slot] != MemberCall || records[slot + 3] != 0x6f) return;
+            var member = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, records[slot + 1], member) < 0 ||
+                member[AssemblyReferences.Depth] != 0 || !MatchesAscii(image, heaps, (uint)member[4], "Clone") ||
+                !SpanMetadata.IsPlatformType(image, layout, heaps, member[AssemblyReferences.ParentType], "System", "Array"))
+                return;
+            int blob = member[5];
+            // instance object Clone(): 03 20 00 1c
+            if (blob < 1 || !Fits((uint)blob, 4, (uint)heaps[1]) ||
+                U32(image, (uint)(heaps[0] + blob)) != 0x1c002003) return;
+            records[slot] = CloneArray;
+            records[slot + 1] = 0;
+            records[slot + 3] = 0;
         }
 
         // [array] -> [object]; `length` is an i32 scratch local and `copy` the eqref result spill,

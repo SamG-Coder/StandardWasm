@@ -4,8 +4,8 @@ Run `npm run demo -- stage-98-nonnullable-value-constraints` and
 `npm test`. The .NET Standard example uses linked scalar and aggregate
 arguments under `where T : struct`, including a value type constrained by a
 named interface, and returns 24. The CLR oracle checks the rejection of a
-reference argument. A standalone constructor constraint produces an explicit
-diagnostic. A nominal class constraint is proved through the linked base chain
+reference argument. A standalone constructor constraint on a generic class is
+proved for its closed argument (Stage 543). A nominal class constraint is proved through the linked base chain
 (decision 0137), so `RejectNominal` compiles and returns the CLR's result.
 
 After building the self-hosted compiler, run

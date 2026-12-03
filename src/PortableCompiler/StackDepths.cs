@@ -69,6 +69,10 @@ namespace PortableCompiler
                         descriptorMismatch[RuntimeTypeCalls.RefusedResult] = 1;
                         return -2;
                     }
+                    // #401: a native address returned as a managed byref (`ref *p`, as CoreLib's
+                    // Overlapped.GCHandleRef does) is valid unverifiable IL: unsupported, not malformed.
+                    if (result != Void && depth == 1 && !Assignable(stack[0], result, objects) &&
+                        PointerByrefMix(stack[0], result)) return -2;
                     if (result == Void ? depth != 0 : depth != 1 || !Assignable(stack[0], result, objects))
                         return -1;
                     continue;
@@ -141,15 +145,20 @@ namespace PortableCompiler
                 {
                     int arity = records[slot + 3];
                     int operation = records[slot + Width + 2];
-                    if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition ||
+                    if ((operation == RuntimeTypeAssignableFrom || operation == RuntimeTypeSubclassOf) && depth >= 2 &&
+                        (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 2]) ||
+                            MethodCompiler.TypeClassDescriptor(objects, stack[depth - 2], operation)) &&
+                        RelationArgument(objects, stack[depth - 1], operation))
+                        next = Push(stack, allocated, depth - 2, I32);
+                    else if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
                         operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
                         operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
-                            PeLibrary.ObjectLayouts.IsDescriptorReference(objects, stack[depth - 1]) ||
+                            MethodCompiler.TypeClassDescriptor(objects, stack[depth - 1], operation) ||
                             operation == RuntimeTypeCode && stack[depth - 1] == NullValue))
                         next = Push(stack, allocated, depth - 1,
                             operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
-                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ? I32 : operation == RuntimeTypeGenericDefinition ? PeLibrary.RuntimeTypeMetadata.Type :
+                            operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
                     else if (operation == PeLibrary.MonoAssemblyNameMetadata.GetNameSlot && depth >= arity &&
                         stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
@@ -201,6 +210,13 @@ namespace PortableCompiler
                 if (next < 0)
                 {
                     int field = records[slot + 3];
+                    // CoreLib's own String fields (`stfld String::_firstChar` after FastAllocateString in
+                    // String.CreateFromChar) are valid IL on a string receiver. System.String is not a class
+                    // layout, so an access that no string lowering claimed is unsupported (-2), not malformed.
+                    // Writable _firstChar support itself is #502 (lane B).
+                    int fieldReceiver = kind == SetField ? depth - 2 : depth - 1;
+                    if ((kind == GetField || kind == SetField || kind == FieldAddress) && fieldReceiver >= 0 &&
+                        stack[fieldReceiver] == String) return -2;
                     if (depth > 0 && stack[depth - 1] == PeLibrary.RuntimeTypeMetadata.Type &&
                         FieldAccess.Storage(field) >= FirstClass &&
                         (kind == UpdateValue || kind == UpdateConstructorField ||
@@ -307,14 +323,37 @@ namespace PortableCompiler
                 // managed location here, so it is unsupported, not malformed. PointerByrefMix also
                 // covers a byref to a pointer parameter and a byref of another element type.
                 int parameter = types[offset + 1 + i];
+                if (DescriptorAsClass(argument, parameter, objects)) return -2;
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
-                        ArrayAsReference(argument, parameter, objects) ? -2 : -1;
+                        ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
+                        PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
+
+        // #401: a value-type constructor's own receiver (`ldarg.0`, ConstructorAddress) passed to an
+        // instance method of its type after a branch join, as WinForms' CsWin32 HandleRef<T>::.ctor does
+        // (`Handle = obj is null ? default : obj.Handle`). ValueOperands.LowerReceiver binds the receiver
+        // only to a straight-line consumer, so this valid IL is unsupported, not malformed.
+        private static bool ConstructorReceiver(int argument, int parameter) =>
+            argument == ConstructorAddress && IsValueLocation(parameter);
+
+        // Decision 0188: the argument of a descriptor IsAssignableFrom is null, a descriptor or a Type-class value. A real
+        // Type subclass instance in that position has no table entry and reaches the helper's unestablished trap.
+        internal static bool RelationArgument(int[] objects, int argument, int operation) =>
+            argument == NullValue || RuntimeTypeGenericKind.IsDescriptorReceiver(argument) ||
+            PeLibrary.ObjectLayouts.IsDescriptorReference(objects, argument);
+
+        // #329 swarm G4: a String passed where an interface is expected, as in CoreLib's
+        // GenericEqualityComparer<string>.Equals: `constrained. !T callvirt IEquatable<T>::Equals` with T = string
+        // becomes an interface call on the String receiver (ConstrainedReferenceCalls). That is valid IL, but String
+        // is a dedicated representation, not a class layout with InterfaceImpl rows, and interface dispatch has no
+        // String arm. So the call is unsupported, not malformed: a located -2, never a silent approximation.
+        private static bool StringAsInterface(int argument, int parameter, int[] objects) =>
+            argument == String && PeLibrary.ObjectLayouts.IsInterface(objects, parameter);
 
         // #401: an array passed where System.Array or an interface it implements is expected, as in
         // Array.ConstrainedCopy(uint[], ...), ICollection.CopyTo(object[], int) or WinForms'
@@ -330,6 +369,14 @@ namespace PortableCompiler
                 !IsValueType(objects, parameter);
         }
 
+        // #401: an unmanaged pointer used as a value type's receiver, as C# emits for `p->M()` on an
+        // `S*` and CoreLib does for `MethodTable*` (Marshal.StructureToPtr calls
+        // `RuntimeHelpers.GetMethodTable(o)->HasInstantiation`). A non-virtual value-type method takes
+        // its receiver by value here (decision 0049), so the parameter is the value type itself. The
+        // IL is valid but unverifiable (ECMA-335 III.1.8.1.2.3): unsupported, not malformed.
+        private static bool PointerReceiver(int argument, int parameter, int[] objects) =>
+            (IsNativeInteger(argument) || argument == I32) && parameter >= FirstClass && IsValueType(objects, parameter);
+
         // An unmanaged pointer passed where a managed byref is expected (`ref *p`), a byref where a
         // pointer is expected, or a byref of another element type (`ref Unsafe.As<int, byte>(...)`
         // style punning, or an array element passed to Unsafe's `ref byte`) is valid unverifiable IL
@@ -342,6 +389,15 @@ namespace PortableCompiler
             bool byrefParameter = IsManagedLocation(parameter) || IsValueLocation(parameter);
             return (pointerArgument || byrefArgument) && byrefParameter || byrefArgument && IsNativeInteger(parameter);
         }
+
+        // #401: a runtime descriptor (a Type, RuntimeTypeHandle, Module or Assembly descriptor) passed
+        // where a CoreLib class such as RuntimeType is expected, as CoreLib's Marshal.DestroyStructure
+        // does after `structureType is RuntimeType` (`callvirt RuntimeType::GetUnderlyingNativeHandle`).
+        // Descriptors are compiler-owned values, not instances of those class layouts, so this valid IL
+        // is unsupported, not malformed. A descriptor parameter that accepts it is unaffected.
+        private static bool DescriptorAsClass(int argument, int parameter, int[] objects) =>
+            PeLibrary.RuntimeTypeMetadata.IsStorage(argument) && parameter >= FirstClass && !IsValueType(objects, parameter) &&
+            !Assignable(argument, parameter, objects);
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
             int[] signatures, int[] offsets, int[] arities, int[] objects)
@@ -421,6 +477,11 @@ namespace PortableCompiler
                 bool store = kind == StoreObject;
                 int address = depth - (store ? 2 : 1);
                 if (address < 0) return -2;
+                // Decision 0194: `this = value` in a value constructor (ldarg.0; ...; stobj S) replaces
+                // the receiver aggregate as a whole. Decision 0042's receiver never escapes, so no other
+                // reference observes the old value; the copy is complete before the constructor returns.
+                if (store && stack[address] == ConstructorAddress)
+                    return frame[0] == operand && (stack[depth - 1] == operand || stack[depth - 1] == NullValue) ? address : -2;
                 bool managed = stack[address] == ValueLocation(operand);
                 if (!managed && (extra <= 0 || !IsNativeInteger(stack[address]))) return -2;
                 if (kind == LoadObject) return Push(stack, allocated, address, operand);
@@ -486,6 +547,11 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - 2, ElementLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
+            if (kind == SpanFill)
+                return SpanFillWasm.Supports(extra) && depth >= 2 && stack[depth - 1] == I32 && Match(stack, depth - 1, extra)
+                    ? depth - 2 : -2;
+            if (kind == SpanClear)
+                return SpanClearWasm.Supports(extra) && Match(stack, depth, extra) ? depth - 1 : -2;
             if (kind == ArrayClear)
             {
                 int start = depth - operand;
@@ -514,7 +580,8 @@ namespace PortableCompiler
                 int array = stack[depth - 2];
                 if (array != operand && array != NullValue) return -2;
                 int location = extra >= FirstClass ? ValueLocation(extra) : operand == Ints ? Int32Location :
-                    operand == Longs ? Int64Location : operand == Bytes ? WritableByteLocation : ObjectLocation;
+                    operand == Longs ? Int64Location : operand == Bytes ? WritableByteLocation :
+                    operand == Chars ? CharacterLocation : ObjectLocation;
                 return Push(stack, allocated, depth - 2, location);
             }
             if (kind == LoadObjectIndirect)
@@ -710,6 +777,15 @@ namespace PortableCompiler
             if (kind == InitializeBlock)
                 return depth >= 3 && IsNativeInteger(stack[depth - 3]) && stack[depth - 2] == I32 && stack[depth - 1] == I32
                     ? depth - 3 : -2;
+            // #273: Ascii case conversion over char views, writing its count through an int location.
+            if (kind == AsciiChangeCase)
+            {
+                bool inPlace = (operand & AsciiCaseConversions.InPlace) != 0;
+                int arguments = inPlace ? 2 : 3;
+                if (depth < arguments || stack[depth - 1] != Int32Location || stack[depth - 2] != WritableCharacterSpan ||
+                    !inPlace && stack[depth - 3] != CharacterSpan) return -2;
+                return Push(stack, allocated, depth - arguments, I32);
+            }
             if (kind == StaticDataCopy)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32 ? depth - 2 : -2;
             if (kind == PinCharacterSpan)
@@ -1017,7 +1093,9 @@ namespace PortableCompiler
                 return arity == 2 || Match(stack, depth, PointerSpanFill.ValueType(operand)) ? depth - arity : -2;
             }
             if (kind == ResizeArrayField)
-                return Match(stack, depth, I32) && Match(stack, depth - 1, ArrayResizeField.Vector(extra)) ? depth - 2 : -2;
+                return depth >= 2 && Match(stack, depth, I32) &&
+                    (ArrayResizeField.Element(extra) != 0 ? Match(stack, depth - 1, PinnedArrays.Vector(ArrayResizeField.Element(extra))) :
+                        ArrayResizeField.Vector(objects, extra, stack[depth - 2]) != 0) ? depth - 2 : -2;
             if (kind == FillPrimitiveArray)
             {
                 int arity = ArrayFillPrimitive.Arity(operand);
@@ -1129,7 +1207,16 @@ namespace PortableCompiler
                 return result == Void ? first : Push(stack, allocated, first, result);
             }
             if (kind == CloneArray)
-                return depth > 0 && IsArray(stack[depth - 1]) ? Push(stack, allocated, depth - 1, ObjectReference) : -2;
+            {
+                // Decision 0195: a reference-element vector (string[], T[] of classes, object[]) clones by
+                // copying its references into a new array of the same vector, the CLR's shallow
+                // MemberwiseClone. Value-element vectors stay diagnosed: their elements may be cells.
+                int array = depth > 0 ? stack[depth - 1] : 0;
+                int element = ArrayElementKey(objects, array);
+                bool references = element != 0 && IsObjectReference(element) && !IsValueType(objects, element) &&
+                    !IsEnumKey(element) && !PeLibrary.GenericScalar.IsScalar(element);
+                return depth > 0 && (IsArray(array) || references) ? Push(stack, allocated, depth - 1, ObjectReference) : -2;
+            }
             if (kind == SimdOp)
             {
                 int arity = SimdVectors.Arity(operand, extra), first = depth - arity;

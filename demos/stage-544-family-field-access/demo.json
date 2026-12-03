@@ -1,0 +1,1 @@
+{"runner":"demos/stage-544-family-field-access/verify.mjs","index":{"expected":"Derived classes read and write protected and protected internal fields of a base class in another assembly, matching the x86 CLR in Node and Edge"}}
