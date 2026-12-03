@@ -1,0 +1,1 @@
+{"runner":"demos/stage-623-family-virtual-calls/verify.mjs","index":{"expected":"A derived class calls its base's protected virtual from another assembly through callvirt on this, as Control.GetService<T>() does, and dispatch reaches overrides, matching the x86 CLR in Node and Edge"}}
