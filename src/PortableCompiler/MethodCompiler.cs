@@ -5195,7 +5195,7 @@ namespace PortableCompiler
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode) &&
-                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || ObjectLayouts.IsDescriptorReference(objects, actual) ||
+                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
                         operation == BranchIl.RuntimeTypeCode && actual == NullValue))
                 {
                     // Select the descriptor path only after dataflow has seen
@@ -5322,6 +5322,15 @@ namespace PortableCompiler
             }
             return functions;
         }
+
+        // Whether a Type-class value (not a proven descriptor) takes a descriptor predicate. Decision 0110:
+        // such a value holds a descriptor only once descriptors are widened (MayHoldDescriptor). Before that,
+        // it is always a real Type subclass instance, so its virtual call dispatches to the override, as a
+        // TypeDelegator overriding IsEnum or IsValueTypeImpl does (Stages 280, 287; regressed by #471). The
+        // static GetTypeCode has no virtual body, so any Type-class argument takes its descriptor table.
+        internal static bool TypeClassDescriptor(int[] objects, int actual, int operation) =>
+            operation == BranchIl.RuntimeTypeCode ? ObjectLayouts.IsDescriptorReference(objects, actual) :
+                ObjectLayouts.MayHoldDescriptor(objects, actual);
 
         internal static int BindVirtualBody(BundleImages bundle, int[] objects, int actual, bool allocated,
             int declared, int owner, int row, int[] owners, int[] rows, int[] contexts, int[] bases,
