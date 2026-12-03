@@ -1,0 +1,1 @@
+{"runner":"demos/stage-518-gdiplus-guest-streams/verify.mjs","index":{"expected":"GDI+ decodes PNG and BMP from an IStream the program implements ([UnmanagedCallersOnly] vtable, as behind Image.FromStream), read through ISequentialStream::Read by the host (decision 0207), matched with the x86 CLR in Edge"}}
