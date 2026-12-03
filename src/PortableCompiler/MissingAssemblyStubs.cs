@@ -25,6 +25,9 @@ namespace PortableCompiler
         // located (bundle index, MethodDef row, IL offset) triple.
         internal bool Trapping;
         internal bool[] Traps = new bool[8];
+        // Decision 0196: a trap on a virtual call site (its dispatcher), not on a method. Find skips
+        // it, so it never stubs the caller; it shares the ordinal space and the warnings report.
+        internal bool[] SiteTraps = new bool[8];
         internal int[] Sites = new int[24];
         // The missing assembly's display name per stub, as UTF-16 code units in one pool.
         internal int[] NameStart = new int[8], NameLength = new int[8];
@@ -34,7 +37,7 @@ namespace PortableCompiler
         internal int Find(int owner, int row)
         {
             for (int i = 0; i < Count; i++)
-                if (Owners[i] == owner && Rows[i] == row) return i;
+                if (Owners[i] == owner && Rows[i] == row && !SiteTraps[i]) return i;
             return -1;
         }
 
@@ -115,6 +118,36 @@ namespace PortableCompiler
             return true;
         }
 
+        // Decision 0196: records a trap for the virtual call at (callerOwner, callerRow, offset) to
+        // (declaredOwner, declaredRow), whose dispatch failed with a located -2. Returns the trap's
+        // ordinal (index + 1), the existing one for the same call site, or 0 when not trapping.
+        internal int AddSiteTrap(BundleImages bundle, int callerOwner, int callerRow, int offset, int declaredOwner, int declaredRow)
+        {
+            if (!Trapping) return 0;
+            for (int i = 0; i < Count; i++)
+                if (SiteTraps[i] && Owners[i] == callerOwner && Rows[i] == callerRow && Sites[3 * i + 2] == offset) return i + 1;
+            Reserve();
+            int start = UnitCount;
+            Text("StandardWasm cannot dispatch the virtual call to ");
+            int named = UnitCount;
+            if (!MethodName(bundle, declaredOwner, declaredRow)) { UnitCount = named; Text("a virtual method"); }
+            Text(offset >= 0 ? " at IL_" : " in ");
+            if (offset >= 0) { Hex(offset, 4); Text(" of "); }
+            if (!MethodName(bundle, callerOwner, callerRow)) { UnitCount = start; return 0; }
+            Text(" for some receiver types (StandardWasm status -2). The call fails when it reaches one.");
+            Owners[Count] = callerOwner;
+            Rows[Count] = callerRow;
+            NameStart[Count] = start;
+            NameLength[Count] = UnitCount - start;
+            Traps[Count] = true;
+            SiteTraps[Count] = true;
+            Sites[3 * Count] = callerOwner;
+            Sites[3 * Count + 1] = callerRow;
+            Sites[3 * Count + 2] = offset;
+            Count++;
+            return Count;
+        }
+
         // Appends `'Namespace.Type::Method' (Assembly, MethodDef 0x06xxxxxx)`.
         private bool MethodName(BundleImages bundle, int owner, int row)
         {
@@ -178,8 +211,10 @@ namespace PortableCompiler
             if (Count < Owners.Length) return;
             Owners = Grow(Owners); Rows = Grow(Rows); NameStart = Grow(NameStart); NameLength = Grow(NameLength);
             var traps = new bool[Traps.Length * 2];
-            for (int i = 0; i < Traps.Length; i++) traps[i] = Traps[i];
+            var siteTraps = new bool[Traps.Length * 2];
+            for (int i = 0; i < Traps.Length; i++) { traps[i] = Traps[i]; siteTraps[i] = SiteTraps[i]; }
             Traps = traps;
+            SiteTraps = siteTraps;
             Sites = Grow(Sites);
         }
 
