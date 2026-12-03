@@ -11,7 +11,9 @@ The launcher supplies a resident, instance-local `user32.dll` for Windows
 Desktop applications. The named Unicode default procedure has a stable
 typed token, and an explicit host provider can supply its own implementation.
 `WM_NCCREATE` copies the caption into the window state. The verified popup
-creation messages preserve their input structures. Other window styles and
-messages have explicit diagnostics until the host implements them. The
+creation messages preserve their input structures. A class-private message
+(`WM_USER` and above, here `0x1234`) returns 0, compared with Windows'
+`DefWindowProc`. Other window styles and system messages (the probe uses
+`WM_SETFONT`) have explicit diagnostics until the host implements them. The
 fixture registers a host callback. The original managed callback still
 requires the reverse interop bridge.

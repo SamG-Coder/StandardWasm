@@ -60,6 +60,9 @@ namespace PortableCompiler
         // StandAloneSig row, then linked to a carrier function index. FunctionAddress:
         // ldftn into a pointer, operand the table-2 slot. [] -> [Native].
         internal const int CallIndirect = 138, FunctionAddress = 139;
+        // Decision 0148: an unmanaged calli over ABI words. [arguments, pointer] -> [result]; operand the
+        // carrier function, auxiliary its fixup chain, and records[slot + Width + 1] the host import.
+        internal const int CallUnmanagedIndirect = 480;
         internal const int StringRange = 140;
         internal const int SuppressFinalizer = 141; // [object] -> []
         internal const int NativeCharacterSpan = 142, BoundScopedFieldLoad = 143, BoundScopedFieldStore = 144;
@@ -166,6 +169,10 @@ namespace PortableCompiler
             CopyBlockUnaligned = 475;
         // SequenceEqual/StartsWith/EndsWith of two char spans, operand = mode.
         internal const int CompareCharacterSpans = 476;
+        // #273: Span<byte>/Span<bool> from a byte[] or bool[] (both Bytes), a writable managed view.
+        internal const int WritableByteArrayAsSpan = 477;
+        // #315: Type.IsGenericTypeDefinition on a canonical descriptor ([canonical Type] -> [Boolean]).
+        internal const int RuntimeTypeIsGenericDefinition = 478;
         internal const int ExitProcess = 425; // [status] -> (traps); the operand is the exit-status global
         // NativeMemory members (decision 0104); the operand is the member id and operand 3 becomes
         // the alloc import index. [args...] -> [void*] or [].
@@ -543,7 +550,9 @@ namespace PortableCompiler
                         uint member = ImageBytes.U32(image, (uint)(start + pc));
                         pc += 4;
                         uint table = member >> 24;
-                        if ((member & 0xffffff) == 0 || (table != 0x0a && table != 6)) return -2;
+                        // A MethodSpec member is a generic static virtual method (decision 0156);
+                        // constrained instance calls on generic methods remain unsupported.
+                        if ((member & 0xffffff) == 0 || (table != 0x0a && table != 6 && !(table == 0x2b && call == 0x28))) return -2;
                         kind = call == 0x28 ? ConstrainedStatic : ConstrainedInstance;
                         comparison = (int)member;
                     }

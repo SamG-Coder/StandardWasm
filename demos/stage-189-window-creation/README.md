@@ -25,9 +25,11 @@ and removes the pending HWND after rejection. A thrown callback also removes
 the pending HWND and propagates the original error.
 
 Coverage is limited to hidden top-level popups and style-zero overlapped
-windows with explicit geometry, no parent or menu, and a registered browser
-procedure. Other styles, default placement and message-only windows report
-an unsupported operation. The current stage verifies the host ABI. Compiler
+windows with explicit geometry, no menu, and a registered browser procedure.
+Other styles, default placement and message-only windows report an
+unsupported operation. Owned windows (Stage 449) and child windows (Stage 494)
+are covered by their own stages; a parent HWND that names no window fails with
+ERROR_INVALID_WINDOW_HANDLE, as Windows does. The current stage verifies the host ABI. Compiler
 bindings, managed reverse callbacks, default window procedure behavior,
 normal destruction and rendering have separate milestones.
 

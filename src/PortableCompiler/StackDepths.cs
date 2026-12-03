@@ -142,10 +142,13 @@ namespace PortableCompiler
                     int arity = records[slot + 3];
                     int operation = records[slot + Width + 2];
                     if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition ||
-                        operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue) && depth >= 1 &&
-                        RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]))
+                        operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
+                        operation == RuntimeTypeIsGenericDefinition) && depth >= 1 &&
+                        (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
+                            PeLibrary.ObjectLayouts.IsDescriptorReference(objects, stack[depth - 1])))
                         next = Push(stack, allocated, depth - 1,
-                            operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ? I32 : operation == RuntimeTypeGenericDefinition ? PeLibrary.RuntimeTypeMetadata.Type :
+                            operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
+                            operation == RuntimeTypeIsGenericDefinition ? I32 : operation == RuntimeTypeGenericDefinition ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
                     else if (operation == PeLibrary.MonoAssemblyNameMetadata.GetNameSlot && depth >= arity &&
                         stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
@@ -339,7 +342,8 @@ namespace PortableCompiler
                 return Match(stack, depth - 1, Vector128Word) ? Push(stack, allocated, depth - 2, I32) : -2;
             }
             if (kind == TakeStaticByteLocation)
-                return Match(stack, depth, ReadOnlyByteSpan) ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
+                return Match(stack, depth, ReadOnlyByteSpan) || Match(stack, depth, WritableByteSpan)
+                    ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
             if (kind == TakeCharacterSpanLocation)
                 return Match(stack, depth, WritableCharacterSpan) ? Push(stack, allocated, depth - 1, CharacterLocation) : -2;
             if (kind == TakeReadOnlyCharacterLocation)
@@ -431,11 +435,13 @@ namespace PortableCompiler
                     bytes ? WritableByteSpan : CharacterSpan);
             }
             if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan ||
-                kind == Int32ArrayAsSpan)
+                kind == Int32ArrayAsSpan || kind == WritableByteArrayAsSpan)
             {
-                bool bytes = kind == ByteArrayAsSpan, ints = kind == Int32ArrayAsSpan;
+                bool writableBytes = kind == WritableByteArrayAsSpan;
+                bool bytes = kind == ByteArrayAsSpan || writableBytes, ints = kind == Int32ArrayAsSpan;
                 if (!Match(stack, depth, bytes ? Bytes : ints ? Ints : Chars)) return -2;
-                return extra == 0 ? Push(stack, allocated, depth - 1, bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
+                return extra == 0 ? Push(stack, allocated, depth - 1, writableBytes ? WritableByteSpan :
+                    bytes ? ReadOnlyByteSpan : ints ? WritableInt32Span :
                     kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan) : depth - 1;
             }
             if (kind == NativeCharacterSpan || kind == NativeByteSpan || kind == NativeInt32Span)
@@ -708,6 +714,10 @@ namespace PortableCompiler
             if (kind == FunctionAddress) return Push(stack, allocated, depth, Native);
             // Unsafe.AsPointer preserves an address that already lives in memory 0.
             // A managed heap location requires separate pinning support.
+            // Unsafe.AsPointer(ref byte) over a byte location (NumberBuffer.DigitsPtr): its linear address
+            // when the location is native-backed; the emitter traps for a managed owner.
+            if (kind == NativeAddressView && extra == StaticByteLocation && Match(stack, depth, StaticByteLocation))
+                return Push(stack, allocated, depth - 1, Native);
             if (kind == NativeAddressView || kind == NativeFieldPointer)
                 return depth > 0 && IsNativeInteger(stack[depth - 1]) ? depth : -2;
             if (kind == ReinterpretManagedLocation)
@@ -725,6 +735,15 @@ namespace PortableCompiler
                 return IsNativeInteger(address) || extra != 0 && address == extra ||
                     address == ReadOnlyCharacterLocation && extra == CharacterLocation
                     ? Push(stack, allocated, depth - 1, I32) : -2;
+            }
+            if (kind == CallPinnedCharacterNative && extra != 0)
+            {
+                // Decision 0145 thunk mode: a P/Invoke thunk call whose argument extra - 1 is the
+                // pinned character location; the thunk receives its native address (char*).
+                int count = arities[operand], position = depth - count + extra - 1;
+                if (position < 0 || position >= depth || stack[position] != CharacterLocation) return -2;
+                stack[position] = Native;
+                return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
             }
             if (kind == CallDynamicNative || kind == CallPinnedCharacterNative)
             {
@@ -744,7 +763,7 @@ namespace PortableCompiler
                     !IsNativeInteger(stack[depth - 3]) || stack[depth - 4] != I32 || !IsNativeInteger(stack[depth - 5])) return -2;
                 return Push(stack, allocated, depth - 5, extra);
             }
-            if (kind == CallIndirect)
+            if (kind == CallIndirect || kind == CallUnmanagedIndirect)
             {
                 int arity = arities[operand], shape = offsets[operand];
                 if (depth < arity + 1 || !IsNativeInteger(stack[depth - 1])) return -2;

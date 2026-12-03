@@ -138,9 +138,10 @@ export function createDynamicLibraryHost(errors) {
         return token;
     }
 
+    // An unknown handle, 0 included, is ERROR_MOD_NOT_FOUND, as Windows x86 reports it (Stage 419).
     function freeLibrary(handle) {
         const library = handles.get(handle);
-        if (!library || library.references === 0) return failure(invalidHandle);
+        if (!library || library.references === 0) return failure(moduleNotFound);
         if (--library.references === 0 && !library.resident) {
             for (const token of library.tokens.values()) targets.delete(token);
             library.tokens.clear();
@@ -209,11 +210,32 @@ export function createDynamicLibraryHost(errors) {
         return dispatch(token, nativeIndirectSignature, [input, pointer], availableUnits);
     }
 
+    // Decision 0148: a guest calli over ABI words. Returns undefined for a token this host did not issue.
+    function invokeWords(token, words, returns) {
+        const target = targets.get(token >>> 0);
+        if (!target) return undefined;
+        if (target.retained) {
+            if (words.length !== target.retained.words || returns !== target.retained.returns)
+                throw new TypeError("StandardWasm: managed callback called with a different word signature");
+            const value = target.retained.call(...words);
+            return returns ? value | 0 : 0;
+        }
+        const label = target.library + "!" + target.entry;
+        const { parameters, result } = target.shape;
+        if (words.length !== parameters.length || target.scopedUtf16 !== undefined)
+            throw new TypeError("StandardWasm: native call word signature mismatch for " + label);
+        const values = words.map((word, index) => parameters[index](word));
+        if (values.includes(invalidValue)) throw new TypeError("StandardWasm: invalid native call argument for " + label);
+        const value = result(target.invoke(...values));
+        if (value === invalidValue) throw new TypeError("StandardWasm: invalid native call result for " + label);
+        return returns ? Number(value) | 0 : 0;
+    }
+
     const hasTarget = (token, signature) => {
         const target = targets.get(token);
         return target?.retained ? retainedShape(target.retained, signature) !== undefined : target?.signature === signature;
     };
     const hasLibrary = name => libraries.has(libraryKey(name));
     return { registerLibrary, loadLibrary, getModuleHandle, getProcAddress, freeLibrary, invoke, invokeScoped, hasTarget, hasLibrary,
-        retainCallback };
+        retainCallback, invokeWords };
 }

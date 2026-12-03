@@ -92,8 +92,16 @@ namespace PortableCompiler
                 // ldloc P; conv.u; stloc p, with p a plain local stored nowhere else and only read through.
                 int conversion = Next(records, slot);
                 int save = conversion >= 0 ? Next(records, conversion) : -1;
-                if (conversion < 0 || records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0 ||
-                    save < 0 || records[save] != Store || records[save + 1] == local) return false;
+                if (conversion < 0 || records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0 || save < 0)
+                    return false;
+                if (records[save] != Store)
+                {
+                    // ldloc P; conv.u left on the stack: its only use is a direct ICU input argument.
+                    if (!NativeInputPins.PassesFrom(image, heaps, layout, counts, records, conversion, -1)) return false;
+                    pointers++;
+                    continue;
+                }
+                if (records[save + 1] == local) return false;
                 int pointer = records[save + 1], loads = 0, inputs = 0;
                 for (int other = 0; other < records.Length; other += Width)
                 {

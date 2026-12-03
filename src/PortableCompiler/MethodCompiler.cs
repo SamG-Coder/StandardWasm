@@ -911,6 +911,7 @@ namespace PortableCompiler
                     WideMultiplyDivide.Lower(image, layout, heaps, records, catchRegion);
                     PlatformExceptionThrows.Lower(image, layout, heaps, records, catchRegion, coreLibBundled);
                     UnsafeCalls.Lower(image, layout, heaps, records, catchRegion);
+                    VolatileCalls.Lower(image, layout, heaps, records, catchRegion);
                     SimdVectors.Lower(image, layout, heaps, records);
                     ArrayClone.Lower(image, layout, heaps, records);
                     WideTuples.Lower(image, layout, heaps, records, catchRegion);
@@ -948,6 +949,13 @@ namespace PortableCompiler
                         if (freshStringPin < 0) return freshStringPin;
                     }
                     // Decision 0138: a constant moveable-handle LocalAlloc request is diagnosed at the call.
+                    // A JIT-intrinsic placeholder that still calls itself would recurse forever.
+                    status = SelfCallPlaceholders.Check(image, layout, heaps, source, parameters, records, location);
+                    if (status < 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; }
+                        return status;
+                    }
                     status = NativeHeapImports.CheckConstantLocalAllocFlags(image, heaps, layout, records, catchRegion, location);
                     if (status < 0)
                     {
@@ -1106,7 +1114,8 @@ namespace PortableCompiler
                         }
                     }
 
-                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase) &&
+                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase,
+                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures)) &&
                         frameRoots != null)
                     {
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
@@ -1881,6 +1890,7 @@ namespace PortableCompiler
                                 kind == BranchIl.ObjectElementAddress)
                                 tags = ExceptionTypes.IndexOutOfRange | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
+                                kind == BranchIl.RuntimeTypeIsGenericDefinition ||
                                 kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
                                 kind == BranchIl.SetField || kind == BranchIl.ClearInteriorField || kind == BranchIl.TakeProjectedFieldAddress ||
                                 kind == BranchIl.NativeFieldPointer ||
@@ -2108,7 +2118,8 @@ namespace PortableCompiler
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
-            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue };
+            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue,
+                BranchIl.RuntimeTypeIsGenericDefinition };
             for (int index = 0; index < predicates.Length; index++)
             {
                 int predicate = predicates[index];
@@ -2987,10 +2998,64 @@ namespace PortableCompiler
                 if (kind == BranchIl.ConstrainedStatic)
                 {
                     var symbol = new int[3];
+                    int member = records[slot + 3];
+                    int[] genericTypes = null;
+                    if ((uint)member >> 24 == 0x2b)
+                    {
+                        // Decision 0156: a generic static virtual method, such as
+                        // `constrained. TInteger call INumberBase<TInteger>::CreateTruncating<uint>`.
+                        // The slot is the MethodSpec's target; its type arguments close over the caller.
+                        var specCounts = new int[45];
+                        if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], specCounts) < 0) return -1;
+                        var spec = new int[MethodSpecifications.Width];
+                        int specStatus = MethodSpecifications.Read(image, heaps, layout, specCounts, member & 0xffffff, spec);
+                        if (specStatus < 0) return specStatus;
+                        genericTypes = new int[spec[MethodSpecifications.Arity]];
+                        specStatus = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
+                            context, objects, methodArguments, spec, genericTypes);
+                        if (specStatus < 0) return specStatus;
+                        int specTarget = spec[MethodSpecifications.Target];
+                        member = ((specTarget & 1) == 0 ? 0x06000000 : 0x0a000000) | (specTarget >> 1);
+                    }
                     int status = StaticInterfaceSlots.Resolve(bundle, image, layout, heaps, owner, records[slot + 1],
-                        records[slot + 3], context, methodArguments, objects, symbol);
+                        member, context, methodArguments, objects, symbol, genericTypes);
                     if (status < 0) return status;
                     int targetOwner = symbol[0], row = symbol[1], targetContext = symbol[2];
+                    if (genericTypes != null)
+                    {
+                        byte[] genericImage = bundle.Get(targetOwner);
+                        var genericLayout = new int[4];
+                        var genericHeaps = new int[8];
+                        if (CompressedTables.FindWithHeaps(genericImage, genericLayout, genericHeaps) < 0) return -1;
+                        var deferred = new int[8];
+                        var constructors = new int[genericTypes.Length];
+                        int constraints = GenericParameters.Check(genericImage, genericHeaps, genericLayout, row,
+                            genericTypes, objects, deferred, method: true, constructors: constructors);
+                        if (constraints < 0) return constraints;
+                        int constructed = GenericConstructorConstraints.Check(bundle, objects, genericTypes, constructors);
+                        if (constructed < 0) return constructed;
+                        if (constraints != 0)
+                        {
+                            constraints = BundleConstraints.Check(bundle, genericImage, genericLayout, genericHeaps,
+                                targetOwner, objects, genericTypes, deferred, method: true, context: targetContext);
+                            if (constraints < 0) return constraints;
+                        }
+                        int instance = instantiations.Find(owners, rows, contexts, functions, targetOwner, row, targetContext, genericTypes);
+                        if (instance < 0)
+                        {
+                            functions = Register(bundle, genericImage, genericLayout, genericHeaps, targetOwner, row, targetContext,
+                                owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
+                                allowVirtual: true, methodArguments: genericTypes);
+                            if (functions < 0) return functions;
+                            instance = functions - 1;
+                            // Reserve before decoding the body so self-recursion reuses the slot.
+                            instantiations.Record(instance, owners.Length, genericTypes);
+                        }
+                        records[slot] = BranchIl.Call;
+                        records[slot + 1] = instance;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     if (parameterCount == 0 && result == Native)
                     {
                         int pointer = StaticRvaPointers.Lower(bundle, image, layout, heaps, owner, context, methodArguments,
@@ -3005,8 +3070,10 @@ namespace PortableCompiler
                         var targetLayout = new int[4];
                         var targetHeaps = new int[8];
                         if (CompressedTables.FindWithHeaps(implementationImage, targetLayout, targetHeaps) < 0) return -1;
+                        // A static virtual default body (decision 0156) is itself flagged virtual; it
+                        // is called directly here, with the closed interface as its context.
                         functions = Register(bundle, implementationImage, targetLayout, targetHeaps, targetOwner, row, targetContext,
-                            owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions);
+                            owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions, allowVirtual: true);
                         if (functions < 0) return functions;
                         function = functions - 1;
                     }
@@ -3975,7 +4042,7 @@ namespace PortableCompiler
                             continue;
                         }
                         if (span == BranchIl.CharacterArrayAsSpan || span == BranchIl.ReadOnlyCharacterArraySpan ||
-                            span == BranchIl.Int32ArrayAsSpan ||
+                            span == BranchIl.Int32ArrayAsSpan || span == BranchIl.WritableByteArrayAsSpan ||
                             (span == BranchIl.SpanAsReadOnly || span == BranchIl.ByteSpanAsReadOnly) && opcode == 0x28 ||
                             span == BranchIl.ByteArrayAsSpan)
                         {
@@ -4908,6 +4975,8 @@ namespace PortableCompiler
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeGenericDefinition;
             if (operation == RuntimeTypeMetadata.EnumKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsEnum;
+            if (operation == RuntimeTypeMetadata.GenericDefinitionKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsGenericDefinition;
             if (operation == RuntimeTypeMetadata.ValueKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsValue;
             if (operation == RuntimeTypeMetadata.GenericArguments)
@@ -4942,11 +5011,16 @@ namespace PortableCompiler
                 int owner = records[slot + BranchIl.Width + 1], row = records[slot + BranchIl.Width + 3];
                 int operation = records[slot + BranchIl.Width + 2];
                 if ((operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeGenericDefinition ||
-                    operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue) &&
-                    RuntimeTypeGenericKind.IsDescriptorReceiver(actual))
+                    operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
+                    operation == BranchIl.RuntimeTypeIsGenericDefinition) &&
+                    (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || ObjectLayouts.IsDescriptorReference(objects, actual)))
                 {
                     // Select the descriptor path only after dataflow has seen
                     // every predecessor. Nominal receivers keep virtual dispatch.
+                    // Decision 0110: a Type-class receiver (for example a Type[] element) holds a descriptor
+                    // while the program allocates no Type subclass; the first such read is located if one does.
+                    if (ObjectLayouts.IsDescriptorReference(objects, actual) && reflection.TypeClassRead[0] < 0)
+                        CompileLocation.Set(reflection.TypeClassRead, callerOwner, callerRow, pc);
                     if (operation == BranchIl.RuntimeTypeGenericDefinition)
                     {
                         functions = reflection.GenericDefinitions.BindFailure(bundle, owner, owners, rows, contexts,
@@ -5352,6 +5426,29 @@ namespace PortableCompiler
                 if (blob < 0) return -1;
                 var nativeArity = new int[1];
                 int nativeResult = NativeIndirectImports.ReadResult(bundle, image, heaps, layout, blob, owner, objects, nativeArity);
+                // Decision 0148: any other unmanaged calli over ABI words splits on the pointer at run time:
+                // a table-2 slot ([UnmanagedCallersOnly] target) or a host token. The platform dynamic-export
+                // contract keeps its own route.
+                int convention = UnmanagedIndirectCalls.Convention(image, heaps, blob);
+                if (convention != 0 && nativeResult != NativeIndirectImports.DynamicUInt32)
+                {
+                    var wordTypes = new int[256];
+                    int wordArity = SignatureTypes.Read(bundle, image, heaps, blob, wordTypes, 0, 0, layout, objects, owner, context,
+                        unmanagedConvention: convention);
+                    if (wordArity >= 0 && UnmanagedIndirectCalls.IsWordShape(objects, wordTypes, wordArity))
+                    {
+                        int wordChain = RegisterPointerCarrier(pointers, wordTypes, wordArity, owner, context, owners, rows, contexts,
+                            arities, offsets, signatures, functions);
+                        if (wordChain < 0) return wordChain;
+                        if (pointers.Carriers[wordChain] == functions) functions++;
+                        records[slot] = BranchIl.CallUnmanagedIndirect;
+                        records[slot + 1] = pointers.Carriers[wordChain];
+                        records[slot + 3] = wordChain;
+                        records[slot + BranchIl.Width + 1] = nativeBase +
+                            UnmanagedIndirectCalls.RegisterImport(natives, convention, wordArity, wordTypes[0] != Void);
+                        continue;
+                    }
+                }
                 if (nativeResult < 0) return nativeResult;
                 if (nativeResult == NativeIndirectImports.DynamicUInt32)
                 {

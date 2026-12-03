@@ -1,7 +1,12 @@
 import { keyboardState, mapVirtualKey, translateKey } from "./keyboard-layout.mjs";
+import { createDpiMetricsRegistry } from "./dpi-metrics.mjs";
+import { usKeyboardLayout } from "./keyboard-layout.mjs";
 import { createMessageWaitRegistry } from "./message-waits.mjs";
 import { createCaretRegistry } from "./window-caret.mjs";
 import { createMouseRegistry, mouseState } from "./mouse-input.mjs";
+import { createSystemMenuRegistry, systemMenuState } from "./system-menu.mjs";
+import { createWindowRelations } from "./window-relations.mjs";
+import { createWindowText } from "./window-text.mjs";
 import { createActivationRegistry, defaultActivationMessage } from "./window-activation.mjs";
 import { createSystemMetricsRegistry } from "./system-metrics.mjs";
 import { createCursorRegistry } from "./window-cursor.mjs";
@@ -10,6 +15,8 @@ import { createWindowShow } from "./window-show.mjs";
 import { createWindowFrame } from "./window-frame.mjs";
 import { threadMessageQueue, writeMessage } from "./window-messages.mjs";
 import { createDefaultWindowProcedure } from "./window-state.mjs";
+import { defaultControlMessage } from "./control-colors.mjs";
+import { defaultUiStateMessage } from "./ui-state.mjs";
 
 // Stage 370 (#329 lane C, decision 0107): user32 entries reached through the typed native import
 // table (decision 0083). The keys are "user32!<entry>". Each function receives the shared
@@ -127,8 +134,25 @@ export function createUser32Registry(windows) {
     // Stage 445: the move/size loop positions windows through the geometry host's SetWindowPos.
     mouse.useSetWindowPosition((hwnd, x, y, width, height, flags) =>
         geometry.entries["user32!SetWindowPos"]({ memory: windows.guestMemory(), system: 0 }, hwnd, 0, x, y, width, height, flags));
+    // Stage 448: a shown framed window repaints its caption after WM_SETTEXT and its close box after
+    // SC_CLOSE changes state.
+    const repaintFrame = (state, hwnd) => {
+        if (windows.hasWindow(hwnd) && windows.isWindowVisible(hwnd))
+            frame.paint(state.memory ?? windows.guestMemory(), hwnd, windows.getActiveWindow() === hwnd);
+    };
+    systemMenuState(windows).repaint = repaintFrame;
+    const text = createWindowText(windows, repaintFrame);
     return {
         ...geometry.entries,
+        // Stage 448: the Stage 401 startup entries.
+        ...createDpiMetricsRegistry(windows),
+        ...text.entries,
+        ...createWindowRelations(windows),
+        ...createSystemMenuRegistry(windows),
+        // The launch's keyboard layout is US English (Stage 374), the HKL the oracle records for the
+        // current thread; another thread ID returns NULL without an error.
+        "user32!GetKeyboardLayout": (_state, thread) =>
+            (thread >>> 0) === 0 || (thread >>> 0) === (windows.getCurrentThreadId() >>> 0) ? usKeyboardLayout : 0,
         // Stage 446: WaitMessage, MsgWaitForMultipleObjectsEx and GetQueueStatus.
         ...createMessageWaitRegistry(windows),
         // Stage 447: the thread's caret.
@@ -182,6 +206,16 @@ export function createUser32Registry(windows) {
                 if (activation !== undefined) return activation;
                 const shown = show.defaultMessage(message >>> 0);
                 if (shown !== undefined) return shown;
+                const texts = text.defaultMessage(state, hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);
+                if (texts !== undefined) return texts;
+                // Lane D2, decision 0170: the system classes' parent messages (control-colors.mjs) and UI
+                // state (ui-state.mjs).
+                const color = defaultControlMessage(windows.gdi?.(), state, message >>> 0, wParam >>> 0, hwnd >>> 0,
+                    handle => windows.classState?.()?.classLong(windows.getWindowClass(handle), -10));
+                if (color !== undefined) return color;
+                const uiState = defaultUiStateMessage(windows, hwnd, message >>> 0, wParam >>> 0, lParam | 0,
+                    (target, m, w, l) => windows.dispatchWindowMessage(target, m, w, l));
+                if (uiState !== undefined) return uiState;
             }
             creationDefaults ??= createDefaultWindowProcedure(state.memory, windows);
             return creationDefaults(hwnd >>> 0, message >>> 0, wParam >>> 0, lParam | 0);

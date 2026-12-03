@@ -350,7 +350,7 @@ namespace PortableCompiler
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
                     kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
-                    kind == CallDynamicNative || kind == CallPinnedCharacterNative ||
+                    kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallUnmanagedIndirect ||
                     // Decision 0104: Collect marks from the root stack; finalizers can allocate and collect.
                     kind == GarbageCollectorCall && operand != GarbageCollectorMembers.KeepAlive ||
                     TypeInitializerWasm.HasFieldTrigger(kind, operand, fieldInitializers));
@@ -464,13 +464,15 @@ namespace PortableCompiler
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, String, top));
                 }
                 else if (kind == RuntimeTypeIsGeneric || kind == RuntimeTypeGenericDefinition ||
-                    kind == RuntimeTypeGenericArguments || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue)
+                    kind == RuntimeTypeGenericArguments || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
+                    kind == RuntimeTypeIsGenericDefinition)
                 {
                     int receiver = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = GuardNull(code, used, receiver);
                     used = Local(code, used, 0x20, receiver);
                     code[used++] = 0x10;
-                    bool predicate = kind == RuntimeTypeIsGeneric || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue;
+                    bool predicate = kind == RuntimeTypeIsGeneric || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
+                        kind == RuntimeTypeIsGenericDefinition;
                     int[] fixups = predicate ? reflection.TypePredicateFixups(kind) :
                         kind == RuntimeTypeGenericDefinition ? reflection.GenericDefinitions.Fixups : reflection.GenericArguments.Fixups;
                     used = WasmIndexFixups.Write(code, used, frameShape[7], fixups);
@@ -582,7 +584,8 @@ namespace PortableCompiler
                 else if (kind == TakeStaticByteLocation || kind == TakeCharacterSpanLocation || kind == TakeReadOnlyCharacterLocation)
                 {
                     int viewType = kind == TakeCharacterSpanLocation ? WritableCharacterSpan :
-                        kind == TakeReadOnlyCharacterLocation ? records[slot + 3] == String ? String : CharacterSpan : ReadOnlyByteSpan;
+                        kind == TakeReadOnlyCharacterLocation ? records[slot + 3] == String ? String : CharacterSpan :
+                        states[state + top] == WritableByteSpan ? WritableByteSpan : ReadOnlyByteSpan;
                     int locationType = kind == TakeCharacterSpanLocation ? CharacterLocation :
                         kind == TakeReadOnlyCharacterLocation ? ReadOnlyCharacterLocation : StaticByteLocation;
                     int view = Spill(spills, maximum, spillFlags, viewType, top);
@@ -1259,6 +1262,36 @@ namespace PortableCompiler
                         used = ManagedLocationWasm.TestCharacterAddress(code, used, address);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
+                else if (kind == CallPinnedCharacterNative && records[slot + 3] != 0)
+                {
+                    // Decision 0145 thunk mode: an ordinary P/Invoke thunk call. Argument
+                    // records[slot + 3] - 1 is the pinned character location; the thunk gets its
+                    // native address, or a shadow-stack copy that is written back after the call.
+                    int arity = arities[operand], shape = offsets[operand], first = depth - arity;
+                    int pinned = first + records[slot + 3] - 1;
+                    int chars = scopedPinLocals, start = scopedPinLocals + 1, count = scopedPinLocals + 2,
+                        address = scopedPinLocals + 3, index = scopedPinLocals + 4, size = scopedPinLocals + 5,
+                        saved = scopedPinLocals + 6, characterScratch = scopedPinLocals + 7;
+                    used = ScopedCharacterPinWasm.Prepare(code, used, Spill(spills, maximum, spillFlags, CharacterLocation, pinned),
+                        chars, start, count, address, size, saved, characterScratch, stackPointer, stackBase, stackLimit, index);
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        if (argument == pinned)
+                        {
+                            used = Local(code, used, 0x20, address);
+                            continue;
+                        }
+                        int source = states[state + argument];
+                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
+                    }
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, hostImports + operand);
+                    int returned = signatures[shape];
+                    if (returned != Void)
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
+                    used = ScopedCharacterPinWasm.Finish(code, used, chars, start, count, address, index, saved, stackPointer, stackLimit);
+                }
                 else if (kind == CallPinnedCharacterNative)
                 {
                     used = ScopedCharacterPinWasm.Call(code, used,
@@ -1309,6 +1342,50 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, Native, depth - 1));
                     used = FunctionPointerWasm.CallIndirect(code, used, frameShape[7], pointers, records[slot + 3]);
                     int returned = signatures[shape];
+                    if (returned != Void)
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
+                }
+                else if (kind == CallUnmanagedIndirect)
+                {
+                    // Decision 0148: [arguments, pointer] -> [result]. A table-2 slot is a guest
+                    // [UnmanagedCallersOnly] target whose lowered signature is the carrier's; any other
+                    // value is a host token, called with the operands as ABI words (decision 0107).
+                    int arity = arities[operand], shape = offsets[operand];
+                    int first = depth - arity - 1;
+                    int pointer = Spill(spills, maximum, spillFlags, Native, depth - 1);
+                    int returned = signatures[shape];
+                    used = UnmanagedIndirectCalls.WriteGuestTest(code, used, pointer);
+                    code[used++] = 0x04; // if
+                    if (returned == Void) code[used++] = 0x40;
+                    else used = WasmBinary.ValueType(code, used, returned);
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        int source = states[state + argument];
+                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
+                    }
+                    used = Local(code, used, 0x20, pointer);
+                    used = FunctionPointerWasm.CallIndirect(code, used, frameShape[7], pointers, records[slot + 3]);
+                    code[used++] = 0x05; // else: the host token and its words
+                    used = Local(code, used, 0x20, pointer);
+                    for (int i = 0; i < arity; i++)
+                    {
+                        int argument = first + i;
+                        int source = states[state + argument], target = signatures[shape + 1 + i];
+                        int spill = Spill(spills, maximum, spillFlags, source, argument);
+                        if (IsNativeWordValue(objects, target))
+                        {
+                            // A null wrapper representation is the default value, whose field is zero.
+                            used = ValueFieldsWasm.Materialize(code, used, target, spill);
+                            used = Gc(code, used, 2, target); // struct.get
+                            code[used++] = 0;
+                        }
+                        else used = LoadOperand(code, used, spill, source, target);
+                    }
+                    code[used++] = 0x10;
+                    used = WasmBinary.Unsigned(code, used, records[slot + BranchIl.Width + 1]);
+                    if (returned != Void && IsNativeWordValue(objects, returned)) used = Gc(code, used, 0, returned); // struct.new
+                    code[used++] = 0x0b; // end if
                     if (returned != Void)
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
                 }
@@ -1375,7 +1452,8 @@ namespace PortableCompiler
                     used = GuardNull(code, used, array);
                     used = Local(code, used, 0x20, array);
                     used = Const(code, used, 0);
-                    used = Gc(code, used, 0, ObjectLocation); // struct.new (array, 0)
+                    // struct.new (array, 0); characters use their own location struct.
+                    used = Gc(code, used, 0, operand == Chars ? CharacterLocation : ObjectLocation);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, UnsafeCalls.ElementLocation(operand), top));
                 }
                 else if (kind == OffsetLocation)
@@ -1831,10 +1909,11 @@ namespace PortableCompiler
                     }
                 }
                 else if (kind == CharacterArrayAsSpan || kind == ByteArrayAsSpan || kind == ReadOnlyCharacterArraySpan ||
-                    kind == Int32ArrayAsSpan)
+                    kind == Int32ArrayAsSpan || kind == WritableByteArrayAsSpan)
                 {
                     int target = records[slot + 3] - 1;
                     int type = kind == ByteArrayAsSpan ? ReadOnlyByteSpan : kind == Int32ArrayAsSpan ? WritableInt32Span :
+                        kind == WritableByteArrayAsSpan ? WritableByteSpan :
                         kind == ReadOnlyCharacterArraySpan ? CharacterSpan : WritableCharacterSpan;
                     // A null array gives the default span: a null view, as FromOwner gives for a null owner.
                     if (states[state + top] == NullValue)
@@ -1968,6 +2047,26 @@ namespace PortableCompiler
                     int address = Spill(spills, maximum, spillFlags, type, top - 1);
                     int source = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, operand, type, projections);
+                }
+                else if (kind == NativeAddressView && states[state + top] == StaticByteLocation)
+                {
+                    // Unsafe.AsPointer(ref byte): a null location is the null pointer; a native-backed
+                    // location (null owner, as over stackalloc or a pointer span) is its byte address.
+                    // Managed memory has no linear address, so a traced owner traps explicitly. CoreLib's
+                    // NumberBuffer.Digits is always native (stackalloc), so DigitsPtr never reaches it.
+                    int location = Spill(spills, maximum, spillFlags, StaticByteLocation, top);
+                    used = Local(code, used, 0x20, location);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04; code[used++] = 0x7f; // if (result i32)
+                    used = Const(code, used, 0);
+                    code[used++] = 0x05;
+                    used = ManagedLocationWasm.LoadField(code, used, location, 0);
+                    code[used++] = 0xd1; // ref.is_null (owner)
+                    code[used++] = 0x45; // owner present
+                    code[used++] = 0x04; code[used++] = 0x40; code[used++] = 0x00; code[used++] = 0x0b; // if: unreachable
+                    used = ManagedLocationWasm.LoadField(code, used, location, 1);
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
                 }
                 else if (kind == NativeFieldPointer)
                 {

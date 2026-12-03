@@ -39,7 +39,9 @@ function isTableImport({ module, name }) {
     return isNativeImportModule(module) || isRoutedImportModule(module) || module === "standardwasm:windows-version" ||
         module === "standardwasm:fatal" || module === "standardwasm:win32" && win32TableLeaves.has(name) ||
         // Decision 0130: the managed-delegate retain imports (callback-host.mjs) are table entries too.
-        module === "standardwasm:callbacks";
+        module === "standardwasm:callbacks" ||
+        // Decision 0148: unmanaged calli to host tokens (native-call-host.mjs) are table entries too.
+        module === "standardwasm:native-call";
 }
 
 // The native table is the suffix of the import section (WasmImports.WriteEntries writes it after

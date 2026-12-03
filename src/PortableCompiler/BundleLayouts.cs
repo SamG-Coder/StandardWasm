@@ -20,6 +20,16 @@ namespace PortableCompiler
             return ObjectLayouts.IsValueType(objects, type) ? type : -2;
         }
 
+        // A closed generic interface such as INumber<char>, used as the generic context of its
+        // static virtual default bodies.
+        internal static int RegisterClosedInterface(BundleImages bundle, byte[] image,
+            int[] layout, int[] heaps, int owner, int row, int[] objects, int[] arguments)
+        {
+            int type = RegisterClosed(bundle, image, layout, heaps, owner, row, objects, arguments);
+            if (type < 0) return type;
+            return ObjectLayouts.IsInterface(objects, type) ? type : -2;
+        }
+
         private static int RegisterClosed(BundleImages bundle, byte[] image,
             int[] layout, int[] heaps, int owner, int row, int[] objects, int[] arguments, bool valueType = false, bool enumIdentity = false)
         {
