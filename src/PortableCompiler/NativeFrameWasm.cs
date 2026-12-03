@@ -36,7 +36,7 @@ namespace PortableCompiler
         internal static int BindAddresses(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int methodCount,
             int[] objects, NativeAggregatePlans plans,
             int[] records, int[] clauses, int[] frame, int parameters, byte[] localElements, int[] cells, int[] location,
-            int[] scopedCalls)
+            int[] scopedCalls, TransientPointerScope transient = null)
         {
             for (int at = 0; at < records.Length; at += BranchIl.Width)
             {
@@ -109,7 +109,8 @@ namespace PortableCompiler
                     {
                         int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
                         if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1],
-                            ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1])))
+                            ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1]),
+                            TransientFramePointers.All(transient, image, layout, heaps, methodCount, records, clauses, records[at + 1], call)))
                         {
                             records[at] = BranchIl.BorrowNativeValue;
                             records[at + 3] = frame[records[at + 1]];
@@ -149,7 +150,7 @@ namespace PortableCompiler
         // assembly (a native offset exists), after a straight-line computation that only
         // pushes, converts and combines temporaries above it. Nothing else can observe
         // or retain the address, and control cannot enter between the two.
-        private static bool StoresField(byte[] image, int[] layout, int[] heaps, int methodCount,
+        internal static bool StoresField(byte[] image, int[] layout, int[] heaps, int methodCount,
             int[] records, int at, int[] clauses)
         {
             int next = records[at + 2] * BranchIl.Width, depth = 0;
@@ -257,7 +258,7 @@ namespace PortableCompiler
         }
 
         // Explicit parameters plus the receiver of a MethodDef (Call) or MemberRef call; -1 when unreadable.
-        private static int ArgumentCount(byte[] image, int[] layout, int[] heaps, int methodCount, int kind, int row)
+        internal static int ArgumentCount(byte[] image, int[] layout, int[] heaps, int methodCount, int kind, int row)
         {
             int blob;
             if (kind == BranchIl.Call)
@@ -297,10 +298,12 @@ namespace PortableCompiler
         // readsOnly: the callee provably never writes the lent value (ScopedNativeReceivers.ReadsOnly), so
         // a throw from it leaves no partial write and the exception-region rule below does not apply.
         private static bool BorrowIsExact(byte[] image, int[] layout, int[] heaps, int methodCount,
-            int[] records, int[] clauses, int at, int call, int local, bool readsOnly)
+            int[] records, int[] clauses, int at, int call, int local, bool readsOnly, bool transientPointers)
         {
             int callPc = call / BranchIl.Width;
-            for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
+            // Decision 0215: when every pointer to the slot is transient, none is live when the borrow
+            // begins, so loops and earlier derivations are exact; only the exception-region rules remain.
+            for (int slot = 0; !transientPointers && slot < records.Length; slot += BranchIl.Width)
             {
                 int kind = records[slot];
                 if (kind == BranchIl.Switch && slot > call) return false;
@@ -333,7 +336,7 @@ namespace PortableCompiler
             return true;
         }
 
-        private static bool ConvertsToPointer(int[] records, int at, int[] clauses)
+        internal static bool ConvertsToPointer(int[] records, int at, int[] clauses)
         {
             int next = records[at + 2] * BranchIl.Width;
             return next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses) &&
