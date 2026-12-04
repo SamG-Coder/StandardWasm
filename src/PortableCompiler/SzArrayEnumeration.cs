@@ -54,6 +54,23 @@ namespace PortableCompiler
             return end >= 0 && SignatureReader.TakeElement(image, cursor, end, SignatureReader.Int32) && cursor[0] == end;
         }
 
+        // Decision 0217: the same Unsafe.As<T>(object) named through a MemberRef (user code).
+        internal static bool IsUnsafeAsReference(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
+        {
+            if ((target & 1) == 0) return false;
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0 ||
+                AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, reference) < 0 ||
+                !SpanMetadata.MatchReference(image, layout, heaps, counts, reference, "System.Runtime.CompilerServices", "Unsafe") ||
+                !MatchesAscii(image, heaps, (uint)reference[4], "As")) return false;
+            int blob = reference[5];
+            if (blob < 1 || !Fits((uint)blob, 7, (uint)heaps[1])) return false;
+            int at = heaps[0] + blob;
+            // GENERIC, 1 type argument, 1 parameter, returns !!0, takes object.
+            return image[at] == 6 && image[at + 1] == 0x10 && image[at + 2] == 1 && image[at + 3] == 1 &&
+                image[at + 4] == 0x1e && image[at + 5] == 0 && image[at + 6] == 0x1c;
+        }
+
         internal static bool IsArrayCast(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
         {
             if ((target & 1) != 0) return false;

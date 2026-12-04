@@ -620,6 +620,9 @@ namespace PortableCompiler
                     return stack[start] == Bytes && stack[start + 2] == Bytes ? start : -2;
                 int vector = ArrayCopyWasm.Vector(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)],
                     (extra & ArrayCopyElements.Exact) != 0);
+                // Decision 0217: a reference-element vector into an Array-typed destination (ArrayCopyInto).
+                if (vector == 0 && ArrayCopyInto.IsDynamic(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)]))
+                    return start;
                 return vector == 0 ? -2 : start;
             }
             if (kind == SpanSlice)
@@ -1364,9 +1367,11 @@ namespace PortableCompiler
             }
             else if (kind == ArrayLength)
             {
+                // Decision 0217: Array.Length / Array.Rank also read a System.Array-typed value.
+                bool member = ArrayValues.IsMember(operand);
                 if (depth < 1 || (stack[depth - 1] != NullValue && !IsArray(stack[depth - 1]) &&
-                    ArrayElement(objects, stack[depth - 1]) == 0)) return -1;
-                stack[depth - 1] = operand == I32 ? I32 : Native;
+                    ArrayElement(objects, stack[depth - 1]) == 0 && !(member && IsArrayBase(objects, stack[depth - 1])))) return -1;
+                stack[depth - 1] = operand == I32 || member ? I32 : Native;
             }
             else if (kind == ArrayGet)
             {

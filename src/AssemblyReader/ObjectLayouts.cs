@@ -23,6 +23,8 @@ namespace PeLibrary
         private const int ArrayListShape = 0x02000000;
         // CoreLib's System.EventArgs class layout (#329, swarm G4). ECMA-335 reserves this TypeDef flag bit.
         private const int EventArgsBaseShape = 0x01000000;
+        // CoreLib's System.Array class layout (decision 0217). TypeDef flags never set the sign bit.
+        private const int ArrayBaseShape = unchecked((int)0x80000000);
         internal const int ExplicitSlotWidth = 8;
         private const int FieldStorageBits = 16, FieldStorageMask = (1 << FieldStorageBits) - 1;
         private const int EnumHead = 3, EnumKeyBase = 0x100000;
@@ -655,8 +657,16 @@ namespace PeLibrary
         internal static bool IsNullableValueType(int[] registry, int type) =>
             IsValueType(registry, type) && (registry[Slot(type) + ShapeFlags] & NullableShape) != 0;
 
+        // Decision 0217: a System.Array-typed value holds any vector (a Wasm GC array), so it is an eqref,
+        // as interface values are.
         internal static int Representation(int[] registry, int type) =>
-            IsInterface(registry, type) || IsDescriptorReference(registry, type) ? ObjectReference : type;
+            IsInterface(registry, type) || IsDescriptorReference(registry, type) || IsArrayBase(registry, type) ? ObjectReference : type;
+
+        internal static void MarkArrayBase(int[] registry, int type) =>
+            registry[Slot(type) + ShapeFlags] |= ArrayBaseShape;
+
+        internal static bool IsArrayBase(int[] registry, int type) =>
+            type >= FirstClass && type - FirstClass < registry[0] && (registry[Slot(type) + ShapeFlags] & ArrayBaseShape) != 0;
 
         internal static int DescriptorWidening(int[] registry) => registry[DescriptorWideningSlot];
         internal static void SetDescriptorWidening(int[] registry, int state) => registry[DescriptorWideningSlot] = state;

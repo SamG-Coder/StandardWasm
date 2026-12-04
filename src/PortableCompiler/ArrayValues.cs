@@ -1,0 +1,87 @@
+using PeLibrary;
+using static PeLibrary.ImageBytes;
+using static PortableCompiler.BranchIl;
+using static PortableCompiler.BranchWasm;
+
+namespace PortableCompiler
+{
+    // Decision 0217: members of System.Array read on any array value, typically one whose static type is
+    // System.Array (an eqref, ObjectLayouts.Representation). `call` or `callvirt` of CoreLib's
+    // `int32 Array::get_Length()` and `int32 Array::get_Rank()` become ArrayLength records with these
+    // operands, either a user MemberRef or CoreLib's own MethodDef (List<T>'s ICollection.CopyTo). Stack
+    // transition [array] -> [int32]; a null receiver raises NullReferenceException, as callvirt does.
+    //   Length: ref.cast (ref array), then array.len, the actual vector's length.
+    //   Rank: 1, since every such value is a CLI vector.
+    // A rank-2 array of decision 0105 shares its element type's vector, with a two-element header, so it
+    // would read as a longer vector. A module with both is a located -2 at the first of these operations
+    // (MethodCompiler's module-end check). Ordinary `ldlen` keeps its own records and operand.
+    internal static class ArrayValues
+    {
+        // ArrayLength operands, distinct from ldlen's 0 and the SZ-array enumerator's I32.
+        internal const int Length = 0x10001, Rank = 0x10002;
+
+        internal static bool IsMember(int operand) => operand == Length || operand == Rank;
+
+        // CoreLibCallLowering rule: the match and rewrite at one slot.
+        internal static void Visit(CoreLibCallScan scan, int slot)
+        {
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records;
+            int member = 0;
+            if (records[slot] == MemberCall && (records[slot + 3] == 0x28 || records[slot + 3] == 0x6f))
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, records[slot + 1], reference) < 0 ||
+                    reference[AssemblyReferences.Depth] != 0 ||
+                    !SpanMetadata.IsPlatformType(image, layout, heaps, reference[AssemblyReferences.ParentType], "System", "Array"))
+                    return;
+                member = Identify(image, heaps, (uint)reference[4], reference[5]);
+            }
+            else if (records[slot] == Call && (records[slot + 3] == 0 || records[slot + 3] == 1))
+            {
+                int row = records[slot + 1];
+                int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+                if (owner < 1 || !IsCoreArray(image, layout, heaps, owner)) return;
+                member = Identify(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3),
+                    MethodDefinitions.ReadColumn(image, layout, row, 4));
+            }
+            if (member == 0) return;
+            records[slot] = ArrayLength;
+            records[slot + 1] = member;
+            records[slot + 3] = 0;
+        }
+
+        // Length or Rank for `instance int32 get_Length()` / `get_Rank()` (blob 20 00 08), else 0.
+        private static int Identify(byte[] image, int[] heaps, uint name, int blob)
+        {
+            int member = MatchesAscii(image, heaps, name, "get_Length") ? Length :
+                MatchesAscii(image, heaps, name, "get_Rank") ? Rank : 0;
+            if (member == 0 || blob < 1 || !Fits((uint)blob, 4, (uint)heaps[1])) return 0;
+            int at = heaps[0] + blob;
+            return image[at] == 3 && image[at + 1] == 0x20 && image[at + 2] == 0 && image[at + 3] == 0x08 ? member : 0;
+        }
+
+        private static bool IsCoreArray(byte[] image, int[] layout, int[] heaps, int row)
+        {
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System", "Array");
+        }
+
+        // [array] -> [int32]. `reference` holds the receiver (any representation), `result` the int32 spill.
+        internal static int Emit(byte[] code, int used, int operand, int reference, int result)
+        {
+            used = GuardNull(code, used, reference);
+            if (operand == Rank)
+                used = Const(code, used, 1);
+            else
+            {
+                used = Local(code, used, 0x20, reference);
+                code[used++] = 0xfb; code[used++] = 0x16; code[used++] = 0x6a; // ref.cast (ref array)
+                code[used++] = 0xfb; code[used++] = 0x0f; // array.len
+            }
+            return Local(code, used, 0x21, result);
+        }
+    }
+}
