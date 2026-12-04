@@ -88,6 +88,14 @@ namespace PortableCompiler
             return WasmBinary.Unsigned(code, used, local);
         }
 
+        // Decision 0217: the class layout of CoreLib's System.EventArgs (the root every EventArgs subclass extends), or 0.
+        internal static int EventArgsClass(int[] objects)
+        {
+            for (int type = FirstClass; type - FirstClass < objects[0]; type++)
+                if (DerivesFromEventArgs(objects, type) && !DerivesFromEventArgs(objects, Parent(objects, type))) return type;
+            return 0;
+        }
+
         // stind.i4 or stind.i1 of `source` through an Int32Location or WritableByteLocation `address`. With native
         // views (#273) a null owner is a native byte or Int32 view's location, stored in linear memory; otherwise the
         // cell's owner array is written (StoreIndirect, and FormatDecimalIntoSpan's charsWritten).

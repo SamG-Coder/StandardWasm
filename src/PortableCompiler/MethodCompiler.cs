@@ -2191,7 +2191,8 @@ namespace PortableCompiler
                                     ? ExceptionTypes.ArgumentNull : ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.StringFromSpan)
                                 tags = (hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0;
-                            else if (kind == BranchIl.SpanRead || kind == BranchIl.SpanAddress)
+                            else if (kind == BranchIl.SpanRead || kind == BranchIl.SpanAddress || kind == BranchIl.SpanToArray ||
+                                kind == BranchIl.CharacterMove)
                                 tags = ExceptionTypes.IndexOutOfRange |
                                     ((hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0);
                             else if (kind == BranchIl.ArrayGet || kind == BranchIl.ArraySet || kind == BranchIl.StringCharacter ||
@@ -2285,7 +2286,7 @@ namespace PortableCompiler
                             kind == BranchIl.TryCopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
-                            kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
+                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
@@ -3277,6 +3278,8 @@ namespace PortableCompiler
                             records[slot + 3] = ReferenceCastWasm.CheckedInterface;
                         }
                     }
+                    else if (type == EventArgsReference)
+                        records[slot + 3] = ReferenceCastWasm.EventArgsTest; // decision 0217 (#232: InvokeMarshaledCallbackDo)
                     else if (type != String && type != Ints && type != Longs && type != Singles && type != Doubles &&
                         (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
                         ObjectLayouts.ArrayElement(objects, type) != 0 && !IsSealedReferenceVector(objects, type))) return -2;
@@ -3981,10 +3984,14 @@ namespace PortableCompiler
                         // managed cell, including the numeric zero of initobj.
                         bool int32Access = locationType == Int32Location;
                         bool int64Access = locationType == Int64Location;
+                        // #232: a closed nint/nuint ldobj, stobj or initobj (Dictionary<TKey, IntPtr>.TryGetValue's
+                        // `value = valRef` through FindValue's returned ref) uses the native-int cell, as ldind.i does.
+                        bool nativeAccess = locationType == NativeIntLocation;
                         if (!IsValueLocation(locationType) && locationType != BooleanLocation &&
-                            !IsReferenceLocation(locationType) && !int32Access && !int64Access) return -2;
+                            !IsReferenceLocation(locationType) && !int32Access && !int64Access && !nativeAccess) return -2;
                         int vector = IsValueLocation(locationType) ? 0 :
                             locationType == BooleanLocation ? Bytes : int32Access ? Ints : int64Access ? Longs :
+                            nativeAccess ? NativeVector :
                             ObjectLayouts.RegisterArray(objects, ObjectReference);
                         if (vector < 0) return vector;
                         records[slot] = kind == BranchIl.LoadObject ? BranchIl.LoadManagedCell :

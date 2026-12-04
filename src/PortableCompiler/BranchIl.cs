@@ -214,6 +214,13 @@ namespace PortableCompiler
         // the location's owner and index (or a native view's address) with that length. Operand 1 is the span type.
         // MemoryMarshal.CreateReadOnlySpan, StringBuilder.AppendWithExpansion and get_RemainingCurrentChunk.
         internal const int LocationAsSpan = 709;
+        // #232: Span<T>/ReadOnlySpan<T>.ToArray() for char, byte/bool and Int32 spans, [view] -> [array]: a fresh array of
+        // the span's length holding a copy of its elements (managed or native owner). Operand 3 is the span type.
+        // UTF8EncodingSealed.GetBytesForSmallInput copies its stackalloc'd buffer this way.
+        internal const int SpanToArray = 710;
+        // #232: Buffer.Memmove<char>(ref char, ref char, nuint) outside FreshStringMoves, [destination, source, count] -> []
+        // (CharacterMoveWasm).
+        internal const int CharacterMove = 711;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.

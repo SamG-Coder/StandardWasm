@@ -54,3 +54,26 @@ The fixture is an ordinary net10.0 library that reads and writes through `GetRef
   `ref byte` parameter is typed as read-only static data here, a separate gap.
 
 All twelve match the x86 CLR in Edge.
+
+**CountedDigits** reaches `FormattingHelpers.CountDigits(ulong)` [CoreLib 15651, a startup trap at IL_000e]
+through `ulong.TryFormat`. Two things now compile there. First, its byte table is indexed with
+`(int)UInt64.Log2(value)`; a conversion after a static value call can't replace the span, so it's accepted as
+an index argument. Second, `GetReference` over its static `ReadOnlySpan<ulong>` gives an `Int64Location` that
+`Unsafe.Add` and `ldind.i8` read. The case then stops in `Number.TryUInt64ToDecStr` [6969, IL_0022], which pins
+the span's reference into a `char*`; that row belongs to the `Number` formatting work.
+
+**SpansToArrays:** `Span<T>.ToArray()` on char, byte/bool and Int32 spans (`SpanToArray`) makes a fresh array of
+the span's length and copies each element the way `span[i]` reads it. That works for a native (stackalloc)
+owner and for a managed one, and a default span gives an empty array.
+`UTF8EncodingSealed.GetBytesForSmallInput` [CoreLib 19464, IL_003a] copies its stackalloc'd byte buffer this
+way; it's `Encoding.UTF8.GetBytes(string)`'s next stop (G1b's Stage 678). The case copies a `stackalloc`
+byte slice, a string's characters, an `int[]` slice and a default span, and it matches the x86 CLR in Edge.
+
+**CharacterMoves:** a `Buffer.Memmove<char>` that `FreshStringMoves` doesn't take (its destination isn't a string
+the method allocated) used to reach `SpanHelpers.Memmove(ref byte, ref byte, nuint)`, whose Block64 copies
+have no representation. That's the first startup trap on G4's list [CoreLib 7869]. It now becomes
+`CharacterMove`, which copies unit by unit through the native-or-managed character location read and write.
+It copies backward when the destination lies after the source in the same storage, as memmove does. The
+case covers `string.ToCharArray()`, `ToCharArray(6, 5)` and `string.CopyTo` into a `char[]`. A strict build
+stops at `string.CopyTo`'s argument check [13365, IL_0001]; a trapping build matches the x86 CLR in Edge
+without reaching a trap.
