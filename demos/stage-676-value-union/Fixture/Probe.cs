@@ -14,6 +14,7 @@ namespace ValueUnion
         [FieldOffset(0)] public int Int32;
         [FieldOffset(0)] public ulong UInt64;
         [FieldOffset(0)] public PackedColor PackedColor;
+        [FieldOffset(0)] public ColorState ColorState;
     }
 
     public struct Color
@@ -36,6 +37,15 @@ namespace ValueUnion
         }
 
         public int Extract() => (int)_argb;
+    }
+
+    // System.Value's real PackedColor shape: three scalars packed into the union's eight bytes.
+    public readonly struct ColorState
+    {
+        private readonly int _argb;
+        private readonly short _knownColor, _state;
+        public ColorState(int argb, short knownColor, short state) { _argb = argb; _knownColor = knownColor; _state = state; }
+        public int Extract() => _argb ^ _knownColor * 7 ^ _state * 131;
     }
 
     public readonly struct Value
@@ -62,6 +72,15 @@ namespace ValueUnion
             _object = color;
         }
 
+        // The real System.Value(Color): `_union.PackedColor = packed` with a three-field packed struct.
+        public Value(Color color, short knownColor)
+        {
+            _union = default;
+            var state = new ColorState(color.A << 24 | color.R << 16 | color.G << 8 | color.B, knownColor, -2);
+            _object = IntFlag;
+            _union.ColorState = state;
+        }
+
         // System.Value's (object, ulong) constructor: the union is skipped, then written as a whole ulong.
         public Value(object value, ulong bits) { Unsafe.SkipInit(out _union); _object = value; _union.UInt64 = bits; }
 
@@ -80,6 +99,9 @@ namespace ValueUnion
         // Read back by value (a copy of the member struct).
         public int Packed { get { PackedColor copy = _union.PackedColor; return copy.Extract(); } }
         public object Object => _object;
+        // Read back by value, and through the receiver chain System.Value.TryGetValue uses.
+        public int State { get { ColorState copy = _union.ColorState; return copy.Extract(); } }
+        public int StateChain => _union.ColorState.Extract();
     }
 
     public static class Probe
@@ -98,6 +120,15 @@ namespace ValueUnion
         {
             var v = new Value(new Color(0x12, 0x34, 0x56, 0x78));
             return (v.Packed == 0x12345678 ? 1 : 0) + (v.Bits == 0x12345678 ? 10 : 0) + (v.Wide == 0x12345678UL ? 100 : 0);
+        }
+
+        // The three-field member: its fields at their bytes (argb, then two shorts), read back as a copy and in place.
+        public static int PackedThreeFields()
+        {
+            var v = new Value(new Color(0x7f, 0x34, 0x56, 0x78), -300);
+            var expected = new ColorState(0x7f345678, -300, -2).Extract();
+            return (v.State == expected ? 1 : 0) + (v.StateChain == expected ? 10 : 0) + (v.Bits == 0x7f345678 ? 100 : 0) +
+                (v.Wide == 0xfffefed47f345678UL ? 1000 : 0);
         }
 
         public static int CreateObject() { var v = Value.Create("text"); return v.Kind * 10 + (v.Object is string s && s == "text" ? 1 : 0); }

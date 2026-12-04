@@ -3247,7 +3247,7 @@ namespace PortableCompiler
                         if (UsesPackedExplicitValue(objects, type))
                             used = ExplicitValueWasm.Load(code, used, objects, type, operand, storage, Spill(spills, maximum, spillFlags, I64, top));
                         else if (HasExplicitSlots(objects, type))
-                            used = ExplicitValueWasm.LoadSlot(code, used, objects, type, operand, storage);
+                            used = ExplicitValueWasm.LoadSlot(code, used, objects, type, operand, storage, Spill(spills, maximum, spillFlags, I64, top));
                         else
                         {
                             // Packed cells truncate on assignment. The load selects the CLI extension.
