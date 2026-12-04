@@ -681,6 +681,9 @@ namespace PortableCompiler
                     if (status == length)
                         status = ReferenceExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                             objects, signatures, offsets[current], arities[current], projections);
+                    if (status == length)
+                        status = GenericScalarExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
+                            signatures, offsets[current], arities[current], projections);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (status != length)
                     {
@@ -2270,6 +2273,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.CloneArray)
                                 tags = ExceptionTypes.NullReference;
+                            else if (kind == BranchIl.PinArray && (records[slot + 3] & PinnedArrays.ReferencePin) != 0)
+                                tags = ExceptionTypes.NullReference; // MemoryMarshal.GetArrayDataReference(null)
                             else if (kind == BranchIl.WideOp)
                                 tags = operation == WideTuples.SortRange
                                     ? ExceptionTypes.ArgumentNull | ExceptionTypes.ArgumentOutOfRange | ExceptionTypes.Argument
@@ -2445,7 +2450,8 @@ namespace PortableCompiler
                 // Decision 0221 amendment: in a trapping build a located -1 (a compiler gap on valid IL) or -6 (an
                 // unresolved member) also becomes the method's trap, so instruction traps exposing new callees never end
                 // the build. Its message keeps the status, and the census reports it distinctly. Strict builds still fail.
-                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -6) ||
+                // Coordinator amendment: a located -5 (an ambiguous member binding) is the same kind of compiler gap.
+                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -5 || methodFailure == -6) ||
                     stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
                 // Decision 0221: a -2 located at an instruction of this method traps that instruction instead, and the
                 // method compiles again with the trap in place, so its other paths run as on the CLR. A retry that still
@@ -2456,7 +2462,8 @@ namespace PortableCompiler
                     location[0] == owner && location[1] == source &&
                     location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
                     stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
-                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -6) && stubs.HasInstructionTraps(owner, source))
+                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -5 || methodFailure == -6) &&
+                    stubs.HasInstructionTraps(owner, source))
                 {
                     int firstSite = stubs.FirstInstructionTrap(owner, source);
                     stubs.RemoveInstructionTraps(bundle, owner, source);

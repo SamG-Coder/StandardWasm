@@ -195,6 +195,19 @@ namespace PortableCompiler
 
         private static int ByteMask(int width) => width >= 4 ? -1 : (1 << (width * 8)) - 1;
 
+        // #232 (swarm G1), UnsafeCalls.OverlayRead: [TFrom value] -> [scalar]. The integer `storage` whose bytes start at
+        // byte `shift` of TFrom's slot `slot`. A slot that holds one narrow or 32-bit field is read as i32 and widened, so
+        // its bytes sit at the same little-endian positions as in a merged i64 slot. Bits above the slot are never
+        // decoded: OverlayRead keeps the field inside the slot.
+        internal static int OverlayField(byte[] code, int used, int[] objects, int type, int slot, int shift, int storage)
+        {
+            int physical = LayoutFieldType(objects, type, slot);
+            used = ReadField(code, used, type, slot, physical);
+            if (physical != I64) code[used++] = 0xad; // i64.extend_i32_u
+            used = MoveBits(code, used, shift, 0x88);  // i64.shr_u
+            return DecodeScalar(code, used, storage);
+        }
+
         private static int ReadField(byte[] code, int used, int type, int ordinal, int storage)
         {
             used = Gc(code, used, FieldAccess.LoadInstruction(storage), type);
