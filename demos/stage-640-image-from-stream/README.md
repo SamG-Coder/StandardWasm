@@ -41,5 +41,5 @@ The results also check two rules:
 
 The six image kernels don't compile yet. Each stops at the same located -2, which `verify.mjs` records. The stage fails if the stop moves or a kernel starts compiling, so the record has to be updated with the compiler.
 
-- **First stop:** System.Drawing.Common MethodDef 962 (`Image.GetAnimatedGifRawData`), IL 0x42. This is a `ldloca` of a `BufferScope<Guid>` built over `stackalloc` storage: an address-taken local and a span view (#273).
+- **First stop:** System.Drawing.Common MethodDef 962 (`Image.GetAnimatedGifRawData`), IL 0x53. This is the pinned store of `BufferScope<Guid>.GetPinnableReference()`, the buffer's first element pinned for GDI+. The `BufferScope<Guid>` constructor over `stackalloc` storage at IL 0x42, the earlier stop, now compiles on the milestone branch.
 - **Further stops on the path:** #448 lists them with their owners.

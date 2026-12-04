@@ -63,7 +63,9 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     const prebuilt = platform?.prebuilt;
     // A prebuilt module needs the self-hosted compiler only for its embedded-resource lookups
     // (standardwasm:resources reserveName/locate); skip compiling the compiler otherwise.
+    const progress = platform?.progress ?? (() => {});
     const prebuiltModule = prebuilt ? await WebAssembly.compile(prebuilt.code) : null;
+    if (prebuilt) progress("prebuilt module compiled");
     const needsCompiler = !prebuiltModule || WebAssembly.Module.imports(prebuiltModule)
         .some(item => item.module === "standardwasm:resources" && item.name !== "memory");
     let compiler = {};
@@ -72,6 +74,7 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         if (WebAssembly.Module.imports(compilerModule).length)
             throw Error("Expected the standalone self-hosted StandardWasm compiler.");
         compiler = (await WebAssembly.instantiate(compilerModule)).exports;
+        if (prebuilt) progress("self-hosted compiler ready (resource lookups)");
     }
     function upload(bytes) {
         const source = compiler.CreateBytes(bytes.length);
@@ -140,9 +143,15 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     const isDesktop = framework => framework?.name === "Microsoft.WindowsDesktop.App";
     const win32Desktop = frameworks.frameworks.some(isDesktop) ||
         (Array.isArray(includedFrameworks) && includedFrameworks.some(isDesktop));
-    const services = { win32FileSystem: launchFileSystem(selection), win32Desktop, ...platform };
+    // Decision 0089: a desktop app's native function pointers (calli through GetProcAddress results)
+    // resolve in the instance's registry. The launcher adds no libraries beyond the built-in desktop
+    // ones, so an unregistered target fails at its call ("unregistered dynamic export token"), not at
+    // instantiation. A platform's own provider replaces this one.
+    const desktopLibraries = win32Desktop ? { configureNativeLibraries() {} } : {};
+    const services = { win32FileSystem: launchFileSystem(selection), win32Desktop, ...desktopLibraries, ...platform };
     const { exports } = await instantiateManagedModule(module, compiler, [selection.entry, ...companions],
         {}, selection.executablePath, undefined, undefined, services);
+    progress("instantiated; running the entry point");
     if (typeof exports.run !== "function" || exports.run.length !== 0)
         throw Error("This entry host supports a parameterless managed entry point.");
     let exitCode;

@@ -1,0 +1,1 @@
+{"runner": "demos/stage-663-exception-filter-predicates/verify.mjs", "index": {"expected": "Exception filters that call a static type-test predicate (SystemFonts.DefaultFont's `when (!IsCriticalFontException(ex))`), negated and plain, match the x86 CLR in Edge; a filter selecting the complement stays diagnosed"}}

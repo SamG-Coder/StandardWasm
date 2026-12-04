@@ -28,6 +28,9 @@ export function launchAssets(compiler, route) {
     ];
 }
 
-export function serveLaunch(port, compiler) {
-    return serveIntake(port, new Map(launchAssets(compiler, "/launch")));
+// extra: more [path, [content type, file]] assets, such as winforms:traps' /prebuilt/ module and trap list.
+// Served by this HTTP server, a 140 MB module reaches the page as an ordinary response; a Playwright
+// route.fulfill sends its body through the DevTools protocol, which killed the page (#232).
+export function serveLaunch(port, compiler, extra = []) {
+    return serveIntake(port, new Map([...launchAssets(compiler, "/launch"), ...extra]));
 }
