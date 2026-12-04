@@ -45,6 +45,9 @@ namespace PortableCompiler
             // pushes[d]: the one record that pushed the value at depth d above the pointer's slot, or -1.
             var pushes = new int[40];
             pushes[1] = -1;
+            // offsets[d]: the value at depth d is a plain integer built only from constants, argument or local loads,
+            // conversions and arithmetic, so adding it to the pointer only moves it within the pinned copy.
+            var offsets = new bool[40];
             int at = RecordWalk.Successor(records, push);
             var shape = new int[2];
             for (int steps = 0; at >= 0 && steps < 32; steps++)
@@ -54,20 +57,42 @@ namespace PortableCompiler
                 {
                     if (records[at + 1] == pointer) return false;
                     pushes[++depth] = kind == Load ? at : -1;
+                    offsets[depth] = kind == Load;
                 }
-                else if (kind == Constant) pushes[++depth] = at;
+                else if (kind == Constant) { pushes[++depth] = at; offsets[depth] = true; }
                 else if (kind == ConvertInteger || kind == GetField)
                 {
                     if (depth < 2) return false;
                     pushes[depth] = -1;
+                    if (kind == GetField) offsets[depth] = false;
+                }
+                // #232 (lane G): UTF8Encoding.GetBytes(string, int, int, byte[], int) passes `pChars + charIndex` (IL:
+                // ldloc p; ldarg charIndex; conv.i; ldc.i4.2; mul; add) as GetBytesCommon's source. Arithmetic above the
+                // pointer combines two offsets; adding an offset to the pointer itself leaves a pointer into the same frame
+                // copy, which the input still only reads (the CLR validated the index against the string's length first).
+                else if (kind == Binary)
+                {
+                    int operation = records[at + 1];
+                    bool arithmetic = operation == 0x6a || operation == 0x6b || operation == 0x6c; // i32 add, sub, mul
+                    if (!arithmetic || depth < 2) return false;
+                    if (depth == 2 && (operation != 0x6a || !offsets[2])) return false; // only pointer + offset
+                    bool plain = offsets[depth] && offsets[depth - 1];
+                    depth--;
+                    if (depth > 1)
+                    {
+                        offsets[depth] = plain;
+                        pushes[depth] = -1;
+                    }
                 }
                 // Earlier span lowerings: `ldarga span; call get_Length` becomes Nop; SpanLength.
                 else if (kind == Nop) { }
                 else if (kind == SpanLength || kind == SpanIsEmpty || kind == PinString || kind == PinCharacterSpan ||
-                    kind == StringLength) // s.Length (UTF8Encoding.GetByteCount(string) passes it after the pointer)
+                    kind == StringLength || // s.Length (UTF8Encoding.GetByteCount(string) passes it after the pointer)
+                    kind == ArrayLength) // bytes.Length (UTF8Encoding.GetBytes(string, ...) passes it after the pointer)
                 {
                     if (depth < 2) return false; // above the pointer: one value in, one out
                     pushes[depth] = -1;
+                    offsets[depth] = kind != PinString && kind != PinCharacterSpan; // a length or flag, not an address
                 }
                 // A store of a value above the pointer, for example another pin's ldloc P2; conv.u; stloc p2.
                 else if (kind == Store) { if (depth < 2 || records[at + 1] == pointer) return false; depth--; }
@@ -76,6 +101,7 @@ namespace PortableCompiler
                     if (!SpecShape(image, heaps, layout, counts, records[at + 1], shape) || shape[0] >= depth) return false;
                     depth = depth - shape[0] + shape[1];
                     pushes[depth] = -1;
+                    offsets[depth] = false;
                 }
                 // A callvirt (operand 3 is 1) may run above the pointer, as s.Length does; only a plain call consumes it.
                 else if (kind == Call && (records[at + 3] == 0 || records[at + 3] == 1) || kind == MemberCall)
@@ -86,6 +112,7 @@ namespace PortableCompiler
                     {
                         depth = depth - arguments + shape[1]; // a call above the pointer, such as span.Length
                         pushes[depth] = -1;
+                        offsets[depth] = false;
                     }
                     // The pointer alone, wrapped as its pointer word (PWSTR): still the pointer.
                     else if (depth == 1 && arguments == 1 && shape[1] == 1 &&
