@@ -10,7 +10,7 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 // The copy of a managed view, and stackalloc, live in the instance's linear memory.
-// WritesThrough writes through a writable Span<char> pin: Stage 807's copy-pin with write-back.
+// WritesThrough writes through a writable Span<char> pin: Stage 808's copy-pin with write-back.
 Func<int>[] checks = [Probe.StringView, Probe.StringSlice, Probe.StackView, Probe.TwoBlocks,
     Probe.DefaultSpan, Probe.EmptyString, Probe.WritesThrough];
 var cases = checks.Select(run => (object)new

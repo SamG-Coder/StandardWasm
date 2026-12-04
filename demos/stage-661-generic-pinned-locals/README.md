@@ -15,6 +15,6 @@ The fixture is an ordinary net10.0 library. The x86 CLR runs it against the real
 - **`CharDigits`, `EmptyCharSpan`:** a read-only scan through the pinned first `char` of a span, including an empty span.
 - **`GenericIntLocal`, `GenericLongElement`:** a generic `ref T` lent to `memcpy`, for an `int` local and a `long` array element.
 - **`GenericStructLocal`:** the same generic `ref T` with a struct `T`, lent as decision 0186's struct pin. `SystemParametersInfo<NONCLIENTMETRICSW>` takes this path during WinForms startup.
-- **`ByteDigits`:** the same scan with `TChar = byte`. This was a located -2 until Stage 807, which lowers `GetReference<TChar>` closed to `byte` as the byte-span pin.
+- **`ByteDigits`:** the same scan with `TChar = byte`. This was a located -2 until Stage 808, which lowers `GetReference<TChar>` closed to `byte` as the byte-span pin.
 
-- **`WriteThroughCharPin`:** a write through the pinned first `char` of a writable `Span<char>`. The read-only lowering mustn't apply, and doesn't. Stage 807's copy-pin with write-back takes it, so the write reaches the array as on the CLR.
+- **`WriteThroughCharPin`:** a write through the pinned first `char` of a writable `Span<char>`. The read-only lowering mustn't apply, and doesn't. Stage 808's copy-pin with write-back takes it, so the write reaches the array as on the CLR.

@@ -55,7 +55,7 @@ namespace GenericPins
 
         public static int EmptyCharSpan() => Pins.CountDigits<char>(ReadOnlySpan<char>.Empty) + 7;
 
-        // The same scan with TChar = byte: Stage 807 lowers GetReference<TChar> closed to byte as a byte-span pin.
+        // The same scan with TChar = byte: Stage 808 lowers GetReference<TChar> closed to byte as a byte-span pin.
         public static int ByteDigits()
         {
             byte[] text = { (byte)'4', (byte)'x', (byte)'2', (byte)'9' };
