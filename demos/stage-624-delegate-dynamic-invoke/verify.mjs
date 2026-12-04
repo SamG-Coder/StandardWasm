@@ -5,9 +5,9 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 624 (#329 lane A): Delegate.DynamicInvoke on a delegate value is unsupported, so the call is a located -2 that
-// a trapping build turns into a trap, not -1 (malformed), which ended the WinForms trapping build at
-// Microsoft.Win32.SystemEvents.InvokeMarshaledCallbacks. The x86 CLR runs the same DLL; Reject* kernels stay -2.
+// Stage 624 (#329 lane A): Delegate.DynamicInvoke on a delegate value was -1 (malformed), which ended the WinForms
+// trapping build at Microsoft.Win32.SystemEvents.InvokeMarshaledCallbacks; it became a located -2 here, and Stage 810
+// (decision 0227) lowered it. The x86 CLR runs the same DLL; every kernel must match it.
 const stage = join(root, "demos", "stage-624-delegate-dynamic-invoke");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
@@ -107,5 +107,5 @@ try {
     }, null, 2) + "\n");
     console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
         " delegate results from the x86 CLR " + oracle.runtime +
-        " (direct delegate invocation compiles; DynamicInvoke is a located -2 that traps).");
+        " (direct invocation, and SystemEvents' DynamicInvoke shape since Stage 810).");
 } finally { await browser.close(); }
