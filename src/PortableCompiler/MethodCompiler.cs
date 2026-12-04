@@ -3441,7 +3441,10 @@ namespace PortableCompiler
                     // same cell as stloc. Neither the address nor an alias escapes.
                     if (type == Character && local >= parameterCount &&
                         FoldCharacterLocalStore(records, clauses, slot, next, local, frame)) continue;
-                    bool booleanSlot = type == I32 && local >= parameterCount && localElements[local - parameterCount] == SignatureReader.Boolean;
+                    // A bool local, or (#232 G1b) a bool parameter, whose cell starts as the argument.
+                    bool booleanSlot = type == I32 && (local >= parameterCount
+                        ? localElements[local - parameterCount] == SignatureReader.Boolean
+                        : ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps, callerRow, local, context, objects, methodArguments));
                     if (booleanSlot && next < records.Length &&
                         (records[next] == BranchIl.MemberCall && records[next + 3] == 0x28 ||
                             records[next] == BranchIl.Call && records[next + 3] == 0) &&
@@ -3477,6 +3480,17 @@ namespace PortableCompiler
                         frameCells[local] = Chars;
                         records[slot] = BranchIl.LoadFrameLocation;
                         records[slot + 3] = packed16;
+                        continue;
+                    }
+                    // #232 (G1b): a bool or byte parameter's address (System.Value.Create<bool>'s
+                    // Unsafe.As<T, bool>(ref Unsafe.AsRef(in value))) shares one byte cell with every ordinary
+                    // access, as the 16-bit parameters above do; the cell starts as the argument.
+                    if (type == Unsigned8 && local < parameterCount && !nativeAddress)
+                    {
+                        frameCells[local] = Bytes;
+                        records[slot] = BranchIl.LoadFrameLocation;
+                        records[slot + 3] = ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps, callerRow, local,
+                            context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
                         continue;
                     }
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))

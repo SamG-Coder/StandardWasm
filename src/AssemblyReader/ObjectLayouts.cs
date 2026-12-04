@@ -841,6 +841,38 @@ namespace PeLibrary
                 FindInterface(registry, source, target, new byte[registry[0]]);
         }
 
+        // Every interface Implements(source, T) finds through InterfaceImpl edges, each listed once in `output`
+        // (sized to the registry), for a caller that would otherwise ask Implements for each T. It is the same walk
+        // as FindInterface without a target: the source's base chain, then each reached type's own chain and edges.
+        // Array sources (IsExactArrayEnumerable/IsExactArrayList) are not covered. Returns the count.
+        internal static int ReachableInterfaces(int[] registry, int source, int[] output)
+        {
+            if (source < FirstClass) return 0;
+            return CollectInterfaces(registry, source, output, 0, new byte[registry[0]]);
+        }
+
+        // seen: bit 0 = this type's chain was walked, bit 1 = listed in output.
+        private static int CollectInterfaces(int[] registry, int source, int[] output, int count, byte[] seen)
+        {
+            for (int type = source; type != 0; type = Parent(registry, type))
+            {
+                int index = type - FirstClass;
+                if ((seen[index] & 1) != 0) break;
+                seen[index] |= 1;
+                for (int edge = registry[Slot(type) + Interfaces]; edge != 0; edge = registry[edge + 1])
+                {
+                    int next = registry[edge];
+                    if ((seen[next - FirstClass] & 2) == 0)
+                    {
+                        seen[next - FirstClass] |= 2;
+                        output[count++] = next;
+                    }
+                    count = CollectInterfaces(registry, next, output, count, seen);
+                }
+            }
+            return count;
+        }
+
         private static bool FindInterface(int[] registry, int source, int target, byte[] seen)
         {
             // Interface inheritance can form diamonds. Visit each type once,

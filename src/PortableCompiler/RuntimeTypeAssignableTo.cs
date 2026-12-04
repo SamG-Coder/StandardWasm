@@ -100,6 +100,7 @@ namespace PortableCompiler
             if (assignableToCount == 0) return used;
             var core = RuntimeGenericTypes.CoreTypes(bundle);
             var noArguments = new int[0];
+            int[] proofs = NewProofs(objects);
             int[] outcomes = factories.Relations;
             for (int entry = 0; entry < assignableToCount * AssignableToWidth; entry += AssignableToWidth)
             {
@@ -122,7 +123,7 @@ namespace PortableCompiler
                     int sourceIdentity = source == SameSource ? outcomes[row + RuntimeGenericTypes.ArgumentType] : literal;
                     if (sourceIdentity <= 0) continue;
                     int target = outcomes[row + RuntimeGenericTypes.ResultType];
-                    int answer = CompareFactoryInterface(bundle, objects, sourceIdentity, target);
+                    int answer = CompareFactoryInterface(bundle, objects, sourceIdentity, target, proofs);
                     if (answer < 0) continue;
                     int sourceGlobal = source == SameSource ? outcomes[row + RuntimeGenericTypes.ArgumentGlobal] : source;
                     if (code.Length - used < 32) return -3;
@@ -139,13 +140,13 @@ namespace PortableCompiler
             return used;
         }
 
-        private static int CompareFactoryInterface(BundleImages bundle, int[] objects, int source, int target)
+        private static int CompareFactoryInterface(BundleImages bundle, int[] objects, int source, int target, int[] proofs)
         {
             if (source == ObjectReference) return 0;
             if (source == String || GenericScalar.IsScalar(source) || IsEnumKey(source) || IsValueType(objects, source))
                 return BundleConstraints.CompareInvariantInterfaceMetadata(bundle, objects, source, target);
             if (source < FirstClass || source - FirstClass >= objects[0] || ArrayElementKey(objects, source) != 0) return -2;
-            return Compare(bundle, objects, source, target);
+            return Compare(bundle, objects, source, target, proofs);
         }
 
         private static int MatchGlobal(byte[] code, int used, int operand, int descriptor)
