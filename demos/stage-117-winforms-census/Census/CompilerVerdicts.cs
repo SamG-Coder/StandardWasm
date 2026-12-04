@@ -34,6 +34,7 @@ internal sealed class CompilerVerdicts
     private readonly List<LoadedAssembly> _pack;
     private readonly ConcurrentDictionary<int, byte[]> _bundles = new();
     private static readonly byte[] RunName = Encoding.ASCII.GetBytes("run");
+    private static readonly byte[] HostDataName = Encoding.ASCII.GetBytes("\0setAppContextData");
 
     public CompilerVerdicts(AssemblySet set, List<LoadedAssembly> pack)
     {
@@ -98,10 +99,14 @@ internal sealed class CompilerVerdicts
     /// <summary>The bundle and entry table a trapping build of this entry compiles, as tools/CompileTiming reads them.</summary>
     public (byte[] Bundle, byte[] Entries) TrapInputs(MethodId method)
     {
-        var entries = new byte[8 + RunName.Length];
+        // Decision 0232: also request "\0setAppContextData" (row 0), which the launcher calls before run as hostfxr
+        // sets APP_CONTEXT_BASE_DIRECTORY.
+        var entries = new byte[8 + RunName.Length + 8 + HostDataName.Length];
         BitConverter.GetBytes(method.Row).CopyTo(entries, 0);
         BitConverter.GetBytes(RunName.Length).CopyTo(entries, 4);
         RunName.CopyTo(entries, 8);
+        BitConverter.GetBytes(HostDataName.Length).CopyTo(entries, 8 + RunName.Length + 4);
+        HostDataName.CopyTo(entries, 8 + RunName.Length + 8);
         return (Bundle(method.Assembly), entries);
     }
 

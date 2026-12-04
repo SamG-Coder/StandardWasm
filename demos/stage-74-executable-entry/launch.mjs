@@ -1,4 +1,4 @@
-import { packEntry, readManagedCompanions } from "./companions.mjs";
+import { appBaseDirectory, packEntry, readManagedCompanions, setHostAppContextData } from "./companions.mjs";
 import { registerDesktopKernel32 } from "./desktop-kernel32.mjs";
 import { frameworkInventory, frameworkMissingExitCode, frameworkMissingMessage, resolveFrameworks } from "./frameworks.mjs";
 import { validName } from "./long-path-host.mjs";
@@ -106,7 +106,7 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         const source = upload(selection.entry.bytes);
         compile = output => compiler.Compile(source, row, output);
     } else {
-        const [bundle, entries] = packEntry(selection.entry, companions, row, origins);
+        const [bundle, entries] = packEntry(selection.entry, companions, row, origins, true);
         const source = upload(bundle), manifest = upload(entries);
         if (platform?.traps && typeof compiler.CompileBundleTrapping === "function") {
             // Decision 0180 (opt in): a method whose compile is a located -2 becomes a run-time trap.
@@ -169,6 +169,11 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     progress("instantiated; running the entry point");
     if (typeof exports.run !== "function" || exports.run.length !== 0)
         throw Error("This entry host supports a parameterless managed entry point.");
+    // Decision 0232: hostfxr's AppContext properties, before any managed code runs.
+    setHostAppContextData(exports, {
+        APP_CONTEXT_BASE_DIRECTORY: appBaseDirectory(services.win32FileSystem?.currentDirectory ?? virtualExecutableDirectory,
+            selection.entry?.path)
+    });
     let exitCode;
     try {
         exitCode = exports.run();
