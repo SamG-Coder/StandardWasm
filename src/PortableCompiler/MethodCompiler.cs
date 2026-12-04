@@ -3980,6 +3980,25 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.FieldToken)
                     return -2;
+                // `ref Unsafe.NullRef<T>()` returned from a method whose result is a managed location compiles to
+                // `ldc.i4.0; conv.i; ret` (Utf16StringMarshaller.GetPinnableReference(null)). The CLR returns a null
+                // reference; here the null location of the result's type (#232 G1b). Only the literal's own path
+                // qualifies: no branch may enter the conversion with another value.
+                if (kind == BranchIl.ConvertInteger && records[slot + 3] == BranchIl.ProvenNativeZero &&
+                    SignatureTypes.IsManagedLocation(result))
+                {
+                    int after = records[slot + 2] * BranchIl.Width, before = RecordWalk.Predecessor(records, slot);
+                    if (after < records.Length && records[after] == BranchIl.Return && before >= 0 &&
+                        records[before] == BranchIl.Constant && records[before + 1] == 0 &&
+                        !RecordWalk.BranchTargets(records)[slot / BranchIl.Width])
+                    {
+                        records[before] = BranchIl.Nop;
+                        records[slot] = BranchIl.NullManagedLocation;
+                        records[slot + 1] = 0;
+                        records[slot + 3] = result;
+                        continue;
+                    }
+                }
                 if (kind == BranchIl.GetField || kind == BranchIl.SetField || kind == BranchIl.FieldAddress)
                 {
                     int field = records[slot + 1];
