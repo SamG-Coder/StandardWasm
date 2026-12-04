@@ -6468,12 +6468,11 @@ namespace PortableCompiler
             int declared, int owner, int row, int[] owners, int[] rows, int[] contexts, int[] bases,
             int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, MethodInstantiations instantiations = null)
         {
-            if (IsExactArrayEnumerable(objects, actual, declared))
+            // The runtime supplies the generic collection interfaces on an SZ array through SZArrayHelper's bodies;
+            // a member SZArrayHelper does not supply stays -2.
+            if (IsExactArrayEnumerable(objects, actual, declared) || IsExactArrayList(objects, actual, declared))
                 return SzArrayEnumeration.Bind(bundle, objects, actual, declared, owner, row,
                     owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
-            // The array is a valid interface argument even when this profile
-            // cannot yet bind a VM-supplied mutable or readonly collection method.
-            if (IsExactArrayList(objects, actual, declared)) return -2;
             var symbol = new int[3];
             int status = VirtualSlots.SelectVirtualBody(bundle, objects, actual, allocated, declared, owner, row, symbol);
             if (status < 0) return status;
