@@ -9,6 +9,10 @@ import { createTempPathHost } from "./temp-path-host.mjs";
 //   NativeLibrary.TryGetExport throws ArgumentNullException, which ended WinForms startup in
 //   Application.EnableVisualStyles (ThemingScope.CreateActivationContext writes its manifest to a temp file).
 //   `tempDirectory` is the launch mount's writable Temp directory (launchFileSystem).
+//
+// kernel32 is resident: every Win32 process has it mapped, so GetModuleHandleW("kernel32.dll") succeeds before any
+// LoadLibraryEx. WinForms' LoadLibraryFromSystemPathIfAvailable checks exactly that before it loads comctl32 from
+// System32 (#232, Stage 891).
 const getTempPathSignature = "platform:u32(i32,p32)";
 
 export function registerDesktopKernel32({ memory, errors, registerLibrary }, tempDirectory) {
@@ -16,5 +20,5 @@ export function registerDesktopKernel32({ memory, errors, registerLibrary }, tem
     registerLibrary("kernel32", new Map([
         ["GetTempPath2W", { signature: getTempPathSignature, invoke: temp.getTempPath2W }],
         ["GetTempPathW", { signature: getTempPathSignature, invoke: temp.getTempPathW }]
-    ]));
+    ]), true);
 }

@@ -464,6 +464,7 @@ namespace PortableCompiler
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
+            dispatch.EnumFormatters = reflection.EnumFormatters; // Stage 900
             if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
             reflection.GenericTypes.Trapping = stubs.Trapping; // decision 0196: the generic type factories
             for (int export = 0; export < exportCount; export++)
@@ -581,6 +582,18 @@ namespace PortableCompiler
                     expanded = reflection.DefaultActivations.Expand(bundle, objects, globals, owners, rows, contexts,
                         bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
                     if (expanded < 0) return expanded;
+                    // Decisions 0227 and 0228: exceptions the synthesized helpers construct are allocations too, so virtual
+                    // dispatch (Message, ToString) includes their overrides.
+                    if (reflection.DynamicInvokes.Bound)
+                    {
+                        DelegateDynamicInvoke.Plan invokes = reflection.DynamicInvokes;
+                        if (invokes.WrapConstructor >= 0) dispatch.AddAllocation(invokes.WrapClass);
+                        if (invokes.CountConstructor >= 0) dispatch.AddAllocation(invokes.CountClass);
+                        for (int i = 0; i < invokes.Fixed.Length; i += 2)
+                            if (invokes.Fixed[i] >= 0) dispatch.AddAllocation(invokes.Fixed[i + 1]);
+                    }
+                    if (reflection.DefaultActivations.WrapConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.WrapClass);
+                    if (reflection.DefaultActivations.MissingConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.MissingClass);
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
                     if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
@@ -2611,6 +2624,12 @@ namespace PortableCompiler
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
                 hostImports, location, reflection, primitiveArrays, dispatchTrapGlobal);
             if (length < 0) return length;
+            // Stage 900: the enum formatters the dispatcher's arms call.
+            var formatterPosition = new[] { length };
+            functions = reflection.EnumFormatters.WriteBodies(moduleCode, formatterPosition, objects, literals, offsets, signatures,
+                sizes, bodyOffsets, arities, functions, hostImports);
+            if (functions < 0) return functions;
+            length = formatterPosition[0];
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
                 reflection.ObjectTypes.HasEnumBoxes, offsets, signatures,
@@ -2833,7 +2852,8 @@ namespace PortableCompiler
             if (reflection.DefaultActivations.Function >= 0)
             {
                 exceptionTags |= ExceptionTypes.Object;
-                length = reflection.DefaultActivations.Write(moduleCode, length, bodyOffsets, sizes, hostImports, rootCount);
+                length = reflection.DefaultActivations.Write(bundle, objects, literals, literalSize, moduleCode, length, bodyOffsets, sizes,
+                    hostImports, rootCount);
                 if (length < 0) return length;
             }
             if (reflection.RuntimeTypeCastFixups[0] != 0)
@@ -3423,6 +3443,12 @@ namespace PortableCompiler
                         if (kind == BranchIl.UnboxAggregateAddress) return -2;
                         int tag = BoxedEnums.Bind(bundle, objects, type, globals);
                         if (tag < 0) return tag;
+                        if (kind == BranchIl.BoxValue)
+                        {
+                            // Stage 900: a boxed enum may reach Object.ToString; its formatter formats it there.
+                            int formatter = reflection.EnumFormatters.Register(bundle, objects, type, tag, globals, literals, literalSize);
+                            if (formatter < 0) return formatter;
+                        }
                         int box = PrimitiveBoxing.Layout(objects);
                         if (box < 0) return box;
                         if (kind == BranchIl.TestClass) records[slot] = BranchIl.TestBox;

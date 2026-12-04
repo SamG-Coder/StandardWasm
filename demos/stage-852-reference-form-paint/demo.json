@@ -1,0 +1,1 @@
+{"runner": "demos/stage-852-reference-form-paint/verify.mjs", "index": {"expected": "Stage 72's ReferenceForm, shown and painted once through the Stage 74 user32/GDI host in an Edge trapping build, reaches the recorded paint-path position; the target is pixel and window equality with Stage 631's recorded Windows frame"}}

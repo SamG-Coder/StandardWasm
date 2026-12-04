@@ -61,7 +61,7 @@ namespace EnumBoxes
             catch (NullReferenceException) { return 223; }
         }
 
-        public static int VirtualDiagnostic()
+        public static int VirtualToString()
         {
             object box = Box(5);
             return box.ToString().Length;
