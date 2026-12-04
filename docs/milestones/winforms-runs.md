@@ -8,10 +8,11 @@ The reference form (Stage 72) starts in headless Edge from the native trapping b
 
 ## Status (2026-12-05, hourly)
 
-- **Build:** System.Text.Json's reach comes from b6f118e1 (Stage 786): more methods now compile, so more callees are reachable. That growth is legitimate. A located -4 now traps (0ef9d2ed). The bundle now stops at an unlocated -2 in the runtime-type identity pass (RuntimeTypeTokens.ReadClosedIdentity, a type id out of range). G1 is fixing it and making it located. The combined Edge run starts when it lands.
-- **Gate:** c653f2c1 passes the build, record-kinds, and Stages 128/162/202/224 and 806–811/820. Verify fails: Stage 97 RejectBorrowed now compiles. The suspect is cfe1436f (Stage 807); compiler-structure is fixing it.
-- **Startup rows:** about 28 of the 84 cleared. Done since the last status: DynamicInvoke (810), GetUserDefaultUICulture (432), Type.IsInterface (811), arrays as collections (820), and 807–809. Still open: NumberFormatInfo (C3b, recorded en-US NLS data), byref-argument pins (D), Array.IndexOf<int> (A), and the rest split across A, G4, G, compiler-structure and G1b.
-- **Paint path:** built in stages but not yet run in the app.
+- **Edge:** the run on 2172c31c builds (35.3 MB, 937 traps) and gets past the AppContext stop. It now traps at 1 s in `Windows.Win32.PInvoke::LoadLibraryEx` (WinForms.Primitives 0x060000D7, -2 @IL_0009). Lane D has it.
+- **Build blockers cleared:** a located -4 traps (0ef9d2ed), and runtime generic factories skip identity-less arguments in trapping builds (decision 0196 amendment, G1). System.Text.Json's reach is legitimate growth from Stage 786.
+- **Startup rows:** about 40 of the 84 cleared. Closed as unreached in Edge (EventSource is off under 0226): #1225, #1305, #1309, #1414, #1647, #2845 and #2858. Recently done: Activator.CreateInstance (815), NumberFormatInfo with recorded NLS (851), byref-argument pins (814), Array.IndexOf<T> and BitCast (821), Type.IsInterface (811) and DynamicInvoke (810).
+- **In flight:** reference-element spans, with G1's read-only generalization of 0213 and G4's writable draft (one shared design). compiler-structure: enum IConvertible/ISpanFormattable. C3b: a first-paint stage for the reference form's controls.
+- **Paint path:** not yet reached in the app.
 
 ## How lanes work
 
