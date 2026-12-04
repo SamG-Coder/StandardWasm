@@ -65,6 +65,13 @@ namespace PortableCompiler
             if (next >= records.Length || Entry(records, next / Width, clauses)) return -2;
             int kind = records[next];
             if (kind == GetField) return 0;
+            // #232 (swarm G1): `ldarg.0; Unsafe.AsRef(in this)` (a Nop) read at once by an OverlayValue over the receiver's
+            // own type (GuidResult.ToGuid) only reads the receiver's current value, as ldfld does.
+            int overlay = next;
+            while (overlay < records.Length && records[overlay] == Nop && !Entry(records, overlay / Width, clauses))
+                overlay = records[overlay + 2] * Width;
+            if (overlay < records.Length && records[overlay] == OverlayValue && records[overlay + 3] == frame[0] &&
+                !Entry(records, overlay / Width, clauses)) return 0;
             if (kind == LoadIndirect && readOnly)
             {
                 int receiver = frame[0];

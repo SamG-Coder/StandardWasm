@@ -1909,6 +1909,26 @@ namespace PortableCompiler
                     used = WideMultiplyDivide.High(code, used, a, b);
                     used = Local(code, used, 0x21, a);
                 }
+                else if (kind == OverlayValue)
+                {
+                    // [TFrom] -> [TTo]: each stored TTo field is decoded from a TFrom slot at a byte shift, then
+                    // struct.new TTo (UnsafeCalls.OverlayRead). A null TFrom is its default value, all zero bytes.
+                    int from = records[slot + 3];
+                    int source = Spill(spills, maximum, spillFlags, from, top);
+                    used = ValueFieldsWasm.Materialize(code, used, from, source);
+                    used = Local(code, used, 0x21, source);
+                    int ordinal = 0;
+                    for (int index = 0; index < PeLibrary.ObjectLayouts.FieldCount(objects, operand); index++)
+                    {
+                        int storage = PeLibrary.ObjectLayouts.FieldTypeAt(objects, operand, index);
+                        if (storage == 0) continue;
+                        int overlay = UnsafeCalls.OverlayCode(records, slot, ordinal++);
+                        used = Local(code, used, 0x20, source);
+                        used = ExplicitValueWasm.OverlayField(code, used, objects, from, overlay >> 3, overlay & 7, storage);
+                    }
+                    used = Gc(code, used, 0, operand); // struct.new
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, operand, top));
+                }
                 else if (kind == ArrayDataReference)
                 {
                     int array = Spill(spills, maximum, spillFlags, states[state + top], top);
