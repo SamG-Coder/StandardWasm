@@ -1328,9 +1328,15 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, literals);
                         // #273: CoreLib read-only fixed strings, proved before decision 0077's copy applies.
                         if (pinned != null)
+                        {
+                            var pinScope = new PointerWordWraps.Scope(bundle, owner, context, ObjectLayouts.Owner(image, heaps, layout, source, false),
+                                objects, parameters);
                             ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments,
-                                new PointerWordWraps.Scope(bundle, owner, context, ObjectLayouts.Owner(image, heaps, layout, source, false),
-                                    objects, parameters));
+                                pinScope);
+                            // Decision 0222 amendment: read-only pins of struct spans (Graphics.DrawLines/FillRectangles).
+                            StructByteSpans.LowerPins(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame, records,
+                                pinned, parameters, locals, catchRegion, nativePlans, pinScope);
+                        }
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
@@ -1960,7 +1966,8 @@ namespace PortableCompiler
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue ||
-                            kind == BranchIl.LendScalarBegin || kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
+                            kind == BranchIl.LendScalarBegin || kind == BranchIl.PinCharacterSpan ||
+                            kind == BranchIl.PinStructByteSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1988,6 +1995,9 @@ namespace PortableCompiler
                                 kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
                                 kind == BranchIl.LendScalarBegin ? ScopedScalarPinWasm.Capacity :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
+                            // Decision 0222 amendment: the struct span pin stores one element through T's plan in a loop.
+                            if (kind == BranchIl.PinStructByteSpan) allocationBytes = CharacterSpanPinWasm.Capacity + 
+                                NativeAggregates.Size(nativePlans.Plans, records[slot + 1]) * 32;
                             if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
                                 kind == BranchIl.JoinPinnedValue)
                             {
@@ -2456,7 +2466,7 @@ namespace PortableCompiler
                             kind == BranchIl.TryCopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans || kind == BranchIl.ReadByteValue ||
-                            kind == BranchIl.ReadByteElement ||
+                            kind == BranchIl.ReadByteElement || kind == BranchIl.PinStructByteSpan ||
                             kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
                             kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
@@ -4377,6 +4387,15 @@ namespace PortableCompiler
                         int locationType = ManagedReferenceSignatures.TypeSpecLocation(bundle, image, layout, heaps,
                             owner, row, context, objects, methodArguments);
                         if (locationType < 0) return locationType;
+                        if (IsPacked16Location(locationType) && kind == BranchIl.InitializeValue)
+                        {
+                            // #232 (G1b, Stage 872): a closed 16-bit initobj (UInt32.TryConvertToTruncating<char>'s fallback
+                            // `result = default`) stores zero through the packed 16-bit location, managed or native.
+                            records[slot] = BranchIl.ClearManagedCell;
+                            records[slot + 1] = Chars;
+                            records[slot + 3] = locationType;
+                            continue;
+                        }
                         if (IsPacked16Location(locationType) && kind != BranchIl.InitializeValue)
                         {
                             // Closed packed 16-bit ldobj/stobj uses the nominal signedness.
@@ -6124,7 +6143,7 @@ namespace PortableCompiler
                     index = functions - 1;
                 }
                 if (kind == BranchIl.Call)
-                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse, frame, 512);
+                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse, frame, 512, records);
                 if (fieldReceiver < 0)
                 {
                     if (!BindLocationCall(records, slot, index, -fieldReceiver, arities, offsets, signatures)) return -2;

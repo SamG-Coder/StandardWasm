@@ -37,9 +37,9 @@ Four cases still stop at a located -2, and the runner checks it:
 - **SplitRanges** (`MemoryExtensions.Split` with a char), **SplitStrings** (`String.Split(string[],
   ...)`) and **SplitChar** (`"a,bb,,ccc".Split(',')`): all get past every span site, including
   `ValueListBuilder<int>`. SplitChar's trapping build runs `Split` to the CLR's value in Edge (Stage 657).
-- **The stops:** SplitRanges gets past `SharedArrayPool<int>.Return` and stops at the `Unsafe.As<TFrom, TTo>`
-  placeholder [CoreLib MethodDef 33647, IL_0000], on a bitwise search path that Stage 708's fold keeps for
-  `char`. SplitStrings and
+- **The stops:** SplitRanges gets past `SharedArrayPool<int>.Return` and stops at
+  `MemoryMarshal.GetArrayDataReference<T>` [CoreLib MethodDef 31670, IL_0001], which the branch's later merges
+  reach first. SplitStrings and
   SplitChar stop at `Ordinal.EqualsIgnoreCase_Scalar` [14333, IL_000e]. Earlier stops were removed by
   [Stage 655](../stage-655-split-separator-sets/README.md) (decision 0216, the separator `ProbabilisticMap`)
   and [Stage 665](../stage-665-span-substring-search/README.md) (`SpanHelpers.IndexOfChar` [7910, IL_0001]).
