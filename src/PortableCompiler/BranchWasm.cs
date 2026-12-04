@@ -2322,6 +2322,14 @@ namespace PortableCompiler
                             used = ManagedLocationWasm.CastCellValue(code, used, Representation(objects, CellValue(type)));
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, CellValue(type), top));
                     }
+                    else if (kind == ClearManagedCell && type == WritableByteLocation)
+                    {
+                        // #232 (G1b): a byte initobj stores zero, to linear memory for a native view's location.
+                        // The I32 spill at this depth is free: the location occupies its own bank there.
+                        int zero = Spill(spills, maximum, spillFlags, I32, top);
+                        used = Local(code, Const(code, used, 0), 0x21, zero);
+                        used = StoreNarrowCell(code, used, frameShape[25] != 0, frameShape[7], address, zero, type, projections);
+                    }
                     else
                     {
                         int source = kind == StoreManagedCell ? Spill(spills, maximum, spillFlags, states[state + top], top) : -1;

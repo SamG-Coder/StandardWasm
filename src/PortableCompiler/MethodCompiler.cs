@@ -3763,13 +3763,14 @@ namespace PortableCompiler
                     }
                     // #232 (G1b): a bool or byte parameter's address (System.Value.Create<bool>'s
                     // Unsafe.As<T, bool>(ref Unsafe.AsRef(in value))) shares one byte cell with every ordinary
-                    // access, as the 16-bit parameters above do; the cell starts as the argument.
-                    if (type == Unsigned8 && local < parameterCount && !nativeAddress)
+                    // access, as the 16-bit parameters above do; the cell starts as the argument. A byte local's
+                    // address does the same (Byte.CreateTruncating<T>'s `out byte result`), its cell starting at zero.
+                    if (type == Unsigned8 && !nativeAddress)
                     {
                         frameCells[local] = Bytes;
                         records[slot] = BranchIl.LoadFrameLocation;
-                        records[slot + 3] = ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps, callerRow, local,
-                            context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
+                        records[slot + 3] = local < parameterCount && ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps,
+                            callerRow, local, context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
                         continue;
                     }
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))
@@ -4301,6 +4302,15 @@ namespace PortableCompiler
                             bool load = kind == BranchIl.LoadObject;
                             records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
                             records[slot + 1] = load ? locationType == Int16Location ? 0x48 : 0x49 : 0x53;
+                            continue;
+                        }
+                        if (locationType == StaticByteLocation && kind == BranchIl.InitializeValue)
+                        {
+                            // #232 (G1b): a closed byte initobj (Int32.TryConvertToTruncating<byte>'s `result = default`)
+                            // stores zero through a writable byte location, managed or native (StoreNarrowCell).
+                            records[slot] = BranchIl.ClearManagedCell;
+                            records[slot + 1] = Bytes;
+                            records[slot + 3] = WritableByteLocation;
                             continue;
                         }
                         if (locationType == StaticByteLocation && kind != BranchIl.InitializeValue)
