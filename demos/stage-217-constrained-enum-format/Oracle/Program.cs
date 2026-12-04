@@ -14,7 +14,7 @@ var cases = probe.GetMethods(BindingFlags.Public | BindingFlags.Static).Select(t
     string name = test.Name;
     int row = test.MetadataToken & 0xffffff;
     int expected = (int)test.Invoke(null, null)!;
-    string? unsupported = name == "RejectUnsortedAliases" ? "ReadUnsortedAlias" : name == "RejectFlags" ? "ReadFlags" : null;
+    string? unsupported = name == "RejectUnsortedAliases" ? "ReadUnsortedAlias" : null;
     object? rejection = null;
     if (unsupported is not null)
     {
