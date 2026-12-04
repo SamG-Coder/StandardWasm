@@ -50,6 +50,9 @@ namespace PortableCompiler
                 if (location.Length != 0) location[2] = pc;
                 int slot = pc * BranchIl.Width;
                 int kind = records[slot];
+                // FieldValueCell types as ldfld, then its value becomes the cell's location (see BranchIl).
+                bool fieldCell = kind == FieldValueCell;
+                if (fieldCell) kind = GetField;
                 int depth = depths[pc] - 1;
                 if (depth != 0 && ExceptionClauses.StartsTry(catchRegion, pc)) return -1;
                 int operand = records[slot + 1];
@@ -217,6 +220,12 @@ namespace PortableCompiler
                 }
                 else next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
                     signatures, offsets, arities, objects);
+                if (fieldCell && next > 0)
+                {
+                    int cellLocation = FieldCellLocation(FieldAccess.Storage(records[slot + 3]));
+                    if (cellLocation == 0) return -2;
+                    stack[next - 1] = cellLocation;
+                }
                 if (next < 0)
                 {
                     int field = records[slot + 3];
@@ -1274,6 +1283,8 @@ namespace PortableCompiler
             if (kind == MultiplyHighUInt64)
                 return Match(stack, depth, Int64Location) && Match(stack, depth - 1, I64) && Match(stack, depth - 2, I64)
                     ? Push(stack, allocated, depth - 3, I64) : -2;
+            if (kind == OverlayValue)
+                return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, operand) : -2;
             if (kind == ArrayDataReference)
                 return Match(stack, depth, operand) ? Push(stack, allocated, depth - 1, UnsafeCalls.ElementLocation(operand)) : -2;
             if (kind == OffsetLocation)

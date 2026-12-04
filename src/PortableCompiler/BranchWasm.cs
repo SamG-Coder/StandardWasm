@@ -414,6 +414,9 @@ namespace PortableCompiler
                 int loopDepth = 1 + (leaderCount - 1 - segment) + 1 + exceptionLabels;
                 int slot = pc * BranchIl.Width;
                 int kind = records[slot], operand = records[slot + 1], next = records[slot + 2];
+                // FieldValueCell emits as ldfld, then wraps the value in a fresh cell (below).
+                bool fieldCell = kind == FieldValueCell;
+                if (fieldCell) kind = GetField;
                 int depth = depths[pc] - 1;
                 int state = pc * maximum;
                 int top = depth - 1;
@@ -1939,6 +1942,26 @@ namespace PortableCompiler
                     used = WideMultiplyDivide.High(code, used, a, b);
                     used = Local(code, used, 0x21, a);
                 }
+                else if (kind == OverlayValue)
+                {
+                    // [TFrom] -> [TTo]: each stored TTo field is decoded from a TFrom slot at a byte shift, then
+                    // struct.new TTo (UnsafeCalls.OverlayRead). A null TFrom is its default value, all zero bytes.
+                    int from = records[slot + 3];
+                    int source = Spill(spills, maximum, spillFlags, from, top);
+                    used = ValueFieldsWasm.Materialize(code, used, from, source);
+                    used = Local(code, used, 0x21, source);
+                    int ordinal = 0;
+                    for (int index = 0; index < PeLibrary.ObjectLayouts.FieldCount(objects, operand); index++)
+                    {
+                        int storage = PeLibrary.ObjectLayouts.FieldTypeAt(objects, operand, index);
+                        if (storage == 0) continue;
+                        int overlay = UnsafeCalls.OverlayCode(records, slot, ordinal++);
+                        used = Local(code, used, 0x20, source);
+                        used = ExplicitValueWasm.OverlayField(code, used, objects, from, overlay >> 3, overlay & 7, storage);
+                    }
+                    used = Gc(code, used, 0, operand); // struct.new
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, operand, top));
+                }
                 else if (kind == ArrayDataReference)
                 {
                     int array = Spill(spills, maximum, spillFlags, states[state + top], top);
@@ -3369,6 +3392,18 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top], top));
                     if (IsEnumArray(objects, states[state + top - 2])) array = states[state + top - 2];
                     used = Gc(code, used, 0x0e, array);
+                }
+
+                if (fieldCell)
+                {
+                    // [value] -> [(new packed i16 vector [value], 0)]: a cell only this call's receiver sees.
+                    int cellLocation = FieldCellLocation(FieldAccess.Storage(records[slot + 3]));
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top));
+                    used = Gc(code, used, 8, Chars); // array.new_fixed
+                    code[used++] = 1;
+                    used = Const(code, used, 0);
+                    used = Gc(code, used, 0, ObjectLocation); // struct.new
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, cellLocation, top));
                 }
 
                 if (tracked != 0) used = RootStackWasm.Leave(code, used, rootCount, rootFrame);

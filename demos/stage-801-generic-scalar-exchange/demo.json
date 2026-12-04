@@ -1,0 +1,1 @@
+{"runner":"demos/stage-801-generic-scalar-exchange/verify.mjs","index":{"expected":"Interlocked.Exchange and CompareExchange on bool (the generic Exchange<T> since .NET 9), as SharedArrayPool<T> sets its trim flag, match the x86 CLR in Node and Edge"}}

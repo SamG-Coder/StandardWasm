@@ -44,6 +44,8 @@ System.Drawing's `Icon.Initialize` runs for every form's default icon. It parses
   - `get_Item(i)` followed by `ldobj T` or `ldfld F` becomes `ReadByteElement`. It runs the CLR's bounds check
     (`IndexOutOfRangeException`), then decodes `T` at `start + i × sizeof(T)` with no copy.
   - Every other member, and any other use of the span, stays a located -2.
+  - Overload binding (`BundleSignatures.MatchReference`) also compares the element types of two StructByteSpan parameters.
+    Otherwise `Graphics.DrawLines(Pen, ReadOnlySpan<Point>)` and `(Pen, ReadOnlySpan<PointF>)` were ambiguous (-5, ToolStrip.PaintInsertionMark).
 - **The out span.** `TryRead<T>(count, out ReadOnlySpan<T>)` returns the span through an `out` parameter. Decision 0231 (lane C3b)
   gives a span local whose address is taken a one-element cell for its whole frame. StructByteSpan's location is key 0xB6, so
   the callee's `ldarg.2; initobj` and `ldarg.2; CreateStructByteSpan; stobj` and the caller's `ldloca entries` all compile. Stage 764's

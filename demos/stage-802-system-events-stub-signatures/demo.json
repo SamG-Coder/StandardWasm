@@ -1,0 +1,1 @@
+{"runner":"demos/stage-802-system-events-stub-signatures/verify.mjs","index":{"expected":"SystemEvents-shaped LibraryImport stubs short RegisterClassW(WNDCLASS*) and int PostMessageW(nint, int, nint, nint) bind to the Win32 host; Edge's exit code matches the x86 CLR's"}}

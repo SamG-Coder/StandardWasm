@@ -108,8 +108,19 @@ namespace ByteStructSpans
         }
     }
 
+    // Graphics.DrawLines' overload pair (ReadOnlySpan<Point> and ReadOnlySpan<PointF>), called through a MemberRef: both spans map to
+    // the one StructByteSpan key, so binding must still tell them apart by element type.
+    public static class Overloads<T>
+    {
+        public static int Count(ReadOnlySpan<ICONDIR> headers) => 1 + headers.Length * 10;
+        public static int Count(ReadOnlySpan<ICONDIRENTRY> entries) => 2 + entries.Length * 10;
+    }
+
     public static class Kernels
     {
+        public static long SpanOverloads() =>
+            Overloads<int>.Count(default(ReadOnlySpan<ICONDIR>)) * 100 + Overloads<int>.Count(default(ReadOnlySpan<ICONDIRENTRY>));
+
         private static byte[] Icon(int entries, int truncate = 0)
         {
             var data = new byte[6 + 16 * entries - truncate];
