@@ -110,7 +110,9 @@ namespace PortableCompiler
             if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
                 context.Type, context.Objects, context.MethodArguments, spec, types) < 0) return false;
             int element = ScalarElement(types[0]);
-            if (element == 0x03 && kind == OffsetLocation)
+            // #232: ushort and short elements share char's packed 16-bit cells (CharacterLocation and Int16Location),
+            // as String.Replace's and IndexOf(char)'s value-type searches move over them.
+            if ((element == 0x03 || element == 0x06 || element == 0x07) && kind == OffsetLocation)
             {
                 // Character locations keep their own bounds-checked element offset (decision 0145).
                 records[slot] = OffsetCharacterLocation;
@@ -119,7 +121,7 @@ namespace PortableCompiler
                     : StaticByteIntrinsics.CharacterElementOffset;
                 return true;
             }
-            int vector = element == 0x03 ? Chars : ElementVector(element);
+            int vector = element == 0x03 || element == 0x07 ? Chars : ElementVector(element);
             if (vector == 0) return false;
             records[slot] = kind;
             records[slot + 1] = vector;
