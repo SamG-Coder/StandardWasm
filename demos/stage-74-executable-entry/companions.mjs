@@ -42,7 +42,26 @@ function validateManaged(asset, label) {
         throw Error(label + " is not a managed .NET assembly: " + asset.path);
 }
 
-export const hostAppContextDataExport = "\0setAppContextData";
+// The images of a packed bundle in owner order: the legacy format (repeated uint32 length and image) or decision 0059's
+// module-origin format (a zero length, "SMO1", then length, basename byte length, image and UTF-16 basename).
+export function unpackBundleImages(packed) {
+    const view = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
+    const origins = packed.length >= 8 && view.getUint32(0, true) === 0 && view.getUint32(4, true) === 0x314f4d53;
+    const images = [];
+    let cursor = origins ? 8 : 0;
+    while (cursor < packed.length) {
+        if (cursor + (origins ? 8 : 4) > packed.length) throw Error("StandardWasm: a truncated bundle header.");
+        const size = view.getUint32(cursor, true), nameSize = origins ? view.getUint32(cursor + 4, true) : 0;
+        cursor += origins ? 8 : 4;
+        if (size === 0 || size > packed.length - cursor || nameSize > packed.length - cursor - size)
+            throw Error("StandardWasm: a malformed bundle image range.");
+        images.push(packed.subarray(cursor, cursor + size));
+        cursor += size + nameSize;
+    }
+    return images;
+}
+
+export const hostAppContextDataExport ="\0setAppContextData";
 
 // Decision 0232: the hostfxr AppContext properties of a launch, set through the module's "\0setAppContextData"
 // before its entry point runs. The pair is built with the Main-argument builders that the export's String[]

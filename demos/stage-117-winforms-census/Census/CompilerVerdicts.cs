@@ -107,7 +107,29 @@ internal sealed class CompilerVerdicts
         RunName.CopyTo(entries, 8);
         BitConverter.GetBytes(HostDataName.Length).CopyTo(entries, 8 + RunName.Length + 4);
         HostDataName.CopyTo(entries, 8 + RunName.Length + 8);
-        return (Bundle(method.Assembly), entries);
+        return (TrapBundle(method.Assembly), entries);
+    }
+
+    // Decision 0059 (#232, lane C3b): the trapping build runs as a launch, where every assembly is loaded from its file
+    // (the publish or the shared framework), so it carries each image's basename in the module-origin (SMO1) format,
+    // as the launcher's own packEntry does. The CLR then gives Module.Name that basename, which
+    // Application.EnableVisualStyles passes to GetModuleHandle to find System.Windows.Forms.dll's theming manifest;
+    // without it Module.Name is "<Unknown>" and visual styles silently stay off. The per-method census verdicts keep
+    // the legacy bundle: their results don't depend on module names.
+    private byte[] TrapBundle(int mainAssembly)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(BitConverter.GetBytes(0));
+        stream.Write(BitConverter.GetBytes(0x314f4d53u)); // SMO1
+        foreach (LoadedAssembly assembly in Order(mainAssembly))
+        {
+            string name = System.IO.Path.GetFileName(assembly.Path);
+            stream.Write(BitConverter.GetBytes(assembly.Bytes.Length));
+            stream.Write(BitConverter.GetBytes(name.Length * 2));
+            stream.Write(assembly.Bytes);
+            stream.Write(Encoding.Unicode.GetBytes(name));
+        }
+        return stream.ToArray();
     }
 
     /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>

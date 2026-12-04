@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>SpanPinsFixture</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- gdi32/user32 and Canvas from Stage 380, gdiplus from Stage 450. -->
+    <Compile Include="../../stage-380-gdi-device-contexts/Fixture/Gdi.cs" Link="Gdi.cs" />
+    <Compile Include="../../stage-450-gdiplus-graphics-state/Fixture/GdiPlus.cs" Link="GdiPlus.cs" />
+  </ItemGroup>
+</Project>

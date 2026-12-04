@@ -109,7 +109,10 @@ namespace PortableCompiler
                 if (at < 0 || records[at] != Load && records[at] != LoadString && records[at] != NullLiteral) return false;
                 at = Back(records, at, clauses);
             }
-            if (at < 0 || records[at] != FrameAddress) return false;
+            // Linking may already have made a reference-typed slot's address a frame cell (LoadFrameLocation), where every
+            // access of the slot reads the same cell, so loading the slot is still its value.
+            if (at < 0 || records[at] != FrameAddress && !(records[at] == LoadFrameLocation && IsReferenceLocation(records[at + 3])))
+                return false;
             records[at] = Load;
             records[at + 3] = 0;
             bool local = method >> 24 == 6;
