@@ -60,6 +60,38 @@ namespace UnsafeMemberRefs
             return ints[2] * 100000 + second * 1000 + (int)last + middle;
         }
 
+        // AsPointer turns a managed reference into a native address, which has no representation here; CoreLib's body
+        // is a PlatformNotSupportedException placeholder. The call is a located -2 (a trap in a trapping build), not a
+        // run-time throw.
+        public static unsafe int AsPointerRejected()
+        {
+            int[] values = { 5 };
+            int* pointer = (int*)Unsafe.AsPointer(ref values[0]);
+            return *pointer;
+        }
+
+        // As<long, int> reinterprets an 8-byte location as 4 bytes, which isn't one managed location. CoreLib's As body
+        // (MethodDef 33647) is a PlatformNotSupportedException placeholder: it is now a located -2 (a trap in a trapping
+        // build) instead of a run-time throw.
+        public static int AsWiderRejected()
+        {
+            long wide = 7;
+            return Unsafe.As<long, int>(ref wide);
+        }
+
+        // Add/Subtract<T>(ref T, nuint) over ushort elements: the packed 16-bit cells String.Replace's value-type search
+        // moves over (CoreLib 33651 on G1b's run); writes reach the array. (The short form shares the lowering; `ldelema
+        // short` itself is a separate gap, so CoreLib reaches it through Unsafe.As<char, short> instead.)
+        public static int SixteenBitOffsets()
+        {
+            ushort[] units = { 1, 2, 3, 65535 };
+            ref ushort last = ref Unsafe.Add(ref units[0], (nuint)3);
+            ref ushort second = ref Unsafe.Subtract(ref last, (nuint)2);
+            second = 222;
+            ref ushort first = ref Unsafe.Subtract(ref second, (nuint)1);
+            return last + units[1] * 100000 + first * 10;
+        }
+
         // IsAddressLessThan / IsAddressGreaterThan within one array.
         public static int AddressOrder()
         {

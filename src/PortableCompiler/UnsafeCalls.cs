@@ -25,6 +25,22 @@ namespace PortableCompiler
                     "Unsafe", "AsRef", new byte[] { 0x10, 1, 1, 0x10, 0x1e, 0, 0x10, 0x1e, 0 }, true);
         }
 
+        // CoreLib's Unsafe.As<char, byte>(ref char) whose result feeds ReadUnaligned<uint>(ref byte) directly, with
+        // nothing entering between them: the pair reads two UTF-16 units from the character location (#232 G1b).
+        internal static bool IsCharacterPairCast(byte[] image, int[] layout, int[] heaps, int[] counts, int[] spec,
+            int[] records, int slot, int[] clauses, int[] methodArguments)
+        {
+            int target = spec[MethodSpecifications.Target], at = spec[MethodSpecifications.Arguments];
+            if (spec[MethodSpecifications.Arity] != 2 || (target & 1) != 0 || spec[MethodSpecifications.End] - at != 2 ||
+                image[at] != 0x03 || image[at + 1] != 0x05 || !IsCoreAsLocation(image, layout, heaps, counts, target >> 1))
+                return false;
+            int next = RecordWalk.Forward(records, slot, clauses);
+            if (next < 0 || records[next] != MethodSpecCall || records[next + 3] != 0) return false;
+            var read = new int[MethodSpecifications.Width];
+            return MethodSpecifications.Read(image, heaps, layout, counts, records[next + 1], read) >= 0 &&
+                StaticByteIntrinsics.Identify(image, layout, heaps, counts, read, methodArguments) == StaticByteIntrinsics.ReadUInt32;
+        }
+
         // `static ref TTo As<TFrom, TTo>(ref TFrom)` declared by CoreLib's Unsafe.
         internal static bool IsCoreAsLocation(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
         {
@@ -110,7 +126,9 @@ namespace PortableCompiler
             if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
                 context.Type, context.Objects, context.MethodArguments, spec, types) < 0) return false;
             int element = ScalarElement(types[0]);
-            if (element == 0x03 && kind == OffsetLocation)
+            // #232: ushort and short elements share char's packed 16-bit cells (CharacterLocation and Int16Location),
+            // as String.Replace's and IndexOf(char)'s value-type searches move over them.
+            if ((element == 0x03 || element == 0x06 || element == 0x07) && kind == OffsetLocation)
             {
                 // Character locations keep their own bounds-checked element offset (decision 0145).
                 records[slot] = OffsetCharacterLocation;
@@ -119,7 +137,7 @@ namespace PortableCompiler
                     : StaticByteIntrinsics.CharacterElementOffset;
                 return true;
             }
-            int vector = element == 0x03 ? Chars : ElementVector(element);
+            int vector = element == 0x03 || element == 0x07 ? Chars : ElementVector(element);
             if (vector == 0) return false;
             records[slot] = kind;
             records[slot + 1] = vector;
@@ -286,6 +304,29 @@ namespace PortableCompiler
             records[slot] = PrimitiveBitCast;
             records[slot + 1] = from;
             records[slot + 3] = to;
+        }
+
+        // #616: CoreLib's System.Runtime.CompilerServices.Unsafe method `row` whose IL body is the placeholder the JIT
+        // replaces: `newobj PlatformNotSupportedException::.ctor(); throw` (AsPointer, As, AreSame, Copy, ByteOffset,
+        // AsRef(void*), Unbox, IsAddressLessThan, ...). A call that every lowering left as written would link to it and
+        // throw where the CLR computes an address, so the caller reports a located -2 at the call instead.
+        internal static bool IsPlaceholder(byte[] image, int[] layout, int[] heaps, int row)
+        {
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0 || row < 1 || row > counts[6] || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts))
+                return false;
+            int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            if (owner < 1 || !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner,
+                "System.Runtime.CompilerServices", "Unsafe")) return false;
+            var body = new int[6];
+            if (MethodBodies.Read(image, (uint)MethodDefinitions.ReadColumn(image, layout, row, 0), body) != 0 ||
+                body[1] != 6 || image[body[0]] != 0x73 || image[body[0] + 5] != 0x7a) return false;
+            uint token = U32(image, (uint)(body[0] + 1));
+            if (token >> 24 != 6) return false;
+            int constructorOwner = ObjectLayouts.Owner(image, heaps, layout, (int)(token & 0xffffff), false);
+            return constructorOwner >= 1 && ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first,
+                constructorOwner, "System", "PlatformNotSupportedException");
         }
 
         // #616: a MemberRef's method signature blob equals `expected`.

@@ -44,4 +44,13 @@ The fixture is an ordinary net10.0 library that reads and writes through `GetRef
   are lowered (`ArrayTailSpan`) to the whole-array view sliced from `start`. That matches the body: a null
   array admits only `start == 0`, and a `start` past the end throws `ArgumentOutOfRangeException`.
 
-All eleven match the x86 CLR in Edge.
+- **SpansFromReferences:** `Span<T>(ref T, int)` through `MemoryMarshal.CreateSpan` and `CreateReadOnlySpan`
+  (CoreLib 31681/31682; also `StringBuilder.AppendWithExpansion` and `get_RemainingCurrentChunk`, startup traps
+  on G4's list). A location is (owner, element index) or, for a native view, (null, byte address); the span
+  takes the same pair with the length (`LocationAsSpan`). The verifier admits only a location over the span's
+  own cells: char, byte/bool or Int32, and string data only for a read-only char span. The case covers
+  `char` and `int` array elements, string data, and an element of a `stackalloc` (native) view, and writes
+  through the new spans reach the storage. Byte spans from a `ref byte` argument are left out, because a
+  `ref byte` parameter is typed as read-only static data here, a separate gap.
+
+All twelve match the x86 CLR in Edge.

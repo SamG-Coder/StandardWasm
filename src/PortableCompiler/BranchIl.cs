@@ -163,6 +163,8 @@ namespace PortableCompiler
         // FreshStringMoves: `ldflda String::_firstChar` of a fresh string ([String] -> [CharacterLocation]) and
         // Buffer.Memmove<char> between character locations ([destination, source, count] -> []).
         internal const int TakeFreshCharacterLocation = 456, MoveCharacters = 457;
+        // TakeFreshCharacterLocation's operand for any string (#502): null-check it first, as ldflda does.
+        internal const int CheckedStringCharacters = 1;
         // NativeSpanPins: GetPinnableReference of a Span<char> over linear memory ([span] -> [native address or 0]).
         internal const int NativeSpanPointer = 466;
         // Lane B records take ids 470-479 (#273).
@@ -208,6 +210,10 @@ namespace PortableCompiler
         // [span]: the whole-array view sliced from start (ArgumentOutOfRangeException past the end; null admits only 0).
         // Operand 1 is the span type.
         internal const int ArrayTailSpan = 708;
+        // #232: Span<T>/ReadOnlySpan<T>(ref T, int length) for char, byte/bool and Int32 spans, [location, I32] -> [span]:
+        // the location's owner and index (or a native view's address) with that length. Operand 1 is the span type.
+        // MemoryMarshal.CreateReadOnlySpan, StringBuilder.AppendWithExpansion and get_RemainingCurrentChunk.
+        internal const int LocationAsSpan = 709;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.

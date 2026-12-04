@@ -32,3 +32,23 @@ The fixture is an ordinary net10.0 library:
 
 All five match the x86 CLR in Edge. Built without this change, the page fails with the placeholder's
 escaped managed exception.
+
+**16-bit elements:** `Add` and `Subtract` over `ushort` and `short` (`Add<T>(ref T, nuint)`, CoreLib 33651,
+reached on G1b's run of `String.Replace` and `IndexOf(char)`) take `char`'s bounds-checked element offset over
+the same packed 16-bit cells. `ushort` is a `CharacterLocation` and `short` an `Int16Location`, and the result
+keeps the source's type. **SixteenBitOffsets** moves through a `ushort[]` with `nuint` offsets and writes
+through the result. `ldelema short` is a separate gap; CoreLib forms its `ref short` through
+`Unsafe.As<char, short>` instead.
+
+**Unlowered calls are now visible.** Any `Unsafe` call that no lowering takes reaches CoreLib's placeholder
+body (`newobj PlatformNotSupportedException::.ctor(); throw`). That body is now a located -2 at IL 0
+(`UnsafeCalls.IsPlaceholder`): a strict build stops there, and a trapping build traps there with the
+method named in the trap list and the trap-method export. The callers still compile, so only a path that
+reaches the call fails. Two cases check this:
+
+- **AsWiderRejected:** `As<long, int>` stops at the `As` body [CoreLib 33647, IL_0000]. Its trapping build
+  in Edge fires that named trap.
+- **AsPointerRejected:** `AsPointer(ref array[0])` stops at its own call (IL_0010).
+
+An earlier draft rejected the call site instead. That made the whole caller a trap, including paths that
+never reach the placeholder, and it broke Stage 668's `Ordinal.EqualsIgnoreCase_Scalar`.

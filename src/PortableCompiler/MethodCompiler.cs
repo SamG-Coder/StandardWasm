@@ -580,6 +580,16 @@ namespace PortableCompiler
                 }
                 int compatibility = FrameworkPacks.CheckBodyOwner(image, layout, heaps, coreLibWidths, owner);
                 if (compatibility < 0) { methodFailure = compatibility; goto MethodFailed; }
+                // #616: CoreLib's Unsafe placeholder bodies (`throw new PlatformNotSupportedException()`, which the JIT
+                // replaces) never run on the CLR. A call no lowering took reaches one, so the body is a located -2 at
+                // IL 0 (a trap in a trapping build) instead of throwing. Its callers still compile; only a path that
+                // calls it fails, and the trap list and the trap-method export name it.
+                if (stub < 0 && UnsafeCalls.IsPlaceholder(image, layout, heaps, source))
+                {
+                    CompileLocation.Set(location, owner, source, 0);
+                    methodFailure = -2;
+                    goto MethodFailed;
+                }
                 // Stage 129 (decision 0057): an initializer body runs behind its guard. A
                 // static method or constructor of a precise (non-BeforeFieldInit) type runs
                 // the type's initializer on entry, after the caller evaluated the arguments.
@@ -1508,6 +1518,14 @@ namespace PortableCompiler
                     ValueObjectOperands.LowerManaged(records, depths, states, maximum);
                     status = projections.BindReachable(records, depths, states, maximum, objects, location);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
+                    // Lane C3b (#232): a T& that may own a T[] vector must not leave this body.
+                    int escape = ClassElementLocations.Escape(records, depths, states, maximum, objects);
+                    if (escape >= 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = escape; }
+                        methodFailure = -2;
+                        goto MethodFailed;
+                    }
                     if (resourceOpen)
                     {
                         hostUse[0] = hostUse[0] | WasmImports.Resources;
@@ -2036,9 +2054,13 @@ namespace PortableCompiler
                             if (kind == BranchIl.FormatEnum)
                             {
                                 int names = unchecked((int)PeLibrary.ImageBytes.U32(literals, (uint)operation));
+                                // #232: a [Flags] enum (EnumFormatting.FlagsBit) adds three unrolled passes per name.
+                                int perName = EnumFormattingWasm.NameCapacity +
+                                    ((names & EnumFormatting.FlagsBit) != 0 ? EnumFormattingWasm.FlagsNameCapacity : 0);
+                                names &= ~EnumFormatting.FlagsBit;
                                 if (capacity > int.MaxValue - EnumFormattingWasm.Capacity ||
-                                    names > (int.MaxValue - capacity - EnumFormattingWasm.Capacity) / EnumFormattingWasm.NameCapacity) return -3;
-                                capacity += EnumFormattingWasm.Capacity + names * EnumFormattingWasm.NameCapacity;
+                                    names > (int.MaxValue - capacity - EnumFormattingWasm.Capacity) / perName) return -3;
+                                capacity += EnumFormattingWasm.Capacity + names * perName;
                             }
                             int inlineLocal = kind == BranchIl.Load || kind == BranchIl.Store ? operation :
                                 kind == BranchIl.ConstructValue ? records[slot + 3] : -1;
@@ -2701,7 +2723,7 @@ namespace PortableCompiler
                     else if (entry == FinalizerQueueWasm.RunNext)
                         length = FinalizerDispatchWasm.Write(moduleCode, length, objects, finalizers, rootWalker, hostImports, rootCount);
                     else if (entry < FinalizerQueueWasm.End)
-                        length = FinalizerQueueWasm.Write(moduleCode, length, entry, rootWalker, registeredCount, pendingCount);
+                        length = FinalizerQueueWasm.Write(moduleCode, length, entry, rootWalker, registeredCount, pendingCount, handleSlots);
                     else length = FinalizerSuppressionWasm.Write(moduleCode, length, entry, registeredCount, pendingCount, suppressedCount);
                     if (length < 0) return length;
                     sizes[functions] = length - bodyOffsets[functions];
@@ -3187,6 +3209,15 @@ namespace PortableCompiler
                             if (vector < 0) return vector;
                             records[slot + 1] = vector;
                             records[slot + 3] = type;
+                            continue;
+                        }
+                        // Lane C3b (#232): `ref keys[i]` on a T[] of a class T is an (owner, index) location over the T[]
+                        // vector itself (ClassElementLocations).
+                        if (type != ObjectReference && ClassElementLocations.IsElementClass(objects, type))
+                        {
+                            int vector = ObjectLayouts.RegisterArray(objects, type);
+                            if (vector < 0) return vector;
+                            records[slot + 1] = vector;
                             continue;
                         }
                         if (type != ObjectReference) return -2;
@@ -3751,6 +3782,16 @@ namespace PortableCompiler
                             records[slot + 3] = ReadOnlyInt16Span;
                             continue;
                         }
+                        // CoreLib's Unsafe.As<char, byte>(ref c) feeding ReadUnaligned<uint> directly
+                        // (Ordinal.EqualsIgnoreCase_Scalar's two-unit reads): the cast passes the character location
+                        // through unchanged, and the read takes two units from it (#232 G1b).
+                        if (UnsafeCalls.IsCharacterPairCast(image, layout, heaps, counts, spec, records, slot, clauses, methodArguments))
+                        {
+                            records[slot] = BranchIl.Nop;
+                            records[slot + 1] = 0;
+                            records[slot + 3] = 0;
+                            continue;
+                        }
                         int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
                         if (intrinsic == StaticByteIntrinsics.ReadUInt32)
                         {
@@ -3953,11 +3994,54 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.FieldToken)
                     return -2;
+                // `ref Unsafe.NullRef<T>()` returned from a method whose result is a managed location compiles to
+                // `ldc.i4.0; conv.i; ret` (Utf16StringMarshaller.GetPinnableReference(null)). The CLR returns a null
+                // reference; here the null location of the result's type (#232 G1b). Only the literal's own path
+                // qualifies: no branch may enter the conversion with another value.
+                if (kind == BranchIl.ConvertInteger && records[slot + 3] == BranchIl.ProvenNativeZero &&
+                    SignatureTypes.IsManagedLocation(result))
+                {
+                    int after = records[slot + 2] * BranchIl.Width, before = RecordWalk.Predecessor(records, slot);
+                    if (after < records.Length && records[after] == BranchIl.Return && before >= 0 &&
+                        records[before] == BranchIl.Constant && records[before + 1] == 0 &&
+                        !RecordWalk.BranchTargets(records)[slot / BranchIl.Width])
+                    {
+                        records[before] = BranchIl.Nop;
+                        records[slot] = BranchIl.NullManagedLocation;
+                        records[slot + 1] = 0;
+                        records[slot + 3] = result;
+                        continue;
+                    }
+                }
                 if (kind == BranchIl.GetField || kind == BranchIl.SetField || kind == BranchIl.FieldAddress)
                 {
+                    if (kind == BranchIl.FieldAddress)
+                    {
+                        // #232: an enum field's address consumed only by its ToString reads the field by value.
+                        int enumText = EnumFormatting.LowerField(bundle, image, layout, heaps, owner, context, methodArguments,
+                            objects, records, clauses, slot, globals, literals, literalSize);
+                        if (enumText < 0) return enumText;
+                        if (enumText > 0) kind = BranchIl.GetField;
+                    }
                     int field = records[slot + 1];
                     bool readOnlyAddress = false;
                     bool linked = records[slot + 3] != 0;
+                    // #502 (G1b): CoreLib's own `ldflda String::_firstChar` that no string lowering claimed
+                    // (String.GetRawStringData, GetPinnableReference). The CLR address is the string's first unit, and
+                    // reads and writes through it act on the string itself: here a CharacterLocation over the
+                    // string's Chars array at index 0, which aliases the string exactly. A null string throws
+                    // NullReferenceException at the ldflda, as the CLR does (the checked operand).
+                    // The CLR string also ends in a '\0' at index Length, which the Chars array lacks: reading that
+                    // terminator through the location throws IndexOutOfRangeException instead of returning 0 (decision
+                    // 0112's pins copy the terminator; reads through a managed location fail loudly, never with a value).
+                    if (kind == BranchIl.FieldAddress && !linked &&
+                        StringMetadata.IsFirstCodeUnitDefinition(image, heaps, layout, field))
+                    {
+                        records[slot] = BranchIl.TakeFreshCharacterLocation;
+                        records[slot + 1] = BranchIl.CheckedStringCharacters;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     int nextSlot = records[slot + 2] * BranchIl.Width;
                     bool initializesField = kind == BranchIl.FieldAddress && nextSlot < records.Length &&
                         records[nextSlot] == BranchIl.InitializeValue && !ValueOperands.Entry(records, nextSlot / BranchIl.Width, clauses);
@@ -4704,6 +4788,15 @@ namespace PortableCompiler
                             records[slot + 1] = readOnlyView ? 1 : 0;
                             records[slot + 3] = 0;
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                            continue;
+                        }
+                        if (span == BranchIl.LocationAsSpan && opcode == 0x73)
+                        {
+                            // #232: newobj Span<T>(ref T, int); the verifier checks the location against the span type.
+                            records[slot] = span;
+                            records[slot + 1] = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
+                                owner, member, context, methodArguments, objects);
+                            records[slot + 3] = 0;
                             continue;
                         }
                         if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan ||

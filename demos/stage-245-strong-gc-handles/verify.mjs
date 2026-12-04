@@ -86,7 +86,7 @@ async function verify(compiler, bundle, rootProbe, { names, rows, profiles }) {
 const node = await verify(...Object.values(assets), scope);
 assert.deepEqual(node.normal, oracle.normal);
 assert.deepEqual(oracle.windowsProfiles, [0, 0, 0]);
-assert.deepEqual(node.unsupported, [101, 101, 101]);
+assert.deepEqual(node.unsupported, [0, 0, 101]);
 assert.deepEqual([node.independent, node.stale, node.replacement, node.differentTokens], [109, 109, 59, true]);
 assert.deepEqual(node.roots, oracle.roots);
 assert.deepEqual(node.finalizerQueue, { during: 0, after: 1, ran: 1 });

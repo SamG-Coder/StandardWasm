@@ -491,8 +491,8 @@ namespace PortableCompiler
                 int source = stack[depth - 2];
                 if (kind == OffsetCharacterLocation && (extra == StaticByteIntrinsics.CharacterElementOffset ||
                     extra == StaticByteIntrinsics.CharacterElementBack))
-                    return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && ArrayIndex(stack, depth)
-                        ? depth - 1 : -2;
+                    return (source == CharacterLocation || source == ReadOnlyCharacterLocation || source == Int16Location) &&
+                        ArrayIndex(stack, depth) ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
                 // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32. A byte offset keeps a
                 // read-only character location read-only (Ordinal.EqualsIgnoreCase_Scalar over string data), as the
@@ -502,7 +502,10 @@ namespace PortableCompiler
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
             if (kind == ReadStaticUInt16)
-                return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, I32) : -2;
+                return Match(stack, depth, StaticByteLocation) ||
+                    // ReadUnaligned<uint>(ref As<char, byte>(ref c)): two UTF-16 units (Ordinal.EqualsIgnoreCase_Scalar).
+                    extra == 4 && (Match(stack, depth, CharacterLocation) || Match(stack, depth, ReadOnlyCharacterLocation))
+                    ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == StringByteView)
                 return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
             if (kind == LoadString || kind == LoadNativeMessage) return Push(stack, allocated, depth, String);
@@ -603,6 +606,10 @@ namespace PortableCompiler
                 // Operand 3, when set, is the span local the constructor initializes in place.
                 return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
             }
+            if (kind == LocationAsSpan)
+                // #232: [location, I32 length] -> [span] over the same cells.
+                return depth >= 2 && LocationViews(operand, stack[depth - 2]) && Match(stack, depth, I32)
+                    ? Push(stack, allocated, depth - 2, operand) : -2;
             if (kind == ArrayTailSpan)
             {
                 // #232: [char[]/byte[]/int[] or null, I32 start] -> [Span<T>].
@@ -680,7 +687,8 @@ namespace PortableCompiler
                 if (depth < 2 || !ArrayIndex(stack, depth)) return -1;
                 int array = stack[depth - 2];
                 if (array != operand && array != NullValue) return -2;
-                int location = extra >= FirstClass ? ValueLocation(extra) : operand == Ints ? Int32Location :
+                int classElement = extra >= FirstClass ? 0 : ClassElementLocations.Location(objects, operand);
+                int location = extra >= FirstClass ? ValueLocation(extra) : classElement != 0 ? classElement : operand == Ints ? Int32Location :
                     operand == Longs ? Int64Location : operand == NativeVector ? NativeIntLocation : operand == Bytes ? WritableByteLocation :
                     operand == Chars ? CharacterLocation : ObjectLocation;
                 return Push(stack, allocated, depth - 2, location);

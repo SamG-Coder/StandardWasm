@@ -16,7 +16,8 @@ share a cache across integer widths, matching CoreCLR 10.
 
 Unique values may appear in any declaration order. For already sorted
 aliases, the stage follows CoreCLR's first-match or midpoint search as
-appropriate. Unsorted aliases and `[Flags]` enums report unsupported.
+appropriate. Unsorted aliases report unsupported. `[Flags]` combinations format as the
+CLR does since [Stage 689](../stage-689-enum-field-text/README.md).
 Culture-specific signs, boxing and formatting overloads are separate
 boundaries.
 

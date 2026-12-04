@@ -1,0 +1,1 @@
+{"runner": "demos/stage-675-null-location-returns/verify.mjs", "index": {"expected": "`Utf16StringMarshaller.GetPinnableReference` returns a null `ref char` for a null string (`ref Unsafe.NullRef<char>()`, compiled as `ldc.i4.0; conv.i; ret`) and the string's first unit otherwise, matching the x86 CLR in Edge"}}
