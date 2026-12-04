@@ -37,3 +37,10 @@ The fixture is an ordinary net10.0 library. The x86 CLR runs it as the oracle, a
 - **`Region`'s shape:** a pointer local cleared with `initobj`, then written by native code through `&region`.
 - **`RegionScope`'s constructors:** one sets its property to `default` and then conditionally to `new RegionHandle(h)`; another passes a computed handle.
 - **Dispose:** a Dispose that resets the property afterwards.
+- **A module that tracks finalizers:** `ConstructorSetterWithFinalizers` and `SetterLocalAndDefault` allocate a finalizable object and call `GC.SuppressFinalize`.
+  - The module then gives every managed cell an owner slot (decision 0106), while a constructor that can't collect still publishes no roots.
+  - The lent cell must use the module's layout: before the fix, WinForms' `RegionScope::.ctor` failed validation (`struct.new` needs 2 arguments, got 1).
+  - `SetterLocalAndDefault` is CsWin32's `RegionScope(Region, HWND)` shape: a local handle, an early return, and `Region = default` through an `initobj` temporary.
+
+This stays a located -2:
+- **`RejectSetterArgumentGetters`:** CsWin32's `RegionScope(Rectangle)` shape. The setter's argument calls getters on the address of a struct parameter (`ldarga`), which the lend's straight-line scan does not pass yet.

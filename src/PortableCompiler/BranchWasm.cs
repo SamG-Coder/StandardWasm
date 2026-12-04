@@ -2551,9 +2551,11 @@ namespace PortableCompiler
                 }
                 else if (kind == BorrowConstructorThis)
                 {
-                    // Stage 694: a managed cell holding the constructor's whole current value.
+                    // Stage 694: a managed cell holding the constructor's whole current value. Decision 0106: the cell
+                    // has the module's layout (an owner slot while finalizers are tracked), even when this frame
+                    // publishes no roots.
                     used = ValueFieldsWasm.Materialize(code, used, frame[0], 0);
-                    used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
+                    used = ManagedValueLocationWasm.CreateCell(code, used, rootLayout);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(records[slot + 3]), depth));
                 }
                 else if (kind == BorrowConstructorField)
@@ -2563,14 +2565,14 @@ namespace PortableCompiler
                     used = ValueFieldsWasm.Materialize(code, used, frame[0], 0);
                     used = Gc(code, used, FieldAccess.LoadInstruction(lent), frame[0]);
                     used = WasmBinary.Unsigned(code, used, operand);
-                    used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
+                    used = ManagedValueLocationWasm.CreateCell(code, used, rootLayout);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(lent), depth));
                 }
                 else if (kind == BorrowNativeValue)
                 {
                     // Decision 0158: a managed cell holding the native slot's current value.
                     used = NativeAggregates.Load(code, used, nativePlans, -frameCells[operand], cellLocals[operand], 0);
-                    used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
+                    used = ManagedValueLocationWasm.CreateCell(code, used, rootLayout);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(records[slot + 3]), depth));
                 }
                 else if (kind == NativeAddressView && states[state + top] == StaticByteLocation)
