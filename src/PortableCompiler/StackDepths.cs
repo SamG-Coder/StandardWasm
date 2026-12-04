@@ -642,6 +642,11 @@ namespace PortableCompiler
             if (kind == SpanAddress)
                 return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
+            if (kind == CharacterMove)
+                // #232: [CharacterLocation destination, character source, nuint count] -> [].
+                return depth >= 3 && stack[depth - 3] == CharacterLocation &&
+                    (stack[depth - 2] == CharacterLocation || stack[depth - 2] == ReadOnlyCharacterLocation) &&
+                    (IsNativeInteger(stack[depth - 1]) || stack[depth - 1] == I32) ? depth - 3 : -2;
             if (kind == SpanToArray)
                 return ToArrayVector(extra) != 0 && Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, ToArrayVector(extra)) : -2;
             if (kind == SpanReference)
