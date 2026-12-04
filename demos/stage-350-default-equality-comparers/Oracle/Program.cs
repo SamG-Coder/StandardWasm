@@ -61,7 +61,11 @@ object ExpectedDiagnostic(string fixture)
     var target = fixture switch
     {
         nameof(Probe.Strings) => ("GenericEqualityComparer", "Equals", -2, 19),
-        nameof(Probe.NullableValues) => ("ObjectEqualityComparer", "Equals", -2, 1),
+        // Stage 702 (compiler-structure, de192cc3) reads hasValue for IL 1's `box !T; brfalse` null test, so the stop
+        // moves to IL 19: `ldarga.s 1; ldarg.2; box !T` feeding `constrained. Nullable<Bucket> callvirt Equals(object)`,
+        // a Nullable<T> box used as an object argument. Boxing Nullable<T> as a value stays diagnosed (Stage 790 lowers
+        // only isinst and unbox.any Nullable<T>).
+        nameof(Probe.NullableValues) => ("ObjectEqualityComparer", "Equals", -2, 19),
         // Swarm G4 (Stage 683): Equals on one enum T is now exact (`x.Equals((object)y)` becomes ceq), so the stop moves
         // to the GetHashCode of this ushort enum, which narrow enums keep diagnosed.
         nameof(Probe.EnumValues) => ("EnumEqualityComparer", "GetHashCode", -2, 2),

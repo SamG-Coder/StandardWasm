@@ -204,8 +204,18 @@ namespace PortableCompiler
         // that ends in stfld or in a call on that address. Track the
         // temporary stack separately so the sequence cannot consume values
         // below the original address or pass it anywhere else.
+        // #232: `ldloca s; ... call S::M` on a struct local that lives in a native frame slot (its address also escapes as a
+        // pointer, as WinForms' TextExtensions.MeasureText passes &rect to DrawTextEx and then reads rect.Size). Decision
+        // 0049 compiles a value-type instance method with a read-only receiver, so passing the slot's current value is
+        // exact; the Load of a native struct cell reads it from linear memory. A constructor would write the local, which
+        // the value form cannot carry back to the slot, so it stays diagnosed.
+        internal static int LowerNativeReceiver(byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] records, int slot, int local, int[] clauses) =>
+            LowerAddressUse(image, layout, heaps, methodCount, records, slot, local, clauses, nativeReceiver: true);
+
         private static int LowerAddressUse(byte[] image, int[] layout, int[] heaps, int methodCount,
-            int[] records, int slot, int local, int[] clauses, bool readOnly = false, int fieldReceiver = 0, bool locationAvailable = false)
+            int[] records, int slot, int local, int[] clauses, bool readOnly = false, int fieldReceiver = 0, bool locationAvailable = false,
+            bool nativeReceiver = false)
         {
             int next = records[slot + 2] * Width;
             int depth = 0;
@@ -306,6 +316,7 @@ namespace PortableCompiler
                     // An ordinary instance method can mutate or pass on this address.
                     // Use the frame's shared location rather than its current snapshot.
                     if (locationAvailable && !IsConstructorCall(image, layout, heaps, kind, records[next + 1])) return -2;
+                    if (nativeReceiver && IsConstructorCall(image, layout, heaps, kind, records[next + 1])) return -2;
                     // [&value, arguments] -> call -> []. The link step accepts only
                     // a value-type instance constructor (ConstructValue) or a
                     // read-only instance method (decision 0049) with exactly
@@ -417,7 +428,7 @@ namespace PortableCompiler
         // `b<cond> T; X…; br M; T: Y…; M:` with straight-line arms: returns the first arm's closing `br` record slot,
         // or -1. Only these two branches reach T and M, and neither is an exception-region boundary. The caller scans
         // both arms with its own rules, so anything else in them (another branch included) still fails there.
-        private static int Diamond(int[] records, int conditional, int[] clauses)
+        internal static int Diamond(int[] records, int conditional, int[] clauses)
         {
             int first = records[conditional + 2] * Width, second = records[conditional + 1] * Width;
             if (second <= first || second >= records.Length) return -1;

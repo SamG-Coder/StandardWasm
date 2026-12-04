@@ -142,6 +142,16 @@ namespace PortableCompiler
                             continue;
                         }
                     }
+                    // #232: a read-only instance member called on the native struct local (rect.Size after DrawTextEx(&rect)):
+                    // the receiver is the slot's current value, loaded from linear memory (ValueOperands.LowerNativeReceiver).
+                    // Only an address consumed at once by the call (a getter or other argument-free member): any other
+                    // consumer (a field store through a diamond, as Stage 379 checks) keeps its diagnosis.
+                    int receiverCall = records[at + 2] * BranchIl.Width;
+                    if (cells[records[at + 1]] < 0 && receiverCall < records.Length &&
+                        (records[receiverCall] == BranchIl.Call || records[receiverCall] == BranchIl.MemberCall) &&
+                        !ValueOperands.Entry(records, receiverCall / BranchIl.Width, clauses) &&
+                        ValueOperands.LowerNativeReceiver(image, layout, heaps, methodCount, records, at, records[at + 1], clauses) == 0)
+                        continue;
                     return At(location, at, -2);
                 }
                 int conversion = records[at + 2] * BranchIl.Width;
@@ -227,13 +237,46 @@ namespace PortableCompiler
             int[] records, int at, int[] clauses, bool temporaryCalls = false)
         {
             int next = records[at + 2] * BranchIl.Width, depth = 1;
-            while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
+            // #232 (CsWin32's HandleRef<THandle>(IHandle<THandle>? handle): `Handle = handle?.Handle ?? default`): with
+            // temporaryCalls, one argument may be a two-arm diamond (ValueOperands.Diamond) whose arms each leave one
+            // value above the address. jump, second and join are its first arm's closing `br`, its second arm and
+            // its join, the only branch targets the scan may enter; armBase is the depth both arms start from.
+            int jump = -1, second = -1, join = -1, armBase = 0;
+            while (next < records.Length)
             {
+                if (next != second && next != join && ValueOperands.Entry(records, next / BranchIl.Width, clauses)) return -1;
+                if (next == join)
+                {
+                    if (depth != armBase + 1) return -1;
+                    jump = second = join = -1;
+                }
                 int kind = records[next];
+                if (next == jump)
+                {
+                    if (depth != armBase + 1) return -1;
+                    depth = armBase;
+                    next = second;
+                    continue;
+                }
+                if (kind == BranchIl.Conditional && temporaryCalls)
+                {
+                    // The condition's operands lie above the address; brtrue/brfalse take one, a compare branch two.
+                    int needed = records[next + 3] == 0 || records[next + 3] == 0x45 ? 1 : 2;
+                    if (jump >= 0 || depth < needed + 1) return -1;
+                    int diamond = ValueOperands.Diamond(records, next, clauses);
+                    if (diamond < 0) return -1;
+                    depth -= needed;
+                    armBase = depth;
+                    jump = diamond;
+                    second = records[next + 1] * BranchIl.Width;
+                    join = records[diamond + 1] * BranchIl.Width;
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
+                }
                 if (kind == BranchIl.Call || kind == BranchIl.MemberCall && records[next + 3] != 0x73)
                 {
                     int arguments = ArgumentCount(image, layout, heaps, methodCount, kind, records[next + 1]);
-                    if (arguments >= depth) return next;
+                    if (arguments >= depth) return join >= 0 ? -1 : next;
                     if (!temporaryCalls) return -1;
                     // Lane C3b (CsWin32's RegionScope(Rectangle)): a call whose receiver and arguments all lie above
                     // the lent address (`rectangle.X` on `ldarga 1`) pushes at most one value and cannot reach it:

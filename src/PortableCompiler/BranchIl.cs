@@ -234,6 +234,16 @@ namespace PortableCompiler
         // cell; records[slot + 3]: its native aggregate plan. Lends a shadow-stack copy until the managed call two
         // records later returns and publishes it (ManagedValueLends).
         internal const int LendValueBegin = 781;
+        // Decision 0222: [ReadOnlySpan<byte>] -> [T], Unsafe.ReadUnaligned<T>(ref As<byte, byte>(ref GetReference(span))) for a
+        // blittable struct T (operand: T's native aggregate plan; records[slot + 3]: T). Decoded from the byte owner, or from linear
+        // memory for a native view.
+        internal const int ReadByteValue = 782;
+        // Decision 0222: [ReadOnlySpan<byte>, count] -> [StructByteSpan], MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, T>(ref
+        // GetReference(span)), count): the same owner and start, length count * sizeof(T) bytes (operand: sizeof(T)).
+        internal const int CreateStructByteSpan = 783;
+        // Decision 0222: [StructByteSpan, index] -> [T], ROS<T>.get_Item(index) + ldobj T: a bounds-checked native-layout decode at
+        // start + index * sizeof(T) (operand: T's plan; records[slot + 3]: T).
+        internal const int ReadByteElement = 784;
         // Lane C3b (Stage 640): `ldarg.0; ldflda F` in a value constructor, lent to one direct call: [struct F's value in a
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
@@ -681,6 +691,23 @@ namespace PortableCompiler
                         operand = unchecked((int)ImageBytes.U32(image, (uint)(start + pc)));
                         pc += 4;
                         kind = SizeOf;
+                    }
+                    else if (extended == 0x1e)
+                    {
+                        // `readonly. ldelema T` (lane A, Stage 795, #232 row #2672: ObjectEqualityComparer<T>.IndexOf's
+                        // `array[i].Equals(value)`). The prefix skips ldelema's covariance type check and promises the
+                        // address is not written. Vectors here are exact (decision 0218: a Wasm array is never a
+                        // covariant view), so that check can never fail and the prefixed form is the same ldelema record.
+                        if (length - pc < 5) return -1;
+                        if (image[start + pc++] != 0x8f) return -2;
+                        uint token = ImageBytes.U32(image, (uint)(start + pc));
+                        pc += 4;
+                        uint table = token >> 24;
+                        if (table != 1 && table != 2 && table != 0x1b) return -2;
+                        int row = (int)(token & 0xffffff);
+                        if (row == 0) return -1;
+                        operand = row << 2 | (table == 1 ? 1 : table == 2 ? 0 : 2);
+                        kind = ObjectElementAddress;
                     }
                     else if (extended == 0x1a)
                     {

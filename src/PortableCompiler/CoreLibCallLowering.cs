@@ -120,6 +120,7 @@ namespace PortableCompiler
             switch (rule)
             {
                 case IsaFold: IsaFolding.Finish(scan); break;
+                case UnsafeCall: UnsafeCalls.Finish(scan); break;
                 case PointerFill: PointerSpanFill.Finish(scan); break;
             }
         }
@@ -163,6 +164,7 @@ namespace PortableCompiler
         internal bool Stopped;
         // Rule state carried from Prepare and Visit to Finish (one owner each).
         internal bool IsaChanged; // IsaFolding
+        internal bool BitwiseBranchFolded; // UnsafeCalls: an IsBitwiseEquatable<T> branch became unconditional
         internal int[] PointerSites; // PointerSpanFill: candidate sites
         internal int PointerSiteCount;
         internal bool[] BranchTargets; // FreshStringMoves

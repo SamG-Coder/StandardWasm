@@ -1,0 +1,1 @@
+{"runner":"demos/stage-794-covariant-array-tests/verify.mjs","index":{"expected":"isinst and castclass E[] for an unsealed reference element (Array.IndexOf's `as object[]`, ArrayList.IndexOf) pass the exact vector and reject non-arrays as the x86 CLR does in Node and Edge; a covariant array traps"}}

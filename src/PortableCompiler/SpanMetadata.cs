@@ -521,6 +521,8 @@ namespace PortableCompiler
         internal static int Accessor(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int member, int context, int[] methodArguments, int spanType, int[] objects)
         {
+            // Decision 0222: a struct byte view's members are only StructByteSpans' fused shapes; never a byte span's accessors.
+            if (spanType == StructByteSpan) return 0;
             var reference = new int[AssemblyReferences.SymbolWidth];
             if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0)
                 return 0;

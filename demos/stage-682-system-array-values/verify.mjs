@@ -9,8 +9,9 @@ import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 // Stage 682 (#329, #232, decision 0218): System.Array-typed values. An Array parameter holds any vector; Length and
 // Rank read the actual vector; Array.Copy into an Array destination follows CoreCLR's checks and element-type
 // relations, including WinForms' Control.CreateControl path through List<T>'s ICollection.CopyTo. The x86 CLR
-// runs the same DLL as the oracle; Edge must return its values. A primitive source vector and an Array value in a
-// module that builds a rank-2 array are diagnosed -2 at the IL offset the oracle reads from the kernel's own call.
+// runs the same DLL as the oracle; Edge must return its values. A primitive source vector is diagnosed -2 at the IL
+// offset the oracle reads from the kernel's own call. An Array value in a module that builds a rank-2 array compiles
+// (decision 0218 amendment, Stage 792) unless it is the rank-2 array's own vector, which traps at run time.
 const stage = join(root, "demos", "stage-682-system-array-values");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");

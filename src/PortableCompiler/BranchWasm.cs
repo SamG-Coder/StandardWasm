@@ -1384,6 +1384,8 @@ namespace PortableCompiler
                     else if (shape == ReferenceCastWasm.CheckedInterface)
                         used = ReferenceCastWasm.EmitInterface(code, used, sourceLocal, targetLocal, type,
                             kind == CastClass, frameShape[7], reflection.InterfaceTests);
+                    else if (shape == ReferenceCastWasm.CovariantVector)
+                        used = ReferenceCastWasm.EmitCovariantVector(code, used, sourceLocal, targetLocal, type, kind == CastClass);
                     else
                         used = ReferenceCastWasm.Emit(code, used, sourceLocal, targetLocal, type, kind == CastClass);
                 }
@@ -2340,6 +2342,97 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top));
                     code[used++] = 0xfc; code[used++] = 0x08; code[used++] = 0; code[used++] = 0; // memory.init 0 0
                 }
+                else if (kind == CreateStructByteSpan)
+                {
+                    // Decision 0222: the byte view's owner and start, with count * sizeof(T) bytes. A negative count traps where
+                    // CreateReadOnlySpan throws ArgumentOutOfRangeException, as does a byte length past int.MaxValue.
+                    int view = Spill(spills, maximum, spillFlags, ReadOnlyByteSpan, top - 1);
+                    int count = Spill(spills, maximum, spillFlags, I32, top);
+                    used = Local(code, used, 0x20, count);
+                    used = Const(code, used, int.MaxValue / operand);
+                    code[used++] = 0x4b; // i32.gt_u: negative or too large
+                    code[used++] = 0x04; code[used++] = 0x40;
+                    code[used++] = 0x00; // unreachable
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x20, view);
+                    code[used++] = 0xd1; // ref.is_null: GetReference(default) is a null reference
+                    code[used++] = 0x04; code[used++] = 0x40;
+                    used = Local(code, used, 0x20, count);
+                    code[used++] = 0x04; code[used++] = 0x40;
+                    code[used++] = 0x00; // unreachable: a nonempty span over a null reference
+                    code[used++] = 0x0b;
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x20, view);
+                    code[used++] = 0xd1;
+                    code[used++] = 0x04;
+                    used = WasmBinary.ValueType(code, used, StructByteSpan);
+                    code[used++] = 0xd0; // ref.null: the empty default view
+                    used = WasmBinary.Signed(code, used, WasmBinary.HeapType(StructByteSpan));
+                    code[used++] = 0x05;
+                    used = SpanWasm.LoadField(code, used, view, 0);
+                    used = SpanWasm.LoadField(code, used, view, 1);
+                    used = Local(code, used, 0x20, count);
+                    used = Const(code, used, operand);
+                    code[used++] = 0x6c; // i32.mul
+                    used = Gc(code, used, 0, ObjectSpan); // struct.new span descriptor
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StructByteSpan, top - 1));
+                }
+                else if (kind == ReadByteElement)
+                {
+                    // Decision 0222: ReadOnlySpan<T>[index] read whole: the CLR's bounds check against Length (bytes / sizeof(T)),
+                    // then T's native layout decoded at start + index * sizeof(T) from the byte owner or, for a native view, memory.
+                    int type = records[slot + 3];
+                    int size = NativeAggregates.Size(nativePlans, operand);
+                    int view = Spill(spills, maximum, spillFlags, StructByteSpan, top - 1);
+                    int index = Spill(spills, maximum, spillFlags, I32, top);
+                    int start = scratch + 4;
+                    used = Local(code, used, 0x20, index);
+                    used = SpanWasm.Length(code, used, view);
+                    used = Const(code, used, size);
+                    code[used++] = 0x6e; // i32.div_u
+                    code[used++] = 0x4f; // i32.ge_u rejects negative indices too
+                    used = ExceptionTagsWasm.ThrowIf(code, used, ExceptionTagsWasm.IndexTag);
+                    used = SpanWasm.LoadField(code, used, view, 1);
+                    used = Local(code, used, 0x20, index);
+                    used = Const(code, used, size);
+                    code[used++] = 0x6c; // i32.mul
+                    code[used++] = 0x6a; // i32.add
+                    used = Local(code, used, 0x21, start);
+                    used = SpanWasm.LoadField(code, used, view, 0);
+                    code[used++] = 0xd1; // ref.is_null: a native view
+                    code[used++] = 0x04;
+                    used = WasmBinary.ValueType(code, used, type);
+                    used = NativeAggregates.Load(code, used, nativePlans, operand, start, 0);
+                    code[used++] = 0x05;
+                    used = NativeAggregates.LoadBytes(code, used, nativePlans, operand, view, start, 0);
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, type, top - 1));
+                }
+                else if (kind == ReadByteValue)
+                {
+                    // Decision 0222: decode T's native layout from the view's byte owner at its start, or from linear memory
+                    // for a native view (a null owner: the start is a byte address). A default view traps, as reading through
+                    // MemoryMarshal.GetReference of a default span dereferences null.
+                    int type = records[slot + 3];
+                    int view = Spill(spills, maximum, spillFlags, ReadOnlyByteSpan, top);
+                    int start = scratch + 4;
+                    used = Local(code, used, 0x20, view);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04; code[used++] = 0x40;
+                    code[used++] = 0x00; // unreachable
+                    code[used++] = 0x0b;
+                    used = Local(code, SpanWasm.LoadField(code, used, view, 1), 0x21, start);
+                    used = SpanWasm.LoadField(code, used, view, 0);
+                    code[used++] = 0xd1; // ref.is_null: a native view
+                    code[used++] = 0x04;
+                    used = WasmBinary.ValueType(code, used, type);
+                    used = NativeAggregates.Load(code, used, nativePlans, operand, start, 0);
+                    code[used++] = 0x05;
+                    used = NativeAggregates.LoadBytes(code, used, nativePlans, operand, view, start, 0);
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, type, top));
+                }
                 else if (kind == PinCharacterSpan)
                 {
                     // Decision 0112: the String scratch bank supplies the Char[] and two i32 locals.
@@ -3163,6 +3256,11 @@ namespace PortableCompiler
                 else if (kind == ArrayLength && ArrayValues.IsMember(operand))
                 {
                     int reference = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    // Null first (callvirt), then the rank-2 guard (decision 0218 amendment).
+                    used = GuardNull(code, used, reference);
+                    used = Local(code, used, 0x20, reference);
+                    code[used++] = 0x10;
+                    used = WasmIndexFixups.Write(code, used, frameShape[7], reflection.ArrayValueGuardFixups);
                     used = ArrayValues.Emit(code, used, operand, reference, Spill(spills, maximum, spillFlags, I32, top));
                 }
                 else if (kind == ArrayLength)

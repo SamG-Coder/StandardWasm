@@ -1,0 +1,1 @@
+{"runner":"demos/stage-795-object-comparer-index-of/verify.mjs","index":{"expected":"Array.IndexOf<T> and List<T>.IndexOf for T without IEquatable<T> (ObjectEqualityComparer<T>.IndexOf: readonly. ldelema; constrained. callvirt Equals) match the x86 CLR in Node and Edge"}}
