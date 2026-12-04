@@ -27,13 +27,13 @@ namespace PortableCompiler
         private int count;
         private bool failed;
         // Call fixups of the selector and of the TryFormat entry, resolved when their bodies are written.
-        private readonly int[] selectCalls = new int[1], tryFormatCalls = new int[1];
+        private readonly int[] selectCalls = new int[1], tryFormatCalls = new int[1], textCalls = new int[1];
         // A TryFormat dispatcher whose signature the entry copies, and CoreLib's Enum.CreateInvalidFormatSpecifierException.
-        private int tryFormatShape = -1, thrower = -1;
+        private int tryFormatShape = -1, textShape = -1, thrower = -1;
 
         internal bool Covers => !failed;
         // The TryFormat entry throws Enum's FormatException as a managed object: the module needs the Object tag.
-        internal bool ThrowsManagedObject => tryFormatCalls[0] != 0;
+        internal bool ThrowsManagedObject => tryFormatCalls[0] != 0 || textCalls[0] != 0;
 
         // Records the formatter of enum `type`, whose box tag is `tag`. 0 when recorded (or already known), or a negative
         // status. An enum whose names cannot be bound (BindPlan's -2) leaves Covers false.
@@ -60,6 +60,21 @@ namespace PortableCompiler
             int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, ref int functions)
         {
             if (tryFormatShape < 0) tryFormatShape = dispatcher;
+            return RequireThrower(bundle, objects, owners, rows, contexts, bases, indices, arities, offsets, signatures, ref functions);
+        }
+
+        // Stage 902: an IFormattable.ToString(string, IFormatProvider) dispatch site can receive an enum box.
+        internal int RequireText(BundleImages bundle, int[] objects, int dispatcher, int[] owners, int[] rows,
+            int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, ref int functions)
+        {
+            if (textShape < 0) textShape = dispatcher;
+            return RequireThrower(bundle, objects, owners, rows, contexts, bases, indices, arities, offsets, signatures, ref functions);
+        }
+
+        // Registers CoreLib's Enum.CreateInvalidFormatSpecifierException, which the format parsers call for an invalid format.
+        private int RequireThrower(BundleImages bundle, int[] objects, int[] owners, int[] rows,
+            int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, ref int functions)
+        {
             if (thrower >= 0) return 0;
             var identity = new int[2];
             int found = RuntimeTypeTokens.FindCoreType(bundle, "Enum", identity);
@@ -104,13 +119,20 @@ namespace PortableCompiler
         }
 
         // ISpanFormattable.TryFormat arm: an enum box tail-calls the entry with the dispatcher's own arguments.
-        internal int WriteTryFormatArm(byte[] code, int used, int boxLayout, int arity)
+        internal int WriteTryFormatArm(byte[] code, int used, int boxLayout, int arity) =>
+            WriteEntryArm(code, used, boxLayout, arity, tryFormatCalls);
+
+        // Stage 902: IFormattable.ToString(format, provider) arm, the same way.
+        internal int WriteTextArm(byte[] code, int used, int boxLayout, int arity) =>
+            WriteEntryArm(code, used, boxLayout, arity, textCalls);
+
+        private static int WriteEntryArm(byte[] code, int used, int boxLayout, int arity, int[] calls)
         {
             if (code.Length - used < 32 + arity * 3) return -3;
             used = EnumBoxTest(code, used, boxLayout);
             for (int argument = 0; argument < arity; argument++) used = Local(code, used, 0x20, argument);
             code[used++] = 0x12; // return_call
-            used = WasmIndexFixups.Write(code, used, 0, tryFormatCalls);
+            used = WasmIndexFixups.Write(code, used, 0, calls);
             code[used++] = 0x0b;
             code[used++] = 0x0b;
             return used;
@@ -131,7 +153,7 @@ namespace PortableCompiler
             int[] sizes, int[] bodyOffsets, int[] arities, int functions, int hostImports, bool nativeViews,
             ValueFieldProjections projections)
         {
-            if (selectCalls[0] == 0 && tryFormatCalls[0] == 0) return functions;
+            if (selectCalls[0] == 0 && tryFormatCalls[0] == 0 && textCalls[0] == 0) return functions;
             int used = position[0];
             int boxLayout = PrimitiveBoxing.FindLayout(objects);
             if (boxLayout == 0) return -1;
@@ -184,6 +206,22 @@ namespace PortableCompiler
                 used = WriteTryFormat(code, used, signatures, shape, selector + hostImports, thrower + hostImports,
                     nativeViews, projections);
                 WasmIndexFixups.Resolve(code, tryFormatCalls[0], hostImports + functions);
+                sizes[functions] = used - bodyOffsets[functions];
+                functions++;
+            }
+            if (textCalls[0] != 0)
+            {
+                if (textShape < 0 || thrower < 0 || functions == arities.Length) return -1;
+                int shape = offsets[textShape], arity = arities[textShape];
+                int signature = MethodCompiler.NextSignature(offsets, arities, functions);
+                if (signature + arity >= signatures.Length) return -3;
+                for (int i = 0; i <= arity; i++) signatures[signature + i] = signatures[shape + i];
+                offsets[functions] = signature;
+                arities[functions] = arity;
+                bodyOffsets[functions] = used;
+                if (code.Length - used < 256) return -3;
+                used = WriteText(code, used, selector + hostImports, thrower + hostImports);
+                WasmIndexFixups.Resolve(code, textCalls[0], hostImports + functions);
                 sizes[functions] = used - bodyOffsets[functions];
                 functions++;
             }
@@ -301,20 +339,9 @@ namespace PortableCompiler
             used = Const(code, used, 0x20);
             code[used++] = 0x72; // i32.or: either case
             used = Local(code, used, 0x21, 12);
-            used = Letter(code, used, 'g', General);
-            used = Letter(code, used, 'd', Decimal);
-            used = Letter(code, used, 'x', Hexadecimal);
-            used = Letter(code, used, 'f', FlagNames);
+            used = Letters(code, used, 12, 5);
             code[used++] = 0x0b;
-            // Any other format: Enum's own FormatException.
-            used = Local(code, used, 0x20, 5);
-            used = Const(code, used, 0);
-            code[used++] = 0x48; // i32.lt_s
-            code[used++] = 0x04; code[used++] = 0x40;
-            code[used++] = 0x10; // call
-            used = WasmBinary.Unsigned(code, used, thrower);
-            used = ExceptionTagsWasm.Throw(code, used, ExceptionTagsWasm.ObjectTag); // the returned FormatException
-            code[used++] = 0x0b;
+            used = ThrowIfInvalid(code, used, 5, thrower);
 
             used = Local(code, used, 0x20, 0);
             used = Local(code, used, 0x20, 5);
@@ -328,15 +355,80 @@ namespace PortableCompiler
             return used;
         }
 
-        // In the format parse: when local 12 (the lower-cased letter) is `letter`, kind = `kind`.
-        private static int Letter(byte[] code, int used, char letter, int kind)
+        // The format parse: kind = the format for the lower-cased letter in local `letter`; unmatched letters leave it.
+        private static int Letters(byte[] code, int used, int letter, int kind)
         {
-            used = Local(code, used, 0x20, 12);
+            used = Letter(code, used, letter, kind, 'g', General);
+            used = Letter(code, used, letter, kind, 'd', Decimal);
+            used = Letter(code, used, letter, kind, 'x', Hexadecimal);
+            return Letter(code, used, letter, kind, 'f', FlagNames);
+        }
+
+        private static int Letter(byte[] code, int used, int letterLocal, int kindLocal, char letter, int kind)
+        {
+            used = Local(code, used, 0x20, letterLocal);
             used = Const(code, used, letter);
             code[used++] = 0x46;
             code[used++] = 0x04; code[used++] = 0x40;
             used = Const(code, used, kind);
-            used = Local(code, used, 0x21, 5);
+            used = Local(code, used, 0x21, kindLocal);
+            code[used++] = 0x0b;
+            return used;
+        }
+
+        // Any format the parse left at kind -1: Enum's own FormatException (Enum.CreateInvalidFormatSpecifierException).
+        private static int ThrowIfInvalid(byte[] code, int used, int kind, int thrower)
+        {
+            used = Local(code, used, 0x20, kind);
+            used = Const(code, used, 0);
+            code[used++] = 0x48; // i32.lt_s
+            code[used++] = 0x04; code[used++] = 0x40;
+            code[used++] = 0x10; // call
+            used = WasmBinary.Unsigned(code, used, thrower);
+            used = ExceptionTagsWasm.Throw(code, used, ExceptionTagsWasm.ObjectTag); // the returned FormatException
+            code[used++] = 0x0b;
+            return used;
+        }
+
+        // Stage 902: IFormattable.ToString(string format, IFormatProvider provider) on an enum box: parameters 0 the box,
+        // 1 the format, 2 the provider. Locals: 3 the kind, 4 the lower-cased letter. A null or empty format is G; one
+        // letter of G, D, X or F (either case) is its format; anything else throws Enum's FormatException.
+        private static int WriteText(byte[] code, int used, int selector, int thrower)
+        {
+            code[used++] = 1;
+            code[used++] = 2; code[used++] = 0x7f;
+            used = Const(code, used, -1);
+            used = Local(code, used, 0x21, 3);
+            used = Local(code, used, 0x20, 1);
+            code[used++] = 0xd1; // ref.is_null
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Const(code, used, General);
+            used = Local(code, used, 0x21, 3);
+            code[used++] = 0x05; // else
+            used = StringWasm.Unwrap(code, Local(code, used, 0x20, 1));
+            code[used++] = 0xfb; code[used++] = 0x0f; // array.len
+            code[used++] = 0x45; // i32.eqz
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Const(code, used, General);
+            used = Local(code, used, 0x21, 3);
+            code[used++] = 0x0b;
+            used = StringWasm.Unwrap(code, Local(code, used, 0x20, 1));
+            code[used++] = 0xfb; code[used++] = 0x0f; // array.len
+            used = Const(code, used, 1);
+            code[used++] = 0x46; // i32.eq
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = StringWasm.FirstCodeUnit(code, used, 1);
+            used = Const(code, used, 0x20);
+            code[used++] = 0x72; // i32.or: either case
+            used = Local(code, used, 0x21, 4);
+            used = Letters(code, used, 4, 3);
+            code[used++] = 0x0b;
+            code[used++] = 0x0b;
+            used = ThrowIfInvalid(code, used, 3, thrower);
+            used = Local(code, used, 0x20, 0);
+            used = Local(code, used, 0x20, 3);
+            code[used++] = 0x12; // return_call the selector
+            used = WasmBinary.Unsigned(code, used, selector);
             code[used++] = 0x0b;
             return used;
         }

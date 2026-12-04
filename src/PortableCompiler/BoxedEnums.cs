@@ -50,6 +50,17 @@ namespace PortableCompiler
             return ImageBytes.MatchesAscii(image, heaps, (uint)name[0], "TryFormat") ? 1 : 0;
         }
 
+        // Stage 902: 1 when (declaredOwner, declaredRow) is CoreLib's IFormattable.ToString(string, IFormatProvider).
+        internal static int IsFormattableToString(BundleImages bundle, int[] objects, int declared, int declaredOwner, int declaredRow)
+        {
+            var name = new int[1];
+            byte[] image = CoreInterfaceMember(bundle, objects, declared, declaredOwner, declaredRow, "IFormattable", name);
+            if (image == null) return name[0];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, new int[4], heaps) < 0) return -1;
+            return ImageBytes.MatchesAscii(image, heaps, (uint)name[0], "ToString") ? 1 : 0;
+        }
+
         // The declaring image when the slot (declaredOwner, declaredRow) of non-generic interface `declared` is a member of
         // CoreLib's System.`interfaceName`, with its name's string index in name[0]; otherwise null, with name[0] = 0 (not
         // that member) or a negative status.
