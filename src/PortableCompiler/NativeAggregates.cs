@@ -118,6 +118,66 @@ namespace PortableCompiler
             return BranchWasm.Gc(code, used, 0, plans[plan]); // struct.new
         }
 
+        // Decision 0222: [] -> [S] decoded from the byte owner of the span descriptor in `view` (a byte[]'s Bytes vector),
+        // starting at byte index `index` + offset: each field is assembled little-endian from array.get_u, exactly as
+        // Load reads it from linear memory. The caller ensures the owner is a byte array.
+        internal static int LoadBytes(byte[] code, int used, int[] plans, int plan, int view, int index, int offset)
+        {
+            int count = plans[plan + 2];
+            for (int i = 0; i < count; i++)
+            {
+                int at = plan + Header + i * Entry;
+                int fieldOffset = offset + plans[at];
+                if (plans[at + 2] != 0) used = LoadBytes(code, used, plans, plans[at + 2] - 1, view, index, fieldOffset);
+                else used = BytesField(code, used, plans[at + 1], view, index, fieldOffset);
+            }
+            return BranchWasm.Gc(code, used, 0, plans[plan]); // struct.new
+        }
+
+        // One primitive field (its ldind opcode) of `width` bytes at index + offset.
+        private static int BytesField(byte[] code, int used, int opcode, int view, int index, int offset)
+        {
+            int width = opcode == 0x46 || opcode == 0x47 ? 1 : opcode == 0x48 || opcode == 0x49 ? 2 :
+                opcode == 0x4c || opcode == 0x4f ? 8 : 4;
+            if (width == 8)
+            {
+                used = Word(code, used, 4, view, index, offset);
+                code[used++] = 0xad; // i64.extend_i32_u
+                used = Word(code, used, 4, view, index, offset + 4);
+                code[used++] = 0xad;
+                code[used++] = 0x42; code[used++] = 32; // i64.const 32
+                code[used++] = 0x86; // i64.shl
+                code[used++] = 0x84; // i64.or
+                if (opcode == 0x4f) code[used++] = 0xbf; // f64.reinterpret_i64
+                return used;
+            }
+            used = Word(code, used, width, view, index, offset);
+            if (opcode == 0x46) code[used++] = 0xc0; // i32.extend8_s
+            else if (opcode == 0x48) code[used++] = 0xc1; // i32.extend16_s
+            else if (opcode == 0x4e) code[used++] = 0xbe; // f32.reinterpret_i32
+            return used;
+        }
+
+        // [] -> [i32]: `width` (1, 2 or 4) bytes at index + offset, little-endian.
+        private static int Word(byte[] code, int used, int width, int view, int index, int offset)
+        {
+            for (int k = 0; k < width; k++)
+            {
+                used = SpanWasm.LoadField(code, used, view, 0);
+                code[used++] = 0xfb; code[used++] = 0x16; // ref.cast (non-null) Bytes
+                used = WasmBinary.Signed(code, used, WasmBinary.HeapType(SignatureTypes.Bytes));
+                used = BranchWasm.Local(code, used, 0x20, index);
+                used = BranchWasm.Const(code, used, offset + k);
+                code[used++] = 0x6a; // i32.add
+                used = BranchWasm.Gc(code, used, 0x0d, SignatureTypes.Bytes); // array.get_u
+                if (k == 0) continue;
+                used = BranchWasm.Const(code, used, 8 * k);
+                code[used++] = 0x74; // i32.shl
+                code[used++] = 0x72; // i32.or
+            }
+            return used;
+        }
+
         // Stores the aggregate in `value` (already materialized) at address + offset. A nested
         // aggregate uses its own type's spill local at the store's depth: that slot holds the
         // outer struct, so the nested type's bank there is free.

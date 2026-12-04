@@ -46,7 +46,7 @@ var cases = checks.Select(run => (object)new
 // is an internal call). Number.WriteTwoDigits' Unsafe.CopyBlockUnaligned into the caller's TChar*
 // now lowers too (Stage 464), and the two profiles' closures stop in different places:
 // - CoreCLR: Unsafe.As<TFrom, TTo>(ref TFrom), whose IL body is the JIT's placeholder (a located -2 at IL 0). Since
-//   Stage 706 folds IsBitwiseEquatable<T> at a branch target, the bitwise search paths that reach it are kept for
+//   Stage 708 folds IsBitwiseEquatable<T> at a branch target, the bitwise search paths that reach it are kept for
 //   primitive T (the CLR takes them too); before, the first stop was MemoryMarshal.AsBytes<T>'s span newobj;
 // - Mono: Number's static constructor, at its first ldloca.s.
 // Both are reported as unsupported at that instruction. Bundle index 2 is the linked CoreLib.
