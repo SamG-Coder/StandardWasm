@@ -429,7 +429,7 @@ namespace PortableCompiler
                 // Decision 0106: a direct call to a function that cannot reach a collection publishes nothing.
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
-                    kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
+                    kind == ResourceLookup || kind == InvokeDelegate || kind == DynamicInvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
                     kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallPinnedValueNative ||
                     kind == CallUnmanagedIndirect ||
                     // #273: the overlap check may call ThrowHelper, which allocates the exception.
@@ -441,7 +441,7 @@ namespace PortableCompiler
                 {
                     int first = kind == Call || kind == NewObject || kind == ConstructValue
                         ? depth - arities[operand] + (kind == NewObject ? 1 : 0)
-                        : kind == InvokeDelegate ? depth - (operand == Delegate ? 1 : 3) : depth;
+                        : kind == InvokeDelegate ? depth - (operand == Delegate ? 1 : 3) : kind == DynamicInvokeDelegate ? depth - 2 : depth;
                     int frameStart = pc * (arguments + locals);
                     for (int local = 0; local < arguments + locals; local++) tracked += frameRoots[frameStart + local];
                     if (exceptionLocals > 1) tracked += RootStackWasm.CountExceptionRoots(catchRegion, pc);
@@ -1252,6 +1252,19 @@ namespace PortableCompiler
                     }
                     else used = Gc(code, used, 0, closureType); // struct.new scalar closure
                     used = Local(code, used, 0x21, destination);
+                }
+                else if (kind == DynamicInvokeDelegate)
+                {
+                    // Decision 0227: callvirt's null check, then the module's helper (list, args, check) -> object.
+                    int list = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    int argumentArray = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    used = GuardNull(code, used, list);
+                    used = LoadOperand(code, used, list, states[state + top - 1], DelegateReference);
+                    used = LoadOperand(code, used, argumentArray, states[state + top], operand);
+                    used = Const(code, used, records[slot + 3]);
+                    code[used++] = 0x10;
+                    used = WasmIndexFixups.Write(code, used, frameShape[7], reflection.DynamicInvokes.Fixups);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ObjectReference, top - 1));
                 }
                 else if (kind == DelegateEquality)
                 {

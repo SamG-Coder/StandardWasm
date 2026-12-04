@@ -1137,6 +1137,13 @@ namespace PortableCompiler
                     return -1;
                 return Push(stack, allocated, depth - 2, operand);
             }
+            if (kind == DynamicInvokeDelegate)
+            {
+                // Decision 0227: [delegate, object[] or null] -> [object].
+                if (depth < 2 || !Assignable(stack[depth - 2], DelegateReference, objects) ||
+                    stack[depth - 1] != NullValue && !Assignable(stack[depth - 1], operand, objects)) return -1;
+                return Push(stack, allocated, depth - 2, ObjectReference);
+            }
             if (kind == InvokeDelegate)
             {
                 if (operand == CharacterSpanCallback)

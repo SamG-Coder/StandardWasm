@@ -1338,6 +1338,10 @@ namespace PortableCompiler
                     if (frameRoots != null) NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
                     if (stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0)
                     {
+                        functions = LowerDynamicInvokes(bundle, stubs, image, layout, heaps, owner, source, records, owners, rows,
+                            contexts, bases, indices, arities, offsets, signatures, objects, functions, globals, literals, literalSize,
+                            reflection);
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                         functions = LinkOperands(bundle, image, layout, heaps, count, owner, source, context,
                             parameters == 0 ? 0 : signatures[signature + 1], valueConstructor || valueMethod || locationReceiver, valueMethod, valueConstructor, records, owners, rows, contexts,
                             bases, indices, arities, offsets, signatures, objects, thunks, globals, literals, literalSize, functions, location, frame, catchRegion, hostUse, virtualTypes, virtualUsed,
@@ -2339,6 +2343,8 @@ namespace PortableCompiler
                             }
                             // A throw may raise a managed object on the object tag (decision 0054).
                             if (kind == BranchIl.ThrowNull) tags |= ExceptionTypes.Object;
+                            // Decision 0227: the DynamicInvoke helper catches every fixed tag and throws exception objects.
+                            if (kind == BranchIl.DynamicInvokeDelegate) tags |= ExceptionTypes.Supported | ExceptionTypes.Object;
                             if (tags != 0)
                             {
                                 if (capacity > int.MaxValue - 64) return -3;
@@ -2514,6 +2520,26 @@ namespace PortableCompiler
                 length = ArrayValueGuard.WriteBody(moduleCode, length, bundle);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ArrayValueGuardFixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            // Decision 0227 (Stage 810): Delegate.DynamicInvoke's helper, written once every delegate key is known.
+            if (reflection.DynamicInvokes.Fixups[0] != 0)
+            {
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 3 >= signatures.Length) return -3;
+                signatures[offset] = ObjectReference;
+                signatures[offset + 1] = ObjectLayouts.DelegateReference;
+                signatures[offset + 2] = reflection.DynamicInvokes.Vector;
+                signatures[offset + 3] = I32;
+                arities[functions] = 3;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = DelegateDynamicInvoke.WriteBody(moduleCode, length, objects, reflection.DynamicInvokes, delegateTypeFixups,
+                    hostImports);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.DynamicInvokes.Fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
