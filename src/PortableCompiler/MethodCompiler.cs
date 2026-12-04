@@ -544,7 +544,7 @@ namespace PortableCompiler
                     // Newly selected overrides can allocate additional runtime
                     // classes. Compile them and revisit only the new allocations.
                     expanded = dispatch.Expand(bundle, objects, owners, rows, contexts, bases, indices,
-                        arities, offsets, signatures, expanded, location, instantiations);
+                        arities, offsets, signatures, expanded, location, instantiations, reflection.AggregateBoxes);
                     if (expanded < 0) return expanded;
                     dispatch.ObserveReceiverDemand(receiverDemand, contexts);
                     for (int i = 0; i < exports.Length; i++) receiverDemand.Require(exports[i], contexts);
@@ -1352,7 +1352,8 @@ namespace PortableCompiler
                     }
                     if (hasAggregateBox)
                     {
-                        status = AggregateBoxAssignments.Bind(bundle, objects, records, frame, result, catchRegion, location);
+                        status = AggregateBoxAssignments.Bind(bundle, objects, records, frame, result, catchRegion, location,
+                            arities, offsets, signatures);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                     }
                     if (hasReferenceBox)

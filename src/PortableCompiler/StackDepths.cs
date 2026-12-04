@@ -1323,7 +1323,9 @@ namespace PortableCompiler
                     Push(stack, allocated, depth, StaticInt32Wasm.StackType(extra));
             if (kind == LoadStaticField || kind == LoadNativeStatic) return Push(stack, allocated, depth, StackType(extra));
             if (kind == StoreStaticField || kind == StoreNativeStatic)
-                return depth > 0 && Assignable(stack[depth - 1], extra, objects) ? depth - 1 : -1;
+                return depth > 0 && Assignable(stack[depth - 1], extra, objects) ? depth - 1 :
+                    // Swarm G4 (#232): a box that reaches an interface static only after a join (unverified): unsupported.
+                    depth > 0 && BoxedAsInterface(stack[depth - 1], extra, objects) ? -2 : -1;
             if (kind == TakeProjectedFieldAddress)
             {
                 int owner = FieldAccess.Owner(extra);
