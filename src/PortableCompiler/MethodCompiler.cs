@@ -2402,7 +2402,9 @@ namespace PortableCompiler
                 // method compiles again with the trap in place, so its other paths run as on the CLR. A retry that still
                 // fails (the same site, a whole-method -2, a site elsewhere, too many sites, or a -1 the rewrite caused)
                 // falls back to decision 0180's whole-method trap at the first trapped site.
-                bool instructionTrap = stub < 0 && methodFailure == -2 && location[0] == owner && location[1] == source &&
+                // Only a trapping build reads the location; a strict single-image compile may pass none (Verify's Compile).
+                bool instructionTrap = stubs.Trapping && stub < 0 && methodFailure == -2 && location.Length >= CompileLocation.Size &&
+                    location[0] == owner && location[1] == source &&
                     location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
                     stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
                 if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -6) && stubs.HasInstructionTraps(owner, source))
