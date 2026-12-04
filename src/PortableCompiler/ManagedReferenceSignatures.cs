@@ -50,6 +50,39 @@ namespace PortableCompiler
             return location;
         }
 
+        // Whether frame slot `slot` of method `row` (argument 0 is `this` for an instance method) is a bool parameter:
+        // a Boolean element, or a VAR/MVAR that the closed context or method arguments resolve to bool. A bool and a
+        // byte parameter share the 8-bit frame storage; their addresses differ only in location type.
+        internal static bool IsBooleanParameter(byte[] image, int[] layout, int[] heaps, int row, int slot,
+            int context, int[] objects, int[] methodArguments)
+        {
+            int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            if (blob < 1 || blob >= heaps[1]) return false;
+            var next = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            int at = next[0];
+            if (size < 3 || size > limit - at) return false;
+            int end = at + size, flags = image[at++];
+            if ((flags & 0x10) != 0) { if (CompressedUnsigned(image, at, end, next) < 0) return false; at = next[0]; }
+            int count = CompressedUnsigned(image, at, end, next);
+            if (count < 0) return false;
+            at = next[0];
+            int index = slot - ((flags & 0x20) != 0 ? 1 : 0);
+            if (index < 0 || index >= count) return false;
+            at = SignatureExtents.Type(image, at, end); // the return type
+            for (int i = 0; i < index && at >= 0; i++) at = SignatureExtents.Type(image, at, end);
+            if (at < 0 || at >= end) return false;
+            int element = image[at];
+            if (element == Boolean) return true;
+            if ((element != 0x13 && element != 0x1e) || at + 1 >= end) return false;
+            int number = CompressedUnsigned(image, at + 1, end, next);
+            int resolved = element == 0x1e
+                ? methodArguments != null && number >= 0 && number < methodArguments.Length ? methodArguments[number] : 0
+                : context > 0 ? ObjectLayouts.Argument(objects, context, number) : 0;
+            return resolved == GenericScalar.Key(Boolean);
+        }
+
         internal static int Packed16Location(int storage) =>
             storage == Unsigned16 || storage == SignatureTypes.Character || storage == GenericScalar.Key(7) ? CharacterLocation :
             storage == Signed16 || storage == GenericScalar.Key(6) ? Int16Location : 0;
