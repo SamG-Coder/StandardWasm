@@ -57,10 +57,11 @@ async function exercise(compiler, fixture, operations, instantiate, createWindow
     const rejected = { status: tool.CompileDetailed(source, find("RejectPaintPointee"), buffer, diagnostic), location: location() };
     if (rejected.status !== -2 || rejected.location.join() !== [0, find("WrongPaintPointee"), -1].join())
         throw Error("Expected a located diagnostic for the non-PAINTSTRUCT pointee");
-    // Direct indexing on this managed local still exceeds the proven operation set.
+    // Direct indexing on this managed local still exceeds the proven operation set. The element address
+    // (`ldflda FixedElementField`, IL_0007) is where it stops: Stage 626 reports an unlowered field address there.
     const managedLocalRow = find("FixedManagedLocal");
     const managedLocal = tool.CompileDetailed(source, managedLocalRow, buffer, diagnostic);
-    if (managedLocal !== -2 || location().join() !== [0, managedLocalRow, 13].join())
+    if (managedLocal !== -2 || location().join() !== [0, managedLocalRow, 7].join())
         throw Error("Expected a located diagnostic for direct fixed-buffer indexing on a managed local");
 
     async function launch() {
