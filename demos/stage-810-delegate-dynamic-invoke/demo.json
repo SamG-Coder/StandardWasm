@@ -1,0 +1,1 @@
+{"runner":"demos/stage-810-delegate-dynamic-invoke/verify.mjs","index":{"expected":"Delegate.DynamicInvoke on Action, EventHandler, Func and custom delegates (count check, multicast, TargetInvocationException) matches the x86 CLR in Node and Edge; value-type parameters and argument conversions trap by name"}}
