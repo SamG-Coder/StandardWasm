@@ -3355,6 +3355,8 @@ namespace PortableCompiler
                     }
                     else if (type == EventArgsReference)
                         records[slot + 3] = ReferenceCastWasm.EventArgsTest; // decision 0217 (#232: InvokeMarshaledCallbackDo)
+                    else if (IsUnsealedReferenceVector(objects, type))
+                        records[slot + 3] = ReferenceCastWasm.CovariantVector; // Stage 794: exact vector, else trap
                     else if (type != String && type != Ints && type != Longs && type != Singles && type != Doubles &&
                         (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
                         ObjectLayouts.ArrayElement(objects, type) != 0 && !IsSealedReferenceVector(objects, type))) return -2;
@@ -6181,6 +6183,16 @@ namespace PortableCompiler
         // subclass, so T[] itself is the only non-null match. Every T[] in the module is the one registered
         // T[] vector, so an exact heap test is the CLR's answer. Delegates, interfaces, value types and
         // nested arrays have other representations or covariance rules and stay diagnosed.
+        // A vector of a reference element that a covariant array could view (ReferenceCastWasm.CovariantVector).
+        private static bool IsUnsealedReferenceVector(int[] objects, int type)
+        {
+            if (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
+                ObjectLayouts.ArrayElement(objects, type) == 0 || IsSealedReferenceVector(objects, type)) return false;
+            int element = ObjectLayouts.ArrayElementKey(objects, type);
+            return element != 0 && IsObjectReference(element) && !ObjectLayouts.IsValueType(objects, element) &&
+                !ObjectLayouts.IsEnumKey(element);
+        }
+
         private static bool IsSealedReferenceVector(int[] objects, int type)
         {
             int element = ObjectLayouts.ArrayElementKey(objects, type);

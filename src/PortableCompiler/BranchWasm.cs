@@ -1384,6 +1384,8 @@ namespace PortableCompiler
                     else if (shape == ReferenceCastWasm.CheckedInterface)
                         used = ReferenceCastWasm.EmitInterface(code, used, sourceLocal, targetLocal, type,
                             kind == CastClass, frameShape[7], reflection.InterfaceTests);
+                    else if (shape == ReferenceCastWasm.CovariantVector)
+                        used = ReferenceCastWasm.EmitCovariantVector(code, used, sourceLocal, targetLocal, type, kind == CastClass);
                     else
                         used = ReferenceCastWasm.Emit(code, used, sourceLocal, targetLocal, type, kind == CastClass);
                 }
