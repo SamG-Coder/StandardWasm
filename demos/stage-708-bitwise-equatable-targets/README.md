@@ -24,8 +24,8 @@ representation here and which the CLR never runs for that `T`.
 - **ItemSearch:** a class from this assembly, like WinForms' `Form`. `List<Item>.IndexOf` and
   `Array.IndexOf<Item>` reach `ObjectEqualityComparer<Item>.IndexOf` (Stage 795) and match the x86 CLR in Edge.
   In a plain build, the pruned `GetArrayDataReference<Item>` path would otherwise stop the module.
-- **IntSearch:** the fold is true for `int`, so the search takes the value-type path and stops at the
-  `Unsafe.As<int, int>` placeholder [5, 33647, 0].
+- **IntSearch:** the fold is true for `int`, so the search takes the value-type path. It stopped at an `Unsafe.As`
+  placeholder [5, 33647, 0] until Stage 821 lowered `Unsafe.BitCast<int, int>`, and now matches the CLR's 2.
 
 ## Run
 

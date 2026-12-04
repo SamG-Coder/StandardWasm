@@ -4171,10 +4171,12 @@ namespace PortableCompiler
                             // #232: the UTF-16 digit writers only; TChar = byte keeps its body.
                             if (character[0] == GenericScalar.Key(3))
                             {
-                                bool hex = integerWriter >= IntegerSpanFormatting.HexWriter;
+                                bool padded = integerWriter >= IntegerSpanFormatting.PaddedDecimalWriter;
+                                bool hex = !padded && integerWriter >= IntegerSpanFormatting.HexWriter;
                                 records[slot] = hex ? BranchIl.FormatHexIntoSpan : BranchIl.FormatDecimalIntoSpan;
-                                records[slot + 1] = integerWriter - (hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
-                                records[slot + 3] = 0;
+                                records[slot + 1] = integerWriter - (padded ? IntegerSpanFormatting.PaddedDecimalWriter :
+                                    hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
+                                records[slot + 3] = padded ? IntegerSpanFormatting.Padded : 0;
                                 continue;
                             }
                         }
