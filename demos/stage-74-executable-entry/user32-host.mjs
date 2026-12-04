@@ -81,7 +81,9 @@ function readMessage(state, pointer) {
         wParam: view.getUint32(at + 8, true), lParam: view.getInt32(at + 12, true) };
 }
 
-export function createUser32Registry(windows) {
+// onIdle (#232, lane C3b): called when the guest's message loop is about to suspend in GetMessageW or WaitMessage
+// with nothing to retrieve, the state WinForms calls idle (winforms:traps' "ran" check).
+export function createUser32Registry(windows, { onIdle } = {}) {
     const queue = threadMessageQueue(windows);
     const keyState = keyboardState(windows);
     const validFilter = filter => filter === 0 || filter === 0xffffffff || windows.hasWindow(filter);
@@ -108,6 +110,7 @@ export function createUser32Registry(windows) {
         queue.checked(filter, first, last, 0);
         const entry = queue.take(filter, first, last, 0, true);
         if (entry) return deliver(state, pointer, entry);
+        onIdle?.();
         return (async () => {
             for (;;) {
                 // Wake on a post, a quit request or host input, or when the next timer is due.
@@ -177,7 +180,7 @@ export function createUser32Registry(windows) {
             return x >= left && x < right && y >= top && y < bottom ? 1 : 0;
         },
         // Stage 446: WaitMessage, MsgWaitForMultipleObjectsEx and GetQueueStatus.
-        ...createMessageWaitRegistry(windows),
+        ...createMessageWaitRegistry(windows, onIdle),
         // Stage 447: the thread's caret.
         ...createCaretRegistry(windows),
         // Stage 440: mouse capture and tracking, coordinates, cursors and the mouse metrics.

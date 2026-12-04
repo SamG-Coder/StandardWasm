@@ -16,7 +16,7 @@ self.addEventListener("message", async ({ data }) => {
         const response = await fetch("/StandardWasm.Compiler.wasm");
         if (!response.ok) throw Error("The self-hosted compiler is unavailable.");
         // Workers do not expose the top-level window's display information.
-        const { displayCapabilities, traps, prebuilt: usePrebuilt, ...selection } = data;
+        const { displayCapabilities, traps, prebuilt: usePrebuilt, stopAtIdle, ...selection } = data;
         // A natively compiled module and its trap list (winforms:traps), instead of compiling in the page.
         let prebuilt, icu;
         // Progress lines for long runs (a large prebuilt module); the page logs them.
@@ -42,7 +42,7 @@ self.addEventListener("message", async ({ data }) => {
         // The presenter (decision 0128) posts window scenes and transferred frames to the page.
         const present = (message, transfer) => self.postMessage(message, transfer);
         self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection,
-            { displayCapabilities, onWinEvent, present, traps, prebuilt, progress, ...(icu ? { icu } : {}) }) });
+            { displayCapabilities, onWinEvent, present, traps, prebuilt, progress, stopAtIdle: !!stopAtIdle, ...(icu ? { icu } : {}) }) });
     } catch (error) {
         // A thrown non-Error (a WebAssembly.Exception) has no message; always send text.
         // A host error (a RangeError stack overflow, for example) keeps its stack's first lines, which
