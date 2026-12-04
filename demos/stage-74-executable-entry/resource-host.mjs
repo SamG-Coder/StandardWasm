@@ -280,7 +280,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         if (requestedResources.size !== resourceImportKinds.size || typeof compiler.FindEmbeddedResource !== "function")
             throw Error("The generated module requires the complete StandardWasm resource contract.");
         // The bundle owner indices use this same image order, starting at zero.
-        const resource = createResourceHost(compiler, assets.map(asset => asset.bytes));
+        // platform.resourceImages (a prebuilt module): the images of the bundle it was compiled from, in owner order.
+        const resource = createResourceHost(compiler, platform.resourceImages ?? assets.map(asset => asset.bytes));
         memory = resource.memory;
         imports = { ...imports, ...resource.imports };
     }
