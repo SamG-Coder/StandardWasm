@@ -24,6 +24,9 @@ namespace PortableCompiler
         // float& and double& (lane C3b, #329): System.Drawing's `ref Matrix3x2` updates and `out float` locals.
         // A cell holds the exact IEEE value, so ldind.r4/stind.r4 through it neither widen nor round.
         internal const int SingleLocation = 0x98, DoubleLocation = 0x99;
+        // Decision 0222 (lane C2): ReadOnlySpan<T> of a blittable struct T, as a read-only byte view (owner byte[] or a native
+        // address, byte start, byte length). One key for every such T; each rewrite site reads T from its own TypeSpec.
+        internal const int StructByteSpan = 0x9A;
         // Lane B type codes 0xA0-0xA7 (#273, #329).
         internal const int WritableInt32Span = 0xA0;
         internal const int Vector128Word = SimdValueStorage.Vector128Word; // Nominal Vector128<UInt16>, Wasm v128 (Stage 323).
@@ -75,7 +78,7 @@ namespace PortableCompiler
             type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == WritableInt32Span ||
             type == ReadOnlyInt16Span ||
             type == ReadOnlyInt64Span || // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
-            IsValueSpan(type) || IsReferenceSpan(type);
+            IsValueSpan(type) || IsReferenceSpan(type) || type == StructByteSpan;
 
         // Decision 0211: Span<T> of a value type T keeps T's layout id in the verifier. The range sits
         // between class layouts (FirstClass + MaxClasses) and reference locations (32768). Its Wasm
@@ -204,6 +207,9 @@ namespace PortableCompiler
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||
                 target == ObjectLayouts.ObjectReference && IsObjectReference(source) ||
+                // Swarm G4 (#232): a string where an interface String implements is expected. Interface dispatch has a
+                // String arm for it (VirtualDispatch.ExpandString).
+                source == String && ObjectLayouts.IsStringInterface(objects, expected) ||
                 // Decision 0217: an EventArgs subclass where EventArgs is expected (Form.WmClose passes a
                 // FormClosedEventArgs to OnClosed(EventArgs)); both are eqref, so the instance passes unchanged.
                 target == ObjectLayouts.EventArgsReference && ObjectLayouts.DerivesFromEventArgs(objects, source) ||

@@ -376,11 +376,10 @@ namespace PortableCompiler
             argument == NullValue || RuntimeTypeGenericKind.IsDescriptorReceiver(argument) ||
             PeLibrary.ObjectLayouts.IsDescriptorReference(objects, argument);
 
-        // #329 swarm G4: a String passed where an interface is expected, as in CoreLib's
-        // GenericEqualityComparer<string>.Equals: `constrained. !T callvirt IEquatable<T>::Equals` with T = string
-        // becomes an interface call on the String receiver (ConstrainedReferenceCalls). That is valid IL, but String
-        // is a dedicated representation, not a class layout with InterfaceImpl rows, and interface dispatch has no
-        // String arm. So the call is unsupported, not malformed: a located -2, never a silent approximation.
+        // #329 swarm G4: a String passed where an interface is expected. Assignable accepts the interfaces String
+        // implements (Stage 784: their layouts are marked, and interface dispatch has a String arm). Any other interface
+        // is unverifiable IL, but String is a dedicated representation rather than a class layout with InterfaceImpl
+        // rows, so this stays a located -2 (unsupported), never a silent approximation.
         private static bool StringAsInterface(int argument, int parameter, int[] objects) =>
             argument == String && PeLibrary.ObjectLayouts.IsInterface(objects, parameter);
 
@@ -943,6 +942,13 @@ namespace PortableCompiler
             }
             if (kind == StaticDataCopy)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32 ? depth - 2 : -2;
+            // Decision 0222: [ReadOnlySpan<byte>, count] -> [StructByteSpan]; [StructByteSpan, index] -> [T], T in extra.
+            if (kind == CreateStructByteSpan)
+                return Match(stack, depth - 1, ReadOnlyByteSpan) && Match(stack, depth, I32) && operand > 0
+                    ? Push(stack, allocated, depth - 2, StructByteSpan) : -2;
+            if (kind == ReadByteElement)
+                return Match(stack, depth - 1, StructByteSpan) && Match(stack, depth, I32) && extra >= PeLibrary.ObjectLayouts.FirstClass
+                    ? Push(stack, allocated, depth - 2, extra) : -2;
             // Decision 0222: [ReadOnlySpan<byte>] -> [T], T in extra.
             if (kind == ReadByteValue)
                 return Match(stack, depth, ReadOnlyByteSpan) && extra >= PeLibrary.ObjectLayouts.FirstClass

@@ -8,5 +8,8 @@ The fixture declares `System.SpanReader<T>` with the real methods' exact IL shap
 
 - **`TwoHeaders`:** two ICONDIR reads back to back. The second sees the first's advance, and a third finds too few bytes.
 - **`ShortData`:** fewer bytes than one header, so `TryRead` returns false.
+- **`ThreeEntries`:** a `ReadOnlySpan<ICONDIRENTRY>` built over the bytes with `MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, ICONDIRENTRY>(...), 3)`, the body of `TryRead<T>(count, out ReadOnlySpan<T>)`. The kernel reads `Length`, whole elements and single fields.
+- **`NoEntries`:** the same with a count of 0.
+- **`EntryPastEnd`:** reading one past `Length` throws `IndexOutOfRangeException`, as on the CLR.
 
-The entries span (`TryRead<TValue>(count, out ReadOnlySpan<TValue>)` with `get_Item` + `ldobj`, Icon.Initialize IL 0xF6) is the next step of decision 0222.
+`TryRead<T>(count, out ReadOnlySpan<T>)` itself still needs a byref span location for its `out` parameter (lane C3b). Until then, Icon.Initialize stops at IL 0xF6.

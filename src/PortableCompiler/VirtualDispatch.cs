@@ -9,7 +9,7 @@ namespace PortableCompiler
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
             Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
-            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, SiteWidth = 16;
+            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, StringArm = 16, SiteWidth = 17;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
 
         private readonly byte[] known = new byte[MaxClasses];
@@ -38,14 +38,35 @@ namespace PortableCompiler
 
         // In trapping mode, records the site's located failure as a trap and returns true; the caller
         // then skips the receiver or site it could not expand. Otherwise false: the caller returns -2.
-        private bool TrapSite(BundleImages bundle, int site)
+        private bool TrapSite(BundleImages bundle, int site) => TrapSite(bundle, site, null, 0);
+
+        // A case whose target is TrapTarget is a receiver type that failed at a trapped site (lane A, Stage 796). Its arm
+        // stops at the site's trap. Cases are ordered children first, so it is tested before any base-class arm. Without
+        // it, a dropped derived receiver would pass its base class's ref.test and run the base override silently.
+        private const int TrapTarget = -1;
+
+        // Decision 0196 for one receiver type: records the site trap (naming the type) and adds its trap case.
+        // 1 when trapped, 0 when not trapping (the caller returns -2), or a negative status.
+        private int TrapReceiver(BundleImages bundle, int site, int[] objects, int type)
+        {
+            if (!TrapSite(bundle, site, objects, type)) return 0;
+            if (type < FirstClass || type - FirstClass >= objects[0] || ArrayElement(objects, type) != 0) return 1;
+            int added = AddCase(site, type, TrapTarget, 0);
+            return added < 0 ? added : 1;
+        }
+
+        // `receiver` (a class layout in `objects`, or 0) is the receiver type whose case failed; the trap message names it.
+        private bool TrapSite(BundleImages bundle, int site, int[] objects, int receiver)
         {
             if (Traps == null) return false;
             // Expand revisits every site on each wave. A site already trapped keeps its ordinal (site traps are never
             // withdrawn), so skip AddSiteTrap's linear search over every recorded trap.
             if (site / SiteWidth < trapOrdinals.Length && trapOrdinals[site / SiteWidth] != 0) return true;
+            bool named = objects != null && receiver >= FirstClass && receiver - FirstClass < objects[0] &&
+                ArrayElement(objects, receiver) == 0;
             int ordinal = Traps.AddSiteTrap(bundle, sites[site + CallerOwner], sites[site + CallerRow],
-                sites[site + CallerOffset], sites[site + Owner], sites[site + Row]);
+                sites[site + CallerOffset], sites[site + Owner], sites[site + Row],
+                named ? AssemblyOf(objects, receiver) : -1, named ? TypeDef(objects, receiver) : 0);
             if (ordinal == 0) return false;
             int index = site / SiteWidth;
             if (index >= trapOrdinals.Length)
@@ -238,6 +259,21 @@ namespace PortableCompiler
                         if (!TrapSite(bundle, site)) return -2;
                     }
                 }
+                if (receiver != ObjectReference && sites[site + StringArm] == 0 && IsInterface(objects, sites[site + Declared]))
+                {
+                    // Swarm G4 (#232, AppContextConfigHelper.GetInt16Config @128): a string reaches interface sites
+                    // with no allocation in this module (literals, concatenation, CoreLib's own strings), so the class
+                    // loop below never sees it. When String implements the site's interfaces ((IConvertible)data,
+                    // (IComparable)o, IEnumerable<char>, IEquatable<string>), String's own implementation gets an
+                    // arm, as the root String arm above does for Object slots. Without it a string fell through to
+                    // the dispatcher's unreachable even in strict mode. A failure to bind is a located -2 (a trap in
+                    // trapping mode), never an approximation.
+                    sites[site + StringArm] = 1;
+                    CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                    functions = ExpandString(bundle, objects, owners, rows, contexts, bases, indices, arities, offsets, signatures,
+                        functions, instantiations, site);
+                    if (functions < 0) return functions;
+                }
                 for (int index = sites[site + Scanned]; index < allocationsCount; index++)
                 {
                     int type = allocations[index];
@@ -252,7 +288,12 @@ namespace PortableCompiler
                         // implementation of the one variant-compatible instance it does implement.
                         CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
                         int variantSlot = VariantInterfaceSlot(bundle, objects, type, receiver, slotType);
-                        if (variantSlot == -2 && TrapSite(bundle, site)) continue;
+                        if (variantSlot == -2)
+                        {
+                            int trapped = TrapReceiver(bundle, site, objects, type);
+                            if (trapped < 0) return trapped;
+                            if (trapped > 0) continue;
+                        }
                         if (variantSlot < 0) return variantSlot;
                         if (variantSlot == 0) continue;
                         slotType = variantSlot;
@@ -263,20 +304,32 @@ namespace PortableCompiler
                         sites[site + Owner], sites[site + Row], owners, rows, contexts, bases, indices,
                         arities, offsets, signatures, functions, instantiations);
                     // Decision 0196: in trapping mode this receiver type falls through to the site's trap.
-                    if (target == -2 && TrapSite(bundle, site)) continue;
+                    if (target == -2)
+                    {
+                        int trapped = TrapReceiver(bundle, site, objects, type);
+                        if (trapped < 0) return trapped;
+                        if (trapped > 0) continue;
+                    }
                     if (target < 0) return target;
                     // A target registered just now stays registered (and compiled) even if its case is dropped.
                     if (target == functions) functions++;
                     int signatureStatus = BindShape(bundle, objects, signatures, shape, arities[dispatcher], signatures, offsets,
                         owners, rows, contexts, target);
-                    if (signatureStatus == -2 && TrapSite(bundle, site)) continue;
+                    if (signatureStatus == -2)
+                    {
+                        int trapped = TrapReceiver(bundle, site, objects, type);
+                        if (trapped < 0) return trapped;
+                        if (trapped > 0) continue;
+                    }
                     if (signatureStatus < 0) return signatureStatus;
                     if (slotType == sites[site + Declared]
                         ? !MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target,
                             signatures, shape, arities[dispatcher], type, objects)
                         : VariantSignaturesMatch(bundle, arities, offsets, signatures, target, shape, arities[dispatcher], type, objects) <= 0)
                     {
-                        if (TrapSite(bundle, site)) continue;
+                        int trapped = TrapReceiver(bundle, site, objects, type);
+                        if (trapped < 0) return trapped;
+                        if (trapped > 0) continue;
                         return -2;
                     }
                     int added = AddCase(site, type, target, 0);
@@ -304,6 +357,33 @@ namespace PortableCompiler
             return functions;
         }
 
+        // The String arm of an interface site (swarm G4, #232): the functions count, or a status. A site whose interfaces
+        // String does not implement is left unchanged.
+        private int ExpandString(BundleImages bundle, int[] objects, int[] owners, int[] rows, int[] contexts, int[] bases,
+            int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, MethodInstantiations instantiations, int site)
+        {
+            int declared = sites[site + Declared], receiver = sites[site + Receiver], dispatcher = sites[site + Function];
+            int converts = BundleConstraints.ReferenceConverts(bundle, objects, SignatureTypes.String, declared, 0);
+            if (converts > 0 && receiver != declared)
+                converts = BundleConstraints.ReferenceConverts(bundle, objects, SignatureTypes.String, receiver, 0);
+            if (converts == 0) return functions;
+            if (converts < 0) return converts == -2 && TrapSite(bundle, site) ? functions : converts;
+            int target = MethodCompiler.BindVirtualBody(bundle, objects, SignatureTypes.String, true, declared,
+                sites[site + Owner], sites[site + Row], owners, rows, contexts, bases, indices,
+                arities, offsets, signatures, functions, instantiations);
+            if (target < 0) return target == -2 && TrapSite(bundle, site) ? functions : target;
+            if (target == functions) functions++;
+            int shape = offsets[dispatcher];
+            int signatureStatus = BindShape(bundle, objects, signatures, shape, arities[dispatcher], signatures, offsets,
+                owners, rows, contexts, target);
+            if (signatureStatus < 0) return signatureStatus == -2 && TrapSite(bundle, site) ? functions : signatureStatus;
+            if (!MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target, signatures, shape, arities[dispatcher],
+                SignatureTypes.String, objects))
+                return TrapSite(bundle, site) ? functions : -2;
+            int added = AddCase(site, SignatureTypes.String, target, 0);
+            return added < 0 ? added : functions;
+        }
+
         private int expandedFlags = -1, expandedSites;
 
         private int ExpandFlags() =>
@@ -316,6 +396,7 @@ namespace PortableCompiler
             int receiver = sites[site + Receiver];
             if (sites[site + Scanned] != allocationsCount) return false;
             if (receiver == ObjectReference && sites[site + RootTarget] == 0) return false;
+            if (receiver != ObjectReference && sites[site + StringArm] == 0 && IsInterface(objects, sites[site + Declared])) return false;
             if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver) && sites[site + DescriptorText] == 0)
                 return false;
             if (receiver == ObjectReference || IsInterface(objects, sites[site + Declared]))
@@ -341,7 +422,7 @@ namespace PortableCompiler
             for (int site = 0; site < sitesUsed; site += SiteWidth)
                 if (sites[site + RootTarget] != 0) demand.Require(sites[site + RootTarget] - 1, contexts);
             for (int entry = CaseWidth; entry < casesUsed; entry += CaseWidth)
-                demand.Require(cases[entry + Target], contexts);
+                if (cases[entry + Target] != TrapTarget) demand.Require(cases[entry + Target], contexts);
         }
 
         // Decision 0159: the interface layout through which `type` implements `receiver` by variance, 0 when
@@ -633,6 +714,12 @@ namespace PortableCompiler
                 for (int entry = sites[site + Head]; entry != 0; entry = cases[entry + Next])
                 {
                     int type = cases[entry + Class], target = cases[entry + Target];
+                    if (target == TrapTarget)
+                    {
+                        if (code.Length - length < 40) return -3;
+                        length = VirtualDispatchWasm.TrapArm(code, length, type, trapOrdinals[site / SiteWidth], trapGlobal);
+                        continue;
+                    }
                     int element = cases[entry + BoxElement], armBytes = element == 0 ? 26 : element < 0 ? 64 : 96;
                     if (code.Length - length < 2 || arity > (code.Length - length - 2) / 6 ||
                         code.Length - length - 2 - arity * 6 < armBytes) return -3;
