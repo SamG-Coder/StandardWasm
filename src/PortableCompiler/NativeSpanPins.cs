@@ -77,9 +77,9 @@ namespace PortableCompiler
         // `ldloca S; call S::GetPinnableReference(); stloc P` where S's type has the BufferScope shape above. The address
         // becomes `ldloc S`, the call a bound read of its Span<char> field, and the call's first operand-byte record the
         // NativeSpanPointer (CheckedReference); P becomes a native-int local.
-        internal static void LowerScopedBuffers(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int caller,
+        internal static int LowerScopedBuffers(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int caller,
             int context, int[] methodArguments, int[] objects, int[] records, int[] pinned, int[] frame, int parameters, int locals,
-            int[] clauses)
+            int[] clauses, MissingAssemblyStubs stubs, int[] globals)
         {
             int callerType = 0;
             for (int i = 0; i < locals; i++)
@@ -98,12 +98,28 @@ namespace PortableCompiler
                     int store = Next(records, call, clauses);
                     if (store < 0 || records[store] != Store || records[store + 1] != pin) continue;
                     if (callerType == 0) callerType = ObjectLayouts.Owner(image, heaps, layout, caller, false);
-                    if (callerType < 1) return;
+                    if (callerType < 1) return 0;
                     int field = ScopedSpanField(bundle, image, layout, heaps, owner, callerType, context, methodArguments, objects,
                         records[call], records[call + 1], type);
                     if (field <= 0 || ObjectLayouts.FieldType(objects, type, field) != WritableCharacterSpan) continue;
                     int ordinal = ObjectLayouts.FieldOrdinal(objects, type, field);
                     if (ordinal < 0 || !PointerUsesOnly(records, pin, store, clauses)) continue;
+                    // In a trapping build the array-backed case is a located trap naming this pin (decisions 0180, 0221):
+                    // operand 3 holds its ordinal and the "\0trapMethod" global. A strict build traps without a name.
+                    int check = 0;
+                    if (stubs != null)
+                    {
+                        int trapOrdinal = stubs.AddCheckTrap(bundle, owner, caller, call / Width,
+                            "the fixed pin of a BufferScope<char> that grew into an array has no linear-memory address for native code " +
+                            "to write through; it traps when the buffer is array-backed");
+                        if (trapOrdinal > 0)
+                        {
+                            int trapGlobal = StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, I32);
+                            if (trapGlobal < 0) return trapGlobal;
+                            if (trapOrdinal > 0xffff || trapGlobal > 0x7fff) return -2;
+                            check = trapOrdinal | trapGlobal << 16;
+                        }
+                    }
                     int after = records[call + 2];
                     records[address] = Load;
                     records[call] = BoundScopedFieldLoad;
@@ -113,12 +129,13 @@ namespace PortableCompiler
                     records[call + Width] = NativeSpanPointer;
                     records[call + Width + 1] = CheckedReference;
                     records[call + Width + 2] = after;
-                    records[call + Width + 3] = 0;
+                    records[call + Width + 3] = check;
                     frame[pin] = Native;
                     pinned[i] = 0;
                     break;
                 }
             }
+            return 0;
         }
 
         // The FieldDef row of the span field read by the call's target when the target is an instance method of `type`'s own
