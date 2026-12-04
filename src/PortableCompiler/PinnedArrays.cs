@@ -184,6 +184,22 @@ namespace PortableCompiler
         // a default span and otherwise a valid (non-null, non-dereferenceable) address.
         internal const int ReferencePin = 1 << 30;
 
+        // Lane C3b (#232): whether LowerSpan would lower pinned local `local` as a span copy-pin. A dry run over copies of
+        // the records and frame, so the caller (NativeSpanPins) can prefer the copy-pin without committing to it.
+        internal static bool CopyPinProves(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int[] records, int[] frame, int local, int[] clauses, int[] objects, int[] methodArguments)
+        {
+            return LowerSpan(bundle, image, layout, heaps, owner, Copy(records), Copy(frame), local, clauses,
+                new int[0], 0, objects, methodArguments) == 1;
+        }
+
+        private static int[] Copy(int[] values)
+        {
+            var copy = new int[values.Length];
+            for (int i = 0; i < values.Length; i++) copy[i] = values[i];
+            return copy;
+        }
+
         // `fixed (byte* p = span)` over an array-backed ReadOnlySpan<byte> or Span<byte>:
         //   ldloca/ldarga S; call !0& GetPinnableReference(); stloc P (pinned uint8&)
         //   or ldloc/ldarg S; call !!0& MemoryMarshal.GetReference(ReadOnlySpan<!!0>); stloc P
