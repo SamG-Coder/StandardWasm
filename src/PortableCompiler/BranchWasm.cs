@@ -2244,7 +2244,7 @@ namespace PortableCompiler
                     // Decision 0112: the String scratch bank supplies the Char[] and two i32 locals.
                     used = CharacterSpanPinWasm.Pin(code, used, Spill(spills, maximum, spillFlags, records[slot + 3], top),
                         scratch, scratch + 3, scratch + 4, Spill(spills, maximum, spillFlags, Native, top),
-                        stackPointer, stackBase, stackLimit, pcLocal);
+                        stackPointer, stackBase, stackLimit, pcLocal, operand);
                 }
                 else if (kind == LocalAllocate)
                 {

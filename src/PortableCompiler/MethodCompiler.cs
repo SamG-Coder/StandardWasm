@@ -1165,7 +1165,9 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, literals);
                         // #273: CoreLib read-only fixed strings, proved before decision 0077's copy applies.
                         if (pinned != null)
-                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments);
+                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments,
+                                new PointerWordWraps.Scope(bundle, owner, context, ObjectLayouts.Owner(image, heaps, layout, source, false),
+                                    objects, parameters));
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
@@ -1762,6 +1764,17 @@ namespace PortableCompiler
                             linearMemory = true;
                             if (capacity > int.MaxValue - Utf16MemoryWasm.ConstructionCapacity) return -3;
                             capacity += Utf16MemoryWasm.ConstructionCapacity;
+                        }
+                        // Lane C2 (#329): a guarded span pin reads its flag parameter as a plain Wasm local.
+                        if (kind == BranchIl.PinCharacterSpan && CharacterSpanPinWasm.GuardedLocal(records[slot + 1]) >= 0)
+                        {
+                            int guarded = CharacterSpanPinWasm.GuardedLocal(records[slot + 1]);
+                            if (guarded >= parameters + locals || frameCells[guarded] != 0 || inlineLocations[guarded] != 0 ||
+                                StackType(frame[guarded]) != I32)
+                            {
+                                if (location.Length != 0) location[2] = pc;
+                                { methodFailure = -2; goto MethodFailed; }
+                            }
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
