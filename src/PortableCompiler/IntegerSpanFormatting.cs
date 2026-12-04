@@ -26,7 +26,9 @@ namespace PortableCompiler
         // Record operand: the value's width.
         internal const int Narrow = 0, Wide = 1;
         // Identify results: 0, or one of these plus the operand.
-        internal const int DecimalWriter = 1, HexWriter = 3;
+        internal const int DecimalWriter = 1, HexWriter = 3, PaddedDecimalWriter = 5;
+        // FormatDecimalIntoSpan's extra for the padded form.
+        internal const int Padded = 1;
         internal const int Capacity = EnumFormattingWasm.Capacity + CharacterSpanCopyWasm.Capacity + 96;
         internal const int HexCapacity = CharacterSpanCopyWasm.Capacity + 192;
 
@@ -50,6 +52,9 @@ namespace PortableCompiler
             if (first < 0 || declaring < 1 ||
                 !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, declaring, "System", "Number")) return 0;
             bool hex = writer >= HexWriter, wide = writer - (hex ? HexWriter : DecimalWriter) == Wide;
+            // #232 (G1b): the precision overload `bool <TChar>(uint32|uint64, int32 digits, Span<!!0>, int32&)` ("D2" and
+            // friends): the same decimal text, zero-padded on the left to at least `digits` characters.
+            bool padded = false;
             int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
             if (blob < 1 || !Fits((uint)blob, 1, (uint)heaps[1])) return 0;
             var next = new int[1];
@@ -59,9 +64,10 @@ namespace PortableCompiler
             // (u4/u8 for decimal, i4/i8 for hex), for hex `char hexBase, int32 digits`, then
             // 15 11 <Span`1> 01 1e 00 (Span<!!0>) and 10 08 (int32&).
             int value = hex ? (wide ? 0x0a : 0x08) : (wide ? 0x0b : 0x09);
+            if (!hex && size >= 14 && image[at + 2] == 4 && image[at + 5] == 0x08) padded = true;
             if (size < 13 || end > heaps[0] + heaps[1] || image[at] != 0x10 || image[at + 1] != 1 ||
-                image[at + 2] != (hex ? 5 : 3) || image[at + 3] != 0x02 || image[at + 4] != value) return 0;
-            at += 5;
+                image[at + 2] != (hex ? 5 : padded ? 4 : 3) || image[at + 3] != 0x02 || image[at + 4] != value) return 0;
+            at += padded ? 6 : 5;
             if (hex)
             {
                 if (at + 2 > end || image[at] != 0x03 || image[at + 1] != 0x08) return 0;
@@ -73,7 +79,39 @@ namespace PortableCompiler
             if (span < 0 || !SpanMetadata.IsPlatformType(image, layout, heaps, span, "System", "Span`1") ||
                 at + 5 != end || image[at] != 1 || image[at + 1] != 0x1e || image[at + 2] != 0 ||
                 image[at + 3] != 0x10 || image[at + 4] != 0x08) return 0;
-            return writer;
+            return padded ? PaddedDecimalWriter + (wide ? Wide : Narrow) : writer;
+        }
+
+        // `text` (a String local) zero-padded on the left to at least `digits` characters, in place. `chars` is a free
+        // Chars local and `index` a free i32 local.
+        internal static int PadLeft(byte[] code, int used, int text, int digits, int chars, int index)
+        {
+            // index = digits - text.Length; only a positive shortfall pads.
+            used = Local(code, used, 0x20, digits);
+            used = StringWasm.Unwrap(code, Local(code, used, 0x20, text));
+            code[used++] = 0xfb; code[used++] = 0x0f; // array.len
+            code[used++] = 0x6b; // i32.sub
+            used = Local(code, used, 0x22, index); // local.tee
+            used = Const(code, used, 0);
+            code[used++] = 0x4a; // i32.gt_s
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Const(code, used, 48); // '0'
+            used = Local(code, used, 0x20, digits);
+            used = Gc(code, used, 6, Chars); // array.new: digits zeros
+            used = Local(code, used, 0x21, chars);
+            used = Local(code, used, 0x20, chars);
+            used = Local(code, used, 0x20, index);
+            used = StringWasm.Unwrap(code, Local(code, used, 0x20, text));
+            used = Const(code, used, 0);
+            used = StringWasm.Unwrap(code, Local(code, used, 0x20, text));
+            code[used++] = 0xfb; code[used++] = 0x0f; // array.len
+            used = Gc(code, used, 0x11, Chars); // array.copy chars[index..] <- text
+            used = WasmBinary.Unsigned(code, used, WasmBinary.HeapType(Chars));
+            used = Local(code, used, 0x20, chars);
+            used = StringWasm.Wrap(code, used);
+            used = Local(code, used, 0x21, text);
+            code[used++] = 0x0b;
+            return used;
         }
 
         // [] -> [] : the String in `text` as a view, TryCopyTo `destination`, charsWritten (the Int32 cell `written`) =

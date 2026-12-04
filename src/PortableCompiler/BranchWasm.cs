@@ -1034,7 +1034,8 @@ namespace PortableCompiler
                     // depth: the value and the hex inputs are in the I32/I64 banks, the destination in the span bank and
                     // charsWritten in the location bank; the hex length and index use the I32 slots of those last two.
                     bool hex = kind == FormatHexIntoSpan, wideValue = operand == IntegerSpanFormatting.Wide;
-                    int first = top - (hex ? 4 : 2);
+                    bool padded = !hex && records[slot + 3] == IntegerSpanFormatting.Padded;
+                    int first = top - (hex ? 4 : padded ? 3 : 2);
                     int formatValue = Spill(spills, maximum, spillFlags, wideValue ? I64 : I32, first);
                     int formatDestination = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1);
                     int formatWritten = Spill(spills, maximum, spillFlags, Int32Location, top);
@@ -1051,6 +1052,11 @@ namespace PortableCompiler
                         used = EnumFormattingWasm.FormatDecimal(code, used, false, scratch, scratch + 3, scratch + 4,
                             enumLocals, enumLocals + 1);
                     used = Local(code, used, 0x21, formatText);
+                    // #232 (G1b): "D<digits>": at least `digits` characters, zero-padded on the left (the digits are in
+                    // the I32 bank at top - 2; scratch and scratch + 3 are free after the text is built).
+                    if (padded)
+                        used = IntegerSpanFormatting.PadLeft(code, used, formatText, Spill(spills, maximum, spillFlags, I32, top - 2),
+                            scratch, scratch + 3);
                     used = IntegerSpanFormatting.CopyText(code, used, formatText, Spill(spills, maximum, spillFlags, CharacterSpan, first),
                         formatDestination, formatWritten, Spill(spills, maximum, spillFlags, I32, first),
                         Spill(spills, maximum, spillFlags, I32, top), scratch, frameShape[25] != 0, frameShape[7], projections);

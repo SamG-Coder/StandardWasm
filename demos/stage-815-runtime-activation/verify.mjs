@@ -9,8 +9,8 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 // Stage 815 (#329 lane A, decision 0228, #232 row #253: Activator.CreateInstance(Type, bool, bool) @0xC). Activation
 // from a Type descriptor: public and non-public parameterless constructors, closed generics, GetType() descriptors and
 // TargetInvocationException around a constructor's exception. The x86 CLR runs the same DLL; Node and Edge must match,
-// compiled as a trapping build. Value kernels must not fire a trap; Trap* kernels (MissingMethodException or a boxed
-// default on the CLR) must trap with the named check trap.
+// compiled as a trapping build. Value kernels, MissingMethodException with the CLR's message included, must not fire a
+// trap; Trap* kernels (a boxed default, or a class only GetType() names) must trap with the named check trap.
 const stage = join(root, "demos", "stage-815-runtime-activation");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
@@ -142,5 +142,5 @@ try {
     }, null, 2) + "\n");
     console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
         " Activator.CreateInstance(Type) results from the x86 CLR " + oracle.runtime +
-        " (" + node.filter(result => result.value === "trapped").length + " rejections and boxed defaults trap by name).");
+        " (" + node.filter(result => result.value === "trapped").length + " value types and GetType()-only classes trap by name; MissingMethodException messages match).");
 } finally { await browser.close(); }

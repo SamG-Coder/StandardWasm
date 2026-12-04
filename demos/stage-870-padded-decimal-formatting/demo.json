@@ -1,0 +1,1 @@
+{"runner": "demos/stage-870-padded-decimal-formatting/verify.mjs", "index": {"expected": "`int` and `ulong` `TryFormat` with \"D<n>\" precisions (padded, shorter than the value, too short for the span) match the x86 CLR in Edge in a trapping build without reaching a trap"}}
