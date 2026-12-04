@@ -303,15 +303,17 @@ namespace PortableCompiler
                 MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanCompareWasm.StartsWith :
                 MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanCompareWasm.EndsWith :
                 // #232: int IndexOf<T>(ReadOnlySpan<T>, ReadOnlySpan<T>), as String.MakeSeparatorList finds string separators.
-                MatchesAscii(image, heaps, (uint)name, "IndexOf") ? CharacterSpanCompareWasm.IndexOf : -1;
+                MatchesAscii(image, heaps, (uint)name, "IndexOf") ? CharacterSpanCompareWasm.IndexOf :
+                // #232: int IndexOfAny<T>(ReadOnlySpan<T>, ReadOnlySpan<T> values), a startup trap at CoreLib 6604.
+                MatchesAscii(image, heaps, (uint)name, "IndexOfAny") ? CharacterSpanCompareWasm.IndexOfAny : -1;
             if (mode < 0 || blob < 1 || blob >= heaps[1]) return 0;
             var cursor = new int[1];
             int limit = heaps[0] + heaps[1];
             int size = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
             int at = cursor[0];
             // static bool M<T>(ReadOnlySpan<T>, ReadOnlySpan<T>), or static int SequenceCompareTo<T>(...)
-            uint header = mode == CharacterSpanCompareWasm.SequenceCompareTo || mode == CharacterSpanCompareWasm.IndexOf
-                ? 0x08020110u : 0x02020110u;
+            uint header = mode == CharacterSpanCompareWasm.SequenceCompareTo || mode == CharacterSpanCompareWasm.IndexOf ||
+                mode == CharacterSpanCompareWasm.IndexOfAny ? 0x08020110u : 0x02020110u;
             if (size < 12 || size > limit - at || U32(image, (uint)at) != header) return 0;
             cursor[0] = at + 4;
             int end = at + size;
@@ -361,6 +363,9 @@ namespace PortableCompiler
             int direction = arity & SearchModes;
             arity &= ~SearchModes;
             int mode = direction >> 8;
+            // #232: IndexOfAny<T>(ReadOnlySpan<T>, T, T, T), three needles (a startup trap at CoreLib 6602).
+            if (mode == CharacterSpanSearchWasm.Forward && arity == 3 && size >= 16 && size <= limit - at &&
+                U32(image, (uint)at) == (0x08000110u | 4u << 16)) arity = 4;
             uint result = mode == CharacterSpanSearchWasm.EndsWith || mode == CharacterSpanSearchWasm.StartsWith ||
                 mode == CharacterSpanSearchWasm.Contains
                 ? 0x02000110u : 0x08000110u;

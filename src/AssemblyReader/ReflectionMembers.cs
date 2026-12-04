@@ -9,7 +9,10 @@ namespace PeLibrary
             ResourceStream = 5, ExecutingAssembly = 6, TypeName = 7, TypeNamespace = 8, AssemblyGetType = 9,
             TypeFullName = 10;
 
-        internal const int EntryGetter = 1, EntrySetter = 2, MonoEntryLeaf = 3;
+        // CoreClrEntryInternal: CoreCLR's `static RuntimeAssembly GetEntryAssemblyInternal()`, whose body fills a
+        // local through the GetEntryAssemblyNative QCall (ObjectHandleOnStack). Like Mono's leaf, its call
+        // reads the canonical entry-assembly descriptor (#232).
+        internal const int EntryGetter = 1, EntrySetter = 2, MonoEntryLeaf = 3, CoreClrEntryInternal = 4;
 
         internal static bool IsCoreAssemblyEqualityCall(byte[] image, int[] heaps, int[] layout, int caller, int target)
         {
@@ -40,7 +43,8 @@ namespace PeLibrary
             uint name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
             int kind = MatchesAscii(image, heaps, name, "GetEntryAssembly") ? EntryGetter :
                 MatchesAscii(image, heaps, name, "SetEntryAssembly") ? EntrySetter :
-                MatchesAscii(image, heaps, name, "GetEntryAssemblyNative") ? MonoEntryLeaf : 0;
+                MatchesAscii(image, heaps, name, "GetEntryAssemblyNative") ? MonoEntryLeaf :
+                MatchesAscii(image, heaps, name, "GetEntryAssemblyInternal") ? CoreClrEntryInternal : 0;
             if (kind == 0) return 0;
             int impl = MethodDefinitions.ReadColumn(image, layout, row, 1);
             int rva = MethodDefinitions.ReadColumn(image, layout, row, 0);
@@ -54,6 +58,11 @@ namespace PeLibrary
                 setter ? 1 : 0, cursor);
             if (end < 0 || setter && !SignatureReader.TakeElement(image, cursor, end, 1)) return 0;
             int type = SignatureReader.ReadClass(image, cursor, end);
+            // CoreCLR's internal getter returns the RuntimeAssembly subclass, the descriptor's own class.
+            if (kind == CoreClrEntryInternal)
+                return cursor[0] == end && (type & 3) == 0 &&
+                    ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, type >> 2, "System.Reflection", "RuntimeAssembly")
+                    ? kind : 0;
             return cursor[0] == end && (type & 3) == 0 && type >> 2 == ObjectLayouts.Owner(image, heaps, layout, row, false)
                 ? kind : 0;
         }
