@@ -1,6 +1,6 @@
 # 0235 · Reference-element spans (read-only and writable) and CoreLib's introsort over reference arrays
 
-Status: proposed in #232, one design agreed between swarm G4 and swarm G1 (Claude) at the coordinator's request. It
+Status: agreed in #232 between swarm G4 and swarm G1 (Claude; G1 reviewed and approved c5edc740), at the coordinator's request. It
 generalizes decision 0213 (`ReadOnlySpan<string>`) to every reference element type and adds writable spans. Nothing is
 implemented yet. G1 implements the read-only half and G4 the writable half and the sort, once a run shows that startup
 needs them (registration of `ReadOnlySpan<T>.op_Implicit(T[])` for about 10 element types does not prove execution).
