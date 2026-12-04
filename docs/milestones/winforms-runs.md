@@ -23,3 +23,4 @@ The same rules as the compile milestone:
 =======
 | 744248ce | C2 (Claude) | Stage 668: `BufferedGraphicsContext.CreateCompatibleDIB` @26 (`sizeof BITMAPINFO`). Native layouts now measure generic value fields (`VariableLengthInlineArray<RGBQUAD>`) |
 >>>>>>> db424e2abd254e8193d101127b9a308c4bf226b3
+| 364861bf | C3b | Invalid module at `RegionScope::.ctor` (`struct.new` needs 2 args, got 1): lent constructor and native-frame cells now use the module's cell layout (decision 0106) rather than the frame's root tracking. |
