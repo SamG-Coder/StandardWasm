@@ -73,7 +73,7 @@ namespace PortableCompiler
             bool borrows = false, lends = false;
             for (int at = 0; at < records.Length; at += Width)
             {
-                if (records[at] == BorrowNativeValue || records[at] == BorrowConstructorField) borrows = true;
+                if (records[at] == BorrowNativeValue || records[at] == BorrowConstructorField || records[at] == BorrowConstructorThis) borrows = true;
                 if (records[at] == LendValueBegin) lends = true;
             }
             // Decision 0106: a frame may skip root publishing while the module still tracks
@@ -1470,6 +1470,15 @@ namespace PortableCompiler
                     if (borrows && kind == Call)
                         for (int at = 0; at < records.Length; at += Width)
                         {
+                            if (records[at] == BorrowConstructorThis && records[at + 1] - 1 == pc)
+                            {
+                                // Stage 694: the lent cell's value is the constructor's value from now on.
+                                int whole = records[at + 3], wholeAt = depths[at / Width] - 1;
+                                int wholeCell = Spill(spills, maximum, spillFlags, ValueLocation(whole), wholeAt);
+                                used = ManagedValueLocationWasm.ReadLocation(code, used, wholeCell, whole);
+                                used = Local(code, used, 0x21, 0);
+                                continue;
+                            }
                             if (records[at] == BorrowConstructorField && at + Width < records.Length && records[at + Width + 1] - 1 == pc)
                             {
                                 // Stage 640: the lent field's current value replaces the field in the constructor's value.
@@ -2542,6 +2551,13 @@ namespace PortableCompiler
                     int address = Spill(spills, maximum, spillFlags, type, top - 1);
                     int source = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, operand, type, projections);
+                }
+                else if (kind == BorrowConstructorThis)
+                {
+                    // Stage 694: a managed cell holding the constructor's whole current value.
+                    used = ValueFieldsWasm.Materialize(code, used, frame[0], 0);
+                    used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(records[slot + 3]), depth));
                 }
                 else if (kind == BorrowConstructorField)
                 {

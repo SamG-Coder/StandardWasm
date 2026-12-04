@@ -225,6 +225,10 @@ namespace PortableCompiler
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
         internal const int BorrowConstructorField = 790;
+        // Lane C3b (Stage 694): `ldarg.0` in a value constructor, lent to one direct call (the constructor calling its
+        // own property setter: CsWin32's RegionScope `Region = ...`). operand: the consuming call's pc + 1; extra: the
+        // constructor's value type. The call's cell becomes the constructor's value when it returns.
+        internal const int BorrowConstructorThis = 791;
         // #232 (int formatting): Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> lowered to their contract
         // (DecimalSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
         // operand: DecimalSpanFormatting.Narrow or Wide.

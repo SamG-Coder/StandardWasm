@@ -1236,8 +1236,10 @@ namespace PortableCompiler
                         // Decision 0158: a borrowed native-frame value is written back by a direct call only.
                         for (int borrow = 0; functions >= 0 && borrow + BranchIl.Width < records.Length; borrow += BranchIl.Width)
                         {
-                            if (records[borrow] != BranchIl.BorrowNativeValue && records[borrow] != BranchIl.BorrowConstructorField) continue;
-                            int consumer = (records[borrow + BranchIl.Width + 1] - 1) * BranchIl.Width;
+                            if (records[borrow] != BranchIl.BorrowNativeValue && records[borrow] != BranchIl.BorrowConstructorField &&
+                                records[borrow] != BranchIl.BorrowConstructorThis) continue;
+                            int consumer = ((records[borrow] == BranchIl.BorrowConstructorThis ? records[borrow + 1] :
+                                records[borrow + BranchIl.Width + 1]) - 1) * BranchIl.Width;
                             if (consumer < 0 || consumer >= records.Length || records[consumer] != BranchIl.Call)
                             {
                                 if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = borrow / BranchIl.Width; }
@@ -3221,6 +3223,23 @@ namespace PortableCompiler
                             records, slot, callerReceiver, objects, clauses, context, methodArguments);
                         if (reset < 0) return reset;
                         continue;
+                    }
+                    if (valueConstructor && !ObjectLayouts.IsExplicitValue(objects, frame[0]))
+                    {
+                        // Stage 694: a value constructor calling its own property setter (CsWin32's RegionScope:
+                        // `Region = ...`) passes `this` to a method that writes it, which decision 0049's snapshot
+                        // receiver cannot express. Lend the whole value as a cell to that one direct call, outside any
+                        // protected region, as Stage 690 lends a field; the call's cell becomes the constructor's value.
+                        int lending = NativeFrameWasm.ConstructorFieldCall(image, layout, heaps, bases[owner + 1] - bases[owner],
+                            records, slot, clauses);
+                        if (lending >= 0 && records[lending] == BranchIl.Call && records[lending + 3] == 0 &&
+                            IsOwnSetter(image, layout, heaps, records[lending + 1], callerRow))
+                        {
+                            records[slot] = BranchIl.BorrowConstructorThis;
+                            records[slot + 1] = lending / BranchIl.Width + 1;
+                            records[slot + 3] = frame[0];
+                            continue;
+                        }
                     }
                     int lowered = ValueOperands.LowerReceiver(bundle, image, layout, heaps,
                         owner, bases[owner + 1] - bases[owner], records, slot, frame, objects, clauses, readOnlyReceiver, context, methodArguments);
@@ -5480,6 +5499,19 @@ namespace PortableCompiler
             if (NativeValueLayouts.Field(bundle, owner, definition, field, native, scopedFrame: true) != 0) return;
             records[slot + 2 * BranchIl.Width + 2] = native[0] + 1;
             records[slot + 2 * BranchIl.Width + 3] = native[1];
+        }
+
+        // Stage 694: an instance property setter (SpecialName `set_…`, not static) declared by the caller's own type.
+        private static bool IsOwnSetter(byte[] image, int[] layout, int[] heaps, int target, int callerRow)
+        {
+            int flags = MethodDefinitions.ReadColumn(image, layout, target, 2);
+            if ((flags & 0x810) != 0x800) return false;
+            if (ObjectLayouts.Owner(image, heaps, layout, target, false) != ObjectLayouts.Owner(image, heaps, layout, callerRow, false))
+                return false;
+            uint name = (uint)MethodDefinitions.ReadColumn(image, layout, target, 3);
+            uint at = (uint)heaps[2] + name;
+            return name + 4 <= (uint)heaps[3] && image[at] == (byte)'s' && image[at + 1] == (byte)'e' &&
+                image[at + 2] == (byte)'t' && image[at + 3] == (byte)'_';
         }
 
         private static bool UsesLocationReceiver(int[] objects, int receiver) =>

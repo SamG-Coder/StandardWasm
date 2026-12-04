@@ -97,18 +97,28 @@ namespace FilterPredicates
             return result;
         }
 
-        // The complement (catch everything except the listed types) is not a type-test disjunction.
+        // The complement (catch everything except the listed types): a conjunction of negated type tests, which
+        // Stage 691's filter formulas express exactly.
         public static int Complement(int kind)
         {
+            int result = 10;
             try
             {
-                Fail(kind);
-                return 1;
+                try
+                {
+                    Fail(kind);
+                    result = 1;
+                }
+                catch (Exception ex) when (IsCritical(ex))
+                {
+                    result = 2;
+                }
             }
-            catch (Exception ex) when (IsCritical(ex))
+            catch (Exception)
             {
-                return 2;
+                result = 3;
             }
+            return result;
         }
     }
 
@@ -135,6 +145,11 @@ namespace FilterPredicates
             return packed;
         }
 
-        public static int RejectComplement() => Filters.Complement(4);
+        public static int ComplementPredicate()
+        {
+            int packed = 0;
+            for (int kind = 0; kind <= 4; kind++) packed = packed * 10 + Filters.Complement(kind);
+            return packed;
+        }
     }
 }

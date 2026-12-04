@@ -92,6 +92,28 @@ namespace PortableCompiler
                 if (!scopedCall && !ConvertsToPointer(records, at, clauses))
                 {
                     int next = records[at + 2] * BranchIl.Width;
+                    // Lane C3b (Stage 694): `ldloca p; initobj T*` (or of a native int) clears a pointer local whose
+                    // address also goes to native code (System.Drawing's Region: `GpRegion* region = default;` then
+                    // GdipCreateRegionRect(&rect, &region)). It is exactly `p = 0` on the slot's native word.
+                    if (cells[records[at + 1]] == Native && next < records.Length && records[next] == BranchIl.InitializeValue &&
+                        !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
+                    {
+                        // ldc.i4.0; conv.u (in the record slot under ldloca's operand byte); stloc p.
+                        int slot = records[at + 1], convert = at + BranchIl.Width;
+                        if (convert >= next || records[convert] != 0) return At(location, at, -2);
+                        records[at] = BranchIl.Constant;
+                        records[at + 1] = 0;
+                        records[at + 2] = convert / BranchIl.Width;
+                        records[at + 3] = 0;
+                        records[convert] = BranchIl.ConvertInteger;
+                        records[convert + 1] = 0xe0;
+                        records[convert + 2] = next / BranchIl.Width;
+                        records[convert + 3] = 0;
+                        records[next] = BranchIl.Store;
+                        records[next + 1] = slot;
+                        records[next + 3] = 0;
+                        continue;
+                    }
                     if (cells[records[at + 1]] < 0 && next < records.Length &&
                         (records[next] == BranchIl.InitializeValue || records[next] == BranchIl.GetField) &&
                         !ValueOperands.Entry(records, next / BranchIl.Width, clauses)) continue;
@@ -212,8 +234,37 @@ namespace PortableCompiler
                     int arguments = ArgumentCount(image, layout, heaps, methodCount, kind, records[next + 1]);
                     return arguments >= depth ? next : -1;
                 }
+                if (kind == BranchIl.NewObject || kind == BranchIl.MemberCall && records[next + 3] == 0x73)
+                {
+                    // Stage 694: a construction over temporary operands (`new HRGN(v)` as an argument) pushes one value
+                    // and cannot reach the pending address.
+                    int above = ValueOperands.TemporaryCallDepth(image, layout, heaps, methodCount, kind, records[next + 1],
+                        depth - 1, true);
+                    if (above < 0) return -1;
+                    depth = above + 1;
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
+                }
+                if (kind == BranchIl.FrameAddress)
+                {
+                    // Stage 694: `ldloca t; initobj T` zero-initializes another slot for a `default` argument
+                    // (`Region = default` in CsWin32's RegionScope constructor); it leaves the stack as it was.
+                    int following = records[next + 2] * BranchIl.Width;
+                    if (following < records.Length && records[following] == BranchIl.InitializeValue &&
+                        !ValueOperands.Entry(records, following / BranchIl.Width, clauses))
+                    {
+                        next = records[following + 2] * BranchIl.Width;
+                        continue;
+                    }
+                }
                 if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
                     kind == BranchIl.FrameAddress) depth++;
+                // Stage 694: arithmetic on two temporaries above the address (`left * 100 + right` as an argument).
+                else if (kind == BranchIl.Binary || kind == BranchIl.CheckedInteger)
+                {
+                    if (depth < 3) return -1;
+                    depth--;
+                }
                 else if (kind != BranchIl.ConvertInteger && kind != BranchIl.Nop && kind != BranchIl.GetField) return -1;
                 next = records[next + 2] * BranchIl.Width;
             }
