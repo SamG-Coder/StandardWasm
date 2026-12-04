@@ -221,6 +221,9 @@ namespace PortableCompiler
         // #232: Buffer.Memmove<char>(ref char, ref char, nuint) outside FreshStringMoves, [destination, source, count] -> []
         // (CharacterMoveWasm).
         internal const int CharacterMove = 711;
+        // Swarm G4 records are 870-879 (#232). SpanHelpers.Memmove(ref byte, ref byte, nuint) and Buffer.Memmove<byte> in
+        // CoreLib, [destination, source, length] -> []: each operand a byte location or a native address (ByteMoveWasm).
+        internal const int ByteMove = 870;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
@@ -276,6 +279,9 @@ namespace PortableCompiler
         // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, T): [WritableByteLocation, I32] -> []. Extra: the byte
         // width (2 or 4). A native location stores to linear memory; a managed one writes the owner's bytes little-endian.
         internal const int WriteUnalignedBytes = 833;
+        // #232 (G1b): an Int32 word of a blittable struct argument read through a `ref int` alias (StructWordReads):
+        // [] -> [I32]. Operand: the argument (the struct, or a `ref S` location); extra: native plan << 8 | byte offset.
+        internal const int LoadStructWord = 834;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

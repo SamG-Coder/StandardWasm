@@ -7,7 +7,7 @@ namespace PortableCompiler
 {
     internal static class ExplicitValueWasm
     {
-        internal static int LoadSlot(byte[] code, int used, int[] objects, int type, int projection, int storage)
+        internal static int LoadSlot(byte[] code, int used, int[] objects, int type, int projection, int storage, int scratch)
         {
             int slot = projection / ExplicitSlotWidth;
             int physical = LayoutFieldType(objects, type, slot);
@@ -16,6 +16,12 @@ namespace PortableCompiler
                 return ManagedLocationWasm.CastCellValue(code, used, Representation(objects, storage));
             // A single-scalar member struct (#232 G1b) reads its scalar, then becomes the struct holding it.
             int single = ExplicitValueLayouts.SingleScalar(objects, storage);
+            if (single == 0 && IsValueType(objects, storage))
+            {
+                // A packed member struct (#232 G1b): its bytes start at the projection's offset in the slot.
+                used = MoveBits(code, used, projection % ExplicitSlotWidth, 0x88);
+                return Unpack(code, Local(code, used, 0x21, scratch), objects, storage, scratch);
+            }
             int scalar = single != 0 ? single : storage;
             if (physical == I64 && scalar != I64)
             {
@@ -30,8 +36,9 @@ namespace PortableCompiler
         {
             int target = projection / ExplicitSlotWidth, offset = projection % ExplicitSlotWidth;
             int fields = LayoutFieldCount(objects, type);
-            // A single-scalar member struct (#232 G1b) stores its one field's scalar.
+            // A single-scalar member struct (#232 G1b) stores its one field's scalar; a packed member struct its packed fields.
             int single = ExplicitValueLayouts.SingleScalar(objects, storage);
+            bool packed = single == 0 && IsValueType(objects, storage);
             int scalar = single != 0 ? single : storage;
             used = ValueFieldsWasm.Materialize(code, used, type, local);
             used = Local(code, used, 0x21, temporary);
@@ -43,9 +50,9 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, temporary);
                     used = ReadField(code, used, type, slot, physical);
                 }
-                else if (physical == I64 && scalar != I64)
+                else if (physical == I64 && (packed || scalar != I64))
                 {
-                    int width = ExplicitValueLayouts.Width(scalar);
+                    int width = packed ? ExplicitValueLayouts.ViewWidth(objects, storage) : ExplicitValueLayouts.Width(scalar);
                     if (width != ExplicitSlotWidth)
                     {
                         used = Local(code, used, 0x20, temporary);
@@ -53,8 +60,12 @@ namespace PortableCompiler
                         used = KeepOtherBytes(code, used, offset, width);
                         code[used++] = 0x83; // i64.and
                     }
-                    used = Replacement(code, used, objects, replacement, replacementType, storage, single);
-                    used = EncodeScalar(code, used, scalar);
+                    if (packed) used = Pack(code, used, objects, storage, replacement);
+                    else
+                    {
+                        used = Replacement(code, used, objects, replacement, replacementType, storage, single);
+                        used = EncodeScalar(code, used, scalar);
+                    }
                     used = MoveBits(code, used, offset, 0x86);
                     if (width != ExplicitSlotWidth) code[used++] = 0x84; // i64.or
                 }
@@ -85,7 +96,12 @@ namespace PortableCompiler
 
             // Use the i64 spill at the replaced evaluation-stack depth. Only
             // the overlay reference was live there on entry to this instruction.
-            used = Local(code, used, 0x21, scratch);
+            return Unpack(code, Local(code, used, 0x21, scratch), objects, storage, scratch);
+        }
+
+        // The value-type `storage` decoded from the packed bits in `scratch`: its fields in declaration order from bit 0.
+        private static int Unpack(byte[] code, int used, int[] objects, int storage, int scratch)
+        {
             int start = 0;
             for (int i = 0; i < FieldCount(objects, storage); i++)
             {

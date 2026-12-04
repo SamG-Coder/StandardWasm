@@ -5,7 +5,7 @@ using System.Text.Json;
 using ValueUnion;
 
 if (IntPtr.Size != 4) throw new InvalidOperationException("Expected Windows x86 CLR.");
-Func<int>[] cases = [Probe.CreateBoolTrue, Probe.CreateBoolFalse, Probe.CreateByte, Probe.CreateInt, Probe.CreateObject, Probe.SkippedUnion, Probe.PackedColorRoundTrip,
+Func<int>[] cases = [Probe.CreateBoolTrue, Probe.CreateBoolFalse, Probe.CreateByte, Probe.CreateInt, Probe.CreateObject, Probe.SkippedUnion, Probe.PackedColorRoundTrip, Probe.PackedThreeFields, Probe.PointThroughUnion,
     Probe.ByteParameter, Probe.BoolParameter];
 string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
 string core = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? typeof(object).Assembly.Location;

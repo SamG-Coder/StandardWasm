@@ -125,41 +125,55 @@ namespace PortableCompiler
                     continue;
                 }
                 int save = PointerStore(records, conversion);
-                if (save < 0) return false;
-                if (records[save + 1] == local) return false;
-                int pointer = records[save + 1], loads = 0, inputs = 0;
-                var advances = new bool[records.Length / Width];
-                for (int other = 0; other < records.Length; other += Width)
-                {
-                    int use = records[other];
-                    if (records[other + 1] != pointer || !NamesLocal(use)) continue;
-                    // An address of p (ldloca, or an earlier pass's frame location) could write it.
-                    if (use == FrameAddress || use == LoadFrameLocation) return false;
-                    if (use != Load) continue;
-                    loads++;
-                    // Each read either loads through p, advances p by a value-only offset (`p += 2` in
-                    // GetNonRandomizedHashCode; still inside the copy, which ends in the zeroed terminator), or
-                    // (decision 0112, ICU inputs) passes p directly to an allowlisted `const UChar*` parameter
-                    // of a System.Globalization.Native entry.
-                    var advance = new int[1];
-                    if (ReadsThrough(records, other, advance)) continue;
-                    if (advance[0] > 0)
-                    {
-                        advances[advance[0] / Width] = true;
-                        continue;
-                    }
-                    if (!NativeInputPins.PassesToInput(image, heaps, layout, counts, records, other, scope)) return false;
-                    inputs++;
-                }
-                // Every other store to p is one of those advances.
-                for (int other = 0; other < records.Length; other += Width)
-                    if (records[other] == Store && records[other + 1] == pointer && other != save && !advances[other / Width])
-                        return false;
-                // A pointer handed to an ICU input has no other use, before or after that call.
-                if (inputs != 0 && loads != 1) return false;
+                if (save < 0 || records[save + 1] == local ||
+                    !ProvePointer(image, heaps, layout, counts, records, local, records[save + 1], save, scope, 0)) return false;
                 pointers++;
             }
             return pointers != 0;
+        }
+
+        // The pointer local `pointer`, stored from pin `pin`'s pointer at `save`: only read through, advanced, passed to an
+        // allowlisted input, or copied to another such pointer.
+        private static bool ProvePointer(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int pin, int pointer,
+            int save, PointerWordWraps.Scope scope, int depth)
+        {
+            int loads = 0, inputs = 0;
+            var advances = new bool[records.Length / Width];
+            for (int other = 0; other < records.Length; other += Width)
+            {
+                int use = records[other];
+                if (records[other + 1] != pointer || !NamesLocal(use)) continue;
+                // An address of p (ldloca, or an earlier pass's frame location) could write it.
+                if (use == FrameAddress || use == LoadFrameLocation) return false;
+                if (use != Load) continue;
+                loads++;
+                // Each read either loads through p, advances p by a value-only offset (`p += 2` in
+                // GetNonRandomizedHashCode; still inside the copy, which ends in the zeroed terminator), or
+                // (decision 0112, ICU inputs) passes p directly to an allowlisted `const UChar*` parameter
+                // of a System.Globalization.Native entry.
+                var advance = new int[1];
+                if (ReadsThrough(records, other, advance)) continue;
+                if (advance[0] > 0)
+                {
+                    advances[advance[0] / Width] = true;
+                    continue;
+                }
+                // #232 (G1b): a plain copy `ldloc p; stloc q` (String.CompareOrdinalHelper's `char* b = bp`), with q
+                // proved the same way: only read through, advanced, or copied again.
+                int copy = RecordWalk.Successor(records, other);
+                if (copy >= 0 && records[copy] == Store && records[copy + 1] != pointer && records[copy + 1] != pin &&
+                    depth < 4 && ProvePointer(image, heaps, layout, counts, records, pin, records[copy + 1], copy, scope, depth + 1))
+                    continue;
+                if (!NativeInputPins.PassesToInput(image, heaps, layout, counts, records, other, scope)) return false;
+                inputs++;
+            }
+            // Every other store to p is one of those advances.
+            for (int other = 0; other < records.Length; other += Width)
+                if (records[other] == Store && records[other + 1] == pointer && other != save && !advances[other / Width])
+                    return false;
+            // A pointer handed to an ICU input has no other use, before or after that call.
+            if (inputs != 0 && loads != 1) return false;
+            return true;
         }
 
         // String for a String.GetPinnableReference/GetRawStringData call, the span type for
@@ -261,6 +275,13 @@ namespace PortableCompiler
                 {
                     if (depth == 1) return at;
                     depth--;
+                }
+                // #232 (G1b): a second pin's setup above the pointer (String.CompareOrdinalHelper pins both strings before
+                // storing the first pointer: ldarg.1; ldflda _firstChar; stloc P2; ldloc P2; conv.u; stloc p2). Each of
+                // these takes and leaves one value above the pointer, so the pointer itself stays untouched.
+                else if (kind == FieldAddress || kind == ConvertInteger)
+                {
+                    if (depth < 2) return -1;
                 }
                 else return -1;
             }
