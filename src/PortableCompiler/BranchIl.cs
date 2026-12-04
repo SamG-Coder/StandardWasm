@@ -262,6 +262,9 @@ namespace PortableCompiler
         // #232 (lane A): unbox.any Nullable<T> for a primitive or enum T (NullableBoxing): [object] -> [Nullable<T>].
         // The operand is T's element or enum tag; the auxiliary field is the Nullable<T> layout.
         internal const int UnboxNullableValue = 797;
+        // Lane A (Stage 797): `ldelema T; ...; Interlocked.CompareExchange<T>(ref array[i], value, comparand)` for a reference
+        // T (ElementCompareExchange): [array, index, value, comparand] -> [T]. Operand: the T[] vector; auxiliary: T.
+        internal const int CompareExchangeElement = 798;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;
