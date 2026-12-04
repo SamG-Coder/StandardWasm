@@ -1457,7 +1457,7 @@ namespace PortableCompiler
                     if (hasAggregateBox)
                     {
                         status = AggregateBoxAssignments.Bind(bundle, objects, records, frame, result, catchRegion, location,
-                            arities, offsets, signatures);
+                            arities, offsets, signatures, virtualTypes);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                     }
                     if (hasReferenceBox)
@@ -3789,9 +3789,12 @@ namespace PortableCompiler
                         context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner]);
                     if (dereferenced < 0) return dereferenced;
                     if (dereferenced > 0) continue;
-                    var overrideSymbol = new int[3];
+                    var overrideSymbol = new int[4];
                     int receiver = ConstrainedValueCalls.Resolve(bundle, image, layout, heaps, owner,
                         records[slot + 1], records[slot + 3], context, methodArguments, objects, overrideSymbol);
+                    if (receiver == -2 && overrideSymbol[3] != 0 && ConstrainedValueCalls.LowerDefaultBody(bundle, image, layout, heaps,
+                        records, slot, bases[owner + 1] - bases[owner]) > 0)
+                        continue;
                     if (receiver < 0) return receiver;
                     int targetOwner = overrideSymbol[0], row = overrideSymbol[1], overrideContext = overrideSymbol[2];
                     int function = Lookup(owners, rows, contexts, bases, indices, functions, targetOwner, row, overrideContext);

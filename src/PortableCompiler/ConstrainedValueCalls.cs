@@ -85,10 +85,53 @@ namespace PortableCompiler
 
             int selected = VirtualSlots.SelectVirtualBody(bundle, objects, type, true, declared,
                 declarationOwner, declarationRow, target, exactValue: true);
+            if (selected == -2 && target.Length > 3 && declared != ObjectReference && Implements(objects, type, declared))
+            {
+                // The value type inherits the interface's default body (CsWin32's HWND and `object? Wrapper => this`).
+                // target[3] tells the caller, which boxes the value for it (LowerDefaultBody).
+                var inherits = new int[1];
+                InterfaceSlots.SelectBody(bundle, objects, type, declared, declarationOwner, declarationRow, new int[3],
+                    valueInherits: inherits);
+                target[3] = inherits[0];
+            }
             if (selected < 0) return selected;
             if (target[0] == declarationOwner && target[1] == declarationRow) return -2;
             target[2] = HasArguments(objects, type) ? ~type : -1;
             return ValueLocation(type);
+        }
+
+        // #232 (CsWin32's PInvoke wrappers, `where T : IHandle<HWND>`: `constrained. T callvirt get_Wrapper` with T = HWND):
+        // ECMA-335 III.2.1 says that when a value type T does not implement the method itself, `constrained.` boxes
+        // the value and calls through the box, so a default interface body sees the box as `this`. For a method with
+        // no arguments the receiver address is the top of the stack, so the fused prefix record becomes
+        // `ldobj T; box T` in the prefix's spare record slots (the 6-byte prefix leaves slot + 1..5 unused), and the
+        // callvirt moves to its own offset as an ordinary interface call on the box. Returns 1 when lowered, 0 when
+        // the shape does not apply.
+        internal static int LowerDefaultBody(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int[] records,
+            int slot, int methodCount)
+        {
+            int token = records[slot + 1], method = records[slot + 3];
+            int call = slot + 6 * BranchIl.Width;
+            if (token >> 24 != 0x1b || call >= records.Length || records[call] != 0 ||
+                records[slot + BranchIl.Width] != 0 || records[slot + 2 * BranchIl.Width] != 0 ||
+                ConstrainedReferenceCalls.MemberArity(image, layout, heaps, method, methodCount) != 0) return 0;
+            bool local = method >> 24 == 6;
+            records[call] = local ? BranchIl.Call : BranchIl.MemberCall;
+            records[call + 1] = method & 0xffffff;
+            records[call + 2] = records[slot + 2];
+            records[call + 3] = local ? 1 : 0x6f;
+            int load = slot + BranchIl.Width, box = slot + 2 * BranchIl.Width;
+            records[box] = BranchIl.BoxValue;
+            records[box + 1] = token;
+            records[box + 2] = call / BranchIl.Width;
+            records[load] = BranchIl.LoadObject;
+            records[load + 1] = token;
+            records[load + 2] = box / BranchIl.Width;
+            records[slot] = BranchIl.Nop;
+            records[slot + 1] = 0;
+            records[slot + 2] = load / BranchIl.Width;
+            records[slot + 3] = 0;
+            return 1;
         }
 
         internal static int ResolveObjectDeclaration(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
