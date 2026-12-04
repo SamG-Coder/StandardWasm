@@ -81,11 +81,10 @@ const builds = [
     buildTrapping("CallsUnsupported", trap.callerRow),
     buildTrapping("TrapKind", trap.kindRow),
 ];
-// A CoreLib Unsafe JIT placeholder reached by a call UnsafeCalls does not lower (Unsafe.AreSame) becomes a trap. Its
-// message names the compiled instantiation (Stage 903), such as `Unsafe::AreSame<System.Int32>`.
+// Unsafe.AreSame<int> over a local's address is lowered (UnsafeCalls' LocationCompare), so SameLocation reaches no
+// CoreLib placeholder and is compared with the CLR like the supported entries.
 const sameLocation = buildTrapping("SameLocation", oracle.sameLocation.row);
-const placeholder = sameLocation.traps.findIndex(item => /^StandardWasm cannot compile 'System\.Runtime\.CompilerServices\.Unsafe::AreSame(<[^']*>)?' \(System\.Private\.CoreLib, MethodDef 0x06[0-9A-F]{6}\) uses an unsupported operation at IL_0000 /.test(item.message));
-assert.ok(placeholder >= 0, "SameLocation traps CoreLib's Unsafe.AreSame placeholder: " + sameLocation.traps.map(item => item.message).join(" | "));
+assert.equal(sameLocation.traps.length, 0, "SameLocation lowers Unsafe.AreSame: " + sameLocation.traps.map(item => item.message).join(" | "));
 builds.push(sameLocation);
 assert.equal(builds[0].traps.length, 0, "Supported reaches no unsupported method");
 for (const build of builds.slice(1).filter(build => build.name !== "SameLocation")) {
@@ -139,8 +138,8 @@ try {
     assert.equal(edge["CallsUnsupported.trap"], 1, "the host names trap 1 (Probe.Unsupported) as the one that fired");
     assert.equal(edge.CallsUnsupported, "managed exception", "CallsUnsupported throws a managed exception (the CLR returns " + oracle.clrUnsupported + ")");
     assert.equal(edge.TrapKind, 1, "the trap throws InvalidProgramException");
-    assert.equal(edge.SameLocation, "managed exception", "SameLocation throws at the Unsafe.AreSame trap (the CLR returns " + oracle.sameLocation.clr + ")");
-    assert.equal(edge["SameLocation.trap"], placeholder + 1, "the host names the Unsafe.AreSame trap as the one that fired");
+    assert.equal(edge.SameLocation, "returned " + oracle.sameLocation.clr, "SameLocation matches the CLR");
+    assert.equal(edge["SameLocation.trap"], null, "SameLocation exports no trap global");
     const results = { runtime: oracle.runtime, edge: browser.version(), strict: { status: strict, location: [0, trap.row, trap.offset] },
         supported: oracle.supported.map(item => ({ ...item, edge: edge[item.name] })),
         unsupported: { clr: oracle.clrUnsupported, edge: edge.CallsUnsupported, exceptionKind: edge.TrapKind, message: expectedMessage },
