@@ -1,0 +1,1 @@
+{"runner": "demos/stage-895-forwarded-value-pins/verify.mjs", "index": {"expected": "WinForms' GetThemeColor shape (a pinned out COLORREF through a plain forwarder whose extern takes the uint enum as int) returns the real uxtheme colours of the x86 CLR in Edge in a trapping build without reaching a trap"}}

@@ -147,18 +147,31 @@ namespace PortableCompiler
                     parameters == 5 ? "AdjustWindowRectExForDpi" : "AdjustWindowRectEx", leaf, 0x101) == leaf;
         }
 
-        // CsWin32's `SetLastError = true` wrapper around its local extern function:
+        // CsWin32's `SetLastError = true` wrapper around its local extern function (or, Stage 895, its plain forwarder):
         //   Marshal.SetLastSystemError(0); r = Leaf(arguments); Marshal.SetLastPInvokeError(Marshal.GetLastSystemError()); return r;
         // Returns the static PreserveSig PinvokeImpl leaf (same declaring type and signature), else 0.
         // The wrapper passes each argument once, in order, and touches only the thread's last-error
         // state, so a pin lent around the wrapper's call is lent around exactly the leaf's host call.
-        internal static int ForwardingLeaf(byte[] image, int[] layout, int[] heaps, int method, int methods, int parameters)
+        // plainForwarders (lane D, Stage 895): also the plain forwarder and an enum argument passed to an integer of the same width,
+        // for decision 0186's value pin lend (ScopedCharacterPins), whose lend is exact around either wrapper. The other
+        // callers (TransientFramePointers, DirectWin32Borrow) keep the SetLastError wrapper alone.
+        internal static int ForwardingLeaf(byte[] image, int[] layout, int[] heaps, int method, int methods, int parameters,
+            bool plainForwarders = false)
         {
             int[] body = DecodeLeaf(image, layout, method, parameters);
-            if (body == null || !RecordWalk.At(body, 0, Constant, 0)) return 0;
-            int at = Next(body, 0);
-            if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetSystem)) return 0;
-            at = Next(body, at);
+            if (body == null) return 0;
+            // Lane D (#232, Stage 895): or CsWin32's plain forwarder, `return Leaf(arguments);` with no last-error
+            // handling (WinForms' PInvoke.GetThemeColor(HTHEME, int, int, THEME_PROPERTY_SYMBOL_ID, COLORREF*)). It passes
+            // each argument once and does nothing else, so a pin lent around it is lent around exactly the leaf's call.
+            bool setsError = RecordWalk.At(body, 0, Constant, 0);
+            if (!setsError && !plainForwarders) return 0;
+            int at = 0;
+            if (setsError)
+            {
+                at = Next(body, 0);
+                if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetSystem)) return 0;
+                at = Next(body, at);
+            }
             for (int argument = 0; argument < parameters; argument++)
             {
                 if (!RecordWalk.At(body, at, Load, argument)) return 0;
@@ -170,15 +183,81 @@ namespace PortableCompiler
                 ObjectLayouts.Owner(image, heaps, layout, leaf, false) != ObjectLayouts.Owner(image, heaps, layout, method, false) ||
                 (MethodDefinitions.ReadColumn(image, layout, leaf, 2) & 0x2010) != 0x2010 ||
                 MethodDefinitions.ReadColumn(image, layout, leaf, 1) != 0x80 ||
-                MethodDefinitions.ReadColumn(image, layout, leaf, 4) != MethodDefinitions.ReadColumn(image, layout, method, 4))
+                (plainForwarders ? !SameForwardedSignature(image, layout, heaps, MethodDefinitions.ReadColumn(image, layout, method, 4),
+                    MethodDefinitions.ReadColumn(image, layout, leaf, 4), parameters) :
+                    MethodDefinitions.ReadColumn(image, layout, leaf, 4) != MethodDefinitions.ReadColumn(image, layout, method, 4)))
                 return 0;
             at = Next(body, at);
-            if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.GetSystem)) return 0;
-            at = Next(body, at);
-            if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetPInvoke)) return 0;
-            at = Next(body, at);
+            if (setsError)
+            {
+                if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.GetSystem)) return 0;
+                at = Next(body, at);
+                if (!ErrorCall(image, layout, heaps, body, at, MarshalErrorMetadata.SetPInvoke)) return 0;
+                at = Next(body, at);
+            }
             return RecordWalk.At(body, at, Return, -1) && Next(body, at) == body.Length ? leaf : 0;
         }
+
+        // Lane D (#232, Stage 895): two signature blobs with the same bytes. Compilers need not share one blob between
+        // identical signatures (WinForms.Primitives' GetThemeColor wrapper and its local extern have separate copies).
+        private static bool SameBlob(byte[] image, int[] heaps, int first, int second)
+        {
+            if (first == second) return true;
+            int limit = heaps[0] + heaps[1];
+            if (first < 1 || second < 1 || first >= heaps[1] || second >= heaps[1]) return false;
+            var cursor = new int[1];
+            int size = ImageBytes.CompressedUnsigned(image, heaps[0] + first, limit, cursor);
+            int a = cursor[0];
+            if (ImageBytes.CompressedUnsigned(image, heaps[0] + second, limit, cursor) != size || size < 0) return false;
+            int b = cursor[0];
+            if (a + size > limit || b + size > limit) return false;
+            for (int i = 0; i < size; i++) if (image[a + i] != image[b + i]) return false;
+            return true;
+        }
+
+        // Lane D (#232, Stage 895): the leaf's signature is the wrapper's, except that a wrapper parameter may be an enum
+        // defined in this image where the leaf takes that enum's underlying primitive. WinForms.Primitives' GetThemeColor
+        // wrapper takes THEME_PROPERTY_SYMBOL_ID and passes it (ldarg, no conversion) to its local extern's int: the same bits.
+        private static bool SameForwardedSignature(byte[] image, int[] layout, int[] heaps, int wrapper, int leaf, int parameters)
+        {
+            if (SameBlob(image, heaps, wrapper, leaf)) return true;
+            var first = new int[1];
+            var second = new int[1];
+            int wrapperEnd = SignatureReader.ReadStatic(image, heaps, wrapper, parameters, first);
+            int leafEnd = SignatureReader.ReadStatic(image, heaps, leaf, parameters, second);
+            if (wrapperEnd < 0 || leafEnd < 0) return false;
+            int a = first[0], b = second[0];
+            var cursor = new int[1];
+            for (int element = 0; element <= parameters; element++) // the return type, then each parameter
+            {
+                int nextA = BundleSignatures.SkipType(image, a, wrapperEnd, cursor, 8);
+                int nextB = BundleSignatures.SkipType(image, b, leafEnd, cursor, 8);
+                if (nextA < 0 || nextB < 0) return false;
+                bool same = nextA - a == nextB - b;
+                for (int i = 0; same && i < nextA - a; i++) same = image[a + i] == image[b + i];
+                if (!same)
+                {
+                    // VALUETYPE <TypeDef in this image> against a one-byte primitive element.
+                    if (element == 0 || image[a] != 0x11 || nextB - b != 1) return false;
+                    int coded = ImageBytes.CompressedUnsigned(image, a + 1, wrapperEnd, cursor);
+                    if (coded < 0 || (coded & 3) != 0) return false;
+                    var shape = new int[5];
+                    if (ObjectLayouts.ReadShape(image, heaps, layout, coded >> 2, shape, true) <= 0) return false;
+                    int underlying = EnumStorage.ReadElement(image, heaps, layout, shape[0], shape[1], shape[1] + shape[2]);
+                    // The same integer width (THEME_PROPERTY_SYMBOL_ID is a uint enum, the extern's parameter an int): ldarg passes
+                    // the argument unconverted, so the native callee receives the same bits.
+                    if (underlying <= 0 || IntegerWidth(underlying) == 0 || IntegerWidth(underlying) != IntegerWidth(image[b])) return false;
+                }
+                a = nextA;
+                b = nextB;
+            }
+            return a == wrapperEnd && b == leafEnd;
+        }
+
+        // The byte width of an integer element type (bool, char, I1 to U8, I and U), or 0.
+        private static int IntegerWidth(int element) =>
+            element == 0x02 || element == 0x04 || element == 0x05 ? 1 : element == 0x03 || element == 0x06 || element == 0x07 ? 2 :
+            element == 0x08 || element == 0x09 || element == 0x18 || element == 0x19 ? 4 : element == 0x0a || element == 0x0b ? 8 : 0;
 
         private static bool RectAbi(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int row,
             int parameters, int[] objects, int type)

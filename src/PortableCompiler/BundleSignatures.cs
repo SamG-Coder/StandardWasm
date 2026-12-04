@@ -457,7 +457,7 @@ namespace PortableCompiler
 
         // The end of the complete type encoded at `at`, or -1 for an encoding this walk does not model (which then keeps
         // the comparison strict). The signature reader already validated tokens and counts.
-        private static int SkipType(byte[] image, int at, int end, int[] cursor, int depth)
+        internal static int SkipType(byte[] image, int at, int end, int[] cursor, int depth)
         {
             if (depth == 0 || at >= end) return -1;
             int kind = image[at++];

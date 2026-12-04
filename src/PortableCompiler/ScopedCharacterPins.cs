@@ -297,7 +297,7 @@ namespace PortableCompiler
 
         // A static PinvokeImpl method: its thunk passes the pointer straight to the host import.
         // Lane C2 (#329): or CsWin32's SetLastError wrapper, which forwards every argument once to one
-        // such method and touches only the last-error state (ScopedValuePins.ForwardingLeaf).
+        // such method and touches only the last-error state (ScopedValuePins.ForwardingLeaf), or (Stage 895) its plain forwarder.
         private static bool IsPlatformInvoke(Thunks thunks, int function)
         {
             int owner = thunks.Owners[function], row = thunks.Rows[function];
@@ -309,7 +309,8 @@ namespace PortableCompiler
             if (methods < 0) return false;
             int flags = PeLibrary.MethodDefinitions.ReadColumn(image, layout, row, 2);
             if ((flags & 0x2010) == 0x2010) return true; // PinvokeImpl | Static
-            return (flags & 0x10) != 0 && ScopedValuePins.ForwardingLeaf(image, layout, heaps, row, methods, thunks.Arities[function]) > 0;
+            return (flags & 0x10) != 0 && ScopedValuePins.ForwardingLeaf(image, layout, heaps, row, methods, thunks.Arities[function],
+                plainForwarders: true) > 0;
         }
 
         private static int Next(int[] records, int slot)
