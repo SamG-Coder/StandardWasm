@@ -38,7 +38,10 @@ namespace PortableCompiler
             int ordinal = FieldOrdinal(objects, child, field);
             if (ordinal < 0) return false;
             int storage = FieldType(objects, child, field);
-            if (!IsScalar(storage)) return false;
+            // A scalar, or (#232 G1b) a single-scalar member struct of an explicit layout, whose slot
+            // ExplicitValueWasm.UpdateSlot writes as that scalar (System.Value(Color)'s `_union.PackedColor = packed`).
+            if (!IsScalar(storage) &&
+                !(IsExplicitValue(objects, child) && ExplicitValueLayouts.SingleScalar(objects, storage) != 0)) return false;
 
             // Keep the constructor address and original scalar load on the
             // stack. The store updates the nested snapshot and its parent.
