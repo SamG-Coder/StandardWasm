@@ -899,6 +899,41 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, Bytes, top));
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
                 }
+                else if (kind == ReadStaticUInt16 && (records[slot + 3] == 6 || records[slot + 3] == 12))
+                {
+                    // Lane A (Stage 840): two bytes sign-extended (short), or four bytes reinterpreted as float.
+                    int location = Spill(spills, maximum, spillFlags, StaticByteLocation, top);
+                    bool single = records[slot + 3] == 12;
+                    if (single) used = ReadFourBytes(code, used, location, frameShape[25] != 0);
+                    else if (frameShape[25] != 0)
+                    {
+                        used = NativeCharacterViewWasm.OpenByteLocation(code, used, location, I32);
+                        used = LinearMemoryWasm.Load(code, used, 0x49); // i32.load16_u, any alignment
+                        code[used++] = 0x05;
+                        used = ManagedLocationWasm.ReadStaticUInt16(code, used, location);
+                        code[used++] = 0x0b;
+                    }
+                    else used = ManagedLocationWasm.ReadStaticUInt16(code, used, location);
+                    code[used++] = single ? (byte)0xbe : (byte)0xc1; // f32.reinterpret_i32 or i32.extend16_s
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, single ? F32 : I32, top));
+                }
+                else if (kind == ReadStaticUInt16 && (records[slot + 3] == 8 || records[slot + 3] == 13))
+                {
+                    // Lane A (Stage 840): eight little-endian bytes, as long or reinterpreted as double.
+                    int location = Spill(spills, maximum, spillFlags, StaticByteLocation, top);
+                    if (frameShape[25] != 0)
+                    {
+                        used = NativeCharacterViewWasm.OpenByteLocation(code, used, location, I64);
+                        used = LinearMemoryWasm.Load(code, used, 0x4c); // ldind.i8: i64.load, any alignment
+                        code[used++] = 0x05;
+                        used = ManagedLocationWasm.ReadStaticUInt64(code, used, location);
+                        code[used++] = 0x0b;
+                    }
+                    else used = ManagedLocationWasm.ReadStaticUInt64(code, used, location);
+                    bool real = records[slot + 3] == 13;
+                    if (real) code[used++] = 0xbf; // f64.reinterpret_i64
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, real ? F64 : I64, top));
+                }
                 else if (kind == ReadStaticUInt16 && records[slot + 3] == 5)
                 {
                     used = ReadFourBytes(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top), frameShape[25] != 0);

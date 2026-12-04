@@ -567,6 +567,10 @@ namespace PortableCompiler
             if (kind == WriteUnalignedBytes)
                 return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
             // Width 5 (lane C3b): ReadUnaligned<nint|nuint>(byte&), four bytes as a native word.
+            // Lane A (Stage 840): widths 6 (short), 8 (long), 12 (float), 13 (double).
+            if (kind == ReadStaticUInt16 && (extra == 6 || extra == 8 || extra == 12 || extra == 13))
+                return Match(stack, depth, StaticByteLocation)
+                    ? Push(stack, allocated, depth - 1, extra == 6 ? I32 : extra == 8 ? I64 : extra == 12 ? F32 : F64) : -2;
             if (kind == ReadStaticUInt16 && extra == 5)
                 return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == ReadStaticUInt16)

@@ -30,6 +30,10 @@ namespace PortableCompiler
         // Lane C3b (#232): ReadUnaligned<nint|nuint>(byte&), SpanHelpers.LoadNUInt's word reads in SequenceEqual. A native
         // word is 4 bytes on wasm32 (as on the x86 CLR), so it is the same little-endian 4-byte read, typed native int.
         internal const int ReadNativeWord = -1004;
+        // Lane A (Stage 840, #232: BinaryReader reading a .resources header through MemoryMarshal.Read<T>): ReadUnaligned<T>(byte&)
+        // with T closed to short, long/ulong, float or double. The linker records ReadStaticUInt16 with widths 6 (two bytes,
+        // sign-extended), 8 (eight bytes), 12 (four bytes as float) and 13 (eight bytes as double); int shares ReadUInt32's.
+        internal const int ReadInt16 = -1005, ReadUInt64 = -1006, ReadSingle = -1007, ReadDouble = -1008;
         // Identify's results for WriteUnaligned<ushort|uint>(byte&, T); the linker records WriteUnalignedBytes.
         internal const int WriteUInt16 = -1002, WriteUInt32 = -1003;
 
@@ -49,11 +53,18 @@ namespace PortableCompiler
                 // non-generic member over that element.
                 if (methodArguments[index] == GenericScalar.Key(3)) key = 3;
                 else if (methodArguments[index] == GenericScalar.Key(5)) key = 5;
-                else return 0;
+                else
+                {
+                    // Lane A (Stage 840): MemoryMarshal.Read<T>'s ReadUnaligned<T> for the fixed-width scalars.
+                    key = 0;
+                    for (int element = 6; element <= 0x0d && key == 0; element++)
+                        if (methodArguments[index] == GenericScalar.Key(element)) key = element;
+                    if (key == 0) return 0;
+                }
             }
             else if (end != argument + 1) return 0;
             // Char, Byte, UInt16 or UInt32, and (ReadUnaligned only) UInt32 and the native words.
-            if (key != 3 && key != 5 && key != 7 && key != 9 && key != 0x18 && key != 0x19) return 0;
+            if (key != 3 && key != 5 && key != 7 && key != 9 && key != 0x18 && key != 0x19 && (key < 6 || key > 0x0d)) return 0;
 
             int target = spec[MethodSpecifications.Target], row = target >> 1;
             int signature, name;
@@ -133,6 +144,11 @@ namespace PortableCompiler
             if ((key == 7 || key == 9) && size == 8 && MatchesAscii(image, heaps, (uint)name, "WriteUnaligned") &&
                 U32(image, (uint)start) == 0x01020110 && U32(image, (uint)(start + 4)) == 0x001e0510)
                 return key == 7 ? WriteUInt16 : WriteUInt32;
+            // Lane A (Stage 840): static T ReadUnaligned<T>(byte&) over short, int, long/ulong, float and double.
+            if ((key == 6 || key == 8 || key >= 0x0a && key <= 0x0d) && size == 7 && MatchesAscii(image, heaps, (uint)name, "ReadUnaligned") &&
+                U32(image, (uint)start) == 0x1e010110 && image[start + 4] == 0 && U16(image, (uint)(start + 5)) == 0x0510)
+                return key == 6 ? ReadInt16 : key == 8 ? ReadUInt32 : key == 0x0c ? ReadSingle : key == 0x0d ? ReadDouble : ReadUInt64;
+            if (key == 6 || key == 8 || key >= 0x0a && key <= 0x0d) return 0;
             // static T ReadUnaligned<T>(byte&)
             if (key == 7 && size == 7 && MatchesAscii(image, heaps, (uint)name, "ReadUnaligned") &&
                 U32(image, (uint)start) == 0x1e010110 && image[start + 4] == 0 &&

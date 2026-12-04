@@ -4315,6 +4315,14 @@ namespace PortableCompiler
                             records[slot + 3] = 4; // byte width
                             continue;
                         }
+                        if (intrinsic == StaticByteIntrinsics.ReadInt16 || intrinsic == StaticByteIntrinsics.ReadUInt64 ||
+                            intrinsic == StaticByteIntrinsics.ReadSingle || intrinsic == StaticByteIntrinsics.ReadDouble)
+                        {
+                            records[slot] = BranchIl.ReadStaticUInt16;
+                            records[slot + 3] = intrinsic == StaticByteIntrinsics.ReadInt16 ? 6 : intrinsic == StaticByteIntrinsics.ReadUInt64 ? 8 :
+                                intrinsic == StaticByteIntrinsics.ReadSingle ? 12 : 13; // Stage 840 widths
+                            continue;
+                        }
                         if (intrinsic == StaticByteIntrinsics.ReadNativeWord)
                         {
                             records[slot] = BranchIl.ReadStaticUInt16;
