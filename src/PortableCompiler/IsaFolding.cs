@@ -4,7 +4,8 @@ using static PortableCompiler.BranchIl;
 
 namespace PortableCompiler
 {
-    // Decision 0104: hardware intrinsic feature queries are constant false on this target.
+    // Decision 0104: hardware intrinsic feature queries are constant false on this target. Decision 0226 adds the
+    // runtime feature switches .NET's browser-wasm target disables (FeatureSwitches).
     //
     //   System.Runtime.Intrinsics.{X86,Arm,Wasm}.*::get_IsSupported()   (including nested X64/Arm64)
     //   System.Runtime.Intrinsics.Vector64/128/256/512::get_IsHardwareAccelerated()
@@ -26,7 +27,9 @@ namespace PortableCompiler
             int kind = records[slot];
             bool direct = kind == Call && records[slot + 3] == 0 || kind == MemberCall && records[slot + 3] == 0x28;
             if (direct && kind == MemberCall && UnsupportedMember(image, layout, heaps, records[slot + 1], records, slot)) return;
-            if (!direct || !IsFeatureQuery(image, layout, heaps, records[slot + 1], kind == MemberCall)) return;
+            // Decision 0226: a browser-disabled runtime feature switch getter folds the same way.
+            if (!direct || !IsFeatureQuery(image, layout, heaps, records[slot + 1], kind == MemberCall) &&
+                !(kind == Call && FeatureSwitches.IsDisabledGetter(image, layout, heaps, records[slot + 1]))) return;
             records[slot] = Constant;
             records[slot + 1] = 0;
             records[slot + 3] = 0;

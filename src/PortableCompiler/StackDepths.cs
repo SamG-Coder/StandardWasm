@@ -851,6 +851,17 @@ namespace PortableCompiler
                     kind == UnboxAggregate ? operand : ObjectReference;
                 return Push(stack, allocated, depth - 1, result);
             }
+            if (kind == CompareExchangeElement)
+            {
+                // [T[], int32, T, T] -> [T] (ElementCompareExchange).
+                if (depth < 4) return -1;
+                int array = stack[depth - 4];
+                if (array != NullValue && array != operand || stack[depth - 3] != I32) return -1;
+                int value = stack[depth - 2], comparand = stack[depth - 1];
+                if (value != NullValue && !Assignable(value, extra, objects) ||
+                    comparand != NullValue && !Assignable(comparand, extra, objects)) return -2;
+                return Push(stack, allocated, depth - 4, extra);
+            }
             if (kind == UnboxNullableValue)
             {
                 // [object] -> [Nullable<T>]; the auxiliary field is the Nullable<T> layout.

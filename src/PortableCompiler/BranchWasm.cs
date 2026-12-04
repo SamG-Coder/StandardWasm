@@ -1339,6 +1339,16 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, target);
                     }
                 }
+                else if (kind == CompareExchangeElement)
+                {
+                    int type = records[slot + 3];
+                    int reference = Spill(spills, maximum, spillFlags, states[state + top - 3], top - 3);
+                    int index = Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2);
+                    int value = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    int comparand = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    used = ElementCompareExchange.Emit(code, used, operand, type, reference, index, value, states[state + top - 1],
+                        comparand, Spill(spills, maximum, spillFlags, type, top - 3));
+                }
                 else if (kind == UnboxNullableValue)
                 {
                     int local = Spill(spills, maximum, spillFlags, states[state + top], top);
