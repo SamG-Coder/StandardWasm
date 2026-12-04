@@ -21,7 +21,7 @@ namespace PortableCompiler
             next[0] = slot;
 
             int kind = records[slot], operand = records[slot + 1];
-            if (kind == Constant || kind == WideConstant) return operand & 1;
+            if (kind == Constant || kind == WideConstant || kind == NativeConstant) return operand & 1;
             if (kind == Load) return LocalParity(records, clauses, depth, parameters, assumed, operand);
             if (kind == ConvertInteger || kind == Narrow)
                 return Parity(records, next, clauses, depth - 1, parameters, assumed);
@@ -47,10 +47,12 @@ namespace PortableCompiler
         private static int LocalParity(int[] records, int[] clauses, int depth, int parameters, int[] assumed, int local)
         {
             if (local < parameters) return Unknown;
-            foreach (int proving in assumed)
-                if (proving == local) return Even;
             var hypothesis = new int[assumed.Length + 1];
-            assumed.CopyTo(hypothesis, 0);
+            for (int i = 0; i < assumed.Length; i++)
+            {
+                if (assumed[i] == local) return Even;
+                hypothesis[i] = assumed[i];
+            }
             hypothesis[assumed.Length] = local;
             bool stored = false;
             for (int at = 0; at < records.Length; at += Width)

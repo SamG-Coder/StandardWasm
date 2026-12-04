@@ -1,0 +1,20 @@
+# Stage 668 · Character byte offsets
+
+`string.Equals(a, b, StringComparison.OrdinalIgnoreCase)` on short strings runs CoreLib's `Ordinal.EqualsIgnoreCase_Scalar`. It addresses both strings' characters as `Unsafe.AddByteOffset(ref char, offset)`. The `nint` offset local starts at `IntPtr.Zero` and grows by 4. A character location holds an element index, so `CharacterOffsetProof` must show every byte offset is even. Before this stage it couldn't, and the method was a located -2 at [CoreLib 14333, IL 0x0E]. That was the stop for `String.Split(char)`, FrameworkName and the argument checks of Stages 470, 475, 641 and 658.
+
+The proof now covers three more things, all exact:
+
+- **Locals:** a local (never a parameter) is even when its address is never taken and every store stores a value that's even, assuming the local is. It starts at zero, and by induction no store makes it odd.
+- **`IntPtr.Zero` and `UIntPtr.Zero`:** they become the native constant 0 (`NativeWordMembers.IsZeroField`). They're `static readonly` and never assigned, so the JIT folds them too.
+- **Read-only locations:** a byte offset on a read-only character location (string data) keeps it read-only, as the element forms already do.
+
+The runner checks the following:
+
+1. The strict build of `String.Equals(..., OrdinalIgnoreCase)` stops at an unrelated site, `Unsafe.BitCast` [CoreLib 33654, IL 0x35]. The Split and FrameworkName stages now stop at `CompareInfo.NlsCompareStringOrdinalIgnoreCase` [CoreLib 13365, IL 0x01], the non-ASCII fallback.
+2. The trapping builds have no trap in `Ordinal.EqualsIgnoreCase_Scalar`.
+3. `Probe.All` covers no units, one unit and different lengths. It matches the x86 CLR in Edge without reaching a trap.
+4. `Probe.Pairs` (two or more units) reaches the located trap in CoreLib's generic `Unsafe.As` [33647]. `EqualsIgnoreCase_Scalar` reads units in pairs with `ReadUnaligned<uint>(ref Unsafe.As<char, byte>(...))`, which isn't lowered over character locations yet. The runner checks that this is a located trap and never a wrong value; this is the next step.
+
+```sh
+npm run demo -- stage-668-character-byte-offsets
+```

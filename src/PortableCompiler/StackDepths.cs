@@ -476,8 +476,11 @@ namespace PortableCompiler
                     return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && ArrayIndex(stack, depth)
                         ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
-                // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32.
-                return source == location && (IsNativeInteger(stack[depth - 1]) ||
+                // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32. A byte offset keeps a
+                // read-only character location read-only (Ordinal.EqualsIgnoreCase_Scalar over string data), as the
+                // element forms above do: the carrier is the same, and the result stays the source's type.
+                return (source == location || kind == OffsetCharacterLocation && source == ReadOnlyCharacterLocation) &&
+                    (IsNativeInteger(stack[depth - 1]) ||
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
             if (kind == ReadStaticUInt16)

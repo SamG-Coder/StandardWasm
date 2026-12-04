@@ -4053,6 +4053,13 @@ namespace PortableCompiler
                     bool addressOf = kind == BranchIl.StaticFieldAddress;
                     bool write = kind == BranchIl.StoreStaticField || addressOf;
                     bool linked = records[slot + 3] != 0;
+                    if (!write && NativeWordMembers.IsZeroField(image, layout, heaps, field, linked))
+                    {
+                        records[slot] = BranchIl.NativeConstant; // IntPtr.Zero / UIntPtr.Zero
+                        records[slot + 1] = 0;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     if (!write && !linked && StaticByteIntrinsics.IsLittleEndian(image, layout, heaps, field))
                     {
                         records[slot] = BranchIl.Constant;
