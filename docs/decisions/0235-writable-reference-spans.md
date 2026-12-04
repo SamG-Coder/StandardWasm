@@ -1,0 +1,111 @@
+# 0235 · Writable reference spans and CoreLib's introsort over reference arrays
+
+Status: proposed in #232 (swarm G4, Claude), at the coordinator's request. Nothing is implemented yet. The combined
+WinForms run on 2172c31c decides whether startup needs it; if so, swarm G4 implements it.
+
+## Problem
+
+`Array.Sort` and `List<T>.Sort` over reference elements (`string[]`, an array of a class, with `IComparer<T>`,
+`Comparison<T>` or `IComparable<T>` items) are located -2:
+
+- `Array.Sort<T>(T[])` [CoreLib 740] stops at IL 0x1D, and `Array.Sort<T>(T[], int, int, IComparer<T>)` [746] at IL 0x40.
+- Both build `new Span<T>(ref MemoryMarshal.GetArrayDataReference(array) [+ index], length)` and pass it to
+  `ArraySortHelper<T>.Default.Sort(Span<T>, IComparer<T>)`.
+
+The only reference-element spans are read-only:
+- `ReadOnlySpan<object>` (decision 0069);
+- `ReadOnlySpan<string>` (decision 0213, `ReferenceSpan(String)`).
+
+Sorting needs a writable `Span<T>`, element access by `ref T` (swaps, pivot partitioning), `Slice`, and the address
+arithmetic `GenericArraySortHelper<T>` does with `Unsafe.Add` and `Unsafe.IsAddressLessThan`.
+
+`Array.Sort` over primitive elements already works (`Array.Sort(int[])` matches the CLR). The startup rows #1305 and
+#1309 that named this sort were `Array.Sort<int>`/`<ulong>` inside EventSource's `ManifestBuilder`, which decision 0226
+keeps unreached. That is why this stays a proposal until a run shows a reference sort on the path.
+
+## Why not a substitute sort
+
+The CLR's introsort is not stable. Equal keys under a comparer (two `Item`s with the same key, case-insensitive
+strings) end in an order that depends on the exact pivot, partition and heap-sort steps. A different algorithm, even a
+correct one, would change observable results, so the sort must run CoreLib's own `ArraySortHelper<T>` and
+`GenericArraySortHelper<T>` bodies.
+
+## Rule
+
+### Writable reference spans
+
+`Span<T>` and `ReadOnlySpan<T>` of a reference type `T` (String or a class or interface layout) keep `T` in the
+verifier.
+
+- **Codes.** A new range starts right above the reference locations (32768 + FirstClass + MaxClasses = 48792): writable
+  spans are `48792 + T`. Read-only spans of class `T` go in the same family as decision 0213, moved to a range that has
+  room for class ids, with `ReferenceSpan(String)` kept as it is for existing fixtures. The exact bases are checked free
+  when this is implemented.
+- **Descriptor.** Every span's `(owner, start, length)`. The owner is `T[]`'s registered vector, which decision 0195
+  makes exactly `T[]`.
+- **From an array.** `new Span<T>(T[])`, `new Span<T>(T[], int, int)` and `op_Implicit(T[])` take the whole-array view
+  and slice it with the CLR's range checks (decision 0211's `ValueArrayAsSpan`/`ValueArrayRangeSpan` records, with the
+  new span type as the operand). The CLR's covariance check is kept exactly:
+  - `Span<T>(T[])` throws `ArrayTypeMismatchException` when the array is a covariant `Derived[]`.
+  - Here the owner is `ref.test`ed against `T[]`'s exact Wasm array type. A mismatch throws that exception (a tagged
+    throw, decision 0054), never a reinterpretation.
+  - A null array gives the default span, as on the CLR.
+- **CoreLib's array-data form.** `new Span<T>(ref Unsafe.Add(ref GetArrayDataReference(array), index), length)`, as in
+  `Array.Sort` and `List<T>.Sort`, is fused to `new Span<T>(array, index, length)`:
+  - The fusion applies only after the method's own argument checks, where `index` and `length` are already proven in
+    range. `GetArrayDataReference` has no other use in the fused sequence.
+  - Any other use of `GetArrayDataReference<T>` for a reference `T` stays -2.
+
+### Element locations
+
+`span[i]` (`get_Item`, returning `ref T`) gives decision 0042's `(owner, index)` location over the owner array, at
+`start + i`, after the CLR's `(uint)i < (uint)Length` check (IndexOutOfRangeException).
+
+- **Location type.** `T`'s reference location (`ReferenceLocationBase + T`, or `StringLocation`/`ObjectLocation`), the
+  same location `ldelema` gives for that array. `ldobj`/`stobj`/`ldind.ref`/`stind.ref` through it read and write the
+  array element itself.
+- **`Unsafe.Add<T>(ref T, int|nint)`.** Moves the index of a location whose owner is a reference array. A result outside
+  `0..array.Length` traps, where the CLR's behaviour is undefined.
+- **`Unsafe.IsAddressLessThan` / `IsAddressGreaterThan` / `AreSame`.** For two locations with the same owner these
+  compare indices. Different owners are a located -2: CoreLib's sort only compares positions inside one span.
+- **`Slice`, `Length`, `IsEmpty`.** Read the descriptor, as for the other spans.
+
+### The sort helpers
+
+- **`ArraySortHelper<T>.CreateArraySortHelper()`** (row #1309) chooses by reflection:
+  `typeof(IComparable<T>).IsAssignableFrom(typeof(T))` picks `GenericArraySortHelper<T>` through
+  `RuntimeTypeHandle.CreateInstanceForAnotherGenericParameter`, otherwise `ArraySortHelper<T>`.
+  - For a closed `T` the answer is fixed. The body is replaced by `newobj` of the chosen class, decided from the
+    bundle's interface map with the same rule as `IsAssignableFrom`: exact implementation, or variance through
+    `IComparable<in T>`.
+  - An unresolvable `T` stays -2.
+- **The rest compiles as written.** That covers `IntrospectiveSort`, `IntroSort`, `PickPivotAndPartition`,
+  `InsertionSort`, `HeapSort`/`DownHeap` and the generic `SwapIfGreater`/`LessThan`/`GreaterThan`.
+  - Comparisons are the existing calls: a `Comparison<T>` delegate (`comparer.Compare`) or the constrained
+    `CompareTo(T)` (interface dispatch, with String's arm from Stage 784).
+  - `typeof(T) == typeof(double)` guards fold as closed type tests (`RuntimeTypeBranches`).
+
+## Why it's exact
+
+- The span and its element locations address the array itself, so every swap is visible in the array at once, as on the
+  CLR, including when a comparer throws partway through.
+- The algorithm is CoreLib's, step for step.
+- Covariance and range checks are the CLR's.
+- Anything outside these shapes is a located -2, never a guess.
+
+## Fixture (when implemented)
+
+A stage compares the x86 CLR with Node and Edge on:
+- `Array.Sort(string[])`, with the default and an ordinal comparer;
+- an array of an `IComparable<T>` class with duplicate keys, where instability is observable;
+- `Array.Sort(T[], IComparer<T>)` and `Array.Sort(T[], Comparison<T>)`;
+- `Array.Sort` with an index and a length;
+- `List<T>.Sort()`;
+- a comparer that throws midway, so the partially sorted array is observable;
+- a covariant `Derived[]` sorted as `Base[]`.
+
+## Not covered
+
+- Sorting with a separate items array (`Array.Sort(keys, items)`).
+- `MemoryExtensions.Sort(Span<T>)` over spans that don't come from an array.
+- Value-type element sorting beyond today's primitive support (decision 0211's value spans would take the same route).
