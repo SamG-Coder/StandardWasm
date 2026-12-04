@@ -314,9 +314,20 @@ namespace PortableCompiler
                 }
                 else if (element == 0x10 && !field)
                 {
-                    if (left >= leftEnd || right >= rightEnd || caller[left] != target[right]) return 0;
+                    if (left >= leftEnd || right >= rightEnd) return 0;
                     int byRefElement = caller[left];
-                    if (byRefElement == 0x13 || byRefElement == 0x1e)
+                    bool leftVariable = byRefElement == 0x13 || byRefElement == 0x1e;
+                    bool rightVariable = target[right] == 0x13 || target[right] == 0x1e;
+                    // #232 (swarm G1, SystemPens.FromSystemColor): an interface slot's `out !1` is implemented by a class's
+                    // `out object` when !1 is object in the implemented instantiation (IDictionary<object, object>.TryGetValue).
+                    // The element bytes differ, so a variable and a concrete type compare their resolved location types below,
+                    // but only when matching an implementation (implementationContext >= 0: interface slots, overrides), as
+                    // the CLR substitutes there. A member reference keeps its declared form, so C<int>'s M(ref T) and
+                    // M(ref int) stay distinct; two variables also compare bytes and indices (overload identity).
+                    if (leftVariable != rightVariable && implementationContext < 0) return 0;
+                    if (!leftVariable && !rightVariable && implementationContext < 0 && caller[left] != target[right]) return 0;
+                    if (leftVariable && rightVariable && caller[left] != target[right]) return 0;
+                    if (leftVariable && rightVariable)
                     {
                         // Preserve overload identity even when two variables substitute the same type.
                         int leftIndex = CompressedUnsigned(caller, left + 1, leftEnd, next);
