@@ -26,5 +26,10 @@ The fixture is an ordinary net10.0 library:
 - `PinnedByrefParameter` calls `Fill(ref Metrics)`, which pins its parameter, writes one field
   through the managed reference and another through the pointer.
 
-The CLR runs all five. The compiler reports each as -2 at the IL offset of the call or store. When
-native-backed byrefs land, drop the `rejection` entries and compare the CLR results.
+The CLR runs all five. Since Stage 808, a native pointer passed to a writable `ref int` parameter
+is a location with a null owner, and the module turns on native views so the callee reads and
+writes the address. `PointerAsByrefRead` and `PointerAsByrefWrite` therefore compare the CLR
+results (42 and 7). A Release build keeps the `stackalloc` address on the evaluation stack only
+(`localloc; dup; call Bump`), so a caller that uses `localloc` turns native views on even when no
+local or parameter holds a pointer. The other three cases are still -2 at the IL offset of the
+call or store. When their native-backed byrefs land, drop their `rejection` entries.
