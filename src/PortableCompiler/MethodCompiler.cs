@@ -681,6 +681,9 @@ namespace PortableCompiler
                     if (status == length)
                         status = ReferenceExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                             objects, signatures, offsets[current], arities[current], projections);
+                    if (status == length)
+                        status = GenericScalarExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
+                            signatures, offsets[current], arities[current], projections);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (status != length)
                     {
