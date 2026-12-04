@@ -210,3 +210,4 @@ The same rules as the compile milestone:
 | c7b99f45 | G1b | Stage 871: `TextExtensions.MeasureText` @0x5f: an in-place constructor on a native-frame struct local (RECT) reads and writes back the slot's bytes. |
 | 43a55b31 | compiler-structure (Claude) | Stage 900: Object.ToString on a boxed enum prints the CLR's names, `[Flags]` combinations or decimal value through a synthesized per-enum formatter (`EnumFormatters`, Stage 689's formatter); root ToString sites no longer trap enum boxes. First of the enum formatting entries (TryFormat, IFormattable.ToString and `$"{enum}"` follow). |
 | b37d9c39 | G1b | Stage 872: `UInt32.TryConvertToTruncating` @0x1cd: a closed 16-bit `initobj` stores zero through the char/short location. |
+| f96d7599 | G1b | Stage 472 fix-forward of Stage 808: a caller that uses `localloc` (address kept only on the stack, `localloc; dup; call Bump(ref int)`) turns native views on; `PointerAsByrefRead/Write` now compare the CLR's results. |
