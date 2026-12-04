@@ -3516,7 +3516,19 @@ namespace PortableCompiler
                         records[slot + 3] = 0;
                         continue;
                     }
-                    if (ObjectLayouts.IsEnumKey(type) || (!ObjectLayouts.IsValueType(objects, type) && !IsObjectReference(type)))
+                    if (ObjectLayouts.IsEnumKey(type))
+                    {
+                        // Swarm G4 (#232, List<TEnum>.Add/get_Item, SZArrayHelper<TEnum>.get_Item): `ldelem/stelem T` with an enum T
+                        // is the underlying integer's ldelem.*/stelem.*. The enum array keeps its own heap, whose storage
+                        // EnumArrayStorage gives StackDepths and BranchWasm exactly as for the opcode forms.
+                        int underlying = EnumElement(ObjectLayouts.SignatureStorage(objects, type));
+                        int enumOpcode = underlying == 0 ? 0 : PrimitiveArrayAccess(underlying, kind == BranchIl.ArrayGet);
+                        if (enumOpcode == 0) return -2;
+                        records[slot + 1] = enumOpcode;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
+                    if (!ObjectLayouts.IsValueType(objects, type) && !IsObjectReference(type))
                         return -2;
                     int vector = ObjectLayouts.RegisterArray(objects, type);
                     if (vector < 0) return vector;
@@ -6636,7 +6648,7 @@ namespace PortableCompiler
                     if (ObjectLayouts.IsValueType(objects, bound) ||
                         !Assignable(bound, declared, objects)) return -2;
                     int rootSlot = RootObjectSlots.None;
-                    // #232 (startup rows 459, 862, 1024: EqualityComparer<Type> over WinForms' Dictionary<Type, …> keys):
+                    // #232 (startup rows 459, 862, 1024: EqualityComparer<Type> over WinForms' Dictionary<Type, ...> keys):
                     // `constrained. !0 callvirt Object.GetHashCode/Equals` on a Type descriptor (decision 0110). RuntimeType's
                     // overrides are exactly Object's bodies (reference equality, the identity hash), which the root-slot
                     // dispatcher's descriptor arm runs (decision 0163, VirtualDispatch.Write). So the receiver is dispatched
@@ -6754,6 +6766,13 @@ namespace PortableCompiler
         // T[] vector, so an exact heap test is the CLR's answer. Delegates, interfaces, value types and
         // nested arrays have other representations or covariance rules and stay diagnosed.
         // Any CLI array value: a primitive vector (SignatureTypes.IsArray) or a registered vector layout.
+        // The CLI element of an enum's underlying storage (I32: int, I64: long, the narrow cells: sbyte, byte, short, ushort),
+        // or 0. Signedness of int/uint and long/ulong does not change an element load or store.
+        private static int EnumElement(int storage) =>
+            storage == I32 ? 8 : storage == I64 ? 0x0a :
+            storage == NarrowStorage.Signed8 ? 4 : storage == NarrowStorage.Unsigned8 ? 5 :
+            storage == NarrowStorage.Signed16 ? 6 : storage == NarrowStorage.Unsigned16 ? 7 : 0;
+
         private static bool IsArrayReceiver(int[] objects, int type) =>
             SignatureTypes.IsArray(type) ||
             type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] && ObjectLayouts.ArrayElement(objects, type) != 0;

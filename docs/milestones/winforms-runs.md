@@ -8,15 +8,13 @@ The reference form (Stage 72) starts in headless Edge from the native trapping b
 
 ## Status (2026-12-05, hourly)
 
-- **Edge (460edd3f):** past AppContext (806), LoadLibraryEx (890) and comctl32/uxtheme loading (891). The app now traps at 1 s in the Control constructor: `GenericEqualityComparer<int>::Equals` @IL_0013 (Dictionary<int,Value>.TryGetValue ← PropertyStore ← AdjustWindowRectExForControlDpi). G4 has it.
-- **Gate (1c0063d1):** green. Build, Verify, record-kinds and 13 stages pass.
-- **Exception path:** SR strings through ResourceManager (GetManifestResourceStream @IL_0002) are with Lane A.
-- **Paint path:** C3b's Stage 852 (the reference form's controls plus WM_PAINT) is the paint probe. From Lane D's triage:
-  - Lane D: the LOGFONT `__char_32` span over a native address or a struct local (892/893), and GetThemeColor's pinned byref.
-  - G1b: MeasureText's newobj into a value local.
-  - G1: SystemPens TryGetValue out, and the DrawLines/FillRectangles span pins.
-  - G: GetFocusPen's [ThreadStatic] ldsflda.
-- **Stage numbers by lane:** G4 820s, A 840s, C3b 850s, G1 860s, G1b 870s, G 880s, D 890s, compiler-structure 900s.
+- **Edge (460edd3f):** the app traps at 1 s in the Control constructor, at `GenericEqualityComparer<int>::Equals` @IL_0013 (G4; also the first stop of C3b's paint probe, Stage 852).
+- **Paint rows:**
+  - Done: SystemPens out matching (860), DrawLines/FillRectangles struct-cell pins (861, 0222 amendment), MeasureText (871), and GetFocusPen static GC cells (881, decision 0236, gating).
+  - Open: LOGFONT `__char_32` native view (D, 892), then managed locals (G1b, 873).
+- **Regressions fixed forward this hour:** Stage 472 (1cb265f1 → f96d7599), Stage 401's host mirror, and 642/647's expected stops. Stage 668 is with Lane A.
+- **Decisions:** Type locals use option A (descriptor-capable Type slots, 0110 amendment, G). DrawLines pins amend 0222 (G1).
+- **Exception path:** SR strings via GetManifestResourceStream (A/G4, Stage 822).
 
 ## How lanes work
 
