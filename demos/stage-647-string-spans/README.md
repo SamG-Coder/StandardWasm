@@ -56,6 +56,12 @@ between every two values, and a zero total gives `String.Empty`. The separator i
 native character view works too. A total above `Int32.MaxValue` traps where the CLR throws
 `OutOfMemoryException`; no engine can hold the inputs that would reach it.
 
+`String.Concat(ReadOnlySpan<string?>)` (C# 13 `params` spans) has the same body without a separator, and its
+retry path was a located -2 [CoreLib 2573, IL_00d5]. Calls to it are lowered the same way: CoreLib's own
+calls, and `MemberRef` calls from any assembly.
+
+- **ConcatSpans:** covers single-value identity, all-empty input and nulls. **ConcatOperands** is a control
+  case; five `+` operands compile to `Concat(string[])` here. Both match the x86 CLR in Edge.
 - **JoinEdges:** covers single-value identity, the empty and all-empty cases, null values, a `char`
   separator and a separator with a non-ASCII unit and a surrogate pair. It compiles strictly and matches
   the x86 CLR in Edge.

@@ -46,14 +46,19 @@ namespace PortableCompiler
             code[used++] = 0x0c; code[used++] = 1;
             code[used++] = 0x0b;
 
-            // First pass: the total in i64, so neither the lengths nor (count - 1) * separator can wrap.
-            used = SpanWasm.Length(code, used, values);
-            used = Const(code, used, 1);
-            code[used++] = 0x6b; // i32.sub
-            code[used++] = 0xad; // i64.extend_i32_u
-            used = SpanWasm.Length(code, used, separator);
-            code[used++] = 0xad;
-            code[used++] = 0x7e; // i64.mul
+            // First pass: the total in i64, so neither the lengths nor (count - 1) * separator can wrap. A negative
+            // separator local is String.Concat(ReadOnlySpan<string>): no separator.
+            if (separator < 0) used = WideConst(code, used, 0, 0);
+            else
+            {
+                used = SpanWasm.Length(code, used, values);
+                used = Const(code, used, 1);
+                code[used++] = 0x6b; // i32.sub
+                code[used++] = 0xad; // i64.extend_i32_u
+                used = SpanWasm.Length(code, used, separator);
+                code[used++] = 0xad;
+                code[used++] = 0x7e; // i64.mul
+            }
             used = Local(code, used, 0x21, total);
             used = Each(code, used, vector, values, separator, index, element, unit, false, total, chars, position, nativeViews);
 
@@ -124,7 +129,7 @@ namespace PortableCompiler
             else used = Advance(code, used, total, element);
             code[used++] = 0x0b;
 
-            if (copy)
+            if (copy && separator >= 0)
             {
                 // index < values.Length - 1: copy the separator one UTF-16 unit at a time.
                 used = Local(code, used, 0x20, index);

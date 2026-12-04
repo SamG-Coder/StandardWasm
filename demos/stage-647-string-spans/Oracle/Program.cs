@@ -10,7 +10,7 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.SeesArrayStores, Probe.NullArray, Probe.OutOfRange,
-    Probe.RangeConstructor, Probe.RangeChecks, Probe.ValueRangeConstructor, Probe.JoinStrings, Probe.JoinEdges,
+    Probe.RangeConstructor, Probe.RangeChecks, Probe.ValueRangeConstructor, Probe.JoinStrings, Probe.JoinEdges, Probe.ConcatSpans, Probe.ConcatOperands,
     Probe.SplitRanges, Probe.SplitStrings, Probe.SplitChar];
 // The Split routes get past every span site, the separator ProbabilisticMap (Stage 655, decision 0216) and the span
 // substring search (Stage 665). MemoryExtensions.Split then stops returning its pooled buffer, in
