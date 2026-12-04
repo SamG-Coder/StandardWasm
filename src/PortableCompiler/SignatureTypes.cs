@@ -172,6 +172,9 @@ namespace PortableCompiler
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||
                 target == ObjectLayouts.ObjectReference && IsObjectReference(source) ||
+                // Decision 0217: an EventArgs subclass where EventArgs is expected (Form.WmClose passes a
+                // FormClosedEventArgs to OnClosed(EventArgs)); both are eqref, so the instance passes unchanged.
+                target == ObjectLayouts.EventArgsReference && ObjectLayouts.DerivesFromEventArgs(objects, source) ||
                 // #334: a covariant reference-array view, accepted only by the verification probe.
                 ObjectLayouts.ProbesArrayCovariance(objects) && CovariantArray(source, expected, objects) ||
                 // Decision 0110 (#315): the descriptor is the runtime Type object itself.

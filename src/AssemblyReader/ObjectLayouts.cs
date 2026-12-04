@@ -655,8 +655,11 @@ namespace PeLibrary
         internal static bool IsNullableValueType(int[] registry, int type) =>
             IsValueType(registry, type) && (registry[Slot(type) + ShapeFlags] & NullableShape) != 0;
 
+        // Decision 0217: a value typed System.EventArgs is eqref, like Object, so it can hold the compiler-owned
+        // EventArgs struct or any class layout deriving from EventArgs (PaintEventArgs keeps its own fields).
         internal static int Representation(int[] registry, int type) =>
-            IsInterface(registry, type) || IsDescriptorReference(registry, type) ? ObjectReference : type;
+            IsInterface(registry, type) || IsDescriptorReference(registry, type) || type == EventArgsReference
+                ? ObjectReference : type;
 
         internal static int DescriptorWidening(int[] registry) => registry[DescriptorWideningSlot];
         internal static void SetDescriptorWidening(int[] registry, int state) => registry[DescriptorWideningSlot] = state;
@@ -692,8 +695,8 @@ namespace PeLibrary
             registry[Slot(type) + ShapeFlags] |= EventArgsBaseShape;
 
         // Whether `type` is a class layout deriving from CoreLib's System.EventArgs. Such a class is an ordinary
-        // layout: a value typed EventArgs is the compiler-owned EventArgsReference (its own final Wasm heap,
-        // decision 0092), so the subclass can't stand in for it (#329, swarm G4).
+        // layout. A value typed EventArgs is the compiler-owned EventArgsReference, represented as eqref
+        // (decision 0217), so an instance of the subclass is assignable to it unchanged (#329).
         internal static bool DerivesFromEventArgs(int[] registry, int type)
         {
             for (int depth = 0; type >= FirstClass && type - FirstClass < registry[0] && depth < MaxTypeDepth; depth++)

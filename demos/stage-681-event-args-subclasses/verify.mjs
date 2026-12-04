@@ -9,8 +9,8 @@ import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 // Stage 681 (#329, swarm G4): WinForms' Form.WmClose calls the protected virtual OnClosed / OnFormClosed on
 // other instances of its own class. Those calls dispatch to each child's override, as on the x86 CLR. Passing
 // an instance of an EventArgs subclass where EventArgs is expected (Form.WmClose's FormClosedEventArgs) is valid
-// IL, but EventArgs values use the compiler-owned EventArgsReference (decision 0092), so it is diagnosed -2 at
-// the call. Before this stage it was reported as malformed (-1), which ended the WinForms trapping build.
+// IL. It was malformed (-1), then diagnosed -2; since decision 0217 EventArgs values are eqref, so it compiles and
+// must match the CLR.
 const stage = join(root, "demos", "stage-681-event-args-subclasses");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
@@ -106,6 +106,6 @@ try {
     const diagnosed = oracle.cases.filter(test => test.location).length;
     console.log("Edge " + browser.version() + " matched " + (edge.length - diagnosed) +
         " Form.WmClose-shaped results from the x86 CLR " + oracle.runtime +
-        " (protected virtuals on sibling instances, subclass parameters); " + diagnosed +
-        " EventArgs-subclass arguments diagnosed -2 at their calls.");
+        " (protected virtuals on sibling instances, subclass parameters and EventArgs-subclass arguments); " + diagnosed +
+        " diagnosed.");
 } finally { await browser.close(); }
