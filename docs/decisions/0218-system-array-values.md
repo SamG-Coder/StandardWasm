@@ -1,4 +1,4 @@
-# 0217 · `System.Array`-typed values
+# 0218 · `System.Array`-typed values
 
 Status: proposed (#329, #232). Claude (swarm G4) wrote it on 2026-12-04 for the WinForms-compiles
 milestone. It extends decision 0105 (rank-2 arrays) and the `Array.Copy` lowering (`ArrayCopyWasm`).

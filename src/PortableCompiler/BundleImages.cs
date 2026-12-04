@@ -23,7 +23,7 @@ namespace PortableCompiler
         // and Field row. A trap message names the field only when its site is exactly that access.
         internal int ByRefFieldCaller = -1, ByRefFieldMember, ByRefFieldOwner, ByRefFieldType, ByRefFieldRow;
         internal int ArrayCopyProfile; // Lazily bound to the linked CoreLib.
-        // Decision 0217: set once any compiled body creates or reads a rank-2 array (decision 0105), whose
+        // Decision 0218: set once any compiled body creates or reads a rank-2 array (decision 0105), whose
         // vector an Array-typed operation could not tell from a one-dimensional array's.
         internal bool RankTwoArrays;
         // CoreLib's TypeDef row for each CLI primitive element (ArrayTypeRefs.CoreDefinition), per image:

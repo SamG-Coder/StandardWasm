@@ -4,7 +4,7 @@ Run `npm run demo -- stage-682-system-array-values` on Windows with the .NET 10 
 Microsoft Edge. Build the compiler first, either with `npm test` or natively, and point
 `STANDARDWASM_COMPILER_PATH` at it.
 
-Decision 0217 explains the design. WinForms' `Control.CreateControl` (System.Windows.Forms 3442, IL 0x46)
+Decision 0218 explains the design. WinForms' `Control.CreateControl` (System.Windows.Forms 3442, IL 0x46)
 copies its children through `ArrangedElementCollection.CopyTo(Array, int)`, then CoreLib's `List<T>`
 `ICollection.CopyTo`. That path reads `array.Rank` and runs `Array.Copy` from an `IArrangedElement[]` into a
 fresh `Control[]`. Before this stage, passing any array to an `Array` parameter was a -2 at the call.

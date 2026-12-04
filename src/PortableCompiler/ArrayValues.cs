@@ -5,7 +5,7 @@ using static PortableCompiler.BranchWasm;
 
 namespace PortableCompiler
 {
-    // Decision 0217: members of System.Array read on any array value, typically one whose static type is
+    // Decision 0218: members of System.Array read on any array value, typically one whose static type is
     // System.Array (an eqref, ObjectLayouts.Representation). `call` or `callvirt` of CoreLib's
     // `int32 Array::get_Length()` and `int32 Array::get_Rank()` become ArrayLength records with these
     // operands, either a user MemberRef or CoreLib's own MethodDef (List<T>'s ICollection.CopyTo). Stack

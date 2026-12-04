@@ -146,7 +146,7 @@ namespace PortableCompiler
             return kind != 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ? kind : 0;
         }
 
-        // Decision 0217: CoreLib's System.Array, whose typed values hold vectors.
+        // Decision 0218: CoreLib's System.Array, whose typed values hold vectors.
         private static bool IsCoreArray(byte[] image, int[] heaps, int[] layout, int row)
         {
             var counts = new int[45];

@@ -6,7 +6,7 @@ import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 
-// Stage 682 (#329, #232, decision 0217): System.Array-typed values. An Array parameter holds any vector; Length and
+// Stage 682 (#329, #232, decision 0218): System.Array-typed values. An Array parameter holds any vector; Length and
 // Rank read the actual vector; Array.Copy into an Array destination follows CoreCLR's checks and element-type
 // relations, including WinForms' Control.CreateControl path through List<T>'s ICollection.CopyTo. The x86 CLR
 // runs the same DLL as the oracle; Edge must return its values. A primitive source vector and an Array value in a

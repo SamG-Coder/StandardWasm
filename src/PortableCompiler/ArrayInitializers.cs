@@ -82,7 +82,7 @@ namespace PortableCompiler
                 if (create >= records.Length || records[create] != MemberCall || records[create + 3] != 0x73) continue;
                 int vector = MdArrays.MemberVector(image, heaps, methods, records[create + 1]);
                 if (vector == 0 || MdArrays.Member(image, heaps, methods, records[create + 1]) != 1) continue;
-                bundle.RankTwoArrays = true; // decision 0217
+                bundle.RankTwoArrays = true; // decision 0218
                 int dup = records[create + 2] * Width;
                 if (dup >= records.Length || records[dup] != Dup) continue;
                 int token = records[dup + 2] * Width;

@@ -54,7 +54,7 @@ namespace PortableCompiler
             return end >= 0 && SignatureReader.TakeElement(image, cursor, end, SignatureReader.Int32) && cursor[0] == end;
         }
 
-        // Decision 0217: the same Unsafe.As<T>(object) named through a MemberRef (user code).
+        // Decision 0218: the same Unsafe.As<T>(object) named through a MemberRef (user code).
         internal static bool IsUnsafeAsReference(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
         {
             if ((target & 1) == 0) return false;

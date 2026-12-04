@@ -5,7 +5,7 @@ using static PortableCompiler.SignatureTypes;
 
 namespace PortableCompiler
 {
-    // Decision 0217: Array.Copy into a System.Array-typed destination, from a source that is statically a
+    // Decision 0218: Array.Copy into a System.Array-typed destination, from a source that is statically a
     // vector S of reference elements (List<T>'s ICollection.CopyTo, reached from WinForms' Control.CreateControl).
     // The destination's vector type is known only at run time, so each call site calls a helper generated per S
     // once the module's vector layouts are final:

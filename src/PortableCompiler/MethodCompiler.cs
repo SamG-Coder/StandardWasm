@@ -900,7 +900,8 @@ namespace PortableCompiler
                             }
                             int start = catchRegion[clause + 5], end = catchRegion[clause + 3];
                             int filtered = ExceptionFilters.Bind(bundle, image, layout, heaps, owner,
-                                body[0] + start, body[0] + end, objects, filters, clause / ExceptionRegions.Width * ExceptionFilters.Width);
+                                body[0] + start, body[0] + end, objects, filters, clause / ExceptionRegions.Width * ExceptionFilters.Width,
+                                ObjectLayouts.Owner(image, heaps, layout, source, false));
                             if (filtered < 0) { methodFailure = filtered; goto MethodFailed; }
                             if (start == 0) { methodFailure = -1; goto MethodFailed; }
                             for (int offset = 0; offset < end; offset++)
@@ -1497,7 +1498,7 @@ namespace PortableCompiler
                     functions = AsciiCaseConversions.BindOverlapFailures(bundle, records, depths, owners, rows, contexts, bases,
                         indices, arities, offsets, signatures, objects, functions, location);
                     if (functions < 0) { methodFailure = functions; goto MethodFailed; }
-                    // Decision 0217: a copy into an Array-typed destination may raise CoreLib's ArrayTypeMismatchException.
+                    // Decision 0218: a copy into an Array-typed destination may raise CoreLib's ArrayTypeMismatchException.
                     functions = reflection.ArrayCopies.BindFailures(bundle, records, depths, states, maximum, owners, rows, contexts,
                         bases, indices, arities, offsets, signatures, objects, functions, location);
                     if (functions < 0) { methodFailure = functions; goto MethodFailed; }
@@ -1585,6 +1586,7 @@ namespace PortableCompiler
                         int handlerBytes = 32 + (ExceptionTagsWasm.Count + 1) * 20 +
                             catchRegion.Length / ExceptionClauses.Width * (48 * (ExceptionTagsWasm.Count + 1));
                         if (tracksFinalizers) handlerBytes += (ExceptionTagsWasm.Count + 1) * 32;
+                        handlerBytes += ExceptionFilters.FormulaBytes(filters); // Stage 691
                         if (capacity > int.MaxValue - handlerBytes) return -3;
                         capacity += handlerBytes;
                     }
@@ -2285,7 +2287,7 @@ namespace PortableCompiler
             }
             length = receiverDemand.WriteCarriers(moduleCode, length, functions, contexts, sizes, bodyOffsets);
             if (length < 0) return length;
-            // Decision 0217: a rank-2 array shares its element vector's representation, so Array.Length
+            // Decision 0218: a rank-2 array shares its element vector's representation, so Array.Length
             // and Rank on an Array value are exact only in a module that builds no rank-2 array.
             if (reflection.ArrayValueRead[0] >= 0 && bundle.RankTwoArrays)
             {
@@ -2365,7 +2367,7 @@ namespace PortableCompiler
             }
             for (int chain = 0; chain < reflection.ArrayCopies.Count; chain++)
             {
-                // Decision 0217: one Array.Copy helper per reference-element source vector.
+                // Decision 0218: one Array.Copy helper per reference-element source vector.
                 exceptionTags |= ExceptionTypes.ArgumentNull | ExceptionTypes.ArgumentOutOfRange | ExceptionTypes.Argument |
                     ExceptionTypes.InvalidCast;
                 if (functions >= owners.Length) return -3;
@@ -3519,7 +3521,7 @@ namespace PortableCompiler
                             (SzArrayEnumeration.IsArrayCast(image, layout, heaps, counts, spec[MethodSpecifications.Target]) ||
                             SzArrayEnumeration.IsUnsafeAsReference(image, layout, heaps, counts, spec[MethodSpecifications.Target])))
                         {
-                            // Decision 0217: Unsafe.As<T>(object) with a reference T (SharedArrayPool<T>.Rent reads T[]
+                            // Decision 0218: Unsafe.As<T>(object) with a reference T (SharedArrayPool<T>.Rent reads T[]
                             // back from its Array-typed slot) re-types the reference without a CLI check.
                             var reinterpreted = new int[1];
                             status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
@@ -4735,7 +4737,7 @@ namespace PortableCompiler
                     // Decision 0105: T T[,]::Get(int32, int32) on a rank-2 Int32/Int64 array (MdArrays).
                     int rankTwo = (opcode == 0x28 || opcode == 0x73) && !addressed ? MdArrays.MemberVector(image, heaps, layout, member) : 0;
                     int rankMember = rankTwo != 0 ? MdArrays.Member(image, heaps, layout, member) : 0;
-                    if (rankTwo != 0) bundle.RankTwoArrays = true; // decision 0217
+                    if (rankTwo != 0) bundle.RankTwoArrays = true; // decision 0218
                     // `Address(i, j)` read only by a primitive ToString() (#326 fold) is the same element read.
                     if (rankMember == 3 && PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records,
                         records[slot + 2] * BranchIl.Width, clauses, rankTwo == Longs ? I64 : I32)) rankMember = 2;

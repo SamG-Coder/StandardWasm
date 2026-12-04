@@ -5,7 +5,7 @@ namespace PortableCompiler
     internal static class ReferenceCastWasm
     {
         internal const int CheckedInterface = 1, ProvenInterface = 2;
-        // Unsafe.As<T>(object) for a reference T (decision 0217): the CLR reinterprets without a check. The stack
+        // Unsafe.As<T>(object) for a reference T (decision 0218): the CLR reinterprets without a check. The stack
         // value is re-typed with `ref.cast null` to T's representation (nothing for an eqref one), so a valid use
         // is exact (byte[] and bool[] share a vector, and no CLI test is needed); an object that is not a T, which
         // the CLR would silently mistype, traps instead.

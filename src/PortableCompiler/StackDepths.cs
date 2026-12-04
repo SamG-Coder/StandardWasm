@@ -330,8 +330,8 @@ namespace PortableCompiler
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
-                        DelegateAsClass(argument, parameter, objects) || EventArgsSubclass(argument, parameter, objects) ||
-                        VariantInterface(argument, parameter, objects) || BoxedAsInterface(argument, parameter, objects) ? -2 : -1;
+                        DelegateAsClass(argument, parameter, objects) || VariantInterface(argument, parameter, objects) ||
+                        BoxedAsInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
@@ -354,13 +354,6 @@ namespace PortableCompiler
             argument >= FirstClass && argument - FirstClass < objects[0] && !IsValueType(objects, argument) &&
             parameter >= FirstClass && parameter - FirstClass < objects[0] && IsInterface(objects, parameter) &&
             PeLibrary.ObjectLayouts.Argument(objects, parameter, 0) >= 0;
-
-        // #329 (swarm G4): an instance of a class deriving from System.EventArgs where EventArgs is expected, as
-        // WinForms' Form.WmClose passes a FormClosedEventArgs to OnClosed(EventArgs). The IL is valid, but EventArgs
-        // values use the compiler-owned EventArgsReference (decision 0092), a final Wasm heap that no class layout
-        // extends, so the subclass cannot be passed: unsupported (-2), not malformed (-1).
-        private static bool EventArgsSubclass(int argument, int parameter, int[] objects) =>
-            parameter == EventArgsReference && DerivesFromEventArgs(objects, argument);
 
         // #401: a value-type constructor's own receiver (`ldarg.0`, ConstructorAddress) passed to an
         // instance method of its type after a branch join, as WinForms' CsWin32 HandleRef<T>::.ctor does
@@ -641,7 +634,7 @@ namespace PortableCompiler
                     return stack[start] == Bytes && stack[start + 2] == Bytes ? start : -2;
                 int vector = ArrayCopyWasm.Vector(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)],
                     (extra & ArrayCopyElements.Exact) != 0);
-                // Decision 0217: a reference-element vector into an Array-typed destination (ArrayCopyInto).
+                // Decision 0218: a reference-element vector into an Array-typed destination (ArrayCopyInto).
                 if (vector == 0 && ArrayCopyInto.IsDynamic(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)]))
                     return start;
                 return vector == 0 ? -2 : start;
@@ -1006,9 +999,10 @@ namespace PortableCompiler
                         Match(stack, depth - 1, WritableCharacterSpan) && Match(stack, depth - 2, CharacterSpanCallback)
                         ? depth - 3 : -2;
                 if (operand == EventHandlerReference)
-                    return Match(stack, depth, EventArgsReference) && depth >= 3 &&
+                    // Decision 0217: the arguments may be an EventArgs subclass, which passes unchanged as eqref.
+                    return depth >= 3 && Assignable(stack[depth - 1], EventArgsReference, objects) &&
                         Assignable(stack[depth - 2], ObjectReference, objects) && Match(stack, depth - 2, EventHandlerReference)
-                        ? depth - 3 : depth >= 1 && EventArgsSubclass(stack[depth - 1], EventArgsReference, objects) ? -2 : -1;
+                        ? depth - 3 : -1;
                 if (!Match(stack, depth, Delegate)) return -1;
                 return Push(stack, allocated, depth - 1, I32);
             }
@@ -1392,7 +1386,7 @@ namespace PortableCompiler
             }
             else if (kind == ArrayLength)
             {
-                // Decision 0217: Array.Length / Array.Rank also read a System.Array-typed value.
+                // Decision 0218: Array.Length / Array.Rank also read a System.Array-typed value.
                 bool member = ArrayValues.IsMember(operand);
                 if (depth < 1 || (stack[depth - 1] != NullValue && !IsArray(stack[depth - 1]) &&
                     ArrayElement(objects, stack[depth - 1]) == 0 && !(member && IsArrayBase(objects, stack[depth - 1])))) return -1;

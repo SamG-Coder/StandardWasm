@@ -178,6 +178,9 @@ namespace PortableCompiler
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||
                 target == ObjectLayouts.ObjectReference && IsObjectReference(source) ||
+                // Decision 0217: an EventArgs subclass where EventArgs is expected (Form.WmClose passes a
+                // FormClosedEventArgs to OnClosed(EventArgs)); both are eqref, so the instance passes unchanged.
+                target == ObjectLayouts.EventArgsReference && ObjectLayouts.DerivesFromEventArgs(objects, source) ||
                 // #334: a covariant reference-array view, accepted only by the verification probe.
                 ObjectLayouts.ProbesArrayCovariance(objects) && CovariantArray(source, expected, objects) ||
                 // Decision 0110 (#315): the descriptor is the runtime Type object itself.
@@ -188,11 +191,11 @@ namespace PortableCompiler
                 DelegateShapes.IsKey(source) && DelegateShapes.IsKey(expected) &&
                     DelegateVariance.Assignable(objects, source, expected) ||
                 ObjectLayouts.Inherits(objects, source, expected) || ObjectLayouts.Implements(objects, source, expected) ||
-                // Decision 0217: every vector is a System.Array.
+                // Decision 0218: every vector is a System.Array.
                 ObjectLayouts.IsArrayBase(objects, expected) && IsVectorValue(source, objects);
         }
 
-        // A CLI vector: a primitive vector heap or a registered T[] layout (decision 0217).
+        // A CLI vector: a primitive vector heap or a registered T[] layout (decision 0218).
         internal static bool IsVectorValue(int type, int[] objects) =>
             IsArray(type) || type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] &&
                 ObjectLayouts.ArrayElementKey(objects, type) != 0;

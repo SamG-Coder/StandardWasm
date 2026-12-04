@@ -2348,7 +2348,7 @@ namespace PortableCompiler
                     if (!blockCopy && ArrayCopyWasm.Vector(objects, sourceType, targetType, (records[slot + 3] & ArrayCopyElements.Exact) != 0) == 0 &&
                         ArrayCopyInto.IsDynamic(objects, sourceType, targetType))
                     {
-                        // Decision 0217: call the source vector's helper; the 3-argument form copies from index 0 to 0.
+                        // Decision 0218: call the source vector's helper; the 3-argument form copies from index 0 to 0.
                         int chain = reflection.ArrayCopies.Chain(sourceType);
                         if (chain < 0) return chain;
                         used = Local(code, used, 0x20, source);
