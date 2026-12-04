@@ -1,6 +1,6 @@
-# Stage 668 · Native layouts with generic value fields
+# Stage 760 · Native layouts with generic value fields
 
-Run `npm run demo -- stage-668-generic-native-layouts` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set `STANDARDWASM_COMPILER_PATH`.
+Run `npm run demo -- stage-760-generic-native-layouts` on Windows with the .NET 10 SDK, the x86 runtime and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set `STANDARDWASM_COMPILER_PATH`.
 
 This is from lane C2 of #329. WinForms' startup reaches `BufferedGraphicsContext.CreateCompatibleDIB`, which takes `sizeof(BITMAPINFO)`. CsWin32 types `BITMAPINFO.bmiColors` as `VariableLengthInlineArray<RGBQUAD>`, a generic one-element struct whose field is `T e0`. `NativeValueLayouts.Measure` resolved only non-generic value fields, so `sizeof(BITMAPINFO)` and every native layout containing it were a located -2.
 

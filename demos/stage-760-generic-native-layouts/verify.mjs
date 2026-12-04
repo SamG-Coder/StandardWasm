@@ -6,10 +6,10 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 668 (#329 lane C2): native layouts with generic value fields, as CsWin32's BITMAPINFO.bmiColors
+// Stage 760 (#329 lane C2): native layouts with generic value fields, as CsWin32's BITMAPINFO.bmiColors
 // (VariableLengthInlineArray<RGBQUAD>) that BufferedGraphicsContext.CreateCompatibleDIB measures with sizeof. The x86 CLR
 // runs the fixture against the real ucrtbase; Edge runs each kernel and must return the CLR's values.
-const stage = join(root, "demos", "stage-668-generic-native-layouts");
+const stage = join(root, "demos", "stage-760-generic-native-layouts");
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
 const output = join(root, "artifacts", "generic-native-layouts");
