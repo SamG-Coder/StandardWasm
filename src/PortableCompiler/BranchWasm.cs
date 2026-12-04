@@ -2102,6 +2102,11 @@ namespace PortableCompiler
                     used = Gc(code, used, 0, ObjectLocation);
                     used = Local(code, used, 0x21, location);
                 }
+                else if (kind == LocationCompare && records[slot + 3] == 3)
+                    used = UnsafeLocationWasm.ByteOffset(code, used,
+                        Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),
+                        Spill(spills, maximum, spillFlags, states[state + top], top),
+                        Spill(spills, maximum, spillFlags, Native, top - 1));
                 else if (kind == LocationCompare && records[slot + 3] == 2)
                     used = UnsafeLocationWasm.Same(code, used,
                         Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),

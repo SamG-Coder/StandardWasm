@@ -1,0 +1,1 @@
+{"runner": "demos/stage-874-char-reference-walks/verify.mjs", "index": {"expected": "Character searches that walk a read-only `ref char` through ref locals (Unsafe.Add, AreSame, ByteOffset), as CoreLib's BitmapCharSearchValues.IndexOfAny does, and SearchValues<char> lookups over wide character sets match the x86 CLR in Edge in a trapping build without reaching a trap"}}
