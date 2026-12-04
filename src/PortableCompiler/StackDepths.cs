@@ -583,6 +583,13 @@ namespace PortableCompiler
                 // Operand 3, when set, is the span local the constructor initializes in place.
                 return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
             }
+            if (kind == ArrayTailSpan)
+            {
+                // #232: [char[]/byte[]/int[] or null, I32 start] -> [Span<T>].
+                int vector = WritableArrayVector(operand);
+                return vector != 0 && depth >= 2 && Match(stack, depth, I32) &&
+                    (stack[depth - 2] == vector || stack[depth - 2] == NullValue) ? Push(stack, allocated, depth - 2, operand) : -2;
+            }
             if (kind == StackValueSpan)
                 return IsValueSpan(operand) && FindArray(objects, SpanElement(operand)) != 0 && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 1, operand) : -2;

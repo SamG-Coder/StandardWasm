@@ -109,6 +109,10 @@ namespace PortableCompiler
             type == CharacterSpan || type == WritableCharacterSpan ? Chars :
             type == ReadOnlyInt32Span || type == WritableInt32Span ? Ints : 0;
 
+        // #232: the array vector of a writable primitive span (MemoryExtensions.AsSpan<T>(T[], int)), or 0.
+        internal static int WritableArrayVector(int type) =>
+            type == WritableCharacterSpan ? Chars : type == WritableByteSpan ? Bytes : type == WritableInt32Span ? Ints : 0;
+
         // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
         internal static int ReferenceLocationType(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :
