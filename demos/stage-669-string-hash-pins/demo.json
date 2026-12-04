@@ -1,0 +1,1 @@
+{"runner": "demos/stage-669-string-hash-pins/verify.mjs", "index": {"expected": "`Dictionary<string, string>` lookups over keys of every length 0-9, fresh copies and missing keys run CoreLib's `String.GetNonRandomizedHashCode` (a read-only `fixed` over `_firstChar` read as uint words); a trapping build has no trap there and matches the x86 CLR in Edge"}}

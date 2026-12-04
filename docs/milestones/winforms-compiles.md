@@ -21,7 +21,6 @@ Make small commits, one fix each, and add an ordinary C# library stage for every
 The coordinator checks the branch head about every 30 minutes (build, Verify, key stages) and reverts a commit that breaks it.
 
 ## Progress
-
 | Commit | Lane | Stop or sites cleared |
 |---|---|---|
 | da7c60fc | A | Stage 627: identity-compare coverage for #606 (no new stop). The head then built in 138 s with 429 traps and stopped at -1 at [System.Private.CoreLib, MethodDef 2598, IL 0x35], value-type newobj |
@@ -81,10 +80,12 @@ The coordinator checks the branch head about every 30 minutes (build, Verify, ke
 | 7a29fa51 | C3b | Stage 693: an in-place value constructor's pending address survives callvirt argument getters (`new Point(x + size.Width / 2, …)`: `Form::OnVisibleChanged` @116, `LayoutUtils::Stretch` @48, `TableLayoutPanel::OnPaintBackground` @213). |
 | a06eecb3 | compiler-structure (Claude) | Stage 686: `Number.TryUInt32ToDecStr<char>` / `TryUInt64ToDecStr<char>` (both overload rows at IL_001A, #232 startup trace) lower to their contract (`FormatDecimalIntoSpan`), so `int`/`uint`/`long`/`ulong` `TryFormat`, `StringBuilder.Append(int)` and interpolation of non-negative integers format in Edge. Stage 673's kernels now match the CLR. |
 | b60ce7f0 | G4 (Claude) | Stage 683 (#232 startup list): enum `GetHashCode` (4- and 8-byte enums via the primitive cell) and `x.Equals((object)y)` on one enum T (`ceq`) clear Dictionary`2.TryInsert @75, EnumEqualityComparer.GetHashCode, ObjectEqualityComparer.Equals @24 and RuntimeHelpers.EnumEquals for enum keys. Narrow-enum GetHashCode stays -2 (Stage 350 now stops at EnumEqualityComparer.GetHashCode @2). |
+| f9dff214 | G1b | Stage 669: decision 0112 read-only string pins cover `String.GetNonRandomizedHashCode` (`ldflda _firstChar` source, pointer advance), startup first-JIT #58; `Dictionary<string, string>` runs in Edge with no trap there. |
 | 6eb0c047 | C2 (Claude) | Stage 661: `PInvokeCore.SystemParametersInfo<T>` (startup JIT #1669), a generic `ref T` with a struct `T` pinned as decision 0186's struct pin |
 | 8b112d5f | C2 (Claude) | Stage 666: SystemEvents `Interop.Kernel32.GetModuleHandle`, `User32.CreateWindowExW` and `UnregisterClassW`. `Utf16StringMarshaller.GetPinnableReference` is trusted through a MemberRef via the InteropServices facade |
 | 629ff8d0 | C2 (Claude) | Stage 667: `PInvokeCore.SendMessage<THwnd, TLParam>` (startup JIT #2620). `ref TLParam` is lent across its managed callee (decision 0186 managed-lend amendment), with a call-site exclusive-frame-local rule |
 | 1af12462 | C2 (Claude) | Decision 0215 fix: `LightThreadContext.FPushMessageLoop` and `ComponentThreadContext.LocalModalMessageLoop` (traced on the real assemblies). The pointer-testing callee check now decodes callees with locals (`FContinueMessageLoop`) |
+| c49d6907 | G1 | #616, Stage 677: Unsafe.AsRef / same-location As / Add / Subtract / address comparisons lowered for any assembly's MemberRefs (WinForms, Private.Windows.Core, Drawing.Common), which linked to CoreLib's throwing placeholders |
 | fad5fcbe | C3b | Stage 694: `ldloca p; initobj` on a native-word pointer slot (`System.Drawing.Region(RectangleF)` @6), and a value constructor lending `this` to its own setter (CsWin32 `RegionScope` ctor and `set_Region`). |
 | faef1fc6 | A | -2 at [module] in the --collect-stops build: class registry full at 12288; decision 0214 raises it to 15000. **The collect-stops build produces a 28.9 MB module (836 traps, 922 s native) that loads in Edge and runs the entry point: an unhandled managed exception** |
 | e1bf1242 | compiler-structure (Claude) | Stage 687: `box !!0; isinst I` for a closed value type folds to the CLR's compile-time answer, and a checked interface test is admitted on values that may hold a descriptor (no descriptor type implements the interface). Clears `DefaultInterpolatedStringHandler::AppendFormatted` @32 (`isinst IFormattable`) for every T; interpolation next stops at `SharedArrayPool<T>.Rent` (G4). |
