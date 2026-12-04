@@ -1,0 +1,1 @@
+{"runner":"demos/stage-755-boxed-interface-arguments/verify.mjs","index":{"expected":"A boxed List<T>.Enumerator passed as IEnumerator, as WinForms' ToolStripPanelRowControlCollection does, is a located -2 that traps instead of ending the build as malformed; a class enumerator matches the x86 CLR"}}
