@@ -4378,6 +4378,15 @@ namespace PortableCompiler
                         int locationType = ManagedReferenceSignatures.TypeSpecLocation(bundle, image, layout, heaps,
                             owner, row, context, objects, methodArguments);
                         if (locationType < 0) return locationType;
+                        if (IsPacked16Location(locationType) && kind == BranchIl.InitializeValue)
+                        {
+                            // #232 (G1b, Stage 872): a closed 16-bit initobj (UInt32.TryConvertToTruncating<char>'s fallback
+                            // `result = default`) stores zero through the packed 16-bit location, managed or native.
+                            records[slot] = BranchIl.ClearManagedCell;
+                            records[slot + 1] = Chars;
+                            records[slot + 3] = locationType;
+                            continue;
+                        }
                         if (IsPacked16Location(locationType) && kind != BranchIl.InitializeValue)
                         {
                             // Closed packed 16-bit ldobj/stobj uses the nominal signedness.

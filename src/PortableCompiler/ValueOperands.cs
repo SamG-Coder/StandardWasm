@@ -262,11 +262,32 @@ namespace PortableCompiler
         // #232: `ldloca s; ... call S::M` on a struct local that lives in a native frame slot (its address also escapes as a
         // pointer, as WinForms' TextExtensions.MeasureText passes &rect to DrawTextEx and then reads rect.Size). Decision
         // 0049 compiles a value-type instance method with a read-only receiver, so passing the slot's current value is
-        // exact; the Load of a native struct cell reads it from linear memory. A constructor would write the local, which
-        // the value form cannot carry back to the slot, so it stays diagnosed.
+        // exact; the Load of a native struct cell reads it from linear memory. A constructor (Stage 871) is ConstructValue,
+        // which writes the constructed value back to the slot's bytes.
         internal static int LowerNativeReceiver(byte[] image, int[] layout, int[] heaps, int methodCount,
             int[] records, int slot, int local, int[] clauses) =>
             LowerAddressUse(image, layout, heaps, methodCount, records, slot, local, clauses, nativeReceiver: true);
+
+        // #232 (G1b, Stage 871): `ldloca s; <arguments>; call S::.ctor` on a native-frame struct local, as
+        // TextExtensions.MeasureText builds `rect = new RECT(proposedSize)` before passing &rect to DrawTextEx. The scan runs
+        // on a copy and is kept only when the pending call it binds is a constructor (ConstructValue writes the slot back);
+        // any other consumer, such as a field store, keeps the native slot's own handling or diagnosis.
+        internal static bool LowerNativeConstructor(byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] records, int slot, int local, int[] clauses)
+        {
+            var copy = (int[])records.Clone();
+            if (LowerAddressUse(image, layout, heaps, methodCount, copy, slot, local, clauses, nativeReceiver: true) != 0) return false;
+            for (int call = slot + Width; call + 2 * Width < copy.Length; call += Width)
+            {
+                if (copy[call + Width + 1] != local + 1 || records[call + Width + 1] == local + 1) continue;
+                // The marker also names a field store's local (an stfld through a diamond): only a call qualifies.
+                if (copy[call] != Call && !(copy[call] == MemberCall && copy[call + 3] == 0x28) ||
+                    !IsConstructorCall(image, layout, heaps, copy[call], copy[call + 1])) return false;
+                for (int i = 0; i < copy.Length; i++) records[i] = copy[i];
+                return true;
+            }
+            return false;
+        }
 
         private static int LowerAddressUse(byte[] image, int[] layout, int[] heaps, int methodCount,
             int[] records, int slot, int local, int[] clauses, bool readOnly = false, int fieldReceiver = 0, bool locationAvailable = false,
@@ -371,7 +392,8 @@ namespace PortableCompiler
                     // An ordinary instance method can mutate or pass on this address.
                     // Use the frame's shared location rather than its current snapshot.
                     if (locationAvailable && !IsConstructorCall(image, layout, heaps, kind, records[next + 1])) return -2;
-                    if (nativeReceiver && IsConstructorCall(image, layout, heaps, kind, records[next + 1])) return -2;
+                    // #232 (G1b, Stage 871): a constructor on a native-frame struct local (`rect = new RECT(size)` in place, with
+                    // &rect escaping elsewhere) is ConstructValue, which reads the slot's bytes and writes the result back.
                     // [&value, arguments] -> call -> []. The link step accepts only
                     // a value-type instance constructor (ConstructValue) or a
                     // read-only instance method (decision 0049) with exactly
