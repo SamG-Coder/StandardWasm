@@ -7,7 +7,10 @@ namespace PeLibrary
         internal const byte ObjectReference = 12, EventArgsReference = 13, EventHandlerReference = 14;
         internal const int DelegateReference = 0x85;
         // Keep layout IDs above primitive, packed storage and generic scalar keys.
-        internal const int FirstClass = 0x400, MaxClasses = 4096, MaxTypeDepth = 236;
+        // Decision 0214: class layout ids are [FirstClass, FirstClass + MaxClasses) = [1024, 16024). The unchanged
+        // WinForms app needs more than 4096 layouts. Every verifier key range derived from an id (value and reference
+        // spans, reference and flat inline-array locations) sits above it and below 65536 (FieldAccess's 16-bit storage).
+        internal const int FirstClass = 0x400, MaxClasses = 15000, MaxTypeDepth = 236;
         // Header: type count, occupied field and auxiliary slots, enum list head, delegate list head,
         // descriptor widening state (decision 0110).
         private const int Header = 6, Width = 15, Assembly = 0, TypeRow = 1, FirstField = 2, Fields = 3, Storage = 4;
@@ -18,6 +21,10 @@ namespace PeLibrary
         private const int ValueShape = 0x40000000, NullableShape = 0x20000000, InlineArrayShape = 0x10000000, ByRefLikeShape = 0x08000000;
         private const int ArrayEnumerableShape = 0x04000000;
         private const int ArrayListShape = 0x02000000;
+        // CoreLib's System.EventArgs class layout (#329, swarm G4). ECMA-335 reserves this TypeDef flag bit.
+        private const int EventArgsBaseShape = 0x01000000;
+        // CoreLib's System.Array class layout (decision 0218). TypeDef flags never set the sign bit.
+        private const int ArrayBaseShape = unchecked((int)0x80000000);
         internal const int ExplicitSlotWidth = 8;
         private const int FieldStorageBits = 16, FieldStorageMask = (1 << FieldStorageBits) - 1;
         private const int EnumHead = 3, EnumKeyBase = 0x100000;
@@ -650,8 +657,19 @@ namespace PeLibrary
         internal static bool IsNullableValueType(int[] registry, int type) =>
             IsValueType(registry, type) && (registry[Slot(type) + ShapeFlags] & NullableShape) != 0;
 
+        // Decision 0217 (compiler-structure): a value typed System.EventArgs is eqref, like Object, so it can hold the
+        // compiler-owned EventArgs struct or any class layout deriving from EventArgs (PaintEventArgs keeps its own
+        // fields). Decision 0218: a System.Array-typed value holds any vector (a Wasm GC array), so it is an eqref too,
+        // as interface values are.
         internal static int Representation(int[] registry, int type) =>
-            IsInterface(registry, type) || IsDescriptorReference(registry, type) ? ObjectReference : type;
+            IsInterface(registry, type) || IsDescriptorReference(registry, type) || type == EventArgsReference ||
+                IsArrayBase(registry, type) ? ObjectReference : type;
+
+        internal static void MarkArrayBase(int[] registry, int type) =>
+            registry[Slot(type) + ShapeFlags] |= ArrayBaseShape;
+
+        internal static bool IsArrayBase(int[] registry, int type) =>
+            type >= FirstClass && type - FirstClass < registry[0] && (registry[Slot(type) + ShapeFlags] & ArrayBaseShape) != 0;
 
         internal static int DescriptorWidening(int[] registry) => registry[DescriptorWideningSlot];
         internal static void SetDescriptorWidening(int[] registry, int state) => registry[DescriptorWideningSlot] = state;
@@ -678,6 +696,22 @@ namespace PeLibrary
             for (int depth = 0; type >= FirstClass && type - FirstClass < registry[0] && depth < MaxTypeDepth; depth++)
             {
                 if (DescriptorKind(registry, type) == kind) return true;
+                type = Parent(registry, type);
+            }
+            return false;
+        }
+
+        internal static void MarkEventArgsBase(int[] registry, int type) =>
+            registry[Slot(type) + ShapeFlags] |= EventArgsBaseShape;
+
+        // Whether `type` is a class layout deriving from CoreLib's System.EventArgs. Such a class is an ordinary
+        // layout. A value typed EventArgs is the compiler-owned EventArgsReference, represented as eqref
+        // (decision 0217), so an instance of the subclass is assignable to it unchanged (#329).
+        internal static bool DerivesFromEventArgs(int[] registry, int type)
+        {
+            for (int depth = 0; type >= FirstClass && type - FirstClass < registry[0] && depth < MaxTypeDepth; depth++)
+            {
+                if ((registry[Slot(type) + ShapeFlags] & EventArgsBaseShape) != 0) return true;
                 type = Parent(registry, type);
             }
             return false;

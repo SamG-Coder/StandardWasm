@@ -1,0 +1,1 @@
+{"runner":"demos/stage-636-native-word-elements/verify.mjs","index":{"expected":"IntPtr[] and UIntPtr[] element addresses (WinForms ScreenDcCache Interlocked.Exchange/CompareExchange on ref s_items[i]) match the x86 CLR in Node and Edge, including range and null failures"}}

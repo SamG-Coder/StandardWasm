@@ -1,0 +1,1 @@
+{"runner":"demos/stage-639-ref-struct-fields/verify.mjs","index":{"expected":"A ref struct calls members of its own fields and passes a readonly field as an in argument (CsWin32 BeginPaintScope, SetBkModeScope), matching the x86 CLR in Node and Edge"}}

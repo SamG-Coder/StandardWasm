@@ -150,7 +150,9 @@ namespace PortableCompiler
             // its char[] conversions (ReadOnlyCharacterArraySpan).
             bool value = IsValueSpan(type); // decision 0211
             bool strings = IsReferenceSpan(type); // decision 0213
-            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && type != CharacterSpan && !value && !strings) return 0;
+            // ReadOnlySpan<int> is admitted for its ranged array constructor only (#232, below).
+            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && type != CharacterSpan &&
+                !(type == ReadOnlyInt32Span && constructor) && !value && !strings) return 0;
 
             int blob = reference[5];
             if (blob < 1 || blob >= heaps[1]) return 0;
@@ -166,6 +168,10 @@ namespace PortableCompiler
                     U32(image, (uint)(start + 4)) == 0x08080013;
                 bool native = size == 6 && U32(image, (uint)start) == 0x0f010220 && U16(image, (uint)(start + 4)) == 0x0801;
                 // Decision 0211: a value span over T[], or over this method's own stackalloc (proved by the caller).
+                // Decisions 0211/0213: .ctor(!0[], int, int) views part of the array (String.JoinCore), and (#232) for
+                // char and Int32 spans too (MemoryExtensions.AsSpan(T[], int, int)).
+                if ((value || strings || PrimitiveArrayVector(type) != 0) && ranged) return BranchIl.ValueArrayRangeSpan;
+                if (type == ReadOnlyInt32Span) return 0;
                 if (value)
                     return native ? BranchIl.StackValueSpan :
                         size == 6 && U32(image, (uint)start) == 0x1d010120 && U16(image, (uint)(start + 4)) == 0x0013
@@ -230,6 +236,43 @@ namespace PortableCompiler
 
         // #273: 1 + the CharacterSpanCompareWasm mode for MemoryExtensions.SequenceEqual, StartsWith or EndsWith
         // <T>(ReadOnlySpan<T>, ReadOnlySpan<T>), or 0. The caller checks that T is char.
+        // #232: static Span<T> MemoryExtensions.AsSpan<T>(T[], int start) (a startup trap on G4's list, CoreLib 6495):
+        // 10 01 02, 15 11 <Span`1> 01 1e 00, 1d 1e 00, 08. The MethodSpec's single argument is checked by the caller.
+        internal static bool IsArrayTailAsSpan(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
+        {
+            int row = target >> 1, blob, name;
+            if ((target & 1) == 0)
+            {
+                if (row < 1 || row > counts[6] || (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) == 0) return false;
+                int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+                if (owner < 1 || !IsPlatformType(image, layout, heaps, owner << 2, "System", "MemoryExtensions")) return false;
+                name = MethodDefinitions.ReadColumn(image, layout, row, 3);
+                blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            }
+            else
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference) < 0 ||
+                    !MatchReference(image, layout, heaps, counts, reference, "System", "MemoryExtensions", includeMemory: true))
+                    return false;
+                name = reference[4];
+                blob = reference[5];
+            }
+            if (!MatchesAscii(image, heaps, (uint)name, "AsSpan") || blob < 1 || blob >= heaps[1]) return false;
+            var cursor = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
+            int at = cursor[0], end = at + size;
+            if (size < 12 || size > limit - at || image[at] != 0x10 || image[at + 1] != 1 || image[at + 2] != 2 ||
+                image[at + 3] != 0x15 || image[at + 4] != 0x11) return false;
+            int span = CompressedUnsigned(image, at + 5, end, cursor);
+            at = cursor[0];
+            // <Span`1> 01 1e 00 (Span<!!0>), then 1d 1e 00 (!!0[]) and 08 (int32).
+            return span > 0 && IsDefinition(image, layout, heaps, span, writable: true) && end - at == 7 &&
+                image[at] == 1 && image[at + 1] == 0x1e && image[at + 2] == 0 &&
+                image[at + 3] == 0x1d && image[at + 4] == 0x1e && image[at + 5] == 0 && image[at + 6] == 0x08;
+        }
+
         internal static int ReadOnlySpanComparison(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
         {
             int row = target >> 1, blob, name;
@@ -254,14 +297,17 @@ namespace PortableCompiler
                 // #273: SequenceCompareTo<char>, as CompareInfo.Compare's ordinal path and MemoryExtensions.Equals reach it.
                 MatchesAscii(image, heaps, (uint)name, "SequenceCompareTo") ? CharacterSpanCompareWasm.SequenceCompareTo :
                 MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanCompareWasm.StartsWith :
-                MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanCompareWasm.EndsWith : -1;
+                MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanCompareWasm.EndsWith :
+                // #232: int IndexOf<T>(ReadOnlySpan<T>, ReadOnlySpan<T>), as String.MakeSeparatorList finds string separators.
+                MatchesAscii(image, heaps, (uint)name, "IndexOf") ? CharacterSpanCompareWasm.IndexOf : -1;
             if (mode < 0 || blob < 1 || blob >= heaps[1]) return 0;
             var cursor = new int[1];
             int limit = heaps[0] + heaps[1];
             int size = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
             int at = cursor[0];
             // static bool M<T>(ReadOnlySpan<T>, ReadOnlySpan<T>), or static int SequenceCompareTo<T>(...)
-            uint header = mode == CharacterSpanCompareWasm.SequenceCompareTo ? 0x08020110u : 0x02020110u;
+            uint header = mode == CharacterSpanCompareWasm.SequenceCompareTo || mode == CharacterSpanCompareWasm.IndexOf
+                ? 0x08020110u : 0x02020110u;
             if (size < 12 || size > limit - at || U32(image, (uint)at) != header) return 0;
             cursor[0] = at + 4;
             int end = at + size;
@@ -311,7 +357,8 @@ namespace PortableCompiler
             int direction = arity & SearchModes;
             arity &= ~SearchModes;
             int mode = direction >> 8;
-            uint result = mode == CharacterSpanSearchWasm.EndsWith || mode == CharacterSpanSearchWasm.StartsWith
+            uint result = mode == CharacterSpanSearchWasm.EndsWith || mode == CharacterSpanSearchWasm.StartsWith ||
+                mode == CharacterSpanSearchWasm.Contains
                 ? 0x02000110u : 0x08000110u;
             if (size < 8 + 2 * arity || size > limit - at ||
                 U32(image, (uint)at) != (result | (uint)arity << 16)) return 0;
@@ -340,7 +387,11 @@ namespace PortableCompiler
                 MatchesAscii(image, heaps, (uint)name, "EndsWith") ? CharacterSpanSearchWasm.EndsWith << 8 | 2 :
                 MatchesAscii(image, heaps, (uint)name, "StartsWith") ? CharacterSpanSearchWasm.StartsWith << 8 | 2 :
                 // #273: IndexOfAnyInRange(span, low, high), as TextInfo.ToLowerAsciiInvariant searches for 'A'..'Z'.
-                MatchesAscii(image, heaps, (uint)name, "IndexOfAnyInRange") ? CharacterSpanSearchWasm.InRange << 8 | 3 : 0;
+                MatchesAscii(image, heaps, (uint)name, "IndexOfAnyInRange") ? CharacterSpanSearchWasm.InRange << 8 | 3 :
+                // #593: bool Contains<T>(ReadOnlySpan<T>, T) and ContainsAny<T>(ReadOnlySpan<T>, T, T), as FrameworkName..ctor
+                // tests its argument for ','. Their generic bodies reinterpret the span (Unsafe.As<char, short>).
+                MatchesAscii(image, heaps, (uint)name, "Contains") ? CharacterSpanSearchWasm.Contains << 8 | 2 :
+                MatchesAscii(image, heaps, (uint)name, "ContainsAny") ? CharacterSpanSearchWasm.Contains << 8 | 3 : 0;
 
         // tryCopy (Stage 621): bool TryCopyTo(Span<T>) instead of void CopyTo(Span<T>).
         internal static bool IsCharacterCopyTo(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
@@ -430,6 +481,18 @@ namespace PortableCompiler
             for (int argument = 0; argument < arity; argument++)
                 if (!SignatureReader.TakeElement(image, cursor, end, SignatureReader.Int32)) return false;
             return cursor[0] == end;
+        }
+
+        // #232: Span<T>/ReadOnlySpan<T>._reference of the span type itself (MemoryMarshal.GetReference's ldfld).
+        internal static bool IsReferenceField(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
+            int owner, int member, int context, int[] methodArguments, int spanType, int[] objects)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0 ||
+                !MatchesAscii(image, heaps, (uint)reference[4], "_reference")) return false;
+            int parent = reference[AssemblyReferences.GenericParent];
+            return parent != 0 && ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps, owner,
+                parent, objects, context, methodArguments) == spanType;
         }
 
         internal static bool IsToString(BundleImages bundle, byte[] image, int[] layout, int[] heaps,

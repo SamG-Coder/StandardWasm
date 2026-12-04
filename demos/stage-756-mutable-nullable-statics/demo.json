@@ -1,0 +1,1 @@
+{"runner":"demos/stage-756-mutable-nullable-statics/verify.mjs","index":{"expected":"Members called on a mutable static Nullable<T> through its address, as WinForms' Application.ColorMode does, use a value cell and match the x86 CLR in Node and Edge"}}

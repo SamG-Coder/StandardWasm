@@ -1,0 +1,1 @@
+{"runner": "demos/stage-668-character-byte-offsets/verify.mjs", "index": {"expected": "`string.Equals(..., OrdinalIgnoreCase)` on short ASCII strings runs CoreLib's `Ordinal.EqualsIgnoreCase_Scalar` (a byte offset local from `IntPtr.Zero`, two-unit reads, a last unit); a trapping build matches the x86 CLR in Edge without reaching a trap, and strict builds stop past it"}}

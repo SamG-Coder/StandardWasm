@@ -1,0 +1,1 @@
+{"runner": "demos/stage-660-pinned-struct-pinvokes/verify.mjs", "index": {"expected": "Lend a pinned `ref`/`in`/`out` struct parameter (LibraryImport and CsWin32 stubs) to one P/Invoke through a written-back shadow-stack copy of exactly one T, from a local, a class field or an array element, matching the x86 CLR in Edge; an escaping pointer stays diagnosed"}}

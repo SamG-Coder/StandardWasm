@@ -73,5 +73,25 @@ namespace PortableCompiler
         // Whether `at` is a record of `kind` (with `operand`, unless it is negative) inside the records.
         internal static bool At(int[] records, int at, int kind, int operand) =>
             at >= 0 && at < records.Length && records[at] == kind && (operand < 0 || records[at + 1] == operand);
+
+        // Every pc that a branch, conditional or switch can enter other than by falling through.
+        internal static bool[] BranchTargets(int[] records)
+        {
+            int length = records.Length / Width;
+            var targets = new bool[length];
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                int kind = records[slot];
+                if ((kind == Branch || kind == Conditional) && records[slot + 1] >= 0 && records[slot + 1] < length)
+                    targets[records[slot + 1]] = true;
+                else if (kind == Switch)
+                    for (int i = 0; i < records[slot + 3]; i++)
+                    {
+                        int target = SwitchTarget(records, records[slot + 1], i);
+                        if (target >= 0 && target < length) targets[target] = true;
+                    }
+            }
+            return targets;
+        }
     }
 }

@@ -8,8 +8,8 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
 // Stage 641: String.Insert and String.Remove copy into a fresh string (FreshStringMoves).
 // Strict compilation now passes String.Insert IL 0x3E and stops in the argument-exception path's
-// SearchValues (ProbabilisticWithAsciiCharSearchValues<T>..ctor, CoreLib MethodDef 14991, IL 0x2B,
-// Stage 470's located -2). The decision 0180 trapping build turns that site into a trap, so Edge runs
+// ordinal ignore-case compare (Ordinal.EqualsIgnoreCase_Scalar, CoreLib MethodDef 14333 until Stage 668, which moved the stop to CompareInfo.NlsCompareStringOrdinalIgnoreCase [13365, IL 0x01], IL 0x0E, an
+// Unsafe.AddByteOffset site; Stage 470's located -2). The decision 0180 trapping build turns that site into a trap, so Edge runs
 // the copies for real: Probe.All, which folds every case, must return the x86 CLR's value without
 // reaching a trap.
 const stageName = "stage-641-string-insert";
@@ -46,7 +46,7 @@ const location = compiler.CreateDiagnostic();
 const diagnostic = () => [0, 1, 2].map(i => compiler.ReadDiagnostic(location, i));
 const readModule = length => Uint8Array.from({ length }, (_, i) => compiler.ReadByte(output, i));
 // Bundle index 4 is CoreLib (the last dependency).
-const searchValuesStop = [4, 14991, 43];
+const searchValuesStop = [4, 13365, 1];
 const started = Date.now();
 const seconds = () => Math.round((Date.now() - started) / 1000) + " s";
 

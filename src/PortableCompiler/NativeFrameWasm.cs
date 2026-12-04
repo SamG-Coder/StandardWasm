@@ -36,7 +36,7 @@ namespace PortableCompiler
         internal static int BindAddresses(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int methodCount,
             int[] objects, NativeAggregatePlans plans,
             int[] records, int[] clauses, int[] frame, int parameters, byte[] localElements, int[] cells, int[] location,
-            int[] scopedCalls)
+            int[] scopedCalls, TransientPointerScope transient = null)
         {
             for (int at = 0; at < records.Length; at += BranchIl.Width)
             {
@@ -92,6 +92,28 @@ namespace PortableCompiler
                 if (!scopedCall && !ConvertsToPointer(records, at, clauses))
                 {
                     int next = records[at + 2] * BranchIl.Width;
+                    // Lane C3b (Stage 694): `ldloca p; initobj T*` (or of a native int) clears a pointer local whose
+                    // address also goes to native code (System.Drawing's Region: `GpRegion* region = default;` then
+                    // GdipCreateRegionRect(&rect, &region)). It is exactly `p = 0` on the slot's native word.
+                    if (cells[records[at + 1]] == Native && next < records.Length && records[next] == BranchIl.InitializeValue &&
+                        !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
+                    {
+                        // ldc.i4.0; conv.u (in the record slot under ldloca's operand byte); stloc p.
+                        int slot = records[at + 1], convert = at + BranchIl.Width;
+                        if (convert >= next || records[convert] != 0) return At(location, at, -2);
+                        records[at] = BranchIl.Constant;
+                        records[at + 1] = 0;
+                        records[at + 2] = convert / BranchIl.Width;
+                        records[at + 3] = 0;
+                        records[convert] = BranchIl.ConvertInteger;
+                        records[convert + 1] = 0xe0;
+                        records[convert + 2] = next / BranchIl.Width;
+                        records[convert + 3] = 0;
+                        records[next] = BranchIl.Store;
+                        records[next + 1] = slot;
+                        records[next + 3] = 0;
+                        continue;
+                    }
                     if (cells[records[at + 1]] < 0 && next < records.Length &&
                         (records[next] == BranchIl.InitializeValue || records[next] == BranchIl.GetField) &&
                         !ValueOperands.Entry(records, next / BranchIl.Width, clauses)) continue;
@@ -109,7 +131,9 @@ namespace PortableCompiler
                     {
                         int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
                         if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1],
-                            ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1])))
+                            ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1]),
+                            ScopedNativeReceivers.PureGetter(scopedCalls, call, records[at + 1]),
+                            TransientFramePointers.All(transient, image, layout, heaps, methodCount, records, clauses, records[at + 1], call)))
                         {
                             records[at] = BranchIl.BorrowNativeValue;
                             records[at + 3] = frame[records[at + 1]];
@@ -149,13 +173,20 @@ namespace PortableCompiler
         // assembly (a native offset exists), after a straight-line computation that only
         // pushes, converts and combines temporaries above it. Nothing else can observe
         // or retain the address, and control cannot enter between the two.
-        private static bool StoresField(byte[] image, int[] layout, int[] heaps, int methodCount,
+        internal static bool StoresField(byte[] image, int[] layout, int[] heaps, int methodCount,
             int[] records, int at, int[] clauses)
         {
             int next = records[at + 2] * BranchIl.Width, depth = 0;
             while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
             {
                 int kind = records[next];
+                // Lane C2 (#329, Stage 535): `s.Inner.F = value` first takes the nested field's address;
+                // through the slot's native address that is decision 0071's p->Inner path (Stage 377).
+                if (kind == BranchIl.FieldAddress && depth == 0)
+                {
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
+                }
                 // A FieldDef (0) or, #380, a MemberRef (1) field of another bundle assembly such as
                 // WinForms' CsWin32 structs; linking records the native offset of either.
                 if (kind == BranchIl.SetField) return depth == 1 && (records[next + 3] == 0 || records[next + 3] == 1);
@@ -203,12 +234,55 @@ namespace PortableCompiler
                     int arguments = ArgumentCount(image, layout, heaps, methodCount, kind, records[next + 1]);
                     return arguments >= depth ? next : -1;
                 }
+                if (kind == BranchIl.NewObject || kind == BranchIl.MemberCall && records[next + 3] == 0x73)
+                {
+                    // Stage 694: a construction over temporary operands (`new HRGN(v)` as an argument) pushes one value
+                    // and cannot reach the pending address.
+                    int above = ValueOperands.TemporaryCallDepth(image, layout, heaps, methodCount, kind, records[next + 1],
+                        depth - 1, true);
+                    if (above < 0) return -1;
+                    depth = above + 1;
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
+                }
+                if (kind == BranchIl.FrameAddress)
+                {
+                    // Stage 694: `ldloca t; initobj T` zero-initializes another slot for a `default` argument
+                    // (`Region = default` in CsWin32's RegionScope constructor); it leaves the stack as it was.
+                    int following = records[next + 2] * BranchIl.Width;
+                    if (following < records.Length && records[following] == BranchIl.InitializeValue &&
+                        !ValueOperands.Entry(records, following / BranchIl.Width, clauses))
+                    {
+                        next = records[following + 2] * BranchIl.Width;
+                        continue;
+                    }
+                }
                 if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
                     kind == BranchIl.FrameAddress) depth++;
+                // Stage 694: arithmetic on two temporaries above the address (`left * 100 + right` as an argument).
+                else if (kind == BranchIl.Binary || kind == BranchIl.CheckedInteger)
+                {
+                    if (depth < 3) return -1;
+                    depth--;
+                }
                 else if (kind != BranchIl.ConvertInteger && kind != BranchIl.Nop && kind != BranchIl.GetField) return -1;
                 next = records[next + 2] * BranchIl.Width;
             }
             return -1;
+        }
+
+        // Stage 640: the direct call that consumes the constructor field address at `at` (BorrowingCall's straight-line
+        // shape), or -1 when there is none or it lies in a protected region or handler.
+        internal static int ConstructorFieldCall(byte[] image, int[] layout, int[] heaps, int methodCount,
+            int[] records, int at, int[] clauses)
+        {
+            int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
+            if (call < 0) return -1;
+            int callPc = call / BranchIl.Width;
+            for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
+                if (ExceptionClauses.InHandler(clauses, clause, callPc) || ExceptionClauses.InProtectedRange(clauses, clause, callPc))
+                    return -1;
+            return call;
         }
 
         // True when the address at `at` is the receiver of an instance call reached after a straight
@@ -250,7 +324,7 @@ namespace PortableCompiler
         }
 
         // Explicit parameters plus the receiver of a MethodDef (Call) or MemberRef call; -1 when unreadable.
-        private static int ArgumentCount(byte[] image, int[] layout, int[] heaps, int methodCount, int kind, int row)
+        internal static int ArgumentCount(byte[] image, int[] layout, int[] heaps, int methodCount, int kind, int row)
         {
             int blob;
             if (kind == BranchIl.Call)
@@ -290,21 +364,28 @@ namespace PortableCompiler
         // readsOnly: the callee provably never writes the lent value (ScopedNativeReceivers.ReadsOnly), so
         // a throw from it leaves no partial write and the exception-region rule below does not apply.
         private static bool BorrowIsExact(byte[] image, int[] layout, int[] heaps, int methodCount,
-            int[] records, int[] clauses, int at, int call, int local, bool readsOnly)
+            int[] records, int[] clauses, int at, int call, int local, bool readsOnly, bool pureGetter = false,
+            bool transientPointers = false)
         {
             int callPc = call / BranchIl.Width;
-            for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
+            // Decision 0215: when every pointer to the slot is transient, none is live when the borrow
+            // begins, so loops and earlier derivations are exact; only the exception-region rules remain.
+            for (int slot = 0; !transientPointers && slot < records.Length; slot += BranchIl.Width)
             {
                 int kind = records[slot];
-                if (kind == BranchIl.Switch && slot > call) return false;
+                // A loop back to the call could run a later pointer site first. A pure field getter runs no code
+                // that could write the slot, so where the pointers were taken does not matter for it.
+                if (kind == BranchIl.Switch && slot > call && !pureGetter) return false;
                 if ((kind == BranchIl.Branch || kind == BranchIl.Conditional || kind == BranchIl.Leave) &&
-                    slot > call && records[slot + 1] <= callPc) return false;
-                if (kind == BranchIl.FrameAddress && records[slot + 1] == local && slot < call &&
+                    slot > call && records[slot + 1] <= callPc && !pureGetter) return false;
+                // An earlier native address of the slot could be written through, unless the callee runs no code
+                // that could reach it (a pure field getter, Stage 637).
+                if (kind == BranchIl.FrameAddress && records[slot + 1] == local && slot < call && !pureGetter &&
                     ConvertsToPointer(records, slot, clauses)) return false;
                 // An earlier site this pass already bound to the slot's address: a pointer, unless it
                 // only feeds one field store (#343).
                 if (kind == BranchIl.LoadFrameLocation && records[slot + 3] == Native && records[slot + 1] == local &&
-                    slot < call && !StoresField(image, layout, heaps, methodCount, records, slot, clauses)) return false;
+                    slot < call && !pureGetter && !StoresField(image, layout, heaps, methodCount, records, slot, clauses)) return false;
             }
             if (readsOnly) return true;
             for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
@@ -326,7 +407,7 @@ namespace PortableCompiler
             return true;
         }
 
-        private static bool ConvertsToPointer(int[] records, int at, int[] clauses)
+        internal static bool ConvertsToPointer(int[] records, int at, int[] clauses)
         {
             int next = records[at + 2] * BranchIl.Width;
             return next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses) &&
@@ -368,7 +449,7 @@ namespace PortableCompiler
                     // the default value; the parameter itself is only read through the cell now.
                     used = ValueFieldsWasm.Materialize(code, used, frame[slot], slot);
                     used = Local(code, used, 0x21, slot);
-                    used = NativeAggregates.Store(code, used, plans, objects, -cells[slot], address, 0, slot, 0, 0, 0, 0);
+                    used = NativeAggregates.Store(code, used, plans, objects, -cells[slot], address, 0, slot, 0, 0, null, 0);
                 }
                 initialized = true;
             }
@@ -380,7 +461,7 @@ namespace PortableCompiler
             LinearMemoryWasm.Load(code, Local(code, used, 0x20, address), LoadOpcode(cell));
 
         internal static int StoreAggregate(byte[] code, int used, int[] plans, int[] objects, int plan, int address,
-            int spilled, int source, int type, int spills, int maximum, int spillFlags, int depth)
+            int spilled, int source, int type, int spills, int maximum, SpillLayout spillFlags, int depth)
         {
             if (source == NullValue) return NativeAggregates.Clear(code, used, plans, plan, address);
             used = ValueFieldsWasm.Materialize(code, used, type, spilled);

@@ -67,6 +67,77 @@ namespace PortableCompiler
             return false;
         }
 
+        // A function-pointer method signature (after ELEMENT_TYPE_FNPTR) at caller[left] and target[right]: the same
+        // calling convention and parameter count, then each return and parameter type matched by element:
+        // - primitives and native words are equal bytes;
+        // - pointers and byrefs compare their element types;
+        // - class and valuetype tokens resolve to the same bundle definition;
+        // - custom modifiers name the same types (MatchModifiers).
+        // Generic instances, arrays and nested function pointers stay unmatched (0). Returns the target position after
+        // the signature, with next[0] the caller position, 0 for a mismatch or a negative status.
+        private static int MatchFunctionPointer(BundleImages bundle,
+            byte[] caller, int[] callerLayout, int[] callerHeaps, int callerOwner,
+            byte[] target, int[] targetLayout, int[] targetHeaps, int targetOwner,
+            int left, int leftEnd, int right, int rightEnd, int[] next, int depth)
+        {
+            if (depth > 4 || left >= leftEnd || right >= rightEnd) return 0;
+            if (caller[left] != target[right] || (caller[left] & 0x30) != 0) return 0; // no generic or HASTHIS conventions
+            int count = CompressedUnsigned(caller, left + 1, leftEnd, next);
+            if (count < 0) return -1;
+            left = next[0];
+            int other = CompressedUnsigned(target, right + 1, rightEnd, next);
+            if (other != count) return 0;
+            right = next[0];
+            var leftClass = new int[2];
+            var rightClass = new int[2];
+            for (int i = 0; i <= count; i++)
+            {
+                int matched = MatchFunctionPointerType(bundle, caller, callerLayout, callerHeaps, callerOwner,
+                    target, targetLayout, targetHeaps, targetOwner, left, leftEnd, right, rightEnd, next, leftClass, rightClass);
+                if (matched <= 0) return matched;
+                left = next[0];
+                right = matched;
+            }
+            next[0] = left;
+            return right;
+        }
+
+        private static int MatchFunctionPointerType(BundleImages bundle,
+            byte[] caller, int[] callerLayout, int[] callerHeaps, int callerOwner,
+            byte[] target, int[] targetLayout, int[] targetHeaps, int targetOwner,
+            int left, int leftEnd, int right, int rightEnd, int[] next, int[] leftClass, int[] rightClass)
+        {
+            int modifiers = MatchModifiers(caller, callerLayout, callerHeaps, target, targetLayout, targetHeaps,
+                left, leftEnd, right, rightEnd, next);
+            if (modifiers <= 0) return modifiers;
+            left = next[0];
+            right = modifiers;
+            if (left >= leftEnd || right >= rightEnd) return 0;
+            int element = caller[left++], other = target[right++];
+            if (element != other) return 0;
+            if (element >= 1 && element <= 0x0e || NativeStorage.IsIntegerElement(element) || element == 0x1c)
+            {
+                next[0] = left;
+                return right;
+            }
+            if (element == 0x0f || element == 0x10)
+                return MatchFunctionPointerType(bundle, caller, callerLayout, callerHeaps, callerOwner,
+                    target, targetLayout, targetHeaps, targetOwner, left, leftEnd, right, rightEnd, next, leftClass, rightClass);
+            if (element != 0x11 && element != 0x12) return 0;
+            int leftToken = CompressedUnsigned(caller, left, leftEnd, next);
+            if (leftToken < 0) return -1;
+            left = next[0];
+            int rightToken = CompressedUnsigned(target, right, rightEnd, next);
+            if (rightToken < 0) return 0;
+            right = next[0];
+            int status = AssemblyBundle.ClassIdentity(bundle, caller, callerLayout, callerHeaps, callerOwner, leftToken, leftClass);
+            if (status < 0) return status;
+            status = AssemblyBundle.ClassIdentity(bundle, target, targetLayout, targetHeaps, targetOwner, rightToken, rightClass);
+            if (status < 0 || leftClass[0] != rightClass[0] || leftClass[1] != rightClass[1]) return 0;
+            next[0] = left;
+            return right;
+        }
+
         internal static int Match(BundleImages bundle,
             byte[] caller, int[] callerLayout, int[] callerHeaps, int callerOwner, int callerSignature,
             byte[] target, int[] targetLayout, int[] targetHeaps, int targetOwner, int targetSignature, bool field, int[] objects, int context = 0,
@@ -266,16 +337,30 @@ namespace PortableCompiler
                 }
                 else if (element == 0x1b)
                 {
+                    if (other != 0x1b) return 0;
                     // Decision 0078: a function-pointer type matches when both signatures are
                     // token free and byte-identical (primitives, generic parameters, pointers).
-                    // Other function-pointer signatures stay unmatched, so linking reports them.
                     int leftAfter = SignatureExtents.TokenFreeMethod(caller, left, leftEnd);
                     int rightAfter = SignatureExtents.TokenFreeMethod(target, right, rightEnd);
-                    if (leftAfter < 0 || rightAfter < 0 || leftAfter - left != rightAfter - right) return 0;
-                    for (int b = 0; b < leftAfter - left; b++)
-                        if (caller[left + b] != target[right + b]) return 0;
-                    left = leftAfter;
-                    right = rightAfter;
+                    if (leftAfter >= 0 && rightAfter >= 0)
+                    {
+                        if (leftAfter - left != rightAfter - right) return 0;
+                        for (int b = 0; b < leftAfter - left; b++)
+                            if (caller[left + b] != target[right + b]) return 0;
+                        left = leftAfter;
+                        right = rightAfter;
+                    }
+                    else
+                    {
+                        // Lane C3b (Stage 638): CsWin32's WNDCLASSW.lpfnWndProc is
+                        // `delegate* unmanaged[Stdcall]<HWND, uint, WPARAM, LPARAM, LRESULT>`, whose types are tokens
+                        // each assembly encodes itself. Compare it structurally instead.
+                        int matched = MatchFunctionPointer(bundle, caller, callerLayout, callerHeaps, callerOwner,
+                            target, targetLayout, targetHeaps, targetOwner, left, leftEnd, right, rightEnd, next, 0);
+                        if (matched <= 0) return matched;
+                        left = next[0];
+                        right = matched;
+                    }
                 }
                 else if (element == PointerStorage.Element)
                 {

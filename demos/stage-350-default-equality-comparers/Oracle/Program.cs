@@ -62,8 +62,10 @@ object ExpectedDiagnostic(string fixture)
     {
         nameof(Probe.Strings) => ("GenericEqualityComparer", "Equals", -2, 19),
         nameof(Probe.NullableValues) => ("ObjectEqualityComparer", "Equals", -2, 1),
-        nameof(Probe.EnumValues) => ("ObjectEqualityComparer", "Equals", -2, 24),
-        nameof(Probe.ObjectFallback) => ("ObjectEqualityComparer", "GetHashCode", -2, 37),
+        // Swarm G4 (Stage 683): Equals on one enum T is now exact (`x.Equals((object)y)` becomes ceq), so the stop moves
+        // to the GetHashCode of this ushort enum, which narrow enums keep diagnosed.
+        nameof(Probe.EnumValues) => ("EnumEqualityComparer", "GetHashCode", -2, 2),
+        // ObjectFallback compiles since decision 0163 bound the root Object.GetHashCode slot (#453).
         _ => (null, null, 0, 0)
     };
     if (target.Item1 == null) return null;

@@ -10,12 +10,19 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.SeesArrayStores, Probe.NullArray, Probe.OutOfRange,
-    Probe.SplitRanges, Probe.SplitStrings];
-// Both Split routes get past every span site and stop at ProbabilisticMap..ctor (CoreLib MethodDef 15178), at
-// `ref uint map = ref _e0`: an ldflda of a field of `this` (IL 0x3b) stored to a byref local, a located -2 (#605).
+    Probe.RangeConstructor, Probe.RangeChecks, Probe.ValueRangeConstructor, Probe.JoinStrings, Probe.JoinEdges, Probe.ConcatSpans, Probe.ConcatOperands,
+    Probe.SplitRanges, Probe.SplitStrings, Probe.SplitChar];
+// The Split routes get past every span site, the separator ProbabilisticMap (Stage 655, decision 0216) and the span
+// substring search (Stage 665). MemoryExtensions.Split then stops returning its pooled buffer, in
+// SharedArrayPool<int>.Return (CoreLib MethodDef 14890, IL 0xa2, `array.GetHashCode()`, a
+// virtual call on the array); String.Split stops at CompareInfo.NlsCompareStringOrdinalIgnoreCase (MethodDef 13365,
+// IL 0x01), the non-ASCII fallback past Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333, IL 0x0e until Stage 668).
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    ["SplitRanges"] = (-2, [4, 15178, 59]), ["SplitStrings"] = (-2, [4, 15178, 59]),
+    ["SplitRanges"] = (-2, [4, 14890, 162]), ["SplitStrings"] = (-2, [4, 13365, 1]), ["SplitChar"] = (-2, [4, 13365, 1]),
+    // String.Join(string, string[], int, int)'s argument checks reach Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333,
+    // IL 0x0e, Stage 470's located -2); JoinCore itself is lowered (JoinStringSpans).
+    ["JoinStrings"] = (-2, [4, 13365, 1]),
 };
 var cases = checks.Select(run => new
 {

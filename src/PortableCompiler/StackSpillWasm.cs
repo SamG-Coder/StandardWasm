@@ -8,7 +8,7 @@ namespace PortableCompiler
         internal const byte NullRef = 0x71;
 
         internal static int Transfer(byte[] code, int used, int[] records, int pc, int[] depths,
-            int[] states, byte[] outgoingNulls, int[] outgoingReferences, int maximum, int spills, int spillFlags = 0)
+            int[] states, byte[] outgoingNulls, int[] outgoingReferences, int maximum, int spills, SpillLayout spillFlags = null)
         {
             int slot = pc * BranchIl.Width;
             int kind = records[slot];
@@ -28,7 +28,7 @@ namespace PortableCompiler
         }
 
         private static int Edge(byte[] code, int used, int[] depths, int[] states, byte[] outgoingNulls,
-            int[] outgoingReferences, int maximum, int spills, int spillFlags, int pc, int successor)
+            int[] outgoingReferences, int maximum, int spills, SpillLayout spillFlags, int pc, int successor)
         {
             int count = depths[successor] - 1;
             for (int i = 0; i < count; i++)

@@ -21,6 +21,11 @@ namespace PortableCompiler
         internal readonly int[] RuntimeAssemblyTest = { -1, 0, 0 };
         // Decision 0110: the first FullName read, located if a generic descriptor needs its text.
         internal readonly int[] FullNameRead = { -1, 0, 0 };
+        // Decision 0218: the first Array.Length/Rank read through ArrayValues or copy into an Array-typed
+        // destination; in a bundle that uses rank-2 arrays (decision 0105) it is a located -2.
+        internal readonly int[] ArrayValueRead = { -1, 0, 0 };
+        // Decision 0218: the per-source helpers of Array.Copy into an Array-typed destination.
+        internal readonly ArrayCopyInto ArrayCopies = new ArrayCopyInto();
         internal readonly int[] TypeGenericKindFixups = new int[1];
         internal readonly int[] TypeEnumKindFixups = new int[1];
         internal readonly int[] TypeValueKindFixups = new int[1];

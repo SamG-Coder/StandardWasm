@@ -11,15 +11,17 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, Probe.ReadElement, Probe.SplitArray, Probe.SplitStack,
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
-// Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647) and stops in
-// ProbabilisticMap..ctor (CoreLib MethodDef 15178) at IL 0x3b, a field ldflda stored to a byref local (#605).
-// FrameworkName..ctor (MethodDef 19845) compiles its own body and first reaches MemoryExtensions.Contains<char>
-// (MethodDef 6509), whose Unsafe.As<char, short> over MemoryMarshal.GetReference (IL 0x40) is unsupported.
-int[] probabilisticMap = [4, 15178, 59], contains = [4, 6509, 64];
+// Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647), the separator
+// ProbabilisticMap (Stage 655, decision 0216) and the span substring search (Stage 665), and stops when it returns
+// its pooled buffer, in SharedArrayPool<int>.Return (CoreLib MethodDef 14890) at IL 0xa2, `array.GetHashCode()`. FrameworkName..ctor (MethodDef
+// 19845) compiles its own body and, past MemoryExtensions.Contains (Stage 652) and the ProbabilisticMap, stops
+// at CompareInfo.NlsCompareStringOrdinalIgnoreCase (MethodDef 13365, IL 0x01), the non-ASCII fallback past
+// Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333, IL 0x0E until Stage 668).
+int[] probabilisticMap = [4, 14890, 162], frameworkName = [4, 13365, 1];
 var rejections = new Dictionary<string, int[]>
 {
     ["SplitArray"] = probabilisticMap, ["SplitStack"] = probabilisticMap, ["SplitOverflow"] = probabilisticMap,
-    ["FrameworkNameParse"] = contains, ["FrameworkNameProfile"] = contains,
+    ["FrameworkNameParse"] = frameworkName, ["FrameworkNameProfile"] = frameworkName,
 };
 var cases = checks.Select(run => new
 {

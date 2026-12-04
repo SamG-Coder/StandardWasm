@@ -6,8 +6,6 @@ namespace PortableCompiler
 {
     internal static class ConstrainedValueCalls
     {
-        private const int UInt32Element = 0x09; // ELEMENT_TYPE_U4
-
         // The constrained token identifies the exact value at the managed
         // receiver location. A concrete implementation keeps that location live and
         // never boxes a copy. Inherited Object bodies still require boxing.
@@ -27,9 +25,20 @@ namespace PortableCompiler
             }
             else return -2;
             if (type < 0) return type;
-            // Int32 and UInt32 receivers share the four-byte scalar cell (Int32Location).
-            int scalar = type == GenericScalar.Key(SignatureReader.Int32) || element == SignatureReader.Int32 ? SignatureReader.Int32 :
-                type == GenericScalar.Key(UInt32Element) || element == UInt32Element ? UInt32Element : 0;
+            // Int32 and UInt32 receivers share the four-byte scalar cell (Int32Location); Int64 and UInt64
+            // share Stage 650's Int64Location (PrimitiveReceivers.ConstrainedCell).
+            int scalar = GenericScalar.IsScalar(type) ? GenericScalar.Element(type) : element;
+            // Swarm G4 (#232, startup trap list): `constrained. TEnum callvirt Object::GetHashCode()`, as in
+            // Dictionary<TEnum, V>.TryInsert and EnumEqualityComparer<TEnum>. An enum never overrides it, so the CLR
+            // runs Enum.GetHashCode, which hashes the underlying integer exactly as that primitive's GetHashCode does.
+            // A 4-byte enum (int or uint, I32 storage) and an 8-byte one (long or ulong, I64 storage) share their
+            // primitive's receiver cell; int/uint and long/ulong hash their bits identically, so the signedness the
+            // storage does not record cannot change the result. Equals and ToString differ from the primitive's (a
+            // boxed enum is not an int; the name is printed), and narrow enums keep their own storage: those stay -2.
+            int enumStorage = IsEnumKey(type) ? SignatureStorage(objects, type) : 0;
+            if (enumStorage == I32) scalar = SignatureReader.Int32;
+            else if (enumStorage == I64) scalar = 0x0a; // ELEMENT_TYPE_I8
+            if (PrimitiveReceivers.ConstrainedCell(scalar) == 0) scalar = 0;
             bool valueReceiver = IsValueType(objects, type) && !IsExplicitValue(objects, type);
             if (scalar == 0 && !valueReceiver) return -2;
 
@@ -38,11 +47,23 @@ namespace PortableCompiler
                 context, methodArguments, objects, declaration, allowInterface: true);
             if (status < 0) return status;
             int declarationOwner = declaration[0], declarationRow = declaration[1], declared = declaration[2];
+            if (enumStorage != 0)
+            {
+                if (scalar == 0 || declared != ObjectReference) return -2;
+                byte[] declarationImage = bundle.Get(declarationOwner);
+                var declarationLayout = new int[4];
+                var declarationHeaps = new int[8];
+                if (CompressedTables.FindWithHeaps(declarationImage, declarationLayout, declarationHeaps) < 0) return -1;
+                if (RootObjectSlots.Identify(declarationImage, declarationHeaps, declarationLayout, declarationRow) !=
+                    RootObjectSlots.GetHashCode) return -2;
+            }
             if (scalar != 0)
             {
                 int primitive = declared == ObjectReference
-                    ? PrimitiveReceivers.ResolveConstrainedScalar32ObjectSlot(bundle, objects, declarationOwner, declarationRow, target, scalar)
-                    : PrimitiveReceivers.ResolveConstrainedScalar32Compare(bundle, objects, declared, declarationOwner, declarationRow, target, scalar);
+                    ? PrimitiveReceivers.ResolveConstrainedScalarObjectSlot(bundle, objects, declarationOwner, declarationRow, target, scalar)
+                    : PrimitiveReceivers.ResolveConstrainedScalarCompare(bundle, objects, declared, declarationOwner, declarationRow, target, scalar);
+                if (primitive == -2 && declared != ObjectReference)
+                    primitive = PrimitiveReceivers.ResolveConstrainedScalarInterface(bundle, objects, declared, declarationOwner, declarationRow, target, scalar);
                 if (primitive != -2) return primitive;
             }
             if (!valueReceiver) return -2;

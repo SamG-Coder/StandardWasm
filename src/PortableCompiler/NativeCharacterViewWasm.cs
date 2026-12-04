@@ -36,6 +36,28 @@ namespace PortableCompiler
             return used;
         }
 
+        // #232: [] -> [location]: the location of a non-default view's first element, as
+        // MemoryMarshal.GetReference's `ref span._reference` gives. No bounds check: the CLR's reference of an
+        // empty span is valid to form and only undefined to dereference. A null owner keeps the view's linear
+        // address (native views); otherwise the owner array at the view's start index.
+        internal static int FirstLocation(byte[] code, int used, int view, int shift)
+        {
+            int location = shift == 0 ? WritableByteLocation : shift == 2 ? Int32Location : CharacterLocation;
+            used = NullOwnerBranch(code, SpanWasm.LoadField(code, used, view, 0), location);
+            used = NullOwner(code, used);
+            used = SpanWasm.LoadField(code, used, view, 1);
+            used = Gc(code, used, 0, location);
+            code[used++] = 0x05; // else: owning array and start index
+            used = SpanWasm.LoadField(code, used, view, 0);
+            code[used++] = 0xfb;
+            code[used++] = 0x16; // ref.cast nonnull
+            used = WasmBinary.Signed(code, used, WasmBinary.HeapType(Vector(shift)));
+            used = SpanWasm.LoadField(code, used, view, 1);
+            used = Gc(code, used, 0, location);
+            code[used++] = 0x0b;
+            return used;
+        }
+
         internal static int Read(byte[] code, int used, int view, int index, int shift = 1)
         {
             used = OpenAccess(code, used, view, index, I32);

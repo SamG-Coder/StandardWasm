@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
+import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 
 const stage = join(root, "demos/stage-157-boxed-primitive-interface-dispatch");
 const evidence = join(root, "artifacts/stage-157-boxed-primitive-interface-dispatch");
@@ -19,7 +20,8 @@ const warmedBundle = Buffer.concat(oracle.files.flatMap(file => {
     header.writeUInt32LE(bytes.length);
     return [header, bytes];
 }));
-async function verify(compiler, bytes, cases) {
+async function verify(compiler, bytes, cases, hostSource) {
+    const createRuntimeHashHost = (0, eval)("(" + hostSource + ")");
     const { instance: { exports: tool } } = await WebAssembly.instantiate(compiler);
     function upload(bytes) {
         const result = tool.CreateBytes(bytes.length);
@@ -43,7 +45,14 @@ async function verify(compiler, bytes, cases) {
         const wasm = Uint8Array.from({ length: status }, (_, i) => tool.ReadByte(output, i));
         const module = await WebAssembly.compile(wasm);
         const imports = {};
+        const hashes = createRuntimeHashHost();
         for (const entry of WebAssembly.Module.imports(module)) {
+            // Decisions 0162/0163: identity and string hashes come from the host.
+            if (entry.module === "standardwasm:runtime" && entry.kind === "function" &&
+                (entry.name === "identityHash" || entry.name === "stringHashSeed")) {
+                (imports[entry.module] ??= {})[entry.name] = hashes[entry.name];
+                continue;
+            }
             if (entry.module !== "standardwasm:resources" || entry.name !== "memory" || entry.kind !== "memory")
                 throw Error("Unexpected fixture import " + entry.module + "." + entry.name);
             imports[entry.module] = { memory: new WebAssembly.Memory({ initial: 1 }) };
@@ -60,7 +69,7 @@ async function verify(compiler, bytes, cases) {
     return results;
 }
 
-const node = await verify(compiler, warmedBundle, oracle.cases);
+const node = await verify(compiler, warmedBundle, oracle.cases, createRuntimeHashHost.toString());
 const browser = await chromium.launch({ channel: "msedge" });
 try {
     const page = await browser.newPage();
@@ -71,11 +80,11 @@ try {
             : route.fulfill({ body: "<!doctype html>", contentType: "text/html" });
     });
     await page.goto("http://127.0.0.1/");
-    const edge = await page.evaluate(async ({ source, cases }) => {
+    const edge = await page.evaluate(async ({ source, cases, hostSource }) => {
         const [compiler, bundle] = await Promise.all(["/compiler", "/bundle"].map(async path =>
             (await fetch(path)).arrayBuffer()));
-        return (0, eval)("(" + source + ")")(compiler, bundle, cases);
-    }, { source: verify.toString(), cases: oracle.cases });
+        return (0, eval)("(" + source + ")")(compiler, bundle, cases, hostSource);
+    }, { source: verify.toString(), cases: oracle.cases, hostSource: createRuntimeHashHost.toString() });
     assert.deepEqual(edge, node);
     const result = { clr: oracle.runtime, node: process.version, edge: browser.version(), outcomes: node };
     writeFileSync(join(evidence, "results.json"), JSON.stringify(result, null, 2) + "\n");

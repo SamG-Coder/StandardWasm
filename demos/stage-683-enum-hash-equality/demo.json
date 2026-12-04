@@ -1,0 +1,1 @@
+{"runner":"demos/stage-683-enum-hash-equality/verify.mjs","index":{"title":"Enum hash codes and equality","command":"npm run demo -- stage-683-enum-hash-equality","expected":"constrained. TEnum GetHashCode and x.Equals((object)y) on int, uint and long enums, directly and through EqualityComparer<T>.Default, match the x86 CLR in Edge"}}

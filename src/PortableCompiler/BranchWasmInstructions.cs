@@ -87,5 +87,21 @@ namespace PortableCompiler
             code[used++] = instruction;
             return WasmBinary.Unsigned(code, used, local);
         }
+
+        // stind.i4 or stind.i1 of `source` through an Int32Location or WritableByteLocation `address`. With native
+        // views (#273) a null owner is a native byte or Int32 view's location, stored in linear memory; otherwise the
+        // cell's owner array is written (StoreIndirect, and FormatDecimalIntoSpan's charsWritten).
+        internal static int StoreNarrowCell(byte[] code, int used, bool nativeViews, int bodyStart, int address, int source, int type,
+            ValueFieldProjections projections)
+        {
+            bool ints = type == Int32Location;
+            if (!nativeViews) return ValueFieldProjectionWasm.Write(code, used, bodyStart, address, source, ints ? Ints : Bytes, type, projections);
+            used = NativeCharacterViewWasm.OpenByteLocation(code, used, address, Void);
+            used = LinearMemoryWasm.Store(code, Local(code, used, 0x20, source), ints ? 0x54 : 0x52); // stind.i4 or stind.i1
+            code[used++] = 0x05;
+            used = ValueFieldProjectionWasm.Write(code, used, bodyStart, address, source, ints ? Ints : Bytes, type, projections);
+            code[used++] = 0x0b;
+            return used;
+        }
     }
 }

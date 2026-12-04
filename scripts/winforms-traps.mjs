@@ -11,20 +11,29 @@
 // (the module's "\0trapMethod" export), or the build's stop when a -1 or another status remains.
 // Results: artifacts/winforms-traps/report.json and report.html.
 import { readdirSync, readFileSync, mkdirSync, writeFileSync, existsSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "./toolchain.mjs";
 import { wasm32Runtime, win32DesktopRuntime } from "./runtime-packs.mjs";
 import { serveLaunch } from "../demos/stage-74-executable-entry/launch-server.mjs";
 
 const serve = process.argv.includes("--serve");
-const output = join(root, "artifacts", "winforms-traps");
+// --app <project>: run another executable through the same native build and ?prebuilt Edge path (a smaller
+// trapping build exercises that path before the WinForms module builds). The default is Stage 72's app.
+const appIndex = process.argv.indexOf("--app");
+const appProject = appIndex > 0 ? resolve(process.argv[appIndex + 1]) :
+    join(root, "demos/stage-72-winforms-windows-reference/App/WinFormsReference.csproj");
+const appName = basename(appProject, ".csproj");
+// --timeout <seconds>: how long the Edge run may take before the script reports it and closes Edge (default 65 min).
+const timeoutIndex = process.argv.indexOf("--timeout");
+const runTimeout = (timeoutIndex > 0 ? Number(process.argv[timeoutIndex + 1]) : 65 * 60) * 1000;
+const output = join(root, "artifacts", appIndex > 0 ? "traps-" + appName : "winforms-traps");
 const publish = join(output, "publish");
 mkdirSync(output, { recursive: true });
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first, or set STANDARDWASM_COMPILER_PATH.");
 
-run("dotnet", ["publish", join(root, "demos/stage-72-winforms-windows-reference/App/WinFormsReference.csproj"), "-c", "Release",
+run("dotnet", ["publish", appProject, "-c", "Release",
     "--no-self-contained", "-o", publish]);
 const files = [];
 (function collect(directory) {
@@ -56,15 +65,25 @@ const framework = [...new Set(names)].flatMap(name => {
 });
 
 // Native trapping build (Census --trap-entry): the module and its trap list, in the compiler's trap order.
-const native = join(output, "native");
-run("dotnet", ["build", join(root, "demos/stage-117-winforms-census/Census"), "-c", "Release"]);
-run("dotnet", [join(root, "demos/stage-117-winforms-census/Census/bin/Release/net10.0/Census.dll"),
-    join(publish, "WinFormsReference.dll"), desktop.desktop, desktop.shared, join(output, "census"), "--trap-entry", native]);
+// --module <path.wasm>: run an existing natively built module (its traps.json beside it) instead of
+// building one, for example another lane's WinForms module.
+const moduleIndex = process.argv.indexOf("--module");
+const native = moduleIndex > 0 ? dirname(resolve(process.argv[moduleIndex + 1])) : join(output, "native");
+if (moduleIndex < 0) {
+    run("dotnet", ["build", join(root, "demos/stage-117-winforms-census/Census"), "-c", "Release"]);
+    run("dotnet", [join(root, "demos/stage-117-winforms-census/Census/bin/Release/net10.0/Census.dll"),
+        join(publish, appName + ".dll"), desktop.desktop, desktop.shared, join(output, "census"), "--trap-entry", native,
+        // --names: a Wasm name section, so a stack trace in the report names the generated functions.
+        ...(process.argv.includes("--names") ? ["--function-names"] : []),
+        // --collect-stops (discovery only, decision 0180 amendment): every failure but -3, -1 included,
+        // becomes a located trap, so a complete module runs before every build stop is fixed.
+        ...(process.argv.includes("--collect-stops") ? ["--collect-stops"] : [])]);
+}
 const nativeReport = JSON.parse(readFileSync(join(native, "traps.json"), "utf8"));
 const nativeTraps = nativeReport.traps.map((trap, index) => ({ ordinal: index + 1, method: trap.method, site: trap.site,
     offset: trap.offset, message: trap.message }));
-const modulePath = join(native, "WinFormsReference.wasm");
-if (nativeReport.status <= 0 || !existsSync(modulePath)) {
+const modulePath = moduleIndex > 0 ? resolve(process.argv[moduleIndex + 1]) : join(native, "WinFormsReference.wasm");
+if (moduleIndex < 0 && nativeReport.status <= 0 || !existsSync(modulePath)) {
     const report = { native: true, seconds: Math.round(nativeReport.milliseconds / 1000), framework: framework.map(file => file.name),
         state: "unsupported", result: { state: "unsupported", compilerStatus: nativeReport.status, stop: nativeReport.stop, traps: nativeTraps } };
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
@@ -75,27 +94,61 @@ if (nativeReport.status <= 0 || !existsSync(modulePath)) {
     process.exit(0);
 }
 
-const server = await serveLaunch(serve ? 5174 : 0, compilerPath);
+// A module that does not validate cannot load in any engine, and Edge only reports a closed page. Report the engine's
+// own error (the failing function and offset) without opening Edge.
+const moduleBytes = readFileSync(modulePath);
+if (!WebAssembly.validate(moduleBytes)) {
+    let error = "invalid module";
+    try { new WebAssembly.Module(moduleBytes); } catch (failure) { error = String(failure.message ?? failure); }
+    const report = { native: true, seconds: Math.round(nativeReport.milliseconds / 1000), framework: framework.map(file => file.name),
+        state: "invalid", moduleBytes: moduleBytes.length,
+        result: { state: "invalid", compilerStatus: nativeReport.status, error, traps: nativeTraps } };
+    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
+    writeFileSync(join(output, "report.html"), html(report));
+    console.log(`WinForms reference app, native trapping build (${report.seconds} s): a ${moduleBytes.length}-byte module with ` +
+        `${nativeTraps.length} trapped methods that does not validate: ${error}`);
+    console.log("Report: " + join(output, "report.html"));
+    process.exit(0);
+}
+
+// The natively built module and its traps, for the launcher's ?prebuilt run, served as files.
+const trapsPath = join(output, "prebuilt-traps.json");
+writeFileSync(trapsPath, JSON.stringify(nativeTraps));
+// Decision 0123: CoreLib's culture paths load ICU (GlobalizationNative_LoadICU). Without platform.icu that
+// fails, so GlobalizationMode's type initializer throws and every culture-dependent path dies. Serve lane
+// B's sidecar (Stage 336's build-icu.ps1) and the browser-wasm icudt.dat, located as Stage 413 does.
+const icuSidecar = process.env.STANDARDWASM_ICU_SIDECAR || join(root, "artifacts", "icu-sidecar.wasm");
+const icuData = process.env.STANDARDWASM_ICU_DATA || join(process.env.USERPROFILE ?? "", ".nuget", "packages",
+    "microsoft.netcore.app.runtime.mono.browser-wasm", runtime.version, "runtimes", "browser-wasm", "native", "icudt.dat");
+const icu = existsSync(icuSidecar) && existsSync(icuData);
+if (!icu) console.log("No ICU: build the sidecar (Stage 336's build-icu.ps1) or set STANDARDWASM_ICU_SIDECAR and STANDARDWASM_ICU_DATA. " +
+    "Culture-dependent code will fail at its ICU load.");
+const server = await serveLaunch(serve ? 5174 : 0, compilerPath, [
+    ["/prebuilt/module.wasm", ["application/wasm", modulePath]], ["/prebuilt/traps.json", ["application/json", trapsPath]],
+    ...(icu ? [["/prebuilt/icu-sidecar.wasm", ["application/wasm", icuSidecar]], ["/prebuilt/icudt.dat", ["application/octet-stream", icuData]]] : [])]);
 const url = server.url + "/?run&traps&prebuilt";
-const browser = await chromium.launch({ channel: "msedge" }); // headless: no desktop window
+// STANDARDWASM_EDGE_ARGS: extra browser arguments for diagnosis, for example "--js-flags=--stack-size=4000".
+const edgeArgs = (process.env.STANDARDWASM_EDGE_ARGS ?? "").split(" ").filter(Boolean);
+const browser = await chromium.launch({ channel: "msedge", args: edgeArgs }); // headless: no desktop window
 let report;
 try {
     const page = await browser.newPage();
-    // The natively built module and its traps, for the launcher's ?prebuilt run.
-    const prebuilt = { "/prebuilt/module.wasm": [readFileSync(modulePath), "application/wasm"],
-        "/prebuilt/traps.json": [JSON.stringify(nativeTraps), "application/json"] };
-    await page.route(server.url + "/prebuilt/**", route => {
-        const asset = prebuilt[new URL(route.request().url()).pathname];
-        return asset ? route.fulfill({ body: asset[0], contentType: asset[1] }) : route.continue();
-    });
+    // A large module can take minutes in the page: forward its console and errors, and log the status
+    // text every 30 s, so a hang shows where it stopped.
+    page.on("console", message => console.log("[page] " + message.text().slice(0, 400)));
+    page.on("pageerror", error => console.log("[page error] " + error.message));
+    page.on("worker", worker => worker.on("close", () => console.log("[worker closed] " + worker.url())));
+    const progress = setInterval(() => page.locator("#status").evaluate(element =>
+        element.dataset.state + ": " + element.textContent.slice(0, 200)).then(text => console.log("[status] " + text), () => {}), 30000);
     await page.goto(url);
     await page.locator("#framework").setInputFiles(framework.map(file => file.path));
     await page.locator("#files").setInputFiles(files.filter(file => !file.name.includes("/")).map(file => file.path));
     await page.waitForFunction(() => document.querySelector("#status").dataset.state === "ready", null, { timeout: 120000 });
     const started = Date.now();
     await page.getByRole("button", { name: "Run managed entry" }).click();
-    await page.waitForFunction(() => ["finished", "unsupported", "error", "trapped"].includes(
-        document.querySelector("#status").dataset.state), null, { timeout: 65 * 60000 });
+    await page.waitForFunction(() => ["finished", "unsupported", "error", "trapped", "exception"].includes(
+        document.querySelector("#status").dataset.state), null, { timeout: runTimeout });
+    clearInterval(progress);
     const state = await page.locator("#status").evaluate(element => element.dataset.state);
     const text = await page.locator("#status").textContent();
     let result;
@@ -127,6 +180,7 @@ function html(report) {
     const rows = (result.traps ?? []).map(trap =>
         `<tr${trap.ordinal === fired ? ' class="fired"' : ""}><td>${trap.ordinal}</td><td>${escape(trap.message)}</td></tr>`).join("\n");
     const summary = result.trap ? `First trap hit: #${fired}, ${escape(result.trap.message)}` :
+        result.error ? `The native build produced a module that does not validate: ${escape(result.error)}` :
         result.stop ? `The native build stops at status ${result.compilerStatus}, at ${escape(result.stop.site)} (${escape(result.stop.category ?? "")}).` :
         result.diagnostic ? `The build stops at status ${result.compilerStatus}, located at [${result.diagnostic.join(", ")}].` :
         result.exitCode !== undefined ? `Startup finished with exit code ${result.exitCode}.` : escape(result.message ?? report.state);

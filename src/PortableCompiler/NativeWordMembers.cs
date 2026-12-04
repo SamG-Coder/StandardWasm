@@ -34,5 +34,42 @@ namespace PortableCompiler
                 SpanMetadata.IsPlatformType(image, layout, heaps, parent, "System", "Math")) return BigMul;
             return 0;
         }
+
+        // static readonly native int IntPtr::Zero / native uint UIntPtr::Zero: never assigned, so always 0, as the
+        // JIT folds them. A FieldDef in CoreLib (`linked` false) or a MemberRef to the platform type.
+        // Ordinal.EqualsIgnoreCase_Scalar starts its byte offset at IntPtr.Zero (CharacterOffsetProof).
+        internal static bool IsZeroField(byte[] image, int[] layout, int[] heaps, int row, bool linked)
+        {
+            uint name;
+            int blob, parent;
+            if (linked)
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference) < 0 ||
+                    reference[AssemblyReferences.Depth] != 0) return false;
+                name = (uint)reference[4];
+                blob = reference[5];
+                parent = reference[AssemblyReferences.ParentType];
+            }
+            else
+            {
+                int table = AssemblyReferences.FieldTable(image, heaps, layout);
+                if (table < 0) return false;
+                var field = new int[3];
+                AssemblyReferences.ReadField(image, layout, table, row, field);
+                if ((field[0] & 0x30) != 0x30) return false; // static initonly
+                name = (uint)field[1];
+                blob = field[2];
+                int owner = ObjectLayouts.Owner(image, heaps, layout, row, true);
+                if (owner < 1) return false;
+                parent = owner << 2;
+            }
+            if (blob < 1 || !Fits((uint)blob, 3, (uint)heaps[1]) || !MatchesAscii(image, heaps, name, "Zero")) return false;
+            uint signature = (uint)(heaps[0] + blob);
+            if (U16(image, signature) != 0x0602) return false; // length 2, FIELD
+            int element = image[signature + 2];
+            return element == 0x18 && SpanMetadata.IsPlatformType(image, layout, heaps, parent, "System", "IntPtr") ||
+                element == 0x19 && SpanMetadata.IsPlatformType(image, layout, heaps, parent, "System", "UIntPtr");
+        }
     }
 }

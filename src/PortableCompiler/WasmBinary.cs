@@ -120,7 +120,8 @@ namespace PortableCompiler
             // review of f6e0ba1: 110 delegate types crossed a width boundary).
             int delegateTypes = DelegateShapes.EntryCount(objects);
             typeEntries += delegateTypes;
-            int prefix = UnsignedSize(typeEntries) + 72 + ManagedValueLocationWasm.TypeBytes(rootCount >= 0) +
+            // 71 fixed bytes; the event thunk's EventArgs parameter is one-byte eqref (decision 0217).
+            int prefix = UnsignedSize(typeEntries) + 71 + ManagedValueLocationWasm.TypeBytes(rootCount >= 0) +
                 ManagedLocationWasm.TypeBytes + SpanWasm.TypeBytes + 7 + SimdVectors.TypeBytes + WideTuples.TypeBytes + PrimitiveArrayWasm.BaseTypeOverhead +
                 primitiveArrays.TypeBytes +
                 (recursive ? 1 + UnsignedSize(objects[0]) : 0);
@@ -661,7 +662,8 @@ namespace PortableCompiler
         }
 
         internal static int ValueWidth(int type) =>
-            type == Void ? 0 : IsScalar(type) || type == MethodPointer || type == ObjectReference || type == NullPointer ||
+            type == Void ? 0 : IsScalar(type) || type == MethodPointer || type == ObjectReference || type == EventArgsReference ||
+                type == NullPointer ||
                 type == ConsoleStorage.Writer || type == Vector128Word || RuntimeTypeMetadata.IsStorage(type) ? 1 :
                 1 + HeapTypeSize(HeapType(StackType(type)));
 
@@ -679,7 +681,8 @@ namespace PortableCompiler
                 output[cursor++] = type == F32 ? (byte)0x7d : (byte)0x7c;
             else if (type == Vector128Word)
                 output[cursor++] = 0x7b;
-            else if (type == ObjectReference || RuntimeTypeMetadata.IsStorage(type))
+            // Decision 0217: EventArgs-typed values are eqref too, so EventArgs subclasses pass unchanged.
+            else if (type == ObjectReference || type == EventArgsReference || RuntimeTypeMetadata.IsStorage(type))
                 output[cursor++] = 0x6d; // eqref, the supertype of the managed class structs
             else
             {

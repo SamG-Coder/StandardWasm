@@ -44,7 +44,8 @@ namespace PortableCompiler
             used = Const(code, used, 0);
             bool packed = vector == Bytes || vector == Chars;
             used = Gc(code, used, packed ? 0x0d : 0x0b, vector);
-            return packed || vector == Ints || vector == Longs || vector == NativeVector ? used : CastCellValue(code, used, type);
+            return packed || vector == Ints || vector == Longs || vector == Singles || vector == Doubles || vector == NativeVector
+                ? used : CastCellValue(code, used, type);
         }
 
         internal static int CastCellValue(byte[] code, int used, int representation)
@@ -99,6 +100,22 @@ namespace PortableCompiler
             used = Local(code, used, 0x20, location);
             code[used++] = 0x05;
 
+            // #232: a null owner is a native view's byte address (MemoryMarshal.GetReference or span[i] over
+            // stackalloc'd chars), moved by two bytes per element, as the CLR's pointer arithmetic is.
+            used = LoadField(code, used, location, 0);
+            code[used++] = 0xd1; // ref.is_null
+            code[used++] = 0x04;
+            used = WasmBinary.ValueType(code, used, CharacterLocation);
+            code[used++] = 0xd0;
+            code[used++] = 0x6d; // ref.null eq
+            used = LoadField(code, used, location, 1);
+            used = Local(code, used, 0x20, offset);
+            used = Const(code, used, 1);
+            code[used++] = 0x74; // i32.shl
+            code[used++] = 0x6a;
+            used = Gc(code, used, 0, CharacterLocation);
+            code[used++] = 0x05;
+
             // Keep an adjusted location inside its managed owner, including
             // the one-past position. The wider sum rules out index wrap.
             used = LoadField(code, used, location, 1);
@@ -119,6 +136,7 @@ namespace PortableCompiler
             used = Local(code, used, 0x20, offset);
             code[used++] = 0x6a;
             used = Gc(code, used, 0, CharacterLocation);
+            code[used++] = 0x0b; // native owner
             code[used++] = 0x0b;
             return used;
         }

@@ -1,0 +1,1 @@
+{"runner": "demos/stage-653-buffer-block-copy/verify.mjs", "index": {"expected": "`Buffer.BlockCopy` on byte arrays (MemoryStream's copies): offsets, overlap in both directions and every failure in BlockCopy's check order match the x86 CLR in Edge; an `int[]` BlockCopy is a located -2"}}

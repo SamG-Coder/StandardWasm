@@ -21,6 +21,9 @@ namespace PortableCompiler
         // The Mono line (8f248bc1) numbered ReadOnlyInt16Span 0x94, which main had given to
         // RuntimeTypeLocation; it takes the next free code when both histories meet.
         internal const int RuntimeTypeLocation = 0x94, ReadOnlyInt16Span = 0x95, ReadOnlyInt64Span = 0x97;
+        // float& and double& (lane C3b, #329): System.Drawing's `ref Matrix3x2` updates and `out float` locals.
+        // A cell holds the exact IEEE value, so ldind.r4/stind.r4 through it neither widen nor round.
+        internal const int SingleLocation = 0x98, DoubleLocation = 0x99;
         // Lane B type codes 0xA0-0xA7 (#273, #329).
         internal const int WritableInt32Span = 0xA0;
         internal const int Vector128Word = SimdValueStorage.Vector128Word; // Nominal Vector128<UInt16>, Wasm v128 (Stage 323).
@@ -30,7 +33,8 @@ namespace PortableCompiler
         internal static bool IsManagedLocation(int type) =>
             IsReferenceLocation(type) || IsPacked16ReadLocation(type) || type == BooleanLocation ||
             type == StaticByteLocation || type == WritableByteLocation ||
-            type == Int32Location || type == Int64Location || type == NativeIntLocation;
+            type == Int32Location || type == Int64Location || type == NativeIntLocation ||
+            type == SingleLocation || type == DoubleLocation;
 
         internal static bool IsPacked16Location(int type) => type == CharacterLocation || type == Int16Location;
 
@@ -50,15 +54,18 @@ namespace PortableCompiler
             type == ObjectLayouts.EventHandlerReference ? EventHandlerLocation :
             type == GenericScalar.Key(3) ? CharacterLocation : type == GenericScalar.Key(2) ? BooleanLocation :
             type == GenericScalar.Key(6) ? Int16Location :
-            type == GenericScalar.Key(0x18) ? NativeIntLocation :
+            // IntPtr& and UIntPtr& share the native-word cell, as int& and uint& share Int32Location.
+            type == GenericScalar.Key(0x18) || type == GenericScalar.Key(0x19) ? NativeIntLocation :
             type == GenericScalar.Key(5) ? StaticByteLocation :
             type == GenericScalar.Key(8) || type == GenericScalar.Key(9) ? Int32Location :
             type == GenericScalar.Key(0x0a) || type == GenericScalar.Key(0x0b) ? Int64Location :
+            type == GenericScalar.Key(0x0c) ? SingleLocation : type == GenericScalar.Key(0x0d) ? DoubleLocation :
             ObjectLayouts.IsValueType(objects, type) ? ValueLocation(type) :
             type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] ? ReferenceLocationBase + type : 0;
         internal static int CellValue(int location) =>
             IsValueLocation(location) ? LocatedValue(location) :
             location == BooleanLocation || location == Int32Location ? I32 : location == Int64Location ? I64 :
+            location == SingleLocation ? F32 : location == DoubleLocation ? F64 :
             location == NativeIntLocation ? Native : location == StringLocation ? String :
             location == ObjectLocation ? ObjectLayouts.ObjectReference :
             location == RuntimeTypeLocation ? RuntimeTypeMetadata.Type :
@@ -73,15 +80,15 @@ namespace PortableCompiler
         // Decision 0211: Span<T> of a value type T keeps T's layout id in the verifier. The range sits
         // between class layouts (FirstClass + MaxClasses) and reference locations (32768). Its Wasm
         // descriptor is every span's (owner, start, length); the owner is T[]'s cell vector (0067).
-        private const int ValueSpanBase = 16384;
+        private const int ValueSpanBase = 16024; // decision 0214: right above the placeholders' ids
         internal static int ValueSpan(int element) => ValueSpanBase + element;
         internal static bool IsValueSpan(int type) =>
             type >= ValueSpanBase + ObjectLayouts.FirstClass && type < ValueSpanBase + ObjectLayouts.FirstClass + ObjectLayouts.MaxClasses;
 
         // Decision 0213: ReadOnlySpan<string> (MemoryExtensions.Split's separators) keeps its element type
-        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 21504) and
-        // below reference locations. The owner is string[]'s vector, so element reads give strings.
-        private const int ReferenceSpanBase = 24576;
+        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 32048, decision 0214)
+        // and below reference locations. The owner is string[]'s vector, so element reads give strings.
+        private const int ReferenceSpanBase = 32048;
         internal static int ReferenceSpan(int element) => ReferenceSpanBase + element;
         internal static bool IsReferenceSpan(int type) => type == ReferenceSpanBase + String;
 
@@ -96,6 +103,21 @@ namespace PortableCompiler
         // log2 of a writable span's element size, which native views (#273) scale by.
         internal static int ElementShift(int type) =>
             type == WritableByteSpan || type == ReadOnlyByteSpan ? 0 : type == WritableInt32Span || type == ReadOnlyInt32Span ? 2 : 1;
+
+        // #232: the array vector a char or Int32 span views for Span<T>(T[], int, int), or 0 (MemoryExtensions.AsSpan).
+        internal static int PrimitiveArrayVector(int type) =>
+            type == CharacterSpan || type == WritableCharacterSpan ? Chars :
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Ints : 0;
+
+        // #232: the array vector of a writable primitive span (MemoryExtensions.AsSpan<T>(T[], int)), or 0.
+        internal static int WritableArrayVector(int type) =>
+            type == WritableCharacterSpan ? Chars : type == WritableByteSpan ? Bytes : type == WritableInt32Span ? Ints : 0;
+
+        // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
+        internal static int ReferenceLocationType(int type) =>
+            type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :
+            type == ReadOnlyByteSpan || type == WritableByteSpan ? WritableByteLocation :
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Int32Location : 0;
 
         // The managed location that a writable span's element address gives.
         internal static int ElementLocationType(int type) =>
@@ -165,6 +187,9 @@ namespace PortableCompiler
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||
                 target == ObjectLayouts.ObjectReference && IsObjectReference(source) ||
+                // Decision 0217: an EventArgs subclass where EventArgs is expected (Form.WmClose passes a
+                // FormClosedEventArgs to OnClosed(EventArgs)); both are eqref, so the instance passes unchanged.
+                target == ObjectLayouts.EventArgsReference && ObjectLayouts.DerivesFromEventArgs(objects, source) ||
                 // #334: a covariant reference-array view, accepted only by the verification probe.
                 ObjectLayouts.ProbesArrayCovariance(objects) && CovariantArray(source, expected, objects) ||
                 // Decision 0110 (#315): the descriptor is the runtime Type object itself.
@@ -174,8 +199,15 @@ namespace PortableCompiler
                 target == ObjectLayouts.DelegateReference && DelegateShapes.IsKey(source) ||
                 DelegateShapes.IsKey(source) && DelegateShapes.IsKey(expected) &&
                     DelegateVariance.Assignable(objects, source, expected) ||
-                ObjectLayouts.Inherits(objects, source, expected) || ObjectLayouts.Implements(objects, source, expected);
+                ObjectLayouts.Inherits(objects, source, expected) || ObjectLayouts.Implements(objects, source, expected) ||
+                // Decision 0218: every vector is a System.Array.
+                ObjectLayouts.IsArrayBase(objects, expected) && IsVectorValue(source, objects);
         }
+
+        // A CLI vector: a primitive vector heap or a registered T[] layout (decision 0218).
+        internal static bool IsVectorValue(int type, int[] objects) =>
+            IsArray(type) || type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] &&
+                ObjectLayouts.ArrayElementKey(objects, type) != 0;
 
         // T[] viewed as U[] where T is a reference type assignable to U (ECMA-335 I.8.7.1).
         private static bool CovariantArray(int source, int target, int[] objects)
@@ -323,6 +355,28 @@ namespace PortableCompiler
                     // A pinned string stays a String reference (Wasm GC never moves it); a
                     // pinned char& holds the native address of the frame's UTF-16 copy.
                     int kind = locals && pinned != null && cursor < end ? PinnedLocals.Kind(image, cursor, end) : 0;
+                    // Lane C2 (#329): a pinned `!!N&` of a closed generic method (`fixed (TChar* p =
+                    // &MemoryMarshal.GetReference(value))` in CoreLib's Number parsing) takes the kind of
+                    // its primitive argument: char, byte or an integer cell. The pin lowerings then see
+                    // the same records as for the non-generic form.
+                    if (kind == 0 && locals && pinned != null && methodArguments != null && end - cursor > 2 &&
+                        image[cursor] == 0x10 && image[cursor + 1] == 0x1e && image[cursor + 2] < 0x80 &&
+                        image[cursor + 2] < methodArguments.Length &&
+                        (GenericScalar.IsScalar(methodArguments[image[cursor + 2]]) ||
+                            objects != null && ObjectLayouts.IsValueType(objects, methodArguments[image[cursor + 2]])))
+                    {
+                        // A struct argument (SystemParametersInfo<NONCLIENTMETRICSW>) is decision 0186's struct pin.
+                        int argument = methodArguments[image[cursor + 2]];
+                        int closed = GenericScalar.IsScalar(argument) ? PinnedLocals.ElementKind(GenericScalar.Element(argument)) :
+                            PinnedLocals.Value;
+                        if (closed != 0)
+                        {
+                            pinned[i] = closed;
+                            cursor += 3;
+                            types[target] = Native;
+                            continue;
+                        }
+                    }
                     if (kind == 0 && locals && pinned != null && end - cursor > 2 &&
                         image[cursor] == 0x10 && image[cursor + 1] == 0x11)
                     {
@@ -331,6 +385,9 @@ namespace PortableCompiler
                         if (storage != Native) return storage < 0 ? storage : -2;
                         cursor = next[0];
                         types[target] = Native;
+                        // Decision 0186 (struct amendment): a managed value cell stored here may be lent
+                        // to one P/Invoke thunk call; every other store keeps its located -2.
+                        pinned[i] = PinnedLocals.Value;
                         continue;
                     }
                     if (kind == 0 && locals && pinned != null && end - cursor > 2 &&
@@ -399,6 +456,22 @@ namespace PortableCompiler
                     next[0] = cursor;
                     int location = ManagedReferenceSignatures.ReadLocation(bundle, image, methods, heap,
                         assembly, next, end, context, objects, methodArguments);
+                    if (location < 0 && locals && unresolvedLocals != null)
+                    {
+                        // Lane C2 (#329): a `ref Span<T>` local, Roslyn's temporary for `span = span[1..]`
+                        // (Font.Initialize). It gets decision 0104's placeholder; ByrefSpanLocals then
+                        // replaces each read with the span local's own address, or the method keeps the -2.
+                        next[0] = cursor;
+                        int referent = ManagedReferenceSignatures.ReadStorage(bundle, image, methods, heap,
+                            assembly, next, end, context, objects, methodArguments);
+                        if (referent > 0 && IsSpan(referent))
+                        {
+                            cursor = next[0];
+                            types[target] = I32;
+                            unresolvedLocals[i] = true;
+                            continue;
+                        }
+                    }
                     if (location < 0) return location;
                     // Internal calls return the tracked location itself. The
                     // compiler entry-point check still rejects host byref exports.

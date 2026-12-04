@@ -24,7 +24,8 @@ namespace PortableCompiler
     internal static class FlatInlineArrays
     {
         // Verifier tags FlatInlineLocation(E), between the reference locations and value locations.
-        private const int LocationBase = 40000;
+        // Decision 0214: above the reference locations (32768 + FirstClass + MaxClasses = 48792).
+        private const int LocationBase = 47768;
         private const int WideFlag = 1 << 30;
         internal const int Capacity = 96;
 

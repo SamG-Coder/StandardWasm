@@ -118,6 +118,10 @@ namespace PortableCompiler
             if (placeholder != 0 && reserved > 0) ObjectLayouts.ReplaceArgument(objects, placeholder, reserved);
             int descriptor = reserved >= ObjectLayouts.FirstClass && arguments.Length == 0 ? CoreDescriptorKind(image, heaps, layout, row) : 0;
             if (descriptor != 0) ObjectLayouts.MarkTypeReference(objects, reserved, descriptor);
+            if (reserved >= ObjectLayouts.FirstClass && arguments.Length == 0 && IsCoreEventArgs(image, heaps, layout, row))
+                ObjectLayouts.MarkEventArgsBase(objects, reserved);
+            if (reserved >= ObjectLayouts.FirstClass && arguments.Length == 0 && IsCoreArray(image, heaps, layout, row))
+                ObjectLayouts.MarkArrayBase(objects, reserved);
             return reserved;
         }
 
@@ -140,6 +144,24 @@ namespace PortableCompiler
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System.Reflection", "Assembly")
                 ? RuntimeTypeMetadata.Assembly : 0;
             return kind != 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ? kind : 0;
+        }
+
+        // Decision 0218: CoreLib's System.Array, whose typed values hold vectors.
+        private static bool IsCoreArray(byte[] image, int[] heaps, int[] layout, int row)
+        {
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            return first >= 0 && ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System", "Array") &&
+                PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts);
+        }
+
+        // CoreLib's System.EventArgs, the base a user event-argument class registers as its parent.
+        private static bool IsCoreEventArgs(byte[] image, int[] heaps, int[] layout, int row)
+        {
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            return first >= 0 && ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System", "EventArgs") &&
+                PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts);
         }
 
         internal static int ReserveParent(BundleImages bundle, byte[] image,
