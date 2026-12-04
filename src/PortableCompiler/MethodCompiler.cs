@@ -578,6 +578,9 @@ namespace PortableCompiler
                             bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
                         if (expanded < 0) return expanded;
                     }
+                    expanded = reflection.DefaultActivations.Expand(bundle, objects, globals, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
+                    if (expanded < 0) return expanded;
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
                     if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
@@ -1177,6 +1180,8 @@ namespace PortableCompiler
                     // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
                     if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                         records, catchRegion, nativePlans);
+                    // #232 (G1b): fixed-buffer elements of `this` (BitVector256.Set and Contains).
+                    if (status >= 0) FixedBufferElements.Lower(image, layout, heaps, objects, frame, records, catchRegion);
                     // #232 (G1b): a blittable struct read as Int32 words through a `ref int` alias (Guid.GetHashCode, EqualsCore).
                     if (status >= 0) StructWordReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
                         records, catchRegion, nativePlans);
@@ -2823,6 +2828,12 @@ namespace PortableCompiler
             {
                 exceptionTags |= ExceptionTypes.NullReference;
                 length = reflection.Activations[index].Write(moduleCode, length, bodyOffsets, sizes, hostImports, rootCount);
+                if (length < 0) return length;
+            }
+            if (reflection.DefaultActivations.Function >= 0)
+            {
+                exceptionTags |= ExceptionTypes.Object;
+                length = reflection.DefaultActivations.Write(moduleCode, length, bodyOffsets, sizes, hostImports, rootCount);
                 if (length < 0) return length;
             }
             if (reflection.RuntimeTypeCastFixups[0] != 0)
@@ -5844,6 +5855,15 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.Call && records[slot + 3] == 0)
                 {
+                    // Decision 0228: CoreLib's Activator.CreateInstance(Type, bool, bool) becomes the module's descriptor activation.
+                    if (RuntimeDefaultActivation.IsCore(image, layout, heaps, target))
+                    {
+                        functions = BindDefaultActivation(bundle, owners, rows, contexts, bases, indices, arities, offsets,
+                            signatures, objects, functions, reflection.DefaultActivations);
+                        if (functions < 0) return functions;
+                        records[slot + 1] = reflection.DefaultActivations.Function;
+                        continue;
+                    }
                     if (GenericActivationMetadata.IsCoreWrapper(image, layout, heaps, target))
                     {
                         int template = RuntimeGenericActivation.Template(records, slot, clauses);
