@@ -12,6 +12,7 @@ const operandConstants = new Set([
     "BoundObjectElement",  // an operand flag of LoadInlineStorage
     "ProvenNativeZero",    // an operand-3 flag of conversions
     "MethodSpecCallvirt",  // an operand flag of MethodSpec calls
+    "CheckedStringCharacters", // an operand flag of TakeFreshCharacterLocation (#502)
 ]);
 
 export function checkRecordKinds(source) {
