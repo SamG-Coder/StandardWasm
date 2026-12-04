@@ -9,12 +9,15 @@ namespace PortableCompiler
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
             Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
-            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, StringArm = 16, SiteWidth = 17;
+            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, StringArm = 16, ScannedArrays = 17, SiteWidth = 18;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
         // BoxElement: 0 for a class, a primitive box's element (2..31), -1 - descriptor for an aggregate box whose own
         // body takes its payload cell, or DefaultBoxBase + descriptor for an aggregate box running an inherited
         // interface default body with the box itself as `this`.
         private const int DefaultBoxElement = 0x10000;
+        // Swarm G4 (#232): ArrayArmBase + element is a primitive SZ array of that CLI element (its exact per-element Wasm
+        // array type, PrimitiveArrayWasm) running SZArrayHelper's member for a generic collection interface.
+        private const int ArrayArmBase = 0x8000;
 
         private readonly byte[] known = new byte[MaxClasses];
         private readonly int[] allocations = new int[MaxClasses];
@@ -278,12 +281,31 @@ namespace PortableCompiler
                         functions, instantiations, site);
                     if (functions < 0) return functions;
                 }
+                if (receiver != ObjectReference && primitiveArrays != sites[site + ScannedArrays] &&
+                    IsInterface(objects, sites[site + Declared]))
+                {
+                    CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                    functions = ExpandPrimitiveArrays(bundle, objects, owners, rows, contexts, bases, indices, arities, offsets,
+                        signatures, functions, instantiations, site);
+                    if (functions < 0) return functions;
+                }
                 for (int index = sites[site + Scanned]; index < allocationsCount; index++)
                 {
                     int type = allocations[index];
                     if (receiver != ObjectReference && ArrayElementKey(objects, type) != 0 &&
-                        !IsExactArrayEnumerable(objects, type, sites[site + Declared]) &&
-                        !IsExactArrayList(objects, type, sites[site + Declared])) continue;
+                        !SzArrayEnumeration.IsArrayInterface(objects, type, sites[site + Declared]))
+                    {
+                        // An array that implements the interface through SZArrayHelper with an element this compiler
+                        // does not bind (a struct or enum array) reaches the site: a located -2, or this site's trap,
+                        // never a silent fall-through to unreachable.
+                        if (IsExactArrayList(objects, type, sites[site + Declared]) ||
+                            IsExactArrayEnumerable(objects, type, sites[site + Declared]))
+                        {
+                            CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                            if (!TrapSite(bundle, site)) return -2;
+                        }
+                        continue;
+                    }
                     int slotType = sites[site + Declared];
                     if (!SignatureTypes.Assignable(type, receiver, objects))
                     {
@@ -387,6 +409,39 @@ namespace PortableCompiler
             return added < 0 ? added : functions;
         }
 
+        // Swarm G4 (#232, ReadOnlyCollection<int> over int[]): the arms of an interface site for each allocated primitive SZ
+        // array whose element the site's generic collection interface takes exactly. Each runs SZArrayHelper's member
+        // (SzArrayEnumeration.Bind); a bind failure is a located -2, or a site trap in trapping mode.
+        private int ExpandPrimitiveArrays(BundleImages bundle, int[] objects, int[] owners, int[] rows, int[] contexts, int[] bases,
+            int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, MethodInstantiations instantiations, int site)
+        {
+            int declared = sites[site + Declared], receiver = sites[site + Receiver], dispatcher = sites[site + Function];
+            int pending = primitiveArrays & ~sites[site + ScannedArrays];
+            sites[site + ScannedArrays] = primitiveArrays;
+            if (!IsArrayCollectionInterface(objects, declared) || ArgumentCount(objects, declared) != 1) return functions;
+            int argument = Argument(objects, declared, 0);
+            if (!GenericScalar.IsScalar(argument)) return functions;
+            int element = GenericScalar.Element(argument);
+            if (element < PrimitiveArrayWasm.FirstElement || element >= PrimitiveArrayWasm.EndElement || (pending & (1 << element)) == 0)
+                return functions;
+            int vector = ArrayTypeRefs.Storage(element);
+            if (!SzArrayEnumeration.IsArrayInterface(objects, vector, declared) ||
+                receiver != declared && !SzArrayEnumeration.IsArrayInterface(objects, vector, receiver)) return functions;
+            int target = MethodCompiler.BindVirtualBody(bundle, objects, vector, true, declared, sites[site + Owner], sites[site + Row],
+                owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
+            if (target < 0) return target == -2 && TrapSite(bundle, site) ? functions : target;
+            if (target == functions) functions++;
+            int shape = offsets[dispatcher];
+            int signatureStatus = BindShape(bundle, objects, signatures, shape, arities[dispatcher], signatures, offsets,
+                owners, rows, contexts, target);
+            if (signatureStatus < 0) return signatureStatus == -2 && TrapSite(bundle, site) ? functions : signatureStatus;
+            if (!MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target, signatures, shape, arities[dispatcher],
+                vector, objects))
+                return TrapSite(bundle, site) ? functions : -2;
+            int added = AddCase(site, vector, target, ArrayArmBase + element);
+            return added < 0 ? added : functions;
+        }
+
         private int expandedFlags = -1, expandedSites;
 
         private int ExpandFlags() =>
@@ -400,6 +455,8 @@ namespace PortableCompiler
             if (sites[site + Scanned] != allocationsCount) return false;
             if (receiver == ObjectReference && sites[site + RootTarget] == 0) return false;
             if (receiver != ObjectReference && sites[site + StringArm] == 0 && IsInterface(objects, sites[site + Declared])) return false;
+            if (receiver != ObjectReference && primitiveArrays != sites[site + ScannedArrays] &&
+                IsInterface(objects, sites[site + Declared])) return false;
             if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver) && sites[site + DescriptorText] == 0)
                 return false;
             if (receiver == ObjectReference || IsInterface(objects, sites[site + Declared]))
@@ -767,7 +824,7 @@ namespace PortableCompiler
                         length = VirtualDispatchWasm.TrapArm(code, length, type, trapOrdinals[site / SiteWidth], trapGlobal);
                         continue;
                     }
-                    int element = cases[entry + BoxElement], armBytes = element == 0 ? 26 : element < 0 || element >= DefaultBoxElement ? 64 : 96;
+                    int element = cases[entry + BoxElement], armBytes = element == 0 ? 26 : element < 0 || element >= ArrayArmBase ? 64 : 96;
                     if (code.Length - length < 2 || arity > (code.Length - length - 2) / 6 ||
                         code.Length - length - 2 - arity * 6 < armBytes) return -3;
                     int receiver = Representation(objects, signatures[offsets[target] + 1]);
@@ -775,6 +832,8 @@ namespace PortableCompiler
                         ? VirtualDispatchWasm.Arm(code, length, type, receiver, hostImports + target, arity)
                         : element < 0
                         ? AggregateBoxing.DispatchArm(code, length, AggregateBoxing.FindLayout(objects), -1 - element, hostImports + target, arity)
+                        : element >= ArrayArmBase && element < DefaultBoxElement
+                        ? VirtualDispatchWasm.ArmHeap(code, length, element - ArrayArmBase, receiver, hostImports + target, arity, arrayHeaps)
                         : element >= DefaultBoxElement
                         ? AggregateBoxing.DefaultBodyArm(code, length, AggregateBoxing.FindLayout(objects), element - DefaultBoxElement,
                             hostImports + target, arity)

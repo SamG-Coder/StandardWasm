@@ -823,6 +823,15 @@ namespace PeLibrary
         internal static bool IsStringInterface(int[] registry, int type) =>
             IsInterface(registry, type) && (registry[Slot(type) + ShapeFlags] & StringInterfaceShape) != 0;
 
+        // Swarm G4 (#232): an interface an SZ array implements through SZArrayHelper (IList<T>, ICollection<T>,
+        // IReadOnlyList<T>, IReadOnlyCollection<T>) or the enumerator factory (IEnumerable<T>).
+        internal static bool IsArrayCollectionInterface(int[] registry, int target) =>
+            IsInterface(registry, target) &&
+            (registry[Slot(target) + ShapeFlags] & (ArrayListShape | ArrayEnumerableShape)) != 0;
+
+        internal static bool IsArrayEnumerableInterface(int[] registry, int target) =>
+            IsInterface(registry, target) && (registry[Slot(target) + ShapeFlags] & ArrayEnumerableShape) != 0;
+
         internal static bool IsExactArrayList(int[] registry, int source, int target)
         {
             if (!IsInterface(registry, target) || (registry[Slot(target) + ShapeFlags] & ArrayListShape) == 0)
