@@ -586,6 +586,13 @@ namespace PortableCompiler
                 // Operand 3, when set, is the span local the constructor initializes in place.
                 return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
             }
+            if (kind == ArrayTailSpan)
+            {
+                // #232: [char[]/byte[]/int[] or null, I32 start] -> [Span<T>].
+                int vector = WritableArrayVector(operand);
+                return vector != 0 && depth >= 2 && Match(stack, depth, I32) &&
+                    (stack[depth - 2] == vector || stack[depth - 2] == NullValue) ? Push(stack, allocated, depth - 2, operand) : -2;
+            }
             if (kind == StackValueSpan)
                 return IsValueSpan(operand) && FindArray(objects, SpanElement(operand)) != 0 && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 1, operand) : -2;
@@ -957,6 +964,8 @@ namespace PortableCompiler
                 }
                 return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
             }
+            if (kind == LendValueBegin)
+                return IsValueLocation(frame[operand]) ? Push(stack, allocated, depth, Native) : -2;
             if (kind == CallPinnedValueNative)
             {
                 // Decision 0186 (struct amendment): argument extra & 31 is a pinned value cell; the
@@ -1273,7 +1282,8 @@ namespace PortableCompiler
                 return depth > 0 && stack[depth - 1] >= FirstClass && !IsInterface(objects, stack[depth - 1]) &&
                     !IsValueType(objects, stack[depth - 1]) ? depth - 1 : -1;
             if (kind == StaticFieldAddress) return Push(stack, allocated, depth, Native);
-            if (kind == BorrowNativeValue || kind == BorrowConstructorField) return Push(stack, allocated, depth, ValueLocation(extra));
+            if (kind == BorrowNativeValue || kind == BorrowConstructorField || kind == BorrowConstructorThis)
+                return Push(stack, allocated, depth, ValueLocation(extra));
             if (kind == StaticInt32)
                 return StaticInt32Wasm.Action(extra) == StaticInt32Wasm.Write ?
                     Match(stack, depth, StaticInt32Wasm.StackType(extra)) ? depth - 1 : -1 :

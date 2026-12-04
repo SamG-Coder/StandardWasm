@@ -57,6 +57,27 @@ namespace SpanReferences
             return MemoryMarshal.GetReference(span) * 10 + Unsafe.Add(ref MemoryMarshal.GetReference(span), 1);
         }
 
+        // MemoryExtensions.AsSpan<T>(T[], int start): the tail of the array; writes reach it; null admits only 0;
+        // a start past the end throws ArgumentOutOfRangeException.
+        public static int ArrayTails()
+        {
+            byte[] bytes = { 1, 2, 3, 4 };
+            Span<byte> byteTail = bytes.AsSpan(1);
+            byteTail[0] = 9;
+            char[] chars = { 'a', 'b', 'c' };
+            Span<char> charTail = chars.AsSpan(3);
+            int[] ints = { 7, 8 };
+            Span<int> intTail = ints.AsSpan(0);
+            bool[] flags = { false, true };
+            Span<bool> flagTail = flags.AsSpan(1);
+            int[]? none = null;
+            int result = bytes[1] * 1000 + byteTail.Length * 100 + charTail.Length * 10 + intTail[1] + (flagTail[0] ? 5 : 0);
+            result += none.AsSpan(0).IsEmpty ? 10000 : 0;
+            try { _ = none.AsSpan(1); } catch (ArgumentOutOfRangeException) { result += 100000; }
+            try { _ = ints.AsSpan(3); } catch (ArgumentOutOfRangeException) { result += 1000000; }
+            return result;
+        }
+
         // GetReference<bool>: Span<bool> shares the byte span representation; `ref bool` reads and writes the array.
         public static int Bools()
         {

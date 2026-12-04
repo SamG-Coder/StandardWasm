@@ -70,9 +70,12 @@ namespace PortableCompiler
             int pins = frameShape[24] - 1;
             bool tracksRoots = frameRoots != null;
             // Decision 0158: a call consuming a borrowed native-frame value writes it back.
-            bool borrows = false;
+            bool borrows = false, lends = false;
             for (int at = 0; at < records.Length; at += Width)
-                if (records[at] == BorrowNativeValue || records[at] == BorrowConstructorField) borrows = true;
+            {
+                if (records[at] == BorrowNativeValue || records[at] == BorrowConstructorField || records[at] == BorrowConstructorThis) borrows = true;
+                if (records[at] == LendValueBegin) lends = true;
+            }
             // Decision 0106: a frame may skip root publishing while the module still tracks
             // finalizers; the managed cell layout follows the module, not the frame.
             bool rootLayout = finalizers != null;
@@ -1455,9 +1458,27 @@ namespace PortableCompiler
                     used = WasmBinary.Unsigned(code, used, hostImports + operand);
                     // Decision 0158: publish each borrowed cell back to its native frame slot before the
                     // result (still on the Wasm stack) is stored and before any managed IL resumes.
+                    // Decision 0186 managed-lend amendment: publish the lent copy once the managed callee returns.
+                    if (lends && kind == Call)
+                        for (int at = 0; at < records.Length; at += Width)
+                        {
+                            if (records[at] != LendValueBegin || ManagedValueLends.PublishingCall(records, at) != slot) continue;
+                            int lent = records[at + 1];
+                            used = ScopedValuePinWasm.Publish(code, used, nativePlans, records[at + 3], LocatedValue(frame[lent]), lent,
+                                scopedPinLocals + 3, scopedPinLocals + 6, stackPointer, stackLimit, projections, frameShape[7]);
+                        }
                     if (borrows && kind == Call)
                         for (int at = 0; at < records.Length; at += Width)
                         {
+                            if (records[at] == BorrowConstructorThis && records[at + 1] - 1 == pc)
+                            {
+                                // Stage 694: the lent cell's value is the constructor's value from now on.
+                                int whole = records[at + 3], wholeAt = depths[at / Width] - 1;
+                                int wholeCell = Spill(spills, maximum, spillFlags, ValueLocation(whole), wholeAt);
+                                used = ManagedValueLocationWasm.ReadLocation(code, used, wholeCell, whole);
+                                used = Local(code, used, 0x21, 0);
+                                continue;
+                            }
                             if (records[at] == BorrowConstructorField && at + Width < records.Length && records[at + Width + 1] - 1 == pc)
                             {
                                 // Stage 640: the lent field's current value replaces the field in the constructor's value.
@@ -1559,6 +1580,16 @@ namespace PortableCompiler
                     int returned = signatures[shape];
                     if (returned != Void)
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
+                }
+                else if (kind == LendValueBegin)
+                {
+                    // Decision 0186 managed-lend amendment: the pinned cell's copy lives until its call publishes it.
+                    int lent = operand, value = LocatedValue(frame[lent]);
+                    used = ScopedValuePinWasm.Lend(code, used, objects, nativePlans, records[slot + 3], value, lent,
+                        scopedPinLocals + 3, scopedPinLocals + 6, scopedPinLocals + 7, temporaries, stackPointer, stackBase, stackLimit,
+                        spills, maximum, spillFlags, depth, projections, frameShape[7]);
+                    used = Local(code, used, 0x20, scopedPinLocals + 3);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, depth));
                 }
                 else if (kind == CallPinnedValueNative)
                 {
@@ -2307,6 +2338,21 @@ namespace PortableCompiler
                     int target = records[slot + 3] - 1;
                     used = Local(code, used, 0x21, target >= 0 ? target : Spill(spills, maximum, spillFlags, type, top));
                 }
+                else if (kind == ArrayTailSpan)
+                {
+                    // #232: AsSpan<T>(T[], int start): the whole view (null gives the default span), sliced from start.
+                    int type = operand, first = top - 1;
+                    int view = Spill(spills, maximum, spillFlags, type, first);
+                    if (states[state + first] == NullValue)
+                    {
+                        code[used++] = 0xd0; // ref.null
+                        used = WasmBinary.Signed(code, used, WasmBinary.HeapType(type));
+                    }
+                    else used = SpanWasm.FromOwner(code, used, Spill(spills, maximum, spillFlags, states[state + first], first), type, false);
+                    used = Local(code, used, 0x21, view);
+                    used = SpanWasm.Slice(code, used, type, view, Spill(spills, maximum, spillFlags, I32, top), -1, false);
+                    used = Local(code, used, 0x21, view);
+                }
                 else if (kind == ValueArrayRangeSpan)
                 {
                     // Decisions 0211/0213: view the whole vector (null gives the default span), then slice it. Slice
@@ -2505,6 +2551,13 @@ namespace PortableCompiler
                     int address = Spill(spills, maximum, spillFlags, type, top - 1);
                     int source = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, operand, type, projections);
+                }
+                else if (kind == BorrowConstructorThis)
+                {
+                    // Stage 694: a managed cell holding the constructor's whole current value.
+                    used = ValueFieldsWasm.Materialize(code, used, frame[0], 0);
+                    used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(records[slot + 3]), depth));
                 }
                 else if (kind == BorrowConstructorField)
                 {
