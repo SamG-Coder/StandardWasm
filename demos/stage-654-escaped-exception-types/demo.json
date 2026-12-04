@@ -1,0 +1,1 @@
+{"runner": "demos/stage-654-escaped-exception-types/verify.mjs", "index": {"expected": "A trapping build's exceptionType export and `standardwasm.exceptionTypes` section name the exact type of a managed exception that escapes the entry point (a derived user exception, a framework base, a wrapping exception) as the x86 CLR does in Edge; a strict build has neither"}}

@@ -680,7 +680,8 @@ namespace PortableCompiler
                 if (depth < 2 || !ArrayIndex(stack, depth)) return -1;
                 int array = stack[depth - 2];
                 if (array != operand && array != NullValue) return -2;
-                int location = extra >= FirstClass ? ValueLocation(extra) : operand == Ints ? Int32Location :
+                int classElement = extra >= FirstClass ? 0 : ClassElementLocations.Location(objects, operand);
+                int location = extra >= FirstClass ? ValueLocation(extra) : classElement != 0 ? classElement : operand == Ints ? Int32Location :
                     operand == Longs ? Int64Location : operand == NativeVector ? NativeIntLocation : operand == Bytes ? WritableByteLocation :
                     operand == Chars ? CharacterLocation : ObjectLocation;
                 return Push(stack, allocated, depth - 2, location);
@@ -842,9 +843,14 @@ namespace PortableCompiler
                 int source = stack[depth - 1];
                 if (source != NullValue && (!IsReference(source) || IsValueType(objects, source))) return -1;
                 // Decision 0110: a descriptor is not an instance of a Type subclass or interface layout.
+                // #232: a checked interface test is exact for a descriptor too. RuntimeInterfaceTests.Bind binds it only
+                // when no descriptor type (RuntimeType, RuntimeAssembly, RuntimeModule) implements the interface, and
+                // the membership function matches no descriptor heap, so a descriptor gives null (isinst) or
+                // InvalidCastException (castclass), as on the CLR (DefaultInterpolatedStringHandler's `is IFormattable`).
                 if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, source) && operand != ObjectReference &&
                     operand != PeLibrary.RuntimeTypeMetadata.Type && operand != PeLibrary.RuntimeTypeMetadata.Module &&
-                    !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand)) return -2;
+                    !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand) &&
+                    !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand))) return -2;
                 // Closed interface casts without a runtime test require
                 // existing nominal assignability in the CLI stack state.
                 if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;
@@ -865,11 +871,17 @@ namespace PortableCompiler
             if (kind == TryCopyCharacterSpan)
                 return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra)
                     ? Push(stack, allocated, depth - 2, I32) : -2;
-            // #232: Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> (DecimalSpanFormatting).
+            // #232: Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> (IntegerSpanFormatting).
             if (kind == FormatDecimalIntoSpan)
                 return depth >= 3 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
-                    Match(stack, depth - 2, operand == DecimalSpanFormatting.Wide ? I64 : I32)
+                    Match(stack, depth - 2, operand == IntegerSpanFormatting.Wide ? I64 : I32)
                     ? Push(stack, allocated, depth - 3, I32) : -2;
+            // #232: Number.TryInt32ToHexStr<char> / TryInt64ToHexStr<char>; hexBase is a char, an int32 on the stack.
+            if (kind == FormatHexIntoSpan)
+                return depth >= 5 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
+                    Match(stack, depth - 2, I32) && StackType(stack[depth - 4]) == I32 &&
+                    Match(stack, depth - 4, operand == IntegerSpanFormatting.Wide ? I64 : I32)
+                    ? Push(stack, allocated, depth - 5, I32) : -2;
             if (kind == CompareCharacterSpans)
                 return depth >= 2 && (Match(stack, depth, CharacterSpan) || Match(stack, depth, WritableCharacterSpan)) &&
                     (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan))

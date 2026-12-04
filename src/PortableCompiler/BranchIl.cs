@@ -163,6 +163,8 @@ namespace PortableCompiler
         // FreshStringMoves: `ldflda String::_firstChar` of a fresh string ([String] -> [CharacterLocation]) and
         // Buffer.Memmove<char> between character locations ([destination, source, count] -> []).
         internal const int TakeFreshCharacterLocation = 456, MoveCharacters = 457;
+        // TakeFreshCharacterLocation's operand for any string (#502): null-check it first, as ldflda does.
+        internal const int CheckedStringCharacters = 1;
         // NativeSpanPins: GetPinnableReference of a Span<char> over linear memory ([span] -> [native address or 0]).
         internal const int NativeSpanPointer = 466;
         // Lane B records take ids 470-479 (#273).
@@ -230,9 +232,12 @@ namespace PortableCompiler
         // constructor's value type. The call's cell becomes the constructor's value when it returns.
         internal const int BorrowConstructorThis = 791;
         // #232 (int formatting): Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> lowered to their contract
-        // (DecimalSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
-        // operand: DecimalSpanFormatting.Narrow or Wide.
+        // (IntegerSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
+        // operand: IntegerSpanFormatting.Narrow or Wide.
         internal const int FormatDecimalIntoSpan = 795;
+        // #232: Number.TryInt32ToHexStr<char> / TryInt64ToHexStr<char> lowered to their contract (IntegerSpanFormatting):
+        // [I32 or I64 value, I32 hexBase, I32 digits, writable char span, Int32Location charsWritten] -> [Boolean].
+        internal const int FormatHexIntoSpan = 796;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

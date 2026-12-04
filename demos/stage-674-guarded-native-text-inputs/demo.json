@@ -1,0 +1,1 @@
+{"runner": "demos/stage-674-guarded-native-text-inputs/verify.mjs", "index": {"expected": "WinForms' PInvoke.DrawTextEx(HDC, ReadOnlySpan<char>, ...) shape: a pinned read-only span passed through PWSTR to user32!DrawTextExW, drawn by the GDI host and matching the x86 CLR in Edge; DT_MODIFYSTRING on a managed span traps"}}

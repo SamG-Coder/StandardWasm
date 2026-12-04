@@ -18,8 +18,12 @@ The same rules as the compile milestone:
 | Commit | Lane | Startup row or Edge stop cleared |
 |---|---|---|
 | 706ce345 | C3b | Stage 663 red after Stage 691: `RejectComplement` (a complement filter) now compiles exactly. It is now `ComplementPredicate`, compared with the x86 CLR (13332). |
-<<<<<<< HEAD
+| c49d6907 | G1 | #616, Stage 677 (on the compiles branch, merged here): Unsafe.AsRef / same-location As / Add / Subtract / address comparisons lowered for any assembly's MemberRefs, which ran CoreLib's throwing placeholders |
+| 86711f4e | G1 | #616, Stage 677: unlowered Unsafe placeholder bodies (AsPointer, As between locations, AreSame, ...) are located traps at IL 0, not run-time PlatformNotSupportedExceptions; Edge names the trap |
 | 37602bcf | G4 (Claude) | Three -1 build stops became located -2s (Stage 684). TypeConverter 1147 IL 0x32 is a Type-class argument to a descriptor-bound dispatcher (the converse of DescriptorAsClass). SWF 18401 IL 0x12 is a descriptor/class Type store. System.Collections 495 IL 0x0C is `SortedList.GetEnumerator` returning a boxed struct as an interface. The native trapping build then ends at -2 [module] after 553 traps; that stop is not from these checks. |
-=======
 | 744248ce | C2 (Claude) | Stage 668: `BufferedGraphicsContext.CreateCompatibleDIB` @26 (`sizeof BITMAPINFO`). Native layouts now measure generic value fields (`VariableLengthInlineArray<RGBQUAD>`) |
->>>>>>> db424e2abd254e8193d101127b9a308c4bf226b3
+| 37602bcf | G4 (Claude) | Three -1 build stops became located -2s (Stage 684). TypeConverter 1147 IL 0x32 is a Type-class argument to a descriptor-bound dispatcher (the converse of DescriptorAsClass). SWF 18401 IL 0x12 is a descriptor/class Type store. System.Collections 495 IL 0x0C is `SortedList.GetEnumerator` returning a boxed struct as an interface. The native trapping build then ends at -2 [module] after 553 traps; that stop is not from these checks. |
+| 744248ce | C2 (Claude) | Stage 668: `BufferedGraphicsContext.CreateCompatibleDIB` @26 (`sizeof BITMAPINFO`). Native layouts now measure generic value fields (`VariableLengthInlineArray<RGBQUAD>`) |
+| aa73bccc | C2 (Claude) | Stage 674: `PInvoke.DrawTextEx` @0x0D (Primitives row 22). A `ReadOnlySpan<char>` pin passes through `PWSTR` to `DrawTextExW` as a read-only input guarded by DT_MODIFYSTRING (decision 0112 amendment). Startup census: 256 → 254 traps |
+| 364861bf | C3b | Invalid module at `RegionScope::.ctor` (`struct.new` needs 2 args, got 1): lent constructor and native-frame cells now use the module's cell layout (decision 0106) rather than the frame's root tracking. |
+| 1bb47a58 | C3b | TableLayout `SorterObjectArray.QuickSort` @136 (`ldelema LayoutInfo`, Stage 695): `ref T` into a T[] of a class. ldind.ref/stind.ref test the owner, and a body that lets such a location escape stays a located -2. |

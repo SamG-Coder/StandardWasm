@@ -17,7 +17,8 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 //
 // browserExpected names kernels whose browser result deliberately differs from the CLR's, such
 // as an entry the host leaves unimplemented (a located EntryPointNotFoundException).
-export async function runGdiStage({ stage, fixture, assemblyFile, browserExpected = {}, summary }) {
+// framework is the fixture's target folder: netstandard2.1 when a kernel needs ReadOnlySpan<char>.
+export async function runGdiStage({ stage, fixture, assemblyFile, browserExpected = {}, summary, framework = "netstandard2.0" }) {
     const stageDirectory = join(root, "demos", stage);
     const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
     if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
@@ -26,7 +27,7 @@ export async function runGdiStage({ stage, fixture, assemblyFile, browserExpecte
     const evidence = mkdtempSync(join(output, "run-"));
 
     run("dotnet", ["build", "-c", "Release", join(stageDirectory, fixture)]);
-    const dll = join(stageDirectory, fixture, "bin", "Release", "netstandard2.0", assemblyFile);
+    const dll = join(stageDirectory, fixture, "bin", "Release", framework, assemblyFile);
     const oracleProject = join(root, "demos", "stage-380-gdi-device-contexts", "Oracle");
     runOn32BitClr(wasm32Runtime(), oracleProject, join(oracleProject, "bin", "Release", "net10.0", "GdiOracle.dll"), [evidence, dll]);
     const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));

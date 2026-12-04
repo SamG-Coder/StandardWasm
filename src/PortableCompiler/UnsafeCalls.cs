@@ -288,6 +288,29 @@ namespace PortableCompiler
             records[slot + 3] = to;
         }
 
+        // #616: CoreLib's System.Runtime.CompilerServices.Unsafe method `row` whose IL body is the placeholder the JIT
+        // replaces: `newobj PlatformNotSupportedException::.ctor(); throw` (AsPointer, As, AreSame, Copy, ByteOffset,
+        // AsRef(void*), Unbox, IsAddressLessThan, ...). A call that every lowering left as written would link to it and
+        // throw where the CLR computes an address, so the caller reports a located -2 at the call instead.
+        internal static bool IsPlaceholder(byte[] image, int[] layout, int[] heaps, int row)
+        {
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0 || row < 1 || row > counts[6] || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts))
+                return false;
+            int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            if (owner < 1 || !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner,
+                "System.Runtime.CompilerServices", "Unsafe")) return false;
+            var body = new int[6];
+            if (MethodBodies.Read(image, (uint)MethodDefinitions.ReadColumn(image, layout, row, 0), body) != 0 ||
+                body[1] != 6 || image[body[0]] != 0x73 || image[body[0] + 5] != 0x7a) return false;
+            uint token = U32(image, (uint)(body[0] + 1));
+            if (token >> 24 != 6) return false;
+            int constructorOwner = ObjectLayouts.Owner(image, heaps, layout, (int)(token & 0xffffff), false);
+            return constructorOwner >= 1 && ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first,
+                constructorOwner, "System", "PlatformNotSupportedException");
+        }
+
         // #616: a MemberRef's method signature blob equals `expected`.
         private static bool SignatureIs(byte[] image, int[] heaps, int blob, byte[] expected)
         {

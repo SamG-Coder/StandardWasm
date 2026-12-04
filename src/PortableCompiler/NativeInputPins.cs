@@ -30,14 +30,21 @@ namespace PortableCompiler
         // A CoreLib LibraryImport wrapper (for example Interop.Globalization.StartsWith) loads its
         // arguments in order, calls the inner DllImport once and only converts the result. It is
         // accepted at the same argument index as its DllImport.
-        internal static bool PassesToInput(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int load) =>
-            PassesFrom(image, heaps, layout, counts, records, load, records[load + 1]);
+        internal static bool PassesToInput(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int load,
+            PointerWordWraps.Scope scope = null) =>
+            PassesFrom(image, heaps, layout, counts, records, load, records[load + 1], scope);
 
         // The pointer pushed by the record at `push` (an ldloc p, or the conv.u of `ldloc P; conv.u` when the pin's
         // address goes straight onto the stack, as NlsCompareString's sortName does); pointer is its local, or -1.
-        internal static bool PassesFrom(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int push, int pointer)
+        // Lane C2 (#329): with a scope, the pointer may first pass through a PointerWordWraps conversion, and an
+        // input guarded by a flag argument (DrawTextExW) sets scope.Guard.
+        internal static bool PassesFrom(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int push, int pointer,
+            PointerWordWraps.Scope scope = null)
         {
             int depth = 1;
+            // pushes[d]: the one record that pushed the value at depth d above the pointer's slot, or -1.
+            var pushes = new int[40];
+            pushes[1] = -1;
             int at = RecordWalk.Successor(records, push);
             var shape = new int[2];
             for (int steps = 0; at >= 0 && steps < 32; steps++)
@@ -46,16 +53,20 @@ namespace PortableCompiler
                 if (kind == Load || kind == FrameAddress)
                 {
                     if (records[at + 1] == pointer) return false;
-                    depth++;
+                    pushes[++depth] = kind == Load ? at : -1;
                 }
-                else if (kind == Constant) depth++;
-                else if (kind == ConvertInteger) { if (depth < 2) return false; }
-                else if (kind == GetField) { if (depth < 2) return false; }
+                else if (kind == Constant) pushes[++depth] = at;
+                else if (kind == ConvertInteger || kind == GetField)
+                {
+                    if (depth < 2) return false;
+                    pushes[depth] = -1;
+                }
                 // Earlier span lowerings: `ldarga span; call get_Length` becomes Nop; SpanLength.
                 else if (kind == Nop) { }
                 else if (kind == SpanLength || kind == SpanIsEmpty || kind == PinString || kind == PinCharacterSpan)
                 {
                     if (depth < 2) return false; // above the pointer: one value in, one out
+                    pushes[depth] = -1;
                 }
                 // A store of a value above the pointer, for example another pin's ldloc P2; conv.u; stloc p2.
                 else if (kind == Store) { if (depth < 2 || records[at + 1] == pointer) return false; depth--; }
@@ -63,19 +74,7 @@ namespace PortableCompiler
                 {
                     if (!SpecShape(image, heaps, layout, counts, records[at + 1], shape) || shape[0] >= depth) return false;
                     depth = depth - shape[0] + shape[1];
-                }
-                // Earlier span lowerings: `ldarga span; call get_Length` becomes Nop; SpanLength.
-                else if (kind == Nop) { }
-                else if (kind == SpanLength || kind == SpanIsEmpty || kind == PinString || kind == PinCharacterSpan)
-                {
-                    if (depth < 2) return false; // above the pointer: one value in, one out
-                }
-                // A store of a value above the pointer, for example another pin's ldloc P2; conv.u; stloc p2.
-                else if (kind == Store) { if (depth < 2 || records[at + 1] == pointer) return false; depth--; }
-                else if (kind == MethodSpecCall)
-                {
-                    if (!SpecShape(image, heaps, layout, counts, records[at + 1], shape) || shape[0] >= depth) return false;
-                    depth = depth - shape[0] + shape[1];
+                    pushes[depth] = -1;
                 }
                 else if (kind == Call && records[at + 3] == 0 || kind == MemberCall)
                 {
@@ -84,17 +83,46 @@ namespace PortableCompiler
                     if (arguments < depth)
                     {
                         depth = depth - arguments + shape[1]; // a call above the pointer, such as span.Length
+                        pushes[depth] = -1;
                     }
+                    // The pointer alone, wrapped as its pointer word (PWSTR): still the pointer.
+                    else if (depth == 1 && arguments == 1 && shape[1] == 1 &&
+                        PointerWordWraps.IsCharacterWrap(scope, image, layout, heaps, kind == MemberCall, records[at + 1])) { }
                     else
                     {
                         // This call consumes the pointer at argument index arguments - depth.
-                        return kind == Call && IsInput(image, heaps, layout, counts, records[at + 1], arguments - depth, 2);
+                        if (kind != Call) return false;
+                        int input = IsInput(image, heaps, layout, counts, records[at + 1], arguments - depth, 2);
+                        if (input <= 0) return input == 0;
+                        // A guarded input: the flags argument's position above the pointer.
+                        int flags = (input & 0xff) - 1 - (arguments - depth) + 1;
+                        return flags > 1 && flags <= depth && SetGuard(records, pushes[flags], input >> 8, scope);
                     }
                 }
                 else return false;
+                if (depth >= pushes.Length) return false;
                 at = RecordWalk.Successor(records, at);
             }
             return false;
+        }
+
+        // A flags argument pushed as a constant without the bit needs no guard (and with it stays -2). One pushed
+        // by `ldarg` of a parameter that the method never stores or takes the address of has the same value at
+        // the pin as at the call, so the pin tests it there.
+        private static bool SetGuard(int[] records, int push, int bit, PointerWordWraps.Scope scope)
+        {
+            if (push < 0) return false;
+            if (records[push] == Constant) return (records[push + 1] >> bit & 1) == 0;
+            if (scope == null || scope.Guard != 0 || records[push] != Load) return false;
+            int local = records[push + 1];
+            if (local < 0 || local >= scope.Parameters) return false;
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                int kind = records[slot];
+                if ((kind == Store || kind == FrameAddress || kind == LoadFrameLocation) && records[slot + 1] == local) return false;
+            }
+            scope.Guard = CharacterSpanPinWasm.Guard(local, bit);
+            return true;
         }
 
         // The shape of a generic method instantiation's target (MemoryMarshal.GetReference above the pointer).
@@ -142,26 +170,27 @@ namespace PortableCompiler
             return true;
         }
 
-        private static bool IsInput(byte[] image, int[] heaps, int[] layout, int[] counts, int row, int index, int wrappers)
+        // -1 when the argument is not an allowlisted input, 0 when it is, or a guard: (flags argument + 1) | bit << 8.
+        private static int IsInput(byte[] image, int[] heaps, int[] layout, int[] counts, int row, int index, int wrappers)
         {
             var map = new int[3];
             int found = NativeImports.ForMethod(image, heaps, layout, counts, row, map);
-            if (found < 0) return false;
+            if (found < 0) return -1;
             if (found == 1) return IsAllowed(image, heaps, map, index);
             // A pass-through wrapper: ldarg 0..n-1, call <inner>, then only conversion and ret.
-            if (wrappers == 0) return false;
+            if (wrappers == 0) return -1;
             var body = new int[6];
-            if (MethodBodies.Read(image, (uint)MethodDefinitions.ReadColumn(image, layout, row, 0), body) < 0) return false;
+            if (MethodBodies.Read(image, (uint)MethodDefinitions.ReadColumn(image, layout, row, 0), body) < 0) return -1;
             int start = body[0], end = body[0] + body[1], at = start, argument = 0;
             while (at < end)
             {
                 int op = image[at];
                 int loaded = op >= 0x02 && op <= 0x05 ? op - 0x02 : op == 0x0e && at + 1 < end ? image[at + 1] : -1;
                 if (loaded < 0) break;
-                if (loaded != argument++) return false;
+                if (loaded != argument++) return -1;
                 at += op == 0x0e ? 2 : 1;
             }
-            if (at + 5 > end || image[at] != 0x28 || image[at + 4] != 0x06) return false;
+            if (at + 5 > end || image[at] != 0x28 || image[at + 4] != 0x06) return -1;
             int inner = (int)(U32(image, (uint)(at + 1)) & 0xffffff);
             // After the call only constants, comparisons and ret: no argument is used again.
             for (int tail = at + 5; tail < end; tail++)
@@ -170,12 +199,29 @@ namespace PortableCompiler
                 bool plain = op >= 0x15 && op <= 0x1e || op == 0x2a || op == 0x26; // ldc.i4.m1..8, ret, pop
                 bool compare = op == 0xfe && tail + 1 < end && image[tail + 1] >= 0x01 && image[tail + 1] <= 0x05;
                 if (compare) { tail++; continue; }
-                if (!plain) return false;
+                if (!plain) return -1;
             }
-            return IsInput(image, heaps, layout, counts, inner, index, wrappers - 1) && argument >= index + 1;
+            int input = IsInput(image, heaps, layout, counts, inner, index, wrappers - 1);
+            return argument >= index + 1 && (input == 0 || input > 0 && argument >= (input & 0xff)) ? input : -1;
         }
 
-        private static bool IsAllowed(byte[] image, int[] heaps, int[] map, int index)
+        private static int IsAllowed(byte[] image, int[] heaps, int[] map, int index) =>
+            IsUnguardedInput(image, heaps, map, index) ? 0 : GuardedInput(image, heaps, map, index);
+
+        // Lane C2 (#329): user32!DrawTextExW(HDC, LPWSTR lpchText (1), int, LPRECT, UINT format (4), LPDRAWTEXTPARAMS)
+        // only reads lpchText and keeps no pointer to it, except under DT_MODIFYSTRING (0x10000, bit 16), when it
+        // writes the displayed text back into the buffer (winuser.h; the browser host implements that write).
+        // WinForms' PInvoke.DrawTextEx(HDC, ReadOnlySpan<char>, ...) passes a read-only span there; the pin's copy
+        // is exact only while the bit is clear, so the input is guarded by argument 4's bit 16.
+        private static int GuardedInput(byte[] image, int[] heaps, int[] map, int index)
+        {
+            uint module = (uint)map[2], entry = (uint)map[1];
+            bool user32 = MatchesAscii(image, heaps, module, "USER32.dll") || MatchesAscii(image, heaps, module, "user32.dll") ||
+                MatchesAscii(image, heaps, module, "user32");
+            return user32 && MatchesAscii(image, heaps, entry, "DrawTextExW") && index == 1 ? (4 + 1) | 16 << 8 : -1;
+        }
+
+        private static bool IsUnguardedInput(byte[] image, int[] heaps, int[] map, int index)
         {
             uint module = (uint)map[2], entry = (uint)map[1];
             // kernel32!CompareStringEx (CompareInfo.NlsCompareString): LPCWSTR lpLocaleName (0), LPCWCH lpString1 (2)
