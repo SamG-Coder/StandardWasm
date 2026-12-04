@@ -6,11 +6,12 @@ Follows `winforms-compiles.md`, merged in #614. Tracking: #329 (lanes) and #232 
 
 The reference form (Stage 72) starts in headless Edge from the native trapping build (`npm run winforms:traps --collect-stops`, `?prebuilt` with ICU). It reaches `Application.Run` with the message loop idle and the form painted, with no trap or unhandled exception on that path. Verify, the self-compile and the key stages still pass.
 
-## Status (2026-12-05)
+## Status (2026-12-05, hourly)
 
-- **Edge:** the last run that reached Edge (042fea7f) stopped 1 s in, at `AppContext.GetBaseDirectoryCore`. That is fixed by decision 0232 (Stage 806), but its host export pulled System.Text.Json into reach, and the bcacd393 build stops at -4 [System.Text.Encodings.Web, MethodDef 31, IL 0x08]. G1 is narrowing the root and making a located -4 a method trap in trapping builds.
-- **Startup rows:** 84 trap sites on the first-JIT trace (#232 issuecomment-7409524659); about 21 cleared, about 63 left, across A, G, G1, G1b, G4, D and compiler-structure. Known next stops: InvokeMarshaledCallbacks (DynamicInvoke), GetUserDefaultUICulture, NumberFormatInfo (recorded NLS data), byref-argument pins.
-- **Paint path:** GDI, GDI+ (DrawString, Stage 529), the CsWin32 wrappers (Stages 709 and 807) and child painting are built in stages, but none has run inside the app yet.
+- **Build:** System.Text.Json's reach comes from b6f118e1 (Stage 786): more methods now compile, so more callees are reachable. That growth is legitimate. A located -4 now traps (0ef9d2ed). The bundle now stops at an unlocated -2 in the runtime-type identity pass (RuntimeTypeTokens.ReadClosedIdentity, a type id out of range). G1 is fixing it and making it located. The combined Edge run starts when it lands.
+- **Gate:** c653f2c1 passes the build, record-kinds, and Stages 128/162/202/224 and 806–811/820. Verify fails: Stage 97 RejectBorrowed now compiles. The suspect is cfe1436f (Stage 807); compiler-structure is fixing it.
+- **Startup rows:** about 28 of the 84 cleared. Done since the last status: DynamicInvoke (810), GetUserDefaultUICulture (432), Type.IsInterface (811), arrays as collections (820), and 807–809. Still open: NumberFormatInfo (C3b, recorded en-US NLS data), byref-argument pins (D), Array.IndexOf<int> (A), and the rest split across A, G4, G, compiler-structure and G1b.
+- **Paint path:** built in stages but not yet run in the app.
 
 ## How lanes work
 
@@ -193,3 +194,6 @@ The same rules as the compile milestone:
 | 1cb265f1 | G1b | Stage 808: `Control.WmWindowPosChanging` @0x8b: a native address passed as `ref int` is the null-owner Int32Location. |
 | 561e6a1c | Claude (lane A) | Stage 810, decision 0227: `Delegate.DynamicInvoke(object[])` over invocation lists (SystemEvents.InvokeMarshaledCallbacks @0x5B, SystemEventInvokeInfo.InvokeCallback @0xC, Control.InvokeMarshaledCallbackDo @0xEB): count and type checks, every entry, TargetInvocationException. Value-type parameters and conversions trap by name. Stage 757 now finishes: the x86 CLR and Edge both exit 1101. |
 | 0d0dc6ff | Claude (lane A) | Stage 811: `Type.get_IsInterface` @0xB (#232 row #520, TypeDescriptor.GetNodeForBaseType) as a descriptor predicate (`RuntimeTypeIsInterface`, TypeDef ClassSemantics). Nominal Type subclasses keep CoreLib's wrapper. |
+| be4e304c | G1b | Stage 812: `byte.CreateTruncating` @0x2a: byte local addresses share a byte cell; writable `out byte` through conditionals, box/unbox and closed-T stobj/initobj (Byte.TryConvertFromTruncating, Int32/Int64.TryConvertToTruncating<byte>). |
+| 1af06535, 225b9f5b, d8266449, 713cc36d, f3a9e14e, 77b153b0 | C3b | Stage 850: `Guid.TryFormatCore<char/byte>` (first JIT 179). Constant conditional branches fold (`IsaFolding.FoldConstantBranches`), so the accelerated path's `IsSupported` guards drop out, and a pin of a writable `Span<char>` reference lowers as a copy-pin with write-back (`PinnedArrays.LowerSpan`). Stages 432, 661 and 463 turn their former rejects into compared cases. Stages 659 and 157 record their new stops. When a span local's copy-pin proof holds, NativeSpanPins' run-time owner check leaves it to the copy-pin (Stage 432's `MixedArrayPin`). |
+| 8bc08f4e, 713cc36d, f3a9e14e | C3b | Decision 0234 / Stage 851: `GetLocaleInfoEx` for a named locale is answered from Windows NLS data recorded for en-US (`nls-locale-data.mjs`, every LCType of CoreLib's `CultureData` enums). `CultureData.GetNFIValues`' user-override reads (`LOCALE_SPOSITIVESIGN` first) no longer stop. An unrecorded locale, LCType or flag is a diagnosed error. The Stage 700 culture app's next trap is `Interop.Globalization.GetSortHandle` (ICU collation for `string.CompareTo`). |

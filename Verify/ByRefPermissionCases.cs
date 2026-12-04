@@ -37,10 +37,26 @@ internal static class ByRefPermissionCases
                 expected = Kernels.Run(value)
             });
 
-        if (Kernels.RejectBorrowed() != 1)
+        // Stage 807: a byref-like type argument is admitted where the parameter declares `allows ref struct` (IMatch<in T>
+        // does), so the borrowed-type field compiles and its default matches the CLR.
+        if (Kernels.BorrowedArgument() != 1)
             throw new InvalidOperationException("The CLR did not execute the declared borrowed-type fixture.");
-        string borrowed = nameof(Kernels.RejectBorrowed);
-        Reject(bundle, borrowed, Offset(borrowed, OpCodes.Newobj), -2, "actual byref-like argument");
+        string borrowed = nameof(Kernels.BorrowedArgument);
+        byte[] borrowedEntries = Manifest(borrowed);
+        int borrowedSize = CompilerExports.CompileBundleDetailed(bundle, borrowedEntries, output, location);
+        if (borrowedSize < 1)
+            throw new InvalidOperationException($"{borrowed} returned {borrowedSize} at [{string.Join(", ", location)}].");
+        cases.Add(new
+        {
+            module = "BootstrapLibrary", method = "CompileBundle", fixture = "byref permission actual byref-like argument",
+            inputs = new[] { Encode(bundle), Encode(borrowedEntries) },
+            generated = new
+            {
+                capacity, bundle = true, arguments = Array.Empty<int>(),
+                hex = Convert.ToHexString(output.AsSpan(0, borrowedSize)).ToLowerInvariant()
+            },
+            expected = Kernels.BorrowedArgument()
+        });
 
         string read = nameof(Kernels.ReadScalar);
         int load = Offset(read, OpCodes.Ldfld);
