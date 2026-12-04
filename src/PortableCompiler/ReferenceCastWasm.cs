@@ -12,6 +12,41 @@ namespace PortableCompiler
         // is exact (byte[] and bool[] share a vector, and no CLI test is needed); an object that is not a T, which
         // the CLR would silently mistype, traps instead.
         internal const int Reinterpret = 3;
+        // castclass/isinst E[] for an unsealed reference element E (lane A, Stage 794, #232 row #2671: Array.IndexOf's
+        // `array as object[]`). CLR arrays are covariant (a string[] is an object[]), but a Wasm array with mutable
+        // elements is invariant, so only the exact E[] vector can be viewed as E[]. EmitCovariantVector passes that
+        // vector (and null) and traps on any other array, which may be a covariant E[] the CLR would accept; a
+        // non-array gives null (isinst) or InvalidCastException (castclass), as on the CLR.
+        internal const int CovariantVector = 5;
+
+        internal static int EmitCovariantVector(byte[] code, int used, int source, int target, int vector, bool cast)
+        {
+            int heap = WasmBinary.HeapType(vector);
+            used = Local(code, used, 0x20, source);
+            code[used++] = 0xfb;
+            code[used++] = 21; // ref.test (ref null E[]): the exact vector, or null
+            used = WasmBinary.Signed(code, used, heap);
+            code[used++] = 0x04; code[used++] = 0x40; // if
+            used = Copy(code, used, source, target, heap);
+            code[used++] = 0x05; // else
+            used = Local(code, used, 0x20, source);
+            code[used++] = 0xfb;
+            code[used++] = 20; // ref.test (ref array): another array, possibly a covariant E[]
+            code[used++] = 0x6a;
+            code[used++] = 0x04; code[used++] = 0x40;
+            code[used++] = 0x00; // unreachable: never a guessed answer
+            code[used++] = 0x0b;
+            if (cast)
+            {
+                used = Const(code, used, 1);
+                used = ExceptionTagsWasm.ThrowIf(code, used, ExceptionTagsWasm.InvalidCastTag);
+            }
+            code[used++] = 0xd0; // ref.null E[]
+            used = WasmBinary.Signed(code, used, heap);
+            used = Local(code, used, 0x21, target);
+            code[used++] = 0x0b;
+            return used;
+        }
         internal static int Emit(byte[] code, int used, int source, int target, int type, bool cast)
         {
             int heap = WasmBinary.HeapType(type);

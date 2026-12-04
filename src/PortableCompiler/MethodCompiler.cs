@@ -41,6 +41,13 @@ namespace PortableCompiler
         internal static int CompileBundle(byte[] bundle, byte[] entries, byte[] output) =>
             CompileBundleCore(bundle, entries, output, new int[0]);
 
+        // Whether callerRow is an instance constructor of `type`, a layout of the caller's own assembly: the method in
+        // which ECMA-335 II.16.1.2 lets an init-only instance field of that type be written or addressed.
+        private static bool IsOwnInstanceConstructor(byte[] image, int[] layout, int[] heaps, int[] objects, int owner,
+            int callerRow, int type) =>
+            ObjectLayouts.IsConstructor(image, heaps, layout, callerRow) && ObjectLayouts.AssemblyOf(objects, type) == owner &&
+            ObjectLayouts.TypeDef(objects, type) == ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
+
         internal static int CompileBundleDetailed(byte[] bundle, byte[] entries, byte[] output, int[] location)
         {
             if (location.Length < CompileLocation.Size) return -3;
@@ -1086,6 +1093,11 @@ namespace PortableCompiler
                             goto MethodFailed;
                         }
                     }
+                    // Decision 0222: SpanReader<T>'s private UnsafeAdvance is `_unread = _unread.Slice(count)`.
+                    if (status >= 0 && body[1] == 26) SpanReaderAdvance.Lower(image, layout, heaps, source, body, records, objects, context);
+                    // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
+                    if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
+                        records, catchRegion, nativePlans);
                     // Lane C2 (#329): a `ref Span<T>` range temporary reads its span local's address instead.
                     ByrefSpanLocals.Lower(records, frame, unresolvedLocals, parameters, catchRegion);
                     // The CoreLib call and shape rewrites (CoreLibCallLowering), in table order. Decision 0104:
@@ -1816,6 +1828,8 @@ namespace PortableCompiler
                         if (nativeField) linearMemory = true;
                         // Decision 0105: a pin copies into the native heap even when its address is only compared.
                         if (kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) linearMemory = true;
+                        // Decision 0222: a native view decodes from linear memory.
+                        if (kind == BranchIl.ReadByteValue && depths[pc] != 0) linearMemory = true;
                         if (depths[pc] != 0 && (kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString))
                         {
                             linearMemory = true;
@@ -2324,7 +2338,7 @@ namespace PortableCompiler
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
                             kind == BranchIl.TryCopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
-                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
+                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans || kind == BranchIl.ReadByteValue ||
                             kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
@@ -2388,7 +2402,9 @@ namespace PortableCompiler
                 // method compiles again with the trap in place, so its other paths run as on the CLR. A retry that still
                 // fails (the same site, a whole-method -2, a site elsewhere, too many sites, or a -1 the rewrite caused)
                 // falls back to decision 0180's whole-method trap at the first trapped site.
-                bool instructionTrap = stub < 0 && methodFailure == -2 && location[0] == owner && location[1] == source &&
+                // Only a trapping build reads the location; a strict single-image compile may pass none (Verify's Compile).
+                bool instructionTrap = stubs.Trapping && stub < 0 && methodFailure == -2 && location.Length >= CompileLocation.Size &&
+                    location[0] == owner && location[1] == source &&
                     location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
                     stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
                 if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -6) && stubs.HasInstructionTraps(owner, source))
@@ -2421,12 +2437,24 @@ namespace PortableCompiler
             }
             length = receiverDemand.WriteCarriers(moduleCode, length, functions, contexts, sizes, bodyOffsets);
             if (length < 0) return length;
-            // Decision 0218: a rank-2 array shares its element vector's representation, so Array.Length
-            // and Rank on an Array value are exact only in a module that builds no rank-2 array.
-            if (reflection.ArrayValueRead[0] >= 0 && bundle.RankTwoArrays)
+            // Decision 0218 (amended, Stage 792): Array.Length, Rank and copies into an Array-typed destination test
+            // the value against the rank-2 vectors in use (ArrayValueGuard) and trap on a match, so a module that
+            // builds rank-2 arrays still compiles them exactly for every other vector.
+            if (reflection.ArrayValueGuardFixups[0] != 0)
             {
-                CompileLocation.Set(location, reflection.ArrayValueRead[0], reflection.ArrayValueRead[1], reflection.ArrayValueRead[2]);
-                return -2;
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 1 >= signatures.Length) return -3;
+                signatures[offset] = Void;
+                signatures[offset + 1] = ObjectReference;
+                arities[functions] = 1;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = ArrayValueGuard.WriteBody(moduleCode, length, bundle);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.ArrayValueGuardFixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
             }
             // Decision 0110: descriptor reads on Type-class values are exact only while every such
             // value is a descriptor or null.
@@ -2511,7 +2539,7 @@ namespace PortableCompiler
                 arities[functions] = 5;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
-                length = reflection.ArrayCopies.Write(moduleCode, length, objects, reflection.ArrayCopies.Source(chain), hostImports);
+                length = reflection.ArrayCopies.Write(moduleCode, length, objects, reflection.ArrayCopies.Source(chain), hostImports, bundle);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ArrayCopies.Heads[chain], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -3298,6 +3326,26 @@ namespace PortableCompiler
                             records[slot + 3] = type;
                             continue;
                         }
+                        // Lane A (Stage 795, #232 row #2672): `[readonly.] ldelema T; args; constrained. T callvirt M` with
+                        // a reference T dereferences the element at the call (ECMA-335 III.2.1). The arguments between
+                        // are loads and boxes that cannot change the array, so the address folds to ldelem T, as
+                        // ConstrainedReferenceCalls folds a local's address (ObjectEqualityComparer<T>.IndexOf).
+                        if (type > 0 && IsObjectReference(type) && !ObjectLayouts.IsValueType(objects, type) &&
+                            !ObjectLayouts.IsEnumKey(type))
+                        {
+                            int folded = ConstrainedReferenceCalls.Lower(bundle, image, layout, heaps, owner, context,
+                                objects, methodArguments, records, slot, type, clauses, bases[owner + 1] - bases[owner]);
+                            if (folded < 0) return folded;
+                            if (folded > 0)
+                            {
+                                int vector = ObjectLayouts.RegisterArray(objects, type);
+                                if (vector < 0) return vector;
+                                records[slot] = BranchIl.ArrayGet;
+                                records[slot + 1] = vector;
+                                records[slot + 3] = type;
+                                continue;
+                            }
+                        }
                         // Lane C3b (#232): `ref keys[i]` on a T[] of a class T is an (owner, index) location over the T[]
                         // vector itself (ClassElementLocations).
                         if (type != ObjectReference && ClassElementLocations.IsElementClass(objects, type))
@@ -3365,6 +3413,8 @@ namespace PortableCompiler
                     }
                     else if (type == EventArgsReference)
                         records[slot + 3] = ReferenceCastWasm.EventArgsTest; // decision 0217 (#232: InvokeMarshaledCallbackDo)
+                    else if (IsUnsealedReferenceVector(objects, type))
+                        records[slot + 3] = ReferenceCastWasm.CovariantVector; // Stage 794: exact vector, else trap
                     else if (type != String && type != Ints && type != Longs && type != Singles && type != Doubles &&
                         (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
                         ObjectLayouts.ArrayElement(objects, type) != 0 && !IsSealedReferenceVector(objects, type))) return -2;
@@ -4208,8 +4258,12 @@ namespace PortableCompiler
                         // not represent (FieldOrdinal -1, as for ProbabilisticMapState._slowContainsValuesPtr)
                         // or an unrepresented explicit member (-2) is unsupported, not malformed (#401).
                         if (fieldIndex < 0) return -2;
+                        // ECMA-335 II.16.1.2: an init-only field is writable in an instance constructor of its own
+                        // class too (#232: DrawingEventArgs clears `readonly HDC _hdc` with `ldflda; initobj`).
                         if (initializesField && !ValueOperands.IsWritableInteriorField(image, layout, heaps, field,
-                            initializesConstructorField && frame[0] == type)) return -2;
+                            initializesConstructorField && frame[0] == type ||
+                            !ObjectLayouts.IsValueType(objects, type) &&
+                            IsOwnInstanceConstructor(image, layout, heaps, objects, owner, callerRow, type))) return -2;
                         records[slot + 1] = fieldIndex;
                         records[slot + 3] = FieldAccess.Encode(type, ObjectLayouts.FieldType(objects, type, field));
                         int nativeStatus = RecordNativeField(bundle, objects, nativePlans, records, slot, owner, fieldOwner,
@@ -4394,9 +4448,7 @@ namespace PortableCompiler
                             // an instance constructor of its own declaring type (SafeHandle's
                             // Volatile.Write(ref _fullyInitialized, true)).
                             bool ownConstructor = classScalar != 0 && !linked &&
-                                ObjectLayouts.IsConstructor(image, heaps, layout, callerRow) &&
-                                ObjectLayouts.AssemblyOf(objects, fieldOwner) == owner &&
-                                ObjectLayouts.TypeDef(objects, fieldOwner) == ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
+                                IsOwnInstanceConstructor(image, layout, heaps, objects, owner, callerRow, fieldOwner);
                             // A readonly ref struct's fields are init-only, and C# takes their address outside the
                             // constructor for readonly calls and `in` arguments (SetBkModeScope._hdc.IsNull,
                             // EndPaint(HWND, in _paintStruct)). The projection is the field itself, not a copy, so any
@@ -4422,7 +4474,8 @@ namespace PortableCompiler
                             {
                                 if (status != -2) return status;
                                 bool readOnly = linked ? readOnlyAddress :
-                                    !ValueOperands.IsWritableInteriorField(image, layout, heaps, field, false);
+                                    !ValueOperands.IsWritableInteriorField(image, layout, heaps, field, !valueOwner &&
+                                        IsOwnInstanceConstructor(image, layout, heaps, objects, owner, callerRow, fieldOwner));
                                 if (readOnly && !ReadOnlyAggregateCalls.ReadsFinalArgument(bundle, image, layout, heaps, owner,
                                     bases[owner + 1] - bases[owner], records, slot, clauses, fieldStorage, objects)) return status;
                             }
@@ -5089,7 +5142,7 @@ namespace PortableCompiler
                     // Decision 0105: T T[,]::Get(int32, int32) on a rank-2 Int32/Int64 array (MdArrays).
                     int rankTwo = (opcode == 0x28 || opcode == 0x73) && !addressed ? MdArrays.MemberVector(image, heaps, layout, member) : 0;
                     int rankMember = rankTwo != 0 ? MdArrays.Member(image, heaps, layout, member) : 0;
-                    if (rankTwo != 0) bundle.RankTwoArrays = true; // decision 0218
+                    if (rankTwo != 0) bundle.MarkRankTwo(rankTwo); // decision 0218
                     // `Address(i, j)` read only by a primitive ToString() (#326 fold) is the same element read.
                     if (rankMember == 3 && PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records,
                         records[slot + 2] * BranchIl.Width, clauses, rankTwo == Longs ? I64 : I32)) rankMember = 2;
@@ -6191,6 +6244,16 @@ namespace PortableCompiler
         // subclass, so T[] itself is the only non-null match. Every T[] in the module is the one registered
         // T[] vector, so an exact heap test is the CLR's answer. Delegates, interfaces, value types and
         // nested arrays have other representations or covariance rules and stay diagnosed.
+        // A vector of a reference element that a covariant array could view (ReferenceCastWasm.CovariantVector).
+        private static bool IsUnsealedReferenceVector(int[] objects, int type)
+        {
+            if (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
+                ObjectLayouts.ArrayElement(objects, type) == 0 || IsSealedReferenceVector(objects, type)) return false;
+            int element = ObjectLayouts.ArrayElementKey(objects, type);
+            return element != 0 && IsObjectReference(element) && !ObjectLayouts.IsValueType(objects, element) &&
+                !ObjectLayouts.IsEnumKey(element);
+        }
+
         private static bool IsSealedReferenceVector(int[] objects, int type)
         {
             int element = ObjectLayouts.ArrayElementKey(objects, type);
