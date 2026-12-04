@@ -2225,6 +2225,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.CloneArray)
                                 tags = ExceptionTypes.NullReference;
+                            else if (kind == BranchIl.PinArray && (records[slot + 3] & PinnedArrays.ReferencePin) != 0)
+                                tags = ExceptionTypes.NullReference; // MemoryMarshal.GetArrayDataReference(null)
                             else if (kind == BranchIl.WideOp)
                                 tags = operation == WideTuples.SortRange
                                     ? ExceptionTypes.ArgumentNull | ExceptionTypes.ArgumentOutOfRange | ExceptionTypes.Argument
