@@ -108,3 +108,34 @@ and hands both to `GlobalizationNative_StartsWith`. The rule follows the coordin
 Stage 466 runs `StartsWith`, `EndsWith`, `IndexOf`, `LastIndexOf` and `CompareString` through these pins in
 Edge, over the ICU sidecar, and on the Windows x86 CLR. The cases include empty spans, a string slice and
 `stackalloc` views.
+
+## Amendment: guarded user32 text inputs (lane C2, #329, Stage 674)
+
+WinForms' `PInvoke.DrawTextEx(HDC, ReadOnlySpan<char>, RECT*, DRAW_TEXT_FORMAT, DRAWTEXTPARAMS*)` (System.Windows.Forms.Primitives)
+is on the startup path. It pins its text with `fixed (char* p = text)` and passes it through CsWin32's `PWSTR` to
+`USER32.dll!DrawTextExW`. Three additions make this a proved read-only pin:
+
+- **Span pin source.** `ldarga/ldloca S; call ReadOnlySpan<char>::GetPinnableReference(); stloc P` becomes
+  `ldarg/ldloc S; PinCharacterSpan`. The address only names the descriptor that the call reads at that point.
+  `GetPinnableReference` returns a null reference for an empty span. The pin carries `NullWhenEmpty`, so an empty
+  view pins to address 0 whatever its storage. `MemoryMarshal.GetReference`'s pins keep their one-unit copy.
+- **Pointer-word wraps.** The pointer may pass through one conversion that matches CsWin32's exact bodies. That is
+  `static W op_Implicit(char*)` as `ldarg.0; newobj W::.ctor(char*); ret`, whose constructor is
+  `ldarg.0; ldarg.1; stfld F; ret`, with `F` being `W`'s only instance field, a `char*`. Decision 0107 passes `W` to a
+  P/Invoke as that same address word, so the wrap neither keeps nor writes the pointer.
+- **A guarded input.** `DrawTextExW`'s `lpchText` (argument 1) is read and not retained, except under
+  `DT_MODIFYSTRING` (0x10000). With that flag the API writes the displayed text back into the buffer (`winuser.h`;
+  the browser GDI host implements the write). The allowlist entry therefore names the flag argument (4) and bit
+  (16). The proof accepts the input only when the flag argument is pushed by one of two forms:
+  - a constant without the bit;
+  - `ldarg` of a parameter that the method never stores or takes the address of, so the parameter holds the same
+    value at the pin as at the call. The pin records that parameter.
+
+  On a managed view (a string's or array's characters), the pin tests the bit before copying. If the bit is set
+  it traps (`unreachable`), because the CLR would have written the owner and a read-only copy cannot publish that
+  write. A native view is pinned at its own address, so DT_MODIFYSTRING's write lands where the CLR's does and
+  needs no guard. A guard is proved for one pointer use, so it applies only when the method has one pin site.
+
+Stage 674 compares a WinForms-shaped wrapper with the x86 CLR on the GDI host. It covers spans over strings, slices
+and arrays, DT_CALCRECT, an ellipsis without DT_MODIFYSTRING, and DT_MODIFYSTRING on a
+`stackalloc` view. DT_MODIFYSTRING on an array-backed span is the expected trap.

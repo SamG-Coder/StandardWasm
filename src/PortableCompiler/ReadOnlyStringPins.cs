@@ -23,10 +23,17 @@ namespace PortableCompiler
     // p has exactly one store (the conv.u above, which Roslyn's null branch also reaches with
     // a zero address) and is never address-taken, so the pointer neither escapes nor is
     // written through. Anything else keeps the call, and with it the existing -2 diagnostic.
+    //
+    // Lane C2 (#329): a third source is `fixed (char* p = text)` over a ReadOnlySpan<char> parameter or local,
+    //   ldarga/ldloca S; call ReadOnlySpan<char>::GetPinnableReference(); stloc P
+    // as WinForms' PInvoke.DrawTextEx(HDC, ReadOnlySpan<char>, ...) pins its text. The address only names the
+    // descriptor the call reads at that point, so it becomes `ldarg/ldloc S; PinCharacterSpan` with
+    // NullWhenEmpty, since GetPinnableReference returns a null reference for an empty span. An input that is
+    // read-only only while a flag bit is clear (NativeInputPins.GuardedInput) adds that guard to the pin.
     internal static class ReadOnlyStringPins
     {
         internal static void Lower(byte[] image, int[] heaps, int[] layout, int[] records, int[] pinned,
-            int parameters, int locals, int[] clauses, int[] methodArguments)
+            int parameters, int locals, int[] clauses, int[] methodArguments, PointerWordWraps.Scope scope = null)
         {
             if (clauses.Length != 0) return;
             var counts = new int[45];
@@ -42,16 +49,30 @@ namespace PortableCompiler
                 int count = 0;
                 for (int slot = 0; slot < records.Length; slot += Width)
                 {
-                    if (PinSource(image, heaps, layout, counts, first, records, slot, methodArguments) == 0) continue;
+                    if (PinSource(image, heaps, layout, counts, first, records, slot, methodArguments) == 0 &&
+                        SpanReferenceAddress(image, heaps, layout, records, slot, methodArguments, scope) < 0) continue;
                     int store = RecordWalk.Successor(records, slot);
                     if (store >= 0 && records[store] == Store && records[store + 1] == local) pins[count++] = slot;
                 }
-                if (count == 0 || !ProveReadOnly(image, heaps, layout, counts, records, local, pins, count)) continue;
+                if (scope != null) scope.Guard = 0;
+                if (count == 0 || !ProveReadOnly(image, heaps, layout, counts, records, local, pins, count, scope)) continue;
+                // A guard is proved for one pointer use, so it must belong to the method's one pin site.
+                int guard = scope != null ? scope.Guard : 0;
+                if (guard != 0 && count != 1) continue;
                 for (int k = 0; k < count; k++)
                 {
                     int pin = pins[k];
                     int view = PinSource(image, heaps, layout, counts, first, records, pin, methodArguments);
-                    if (view == SignatureTypes.String)
+                    int address = view == 0 ? SpanReferenceAddress(image, heaps, layout, records, pin, methodArguments, scope) : -1;
+                    if (address >= 0)
+                    {
+                        records[address] = Load;
+                        records[pin] = PinCharacterSpan;
+                        records[pin + 1] = CharacterSpanPinWasm.NullWhenEmpty | guard;
+                        records[pin + 3] = SignatureTypes.CharacterSpan;
+                    }
+                    else if (guard != 0) continue; // a guard only applies to a span reference pin
+                    else if (view == SignatureTypes.String)
                     {
                         records[pin] = PinString;
                         records[pin + 1] = 0;
@@ -68,7 +89,7 @@ namespace PortableCompiler
         }
 
         private static bool ProveReadOnly(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records,
-            int local, int[] pins, int count)
+            int local, int[] pins, int count, PointerWordWraps.Scope scope)
         {
             int pointers = 0;
             for (int slot = 0; slot < records.Length; slot += Width)
@@ -97,7 +118,7 @@ namespace PortableCompiler
                 if (conversion < 0 || records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0) return false;
                 int following = RecordWalk.Successor(records, conversion);
                 if (following < 0) return false;
-                if (records[following] != Store && NativeInputPins.PassesFrom(image, heaps, layout, counts, records, conversion, -1))
+                if (records[following] != Store && NativeInputPins.PassesFrom(image, heaps, layout, counts, records, conversion, -1, scope))
                 {
                     // ldloc P; conv.u left on the stack: its only use is a direct ICU input argument.
                     pointers++;
@@ -127,7 +148,7 @@ namespace PortableCompiler
                         advances[advance[0] / Width] = true;
                         continue;
                     }
-                    if (!NativeInputPins.PassesToInput(image, heaps, layout, counts, records, other)) return false;
+                    if (!NativeInputPins.PassesToInput(image, heaps, layout, counts, records, other, scope)) return false;
                     inputs++;
                 }
                 // Every other store to p is one of those advances.
@@ -159,6 +180,28 @@ namespace PortableCompiler
             int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
             return intrinsic == TakeReadOnlyCharacterLocation ? SignatureTypes.CharacterSpan :
                 intrinsic == TakeCharacterSpanLocation ? SignatureTypes.WritableCharacterSpan : 0;
+        }
+
+        // The `ldarga/ldloca S` record before a `call ReadOnlySpan<char>::GetPinnableReference()` at slot, or -1.
+        // Blob 07 20 00 1f <InAttribute> 10 13 00: HASTHIS, no parameters, modreq(InAttribute) BYREF VAR 0.
+        private static int SpanReferenceAddress(byte[] image, int[] heaps, int[] layout, int[] records, int slot,
+            int[] methodArguments, PointerWordWraps.Scope scope)
+        {
+            if (scope == null || records[slot] != MemberCall) return -1;
+            int address = RecordWalk.Predecessor(records, slot);
+            if (address < 0 || records[address] != FrameAddress || RecordWalk.Successor(records, address) != slot) return -1;
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, records[slot + 1], reference, allowClosedParent: true) < 0) return -1;
+            int parent = reference[AssemblyReferences.GenericParent];
+            if (parent == 0 || !ImageBytes.MatchesAscii(image, heaps, (uint)reference[4], "GetPinnableReference")) return -1;
+            int blob = reference[5];
+            if (blob < 1 || blob + 9 > heaps[1]) return -1;
+            uint s = (uint)(heaps[0] + blob);
+            int size = image[s];
+            if (size < 7 || size > 8 || image[s + 1] != 0x20 || image[s + 2] != 0 || image[s + 3] != 0x1f ||
+                ImageBytes.U16(image, s + (uint)size - 1) != 0x0013 || image[s + (uint)size - 2] != 0x10) return -1;
+            return ManagedReferenceSignatures.ReadInstantiation(scope.Bundle, image, layout, heaps, scope.Owner, parent,
+                scope.Objects, scope.Context, methodArguments) == SignatureTypes.CharacterSpan ? address : -1;
         }
 
         // ldloc p, then a value-only offset, then add; ldind. The offset may load other locals and

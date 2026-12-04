@@ -16,12 +16,24 @@ namespace PortableCompiler
     //
     // The copy indexes the owner array within the view's own verified range, so it raises no managed
     // exception.
+    //
+    // Lane C2 (#329): ReadOnlySpan<char>.GetPinnableReference() (NullWhenEmpty) returns a null reference for an
+    // empty view, so its address is 0 whatever the view's storage. A guarded pin (decision 0112's DrawTextExW
+    // amendment) passes the copy to a native input that writes it back only under one flag bit of an unmodified
+    // parameter; on a managed view that bit traps before the copy, since the CLR would have written the owner.
     internal static class CharacterSpanPinWasm
     {
         internal const int Capacity = StackAllocationWasm.Capacity + 256;
 
+        // records[pin + 1] of PinCharacterSpan: bit 0 NullWhenEmpty; bits 1-15 the guarded local + 1; bits 16-20 the bit.
+        internal const int NullWhenEmpty = 1;
+
+        internal static int Guard(int local, int bit) => (local + 1) << 1 | bit << 16;
+
+        internal static int GuardedLocal(int options) => ((options >> 1) & 0x7fff) - 1;
+
         internal static int Pin(byte[] code, int used, int view, int chars, int length, int index, int address,
-            int sp, int stackBase, int stackLimit, int scratch)
+            int sp, int stackBase, int stackLimit, int scratch, int options = 0)
         {
             used = Local(code, Const(code, used, 0), 0x21, address);
             used = Local(code, used, 0x20, view);
@@ -33,6 +45,16 @@ namespace PortableCompiler
             code[used++] = 0x04; code[used++] = 0x40;
             used = Local(code, SpanWasm.LoadField(code, used, view, 1), 0x21, address);
             code[used++] = 0x05; // else: a managed view over Chars
+            int guarded = GuardedLocal(options);
+            if (guarded >= 0)
+            {
+                used = Local(code, used, 0x20, guarded);
+                used = Const(code, used, 1 << ((options >> 16) & 31));
+                code[used++] = 0x71; // i32.and
+                code[used++] = 0x04; code[used++] = 0x40;
+                code[used++] = 0x00; // unreachable: the native call would write the owner through the copy
+                code[used++] = 0x0b;
+            }
 
             used = Local(code, SpanWasm.Length(code, used, view), 0x22, length);
             used = Const(code, used, 1);
@@ -72,6 +94,14 @@ namespace PortableCompiler
             code[used++] = 0x0b; // loop
             code[used++] = 0x0b; // block
             code[used++] = 0x0b; // managed view
+            if ((options & NullWhenEmpty) != 0)
+            {
+                used = SpanWasm.Length(code, used, view);
+                code[used++] = 0x45; // i32.eqz
+                code[used++] = 0x04; code[used++] = 0x40;
+                used = Local(code, Const(code, used, 0), 0x21, address);
+                code[used++] = 0x0b;
+            }
             code[used++] = 0x0b; // non-default view
             return used;
         }
