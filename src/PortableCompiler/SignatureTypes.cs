@@ -401,6 +401,17 @@ namespace PortableCompiler
                 // Evaluation-stack tags can merge distinct local widths. Preserve
                 // the declared element for planners that need physical storage.
                 if (locals && localElements != null) localElements[i] = (byte)element;
+                // Stage 824: a `!!N` or `!N` local closed over bool records Boolean, so its address is a
+                // BooleanLocation like a declared bool local's (System.Value.GetValue<bool> passes `out T` of its
+                // own T local to TryGetValue<T>, whose parameter is a BooleanLocation).
+                if (locals && localElements != null && (element == 0x1e || element == 0x13) && cursor < end && image[cursor] < 0x80)
+                {
+                    int number = image[cursor];
+                    int resolved = element == 0x1e
+                        ? methodArguments != null && number < methodArguments.Length ? methodArguments[number] : 0
+                        : context > 0 && objects != null ? ObjectLayouts.Argument(objects, context, number) : 0;
+                    if (resolved == GenericScalar.Key(SignatureReader.Boolean)) localElements[i] = SignatureReader.Boolean;
+                }
                 int target = offset + i + (i == 0 ? 0 : implicitSlots);
                 if (element == PinnedLocals.Pinned)
                 {

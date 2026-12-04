@@ -3877,8 +3877,11 @@ namespace PortableCompiler
                     {
                         frameCells[local] = Bytes;
                         records[slot] = BranchIl.LoadFrameLocation;
-                        records[slot + 3] = local < parameterCount && ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps,
-                            callerRow, local, context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
+                        // Stage 824: a generic local closed over bool (SignatureTypes records it as Boolean) is a
+                        // BooleanLocation too, as a bool parameter's is.
+                        records[slot + 3] = (local < parameterCount
+                            ? ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps, callerRow, local, context, objects, methodArguments)
+                            : localElements[local - parameterCount] == SignatureReader.Boolean) ? BooleanLocation : WritableByteLocation;
                         continue;
                     }
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))
