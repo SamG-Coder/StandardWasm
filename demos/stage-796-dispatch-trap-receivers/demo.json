@@ -1,0 +1,1 @@
+{"runner":"demos/stage-796-dispatch-trap-receivers/verify.mjs","index":{"expected":"A dispatch site trap names the first receiver type whose case failed (a covariant-return override); the bound receiver matches the x86 CLR in Edge and the failing one stops at the named trap"}}

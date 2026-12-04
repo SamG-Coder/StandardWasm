@@ -1,0 +1,1 @@
+{"runner":"demos/stage-527-gdiplus-cleartype-text/verify.mjs","index":{"expected":"Draw ClearType text (ClearTypeGridFit and SystemDefault) with GDI+'s own glyph levels, natural widths and blend table, matching Windows x86 bit for bit in Edge"}}

@@ -15,7 +15,12 @@ namespace PortableCompiler
             {
                 if (records[address] != FieldAddress) continue;
                 int asRef = records[address + 2] * Width;
-                if (!DirectSpec(records, asRef, clauses)) continue;
+                // UnsafeCalls (#616) may already have lowered a MemberRef AsRef<T>(ref readonly T) to a pass-through Nop
+                // (Stage 299's fixture calls Unsafe through its own MemberRefs). It kept the field's own location, so
+                // the field-type check below proves T as the AsRef instantiation check does.
+                bool passedAsRef = asRef < records.Length && records[asRef] == Nop &&
+                    !ValueOperands.Entry(records, asRef / Width, clauses);
+                if (!passedAsRef && !DirectSpec(records, asRef, clauses)) continue;
                 int asView = records[asRef + 2] * Width;
                 if (!DirectSpec(records, asView, clauses)) continue;
                 int load = records[asView + 2] * Width;
@@ -39,11 +44,11 @@ namespace PortableCompiler
                 if (ExplicitValueLayouts.Width(storage) == 0 || !MatchesScalarLoad(bundle, image, layout, heaps,
                     owner, context, methodArguments, objects, records[load], records[load + 1], target, storage)) continue;
 
-                if (MethodSpecifications.Read(image, heaps, layout, counts, records[asRef + 1], spec) < 0 ||
+                if (!passedAsRef && (MethodSpecifications.Read(image, heaps, layout, counts, records[asRef + 1], spec) < 0 ||
                     spec[MethodSpecifications.Arity] != 1 ||
-                    !IsPlatformUnsafe(image, heaps, layout, counts, spec[MethodSpecifications.Target], false)) continue;
-                var sourceArgument = new int[1];
-                if (MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner, context, objects,
+                    !IsPlatformUnsafe(image, heaps, layout, counts, spec[MethodSpecifications.Target], false))) continue;
+                var sourceArgument = new int[] { source };
+                if (!passedAsRef && MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner, context, objects,
                     methodArguments, spec, sourceArgument) < 0 || sourceArgument[0] != source ||
                     FieldType(bundle, image, layout, heaps, owner, caller, context, methodArguments, objects, globals,
                         counts[4], records[address + 1], records[address + 3] != 0) != source ||
