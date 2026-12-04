@@ -433,7 +433,8 @@ namespace PortableCompiler
                 // Decision 0106: a direct call to a function that cannot reach a collection publishes nothing.
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
-                    kind == ResourceLookup || kind == InvokeDelegate || kind == DynamicInvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
+                    kind == ResourceLookup || kind == InvokeDelegate || kind == DynamicInvokeDelegate || kind == AssemblyAttributesCall ||
+                    kind == CallNativeIndirect || kind == CallComCookieLookup ||
                     kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallPinnedValueNative ||
                     kind == CallUnmanagedIndirect ||
                     // #273: the overlap check may call ThrowHelper, which allocates the exception.
@@ -445,7 +446,7 @@ namespace PortableCompiler
                 {
                     int first = kind == Call || kind == NewObject || kind == ConstructValue
                         ? depth - arities[operand] + (kind == NewObject ? 1 : 0)
-                        : kind == InvokeDelegate ? depth - (operand == Delegate ? 1 : 3) : kind == DynamicInvokeDelegate ? depth - 2 : depth;
+                        : kind == InvokeDelegate ? depth - (operand == Delegate ? 1 : 3) : kind == DynamicInvokeDelegate ? depth - 2 : kind == AssemblyAttributesCall ? depth - 3 : depth;
                     int frameStart = pc * (arguments + locals);
                     for (int local = 0; local < arguments + locals; local++) tracked += frameRoots[frameStart + local];
                     if (exceptionLocals > 1) tracked += RootStackWasm.CountExceptionRoots(catchRegion, pc);
@@ -1262,6 +1263,29 @@ namespace PortableCompiler
                     }
                     else used = Gc(code, used, 0, closureType); // struct.new scalar closure
                     used = Local(code, used, 0x21, destination);
+                }
+                else if (kind == AssemblyAttributeDefined)
+                {
+                    int assemblyValue = Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2);
+                    int typeValue = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    used = GuardNull(code, used, assemblyValue);
+                    used = Local(code, used, 0x20, assemblyValue);
+                    used = Local(code, used, 0x20, typeValue);
+                    code[used++] = 0x10;
+                    used = WasmIndexFixups.Write(code, used, frameShape[7], reflection.Attributes.DefinedFixups);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top - 2));
+                }
+                else if (kind == AssemblyAttributesCall)
+                {
+                    // Decision 0229: callvirt's null check, then the module's attribute function (assembly, type) -> Attribute[].
+                    int assemblyValue = Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2);
+                    int typeValue = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    used = GuardNull(code, used, assemblyValue);
+                    used = Local(code, used, 0x20, assemblyValue);
+                    used = Local(code, used, 0x20, typeValue);
+                    code[used++] = 0x10;
+                    used = WasmIndexFixups.Write(code, used, frameShape[7], reflection.Attributes.Fixups);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, operand, top - 2));
                 }
                 else if (kind == DynamicInvokeDelegate)
                 {
