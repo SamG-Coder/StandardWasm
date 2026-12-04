@@ -77,3 +77,4 @@ The coordinator checks the branch head about every 30 minutes (build, Verify, ke
 | 4d4f718d | G1 | Stage 659: MemoryMarshal.GetReference<bool> returns a BooleanLocation, clearing startup trap [CoreLib 31676, IL 7] |
 | 0550ee79 | A | Startup trap: Application.get_ColorMode (ldsflda of a mutable Nullable<T> static) now compiles through a value cell (Stage 756) |
 | 7a29fa51 | C3b | Stage 693: an in-place value constructor's pending address survives callvirt argument getters (`new Point(x + size.Width / 2, …)`: `Form::OnVisibleChanged` @116, `LayoutUtils::Stretch` @48, `TableLayoutPanel::OnPaintBackground` @213). |
+| fad5fcbe | C3b | Stage 694: `ldloca p; initobj` on a native-word pointer slot (`System.Drawing.Region(RectangleF)` @6), and a value constructor lending `this` to its own setter (CsWin32 `RegionScope` ctor and `set_Region`). |
