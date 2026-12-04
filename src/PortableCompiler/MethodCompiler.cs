@@ -6128,7 +6128,7 @@ namespace PortableCompiler
                     index = functions - 1;
                 }
                 if (kind == BranchIl.Call)
-                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse, frame, 512);
+                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse, frame, 512, records);
                 if (fieldReceiver < 0)
                 {
                     if (!BindLocationCall(records, slot, index, -fieldReceiver, arities, offsets, signatures)) return -2;
