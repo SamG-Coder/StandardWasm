@@ -23,10 +23,17 @@ namespace PortableCompiler
     // p has exactly one store (the conv.u above, which Roslyn's null branch also reaches with
     // a zero address) and is never address-taken, so the pointer neither escapes nor is
     // written through. Anything else keeps the call, and with it the existing -2 diagnostic.
+    //
+    // Lane C2 (#329): a third source is `fixed (char* p = text)` over a ReadOnlySpan<char> parameter or local,
+    //   ldarga/ldloca S; call ReadOnlySpan<char>::GetPinnableReference(); stloc P
+    // as WinForms' PInvoke.DrawTextEx(HDC, ReadOnlySpan<char>, ...) pins its text. The address only names the
+    // descriptor the call reads at that point, so it becomes `ldarg/ldloc S; PinCharacterSpan` with
+    // NullWhenEmpty, since GetPinnableReference returns a null reference for an empty span. An input that is
+    // read-only only while a flag bit is clear (NativeInputPins.GuardedInput) adds that guard to the pin.
     internal static class ReadOnlyStringPins
     {
         internal static void Lower(byte[] image, int[] heaps, int[] layout, int[] records, int[] pinned,
-            int parameters, int locals, int[] clauses, int[] methodArguments)
+            int parameters, int locals, int[] clauses, int[] methodArguments, PointerWordWraps.Scope scope = null)
         {
             if (clauses.Length != 0) return;
             var counts = new int[45];
@@ -42,16 +49,30 @@ namespace PortableCompiler
                 int count = 0;
                 for (int slot = 0; slot < records.Length; slot += Width)
                 {
-                    if (PinSource(image, heaps, layout, counts, first, records, slot, methodArguments) == 0) continue;
+                    if (PinSource(image, heaps, layout, counts, first, records, slot, methodArguments) == 0 &&
+                        SpanReferenceAddress(image, heaps, layout, records, slot, methodArguments, scope) < 0) continue;
                     int store = RecordWalk.Successor(records, slot);
                     if (store >= 0 && records[store] == Store && records[store + 1] == local) pins[count++] = slot;
                 }
-                if (count == 0 || !ProveReadOnly(image, heaps, layout, counts, records, local, pins, count)) continue;
+                if (scope != null) scope.Guard = 0;
+                if (count == 0 || !ProveReadOnly(image, heaps, layout, counts, records, local, pins, count, scope)) continue;
+                // A guard is proved for one pointer use, so it must belong to the method's one pin site.
+                int guard = scope != null ? scope.Guard : 0;
+                if (guard != 0 && count != 1) continue;
                 for (int k = 0; k < count; k++)
                 {
                     int pin = pins[k];
                     int view = PinSource(image, heaps, layout, counts, first, records, pin, methodArguments);
-                    if (view == SignatureTypes.String)
+                    int address = view == 0 ? SpanReferenceAddress(image, heaps, layout, records, pin, methodArguments, scope) : -1;
+                    if (address >= 0)
+                    {
+                        records[address] = Load;
+                        records[pin] = PinCharacterSpan;
+                        records[pin + 1] = CharacterSpanPinWasm.NullWhenEmpty | guard;
+                        records[pin + 3] = SignatureTypes.CharacterSpan;
+                    }
+                    else if (guard != 0) continue; // a guard only applies to a span reference pin
+                    else if (view == SignatureTypes.String)
                     {
                         records[pin] = PinString;
                         records[pin + 1] = 0;
@@ -68,7 +89,7 @@ namespace PortableCompiler
         }
 
         private static bool ProveReadOnly(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records,
-            int local, int[] pins, int count)
+            int local, int[] pins, int count, PointerWordWraps.Scope scope)
         {
             int pointers = 0;
             for (int slot = 0; slot < records.Length; slot += Width)
@@ -90,33 +111,50 @@ namespace PortableCompiler
                 }
                 if (kind != Load) return false;
                 // ldloc P; conv.u; stloc p, with p a plain local stored nowhere else and only read through.
+                // Roslyn may store other locals between the conversion and p's store (String.
+                // GetNonRandomizedHashCode initializes its two hash seeds there), so p's store is the first
+                // store that consumes the converted pointer.
                 int conversion = RecordWalk.Successor(records, slot);
-                int save = conversion >= 0 ? RecordWalk.Successor(records, conversion) : -1;
-                if (conversion < 0 || records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0 || save < 0)
-                    return false;
-                if (records[save] != Store)
+                if (conversion < 0 || records[conversion] != ConvertInteger || records[conversion + 1] != 0xe0) return false;
+                int following = RecordWalk.Successor(records, conversion);
+                if (following < 0) return false;
+                if (records[following] != Store && NativeInputPins.PassesFrom(image, heaps, layout, counts, records, conversion, -1, scope))
                 {
                     // ldloc P; conv.u left on the stack: its only use is a direct ICU input argument.
-                    if (!NativeInputPins.PassesFrom(image, heaps, layout, counts, records, conversion, -1)) return false;
                     pointers++;
                     continue;
                 }
+                int save = PointerStore(records, conversion);
+                if (save < 0) return false;
                 if (records[save + 1] == local) return false;
                 int pointer = records[save + 1], loads = 0, inputs = 0;
+                var advances = new bool[records.Length / Width];
                 for (int other = 0; other < records.Length; other += Width)
                 {
                     int use = records[other];
                     if (records[other + 1] != pointer || !NamesLocal(use)) continue;
                     // An address of p (ldloca, or an earlier pass's frame location) could write it.
-                    if (use == FrameAddress || use == LoadFrameLocation || use == Store && other != save) return false;
+                    if (use == FrameAddress || use == LoadFrameLocation) return false;
                     if (use != Load) continue;
                     loads++;
-                    // Each read either loads through p or (decision 0112, ICU inputs) passes p directly to
-                    // an allowlisted `const UChar*` parameter of a System.Globalization.Native entry.
-                    if (ReadsThrough(records, other)) continue;
-                    if (!NativeInputPins.PassesToInput(image, heaps, layout, counts, records, other)) return false;
+                    // Each read either loads through p, advances p by a value-only offset (`p += 2` in
+                    // GetNonRandomizedHashCode; still inside the copy, which ends in the zeroed terminator), or
+                    // (decision 0112, ICU inputs) passes p directly to an allowlisted `const UChar*` parameter
+                    // of a System.Globalization.Native entry.
+                    var advance = new int[1];
+                    if (ReadsThrough(records, other, advance)) continue;
+                    if (advance[0] > 0)
+                    {
+                        advances[advance[0] / Width] = true;
+                        continue;
+                    }
+                    if (!NativeInputPins.PassesToInput(image, heaps, layout, counts, records, other, scope)) return false;
                     inputs++;
                 }
+                // Every other store to p is one of those advances.
+                for (int other = 0; other < records.Length; other += Width)
+                    if (records[other] == Store && records[other + 1] == pointer && other != save && !advances[other / Width])
+                        return false;
                 // A pointer handed to an ICU input has no other use, before or after that call.
                 if (inputs != 0 && loads != 1) return false;
                 pointers++;
@@ -132,6 +170,10 @@ namespace PortableCompiler
             if (records[slot] == Call && records[slot + 3] == 0)
                 return FreshStringPins.IsRawStringData(image, heaps, layout, counts, first, records[slot + 1])
                     ? SignatureTypes.String : 0;
+            // String's own `ldflda _firstChar` on the string below it (String.GetNonRandomizedHashCode's
+            // fixed (char* src = &_firstChar)): the same [String] -> pin as the calls above.
+            if (records[slot] == FieldAddress && records[slot + 3] == 0)
+                return StringMetadata.IsFirstCodeUnitDefinition(image, heaps, layout, records[slot + 1]) ? SignatureTypes.String : 0;
             if (records[slot] != MethodSpecCall || (records[slot + 3] & MethodSpecCallvirt) != 0) return 0;
             var spec = new int[MethodSpecifications.Width];
             if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0) return 0;
@@ -140,12 +182,35 @@ namespace PortableCompiler
                 intrinsic == TakeCharacterSpanLocation ? SignatureTypes.WritableCharacterSpan : 0;
         }
 
+        // The `ldarga/ldloca S` record before a `call ReadOnlySpan<char>::GetPinnableReference()` at slot, or -1.
+        // Blob 07 20 00 1f <InAttribute> 10 13 00: HASTHIS, no parameters, modreq(InAttribute) BYREF VAR 0.
+        private static int SpanReferenceAddress(byte[] image, int[] heaps, int[] layout, int[] records, int slot,
+            int[] methodArguments, PointerWordWraps.Scope scope)
+        {
+            if (scope == null || records[slot] != MemberCall) return -1;
+            int address = RecordWalk.Predecessor(records, slot);
+            if (address < 0 || records[address] != FrameAddress || RecordWalk.Successor(records, address) != slot) return -1;
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, records[slot + 1], reference, allowClosedParent: true) < 0) return -1;
+            int parent = reference[AssemblyReferences.GenericParent];
+            if (parent == 0 || !ImageBytes.MatchesAscii(image, heaps, (uint)reference[4], "GetPinnableReference")) return -1;
+            int blob = reference[5];
+            if (blob < 1 || blob + 9 > heaps[1]) return -1;
+            uint s = (uint)(heaps[0] + blob);
+            int size = image[s];
+            if (size < 7 || size > 8 || image[s + 1] != 0x20 || image[s + 2] != 0 || image[s + 3] != 0x1f ||
+                ImageBytes.U16(image, s + (uint)size - 1) != 0x0013 || image[s + (uint)size - 2] != 0x10) return -1;
+            return ManagedReferenceSignatures.ReadInstantiation(scope.Bundle, image, layout, heaps, scope.Owner, parent,
+                scope.Objects, scope.Context, methodArguments) == SignatureTypes.CharacterSpan ? address : -1;
+        }
+
         // ldloc p, then a value-only offset, then add; ldind. The offset may load other locals and
         // constants, convert, add, subtract or multiply them, duplicate them, and store them to other
         // locals (an index post-increment, p[i++]). A small stack simulation proves that p itself is
         // never duplicated, stored, multiplied or passed on: the only operation that consumes it is
         // the add directly before the indirect load (or the load itself).
-        private static bool ReadsThrough(int[] records, int load)
+        // `advance` receives the slot of `stloc p` when the add instead feeds a store back to p (p += offset).
+        private static bool ReadsThrough(int[] records, int load, int[] advance)
         {
             int pointer = records[load + 1], depth = 1;
             int at = RecordWalk.Successor(records, load);
@@ -167,13 +232,39 @@ namespace PortableCompiler
                     int operation = records[at + 1];
                     if (operation != 0x6a && operation != 0x6b && operation != 0x6c || depth < 2) return false;
                     depth--;
-                    // Combining with p is only the final add of an element offset.
-                    if (depth == 1) return operation == 0x6a && IsLoadIndirect(records, RecordWalk.Successor(records, at));
+                    // Combining with p is only the final add of an element offset, or of an advance.
+                    if (depth == 1)
+                    {
+                        int next = RecordWalk.Successor(records, at);
+                        if (operation == 0x6a && next >= 0 && records[next] == Store && records[next + 1] == pointer)
+                            advance[0] = next;
+                        return operation == 0x6a && IsLoadIndirect(records, next);
+                    }
                 }
                 else return false;
                 at = RecordWalk.Successor(records, at);
             }
             return false;
+        }
+
+        // From `conv.u` of the pinned reference: the store of that pointer, past balanced constants, loads and
+        // stores of other values (Roslyn's `ldc X; stloc a; ldloc a; stloc b` seed stores), or -1.
+        private static int PointerStore(int[] records, int conversion)
+        {
+            int depth = 1;
+            for (int at = RecordWalk.Successor(records, conversion), steps = 0; at >= 0 && steps < 16;
+                at = RecordWalk.Successor(records, at), steps++)
+            {
+                int kind = records[at];
+                if (kind == Constant || kind == Load) depth++;
+                else if (kind == Store)
+                {
+                    if (depth == 1) return at;
+                    depth--;
+                }
+                else return -1;
+            }
+            return -1;
         }
 
         // Record kinds whose operand names a local, as NativeSpanPins and ScopedCharacterPins count them.

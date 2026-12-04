@@ -897,37 +897,34 @@ namespace PortableCompiler
                     // The Boolean result replaces the two views on the evaluation stack.
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top - 1));
                 }
-                else if (kind == FormatDecimalIntoSpan)
+                else if (kind == FormatDecimalIntoSpan || kind == FormatHexIntoSpan)
                 {
-                    // #232 (DecimalSpanFormatting): [value, destination, charsWritten] -> [Boolean]. The decimal text
-                    // goes to this depth's String and span slots, then a TryCopyTo into the destination; charsWritten is
-                    // the text's length on success and 0 otherwise. Every slot used here is free at its depth: the
-                    // value's bank is I32/I64, the destination's the span bank, charsWritten's the location bank.
-                    bool decimalWide = operand == DecimalSpanFormatting.Wide;
-                    int decimalValue = Spill(spills, maximum, spillFlags, decimalWide ? I64 : I32, top - 2);
-                    int decimalDestination = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1);
-                    int decimalWritten = Spill(spills, maximum, spillFlags, Int32Location, top);
-                    int decimalText = Spill(spills, maximum, spillFlags, String, top - 2);
-                    int decimalView = Spill(spills, maximum, spillFlags, CharacterSpan, top - 2);
-                    int decimalResult = Spill(spills, maximum, spillFlags, I32, top - 2);
-                    int decimalCount = Spill(spills, maximum, spillFlags, I32, top);
-                    used = Local(code, used, 0x20, decimalValue);
-                    if (!decimalWide) code[used++] = 0xad; // i64.extend_i32_u: the writers take uint and ulong
+                    // #232 (IntegerSpanFormatting): [value(, hexBase, digits), destination, charsWritten] -> [Boolean].
+                    // The text goes to the value's depth's String and span slots, then a TryCopyTo into the destination;
+                    // charsWritten is the text's length on success and 0 otherwise. Every slot used here is free at its
+                    // depth: the value and the hex inputs are in the I32/I64 banks, the destination in the span bank and
+                    // charsWritten in the location bank; the hex length and index use the I32 slots of those last two.
+                    bool hex = kind == FormatHexIntoSpan, wideValue = operand == IntegerSpanFormatting.Wide;
+                    int first = top - (hex ? 4 : 2);
+                    int formatValue = Spill(spills, maximum, spillFlags, wideValue ? I64 : I32, first);
+                    int formatDestination = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1);
+                    int formatWritten = Spill(spills, maximum, spillFlags, Int32Location, top);
+                    int formatText = Spill(spills, maximum, spillFlags, String, first);
+                    used = Local(code, used, 0x20, formatValue);
+                    if (!wideValue) code[used++] = 0xad; // i64.extend_i32_u: the writers format the value as unsigned
                     used = Local(code, used, 0x21, enumLocals);
-                    used = EnumFormattingWasm.FormatDecimal(code, used, false, scratch, scratch + 3, scratch + 4,
-                        enumLocals, enumLocals + 1);
-                    used = Local(code, used, 0x21, decimalText);
-                    used = SpanWasm.FromOwner(code, used, decimalText, CharacterSpan, true);
-                    used = Local(code, used, 0x21, decimalView);
-                    used = CharacterSpanCopyWasm.Copy(code, used, decimalView, decimalDestination, scratch + 3, scratch + 4,
-                        frameShape[25] != 0, 1, tryCopy: true);
-                    used = Local(code, used, 0x21, decimalResult);
-                    used = SpanWasm.Length(code, used, decimalView);
-                    used = Const(code, used, 0);
-                    used = Local(code, used, 0x20, decimalResult);
-                    code[used++] = 0x1b; // select: the length if copied, else 0
-                    used = Local(code, used, 0x21, decimalCount);
-                    used = StoreNarrowCell(code, used, frameShape[25] != 0, frameShape[7], decimalWritten, decimalCount, Int32Location, projections);
+                    if (hex)
+                        used = IntegerSpanFormatting.HexText(code, used, enumLocals,
+                            Spill(spills, maximum, spillFlags, states[state + top - 3], top - 3), Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2),
+                            Spill(spills, maximum, spillFlags, I32, top), Spill(spills, maximum, spillFlags, I32, top - 1),
+                            scratch + 3, scratch);
+                    else
+                        used = EnumFormattingWasm.FormatDecimal(code, used, false, scratch, scratch + 3, scratch + 4,
+                            enumLocals, enumLocals + 1);
+                    used = Local(code, used, 0x21, formatText);
+                    used = IntegerSpanFormatting.CopyText(code, used, formatText, Spill(spills, maximum, spillFlags, CharacterSpan, first),
+                        formatDestination, formatWritten, Spill(spills, maximum, spillFlags, I32, first),
+                        Spill(spills, maximum, spillFlags, I32, top), scratch, frameShape[25] != 0, frameShape[7], projections);
                 }
                 else if (kind == CopyCharacterSpan)
                 {
@@ -2245,7 +2242,7 @@ namespace PortableCompiler
                     // Decision 0112: the String scratch bank supplies the Char[] and two i32 locals.
                     used = CharacterSpanPinWasm.Pin(code, used, Spill(spills, maximum, spillFlags, records[slot + 3], top),
                         scratch, scratch + 3, scratch + 4, Spill(spills, maximum, spillFlags, Native, top),
-                        stackPointer, stackBase, stackLimit, pcLocal);
+                        stackPointer, stackBase, stackLimit, pcLocal, operand);
                 }
                 else if (kind == LocalAllocate)
                 {

@@ -580,6 +580,16 @@ namespace PortableCompiler
                 }
                 int compatibility = FrameworkPacks.CheckBodyOwner(image, layout, heaps, coreLibWidths, owner);
                 if (compatibility < 0) { methodFailure = compatibility; goto MethodFailed; }
+                // #616: CoreLib's Unsafe placeholder bodies (`throw new PlatformNotSupportedException()`, which the JIT
+                // replaces) never run on the CLR. A call no lowering took reaches one, so the body is a located -2 at
+                // IL 0 (a trap in a trapping build) instead of throwing. Its callers still compile; only a path that
+                // calls it fails, and the trap list and the trap-method export name it.
+                if (stub < 0 && UnsafeCalls.IsPlaceholder(image, layout, heaps, source))
+                {
+                    CompileLocation.Set(location, owner, source, 0);
+                    methodFailure = -2;
+                    goto MethodFailed;
+                }
                 // Stage 129 (decision 0057): an initializer body runs behind its guard. A
                 // static method or constructor of a precise (non-BeforeFieldInit) type runs
                 // the type's initializer on entry, after the caller evaluated the arguments.
@@ -1165,7 +1175,9 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, literals);
                         // #273: CoreLib read-only fixed strings, proved before decision 0077's copy applies.
                         if (pinned != null)
-                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments);
+                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments,
+                                new PointerWordWraps.Scope(bundle, owner, context, ObjectLayouts.Owner(image, heaps, layout, source, false),
+                                    objects, parameters));
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
@@ -1771,6 +1783,17 @@ namespace PortableCompiler
                             if (capacity > int.MaxValue - Utf16MemoryWasm.ConstructionCapacity) return -3;
                             capacity += Utf16MemoryWasm.ConstructionCapacity;
                         }
+                        // Lane C2 (#329): a guarded span pin reads its flag parameter as a plain Wasm local.
+                        if (kind == BranchIl.PinCharacterSpan && CharacterSpanPinWasm.GuardedLocal(records[slot + 1]) >= 0)
+                        {
+                            int guarded = CharacterSpanPinWasm.GuardedLocal(records[slot + 1]);
+                            if (guarded >= parameters + locals || frameCells[guarded] != 0 || inlineLocations[guarded] != 0 ||
+                                StackType(frame[guarded]) != I32)
+                            {
+                                if (location.Length != 0) location[2] = pc;
+                                { methodFailure = -2; goto MethodFailed; }
+                            }
+                        }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
@@ -2070,12 +2093,13 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - CharacterSpanCopyWasm.Capacity) return -3;
                                 capacity += CharacterSpanCopyWasm.Capacity;
                             }
-                            else if (kind == BranchIl.FormatDecimalIntoSpan)
+                            else if (kind == BranchIl.FormatDecimalIntoSpan || kind == BranchIl.FormatHexIntoSpan)
                             {
                                 // #232: as TryCopyTo, a shortfall returns false; a native view with a null base throws.
                                 if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags = ExceptionTypes.NullReference;
-                                if (capacity > int.MaxValue - DecimalSpanFormatting.Capacity) return -3;
-                                capacity += DecimalSpanFormatting.Capacity;
+                                int bytes = kind == BranchIl.FormatHexIntoSpan ? IntegerSpanFormatting.HexCapacity : IntegerSpanFormatting.Capacity;
+                                if (capacity > int.MaxValue - bytes) return -3;
+                                capacity += bytes;
                             }
                             else if (kind == BranchIl.CopyCharacterSpan)
                             {
@@ -2261,6 +2285,7 @@ namespace PortableCompiler
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive || kind == BranchIl.FormatDecimalIntoSpan ||
+                            kind == BranchIl.FormatHexIntoSpan ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
                             kind == BranchIl.NativeMemoryCall || kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) frameShape[5] |= 5;
@@ -2705,9 +2730,33 @@ namespace PortableCompiler
             if (linearMemory) hostFeatures |= WasmImports.Memory;
             // Decision 0106: compile again once the exact set of collecting functions is known.
             if (tracksFinalizers && reach.Settle(functions)) return Reemit;
+            // Decision 0180 diagnostics: a trapping build exports "\0exceptionType" and names its exception
+            // layouts in a custom section, so a launcher can name a managed exception that escapes (ExceptionTypeNames).
+            int[] exceptionTypes = stubs.Trapping ? ExceptionTypeNames.Find(bundle, objects) : new int[0];
+            if (exceptionTypes.Length != 0)
+            {
+                if (functions == arities.Length) return -3;
+                int signature = NextSignature(offsets, arities, functions);
+                if (signature >= signatures.Length - 2) return -3;
+                signatures[signature] = SignatureTypes.I32;
+                signatures[signature + 1] = ObjectLayouts.ObjectReference;
+                offsets[functions] = signature;
+                arities[functions] = 1;
+                bodyOffsets[functions] = length;
+                int end = ExceptionTypeNames.WriteFunction(moduleCode, length, exceptionTypes);
+                if (end < 0) return end;
+                sizes[functions] = end - length;
+                length = end;
+                entryOffsets = ExceptionTypeNames.Append(entryOffsets, entries.Length);
+                entries = ExceptionTypeNames.AppendEntry(entries);
+                exports = ExceptionTypeNames.Append(exports, functions);
+                functions++;
+            }
             int written = WasmBinary.WriteModule(output, arities, offsets, signatures, sizes, bodyOffsets, functions,
                 moduleCode, entries, entryOffsets, exports, objects, thunks, literals, literalSize[0], globals, remainderFixup[0], exceptionTags, hostFeatures, reflection.HeapFixups[0], pointers, rootCount, rootWalker, rootProbe, natives,
                 primitiveArrays, delegateTypeFixups);
+            if (written > 0 && exceptionTypes.Length != 0)
+                written = ExceptionTypeNames.AppendNames(output, written, bundle, objects, exceptionTypes);
             // Opt-in profiling names; off by default so modules stay byte-identical. A single-module
             // compile (the self-hosted compiler itself) gets them too.
             if (written > 0 && FunctionNames.EmitNames && bundle.Count != 0)
@@ -2992,6 +3041,14 @@ namespace PortableCompiler
                 if (kind == BranchIl.BoxValue || kind == BranchIl.UnboxValue || kind == BranchIl.UnboxAggregateAddress || kind == BranchIl.TestClass)
                 {
                     int operand = records[slot + 1];
+                    if (kind == BranchIl.BoxValue && (operand >> 24) == 0x1b)
+                    {
+                        // #232: `box !!0; isinst I` for a closed value type folds to its compile-time answer.
+                        int folded = BoxInterfaceTests.TryFold(bundle, image, layout, heaps, owner, context, methodArguments,
+                            objects, records, slot, clauses);
+                        if (folded < 0) return folded;
+                        if (folded > 0) continue;
+                    }
                     if (kind == BranchIl.TestClass)
                     {
                         int tag = operand & 3;
@@ -3681,19 +3738,20 @@ namespace PortableCompiler
                                 continue;
                             }
                         }
-                        int decimalWriter = spec[MethodSpecifications.Arity] == 1
-                            ? DecimalSpanFormatting.Identify(image, layout, heaps, counts, spec) : 0;
-                        if (decimalWriter != 0)
+                        int integerWriter = spec[MethodSpecifications.Arity] == 1
+                            ? IntegerSpanFormatting.Identify(image, layout, heaps, counts, spec) : 0;
+                        if (integerWriter != 0)
                         {
                             var character = new int[1];
                             status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
                                 context, objects, methodArguments, spec, character);
                             if (status < 0) return status;
-                            // #232: the UTF-16 digit writer only; TChar = byte keeps its body.
+                            // #232: the UTF-16 digit writers only; TChar = byte keeps its body.
                             if (character[0] == GenericScalar.Key(3))
                             {
-                                records[slot] = BranchIl.FormatDecimalIntoSpan;
-                                records[slot + 1] = decimalWriter - 1;
+                                bool hex = integerWriter >= IntegerSpanFormatting.HexWriter;
+                                records[slot] = hex ? BranchIl.FormatHexIntoSpan : BranchIl.FormatDecimalIntoSpan;
+                                records[slot + 1] = integerWriter - (hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
                                 records[slot + 3] = 0;
                                 continue;
                             }
