@@ -13,6 +13,12 @@ namespace PortableCompiler
         // EnumState: 0 until a site has been checked against boxed enums; EnumUnderlying when an enum box answers the slot
         // through its underlying primitive's body (BoxedEnums.DelegatesToUnderlying); EnumChecked otherwise.
         private const int EnumUnderlying = 1, EnumChecked = 2;
+        // EnumGuard: EnumGuardOnly sends every enum box to the site's trap; EnumGuardWithFormatters first sends each
+        // formatted enum box to its formatter (Stage 900, root ToString), and any other enum box to the trap.
+        private const int EnumGuardOnly = 1, EnumGuardWithFormatters = 2;
+
+        // Stage 900: the synthesized enum formatters (set by MethodCompiler); null leaves every enum box trapped.
+        internal EnumFormatters EnumFormatters;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
         // BoxElement: 0 for a class, a primitive box's element (2..31), -1 - descriptor for an aggregate box whose own
         // body takes its payload cell, or DefaultBoxBase + descriptor for an aggregate box running an inherited
@@ -236,11 +242,15 @@ namespace PortableCompiler
                     // arm and reaches the site's trap. The root and String arms stay (swarm G4, #453): the
                     // root arm tests the final zero-field `new object()` heap in its own recursion group and
                     // the String arm the string layout, so no host object can enter either one.
-                    if (unsupportedRootReceiver || enumBoxes)
+                    // Stage 900: at a root ToString site, enum boxes take their formatters' arms (EnumFormatters) when every
+                    // boxed enum has one; the guard then only stops an enum without one (EnumGuardWithFormatters).
+                    bool formatted = enumBoxes && EnumFormatters != null && EnumFormatters.Covers &&
+                        sites[site + RootSlot] == RootObjectSlots.ToString;
+                    if (unsupportedRootReceiver || enumBoxes && !formatted)
                     {
                         if (!TrapSite(bundle, site)) return -2;
-                        if (enumBoxes) sites[site + EnumGuard] = 1;
                     }
+                    if (enumBoxes) sites[site + EnumGuard] = formatted ? EnumGuardWithFormatters : EnumGuardOnly;
                     if (sites[site + RootTarget] == 0)
                     {
                         int root = MethodCompiler.BindVirtualBody(bundle, objects, ObjectReference, true, ObjectReference,
@@ -824,14 +834,20 @@ namespace PortableCompiler
                 if (code.Length - length < 3) return -3;
                 code[length++] = 0; // no additional locals
                 // Lane C2 (#329): an enum box reaches the site's trap before any arm, the root arm included.
-                // Only a trapped site sets EnumGuard, so its ordinal is never 0.
+                // A site with only the guard is trapped, so its ordinal is never 0. Stage 900: formatted enum boxes first
+                // take their formatters; the guard then stops any other enum box, recording the trap when there is one.
                 if (sites[site + EnumGuard] != 0)
                 {
                     int enumLayout = PrimitiveBoxing.FindLayout(objects);
                     if (enumLayout == 0) return -1; // an enum box always registers the primitive box layout
+                    if (sites[site + EnumGuard] == EnumGuardWithFormatters)
+                    {
+                        length = EnumFormatters.WriteArms(code, length, enumLayout);
+                        if (length < 0) return length;
+                    }
                     if (code.Length - length < 48) return -3;
-                    length = VirtualDispatchWasm.EnumGuard(code, length, enumLayout,
-                        trapOrdinals[site / SiteWidth], trapGlobal);
+                    int guardOrdinal = site / SiteWidth < trapOrdinals.Length ? trapOrdinals[site / SiteWidth] : 0;
+                    length = VirtualDispatchWasm.EnumGuard(code, length, enumLayout, guardOrdinal, trapGlobal);
                 }
                 if (sites[site + DescriptorText] != 0)
                 {

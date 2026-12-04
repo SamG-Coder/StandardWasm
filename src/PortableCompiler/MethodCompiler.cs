@@ -464,6 +464,7 @@ namespace PortableCompiler
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
+            dispatch.EnumFormatters = reflection.EnumFormatters; // Stage 900
             if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
             reflection.GenericTypes.Trapping = stubs.Trapping; // decision 0196: the generic type factories
             for (int export = 0; export < exportCount; export++)
@@ -2623,6 +2624,12 @@ namespace PortableCompiler
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
                 hostImports, location, reflection, primitiveArrays, dispatchTrapGlobal);
             if (length < 0) return length;
+            // Stage 900: the enum formatters the dispatcher's arms call.
+            var formatterPosition = new[] { length };
+            functions = reflection.EnumFormatters.WriteBodies(moduleCode, formatterPosition, objects, literals, offsets, signatures,
+                sizes, bodyOffsets, arities, functions, hostImports);
+            if (functions < 0) return functions;
+            length = formatterPosition[0];
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
                 reflection.ObjectTypes.HasEnumBoxes, offsets, signatures,
@@ -3436,6 +3443,12 @@ namespace PortableCompiler
                         if (kind == BranchIl.UnboxAggregateAddress) return -2;
                         int tag = BoxedEnums.Bind(bundle, objects, type, globals);
                         if (tag < 0) return tag;
+                        if (kind == BranchIl.BoxValue)
+                        {
+                            // Stage 900: a boxed enum may reach Object.ToString; its formatter formats it there.
+                            int formatter = reflection.EnumFormatters.Register(bundle, objects, type, tag, globals, literals, literalSize);
+                            if (formatter < 0) return formatter;
+                        }
                         int box = PrimitiveBoxing.Layout(objects);
                         if (box < 0) return box;
                         if (kind == BranchIl.TestClass) records[slot] = BranchIl.TestBox;

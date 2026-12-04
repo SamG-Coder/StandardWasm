@@ -126,6 +126,11 @@ namespace PortableCompiler
                         records[at + 3] = Native;
                         continue;
                     }
+                    // #232 (G1b, Stage 871): an in-place constructor with arguments (`rect = new RECT(size)`), before
+                    // decision 0158's borrow, which would lend the receiver to the constructor as an argument.
+                    if (cells[records[at + 1]] < 0 &&
+                        ValueOperands.LowerNativeConstructor(image, layout, heaps, methodCount, records, at, records[at + 1], clauses))
+                        continue;
                     // Decision 0158: `ref s` passed to one call while &s also escapes elsewhere.
                     if (cells[records[at + 1]] < 0 && at + BranchIl.Width < records.Length)
                     {

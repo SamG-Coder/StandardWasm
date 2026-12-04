@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>WinFormsReference</RootNamespace>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Stage 72's form, unchanged: the same control mix, layout and caption resource. -->
+    <Compile Include="../../stage-72-winforms-windows-reference/App/ReferenceForm.cs" Link="ReferenceForm.cs" />
+    <EmbeddedResource Include="../../stage-72-winforms-windows-reference/App/Caption.txt" LogicalName="WinFormsReference.Caption.txt" />
+    <!-- Stage 631's recording of the real app's first frame on Windows x86. -->
+    <EmbeddedResource Include="../../stage-631-reference-form-frame/recorded/reference-frame.win-x86.json" LogicalName="reference-frame.json" />
+  </ItemGroup>
+</Project>

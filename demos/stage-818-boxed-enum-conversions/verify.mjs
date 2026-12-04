@@ -5,7 +5,7 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 813 (#329 milestone, #232): a boxed enum at IConvertible dispatch (Convert.ToInt32(object), Convert.GetTypeCode)
+// Stage 818 (#329 milestone, #232): a boxed enum at IConvertible dispatch (Convert.ToInt32(object), Convert.GetTypeCode)
 // runs its underlying primitive's member, as System.Enum does. Every kernel compiles strictly and must match the x86 CLR
 // in Edge.
 const stageName = "stage-818-boxed-enum-conversions";

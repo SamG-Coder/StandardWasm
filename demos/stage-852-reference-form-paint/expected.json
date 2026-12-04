@@ -1,0 +1,4 @@
+{
+  "note": "the Control constructor's PropertyStore lookup (Dictionary<int, Value>.TryGetValue): GenericEqualityComparer<int>.Equals @IL_0013, ahead of any paint",
+  "reached": { "trap": { "method": "System.Collections.Generic.GenericEqualityComparer`1::Equals", "offset": 19 } }
+}
