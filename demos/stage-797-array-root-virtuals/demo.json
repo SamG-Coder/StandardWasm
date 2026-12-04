@@ -1,0 +1,1 @@
+{"runner":"demos/stage-797-array-root-virtuals/verify.mjs","index":{"expected":"Object's virtual GetHashCode and Equals on array receivers and Interlocked.CompareExchange on a class-array element (SharedArrayPool<T>.Rent, Return and CreatePerCorePartitions) match the x86 CLR in Node and Edge"}}

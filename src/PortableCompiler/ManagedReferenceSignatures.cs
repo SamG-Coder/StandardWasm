@@ -41,6 +41,8 @@ namespace PortableCompiler
         internal static int ElementLocation(int[] objects, int type)
         {
             int location = LocationFromIdentity(objects, type);
+            // Lane C3b (#232): `out ReadOnlySpan<T>` / `ref Span<T>` of a char, byte or int span.
+            if (location == 0) location = SpanLocationType(type);
             int storage = ObjectLayouts.IsEnumKey(type) ? ObjectLayouts.SignatureStorage(objects, type) : type;
             if (location == 0 && ObjectLayouts.IsEnumKey(type))
                 location = storage == I32 ? Int32Location : storage == I64 ? Int64Location : 0;
@@ -125,6 +127,28 @@ namespace PortableCompiler
             int end = start + size;
             int type = Read(bundle, image, layout, heaps, owner, next, end, context, objects, 0, methodArguments: methodArguments);
             return type < 0 || next[0] == end ? type : -1;
+        }
+
+        // Decision 0222: the resolved generic arguments of a GENERICINST TypeSpec blob (ReadOnlySpan<T>'s T), written to
+        // `arguments`; their count, or a negative status.
+        internal static int ReadInstantiationArguments(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int blob, int[] objects, int context, int[] methodArguments, int[] arguments)
+        {
+            int limit = heaps[0] + heaps[1];
+            var next = new int[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            int start = next[0];
+            if (size < 1 || size > limit - start || image[start] != 0x15) return -1;
+            int end = start + size;
+            next[0] = start + 1;
+            var head = new int[2];
+            int count = ReadGenericHeader(image, next, end, head);
+            if (count < 1 || count > arguments.Length) return count < 0 ? count : -1;
+            var read = new int[count];
+            int status = ReadArguments(bundle, image, layout, heaps, owner, next, end, context, objects, 1, null, read, methodArguments);
+            if (status < 0) return status;
+            for (int i = 0; i < count; i++) arguments[i] = read[i];
+            return count;
         }
 
         internal static int Read(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
@@ -225,6 +249,14 @@ namespace PortableCompiler
                 // #273: Span<int>, for example NumberToStringFormat's stackalloc int[4].
                 if (type == ReadOnlyInt32Span && SpanMetadata.IsDefinition(image, layout, heaps, head[0], writable: true))
                     return WritableInt32Span;
+                // Decision 0222: ReadOnlySpan<T> of a blittable struct T is a read-only byte view (StructByteSpan); only
+                // StructByteSpans' shapes use it, and every other member of it stays unsupported.
+                if (type == 0 && ObjectLayouts.IsValueType(objects, arguments[0]) &&
+                    !ObjectLayouts.IsExplicitValue(objects, arguments[0]) && !ObjectLayouts.IsByRefLikeValue(objects, arguments[0]) &&
+                    SpanMetadata.IsDefinition(image, layout, heaps, head[0]) &&
+                    NativeValueLayouts.Measure(bundle, ObjectLayouts.AssemblyOf(objects, arguments[0]),
+                        ObjectLayouts.TypeDef(objects, arguments[0]), new int[2]) == 0)
+                    return StructByteSpan;
                 // Decision 0211: Span<T> of a managed-layout value type T (FrameworkName's Span<Range>). The
                 // owner is T[]'s cell vector, registered here so every span of T can name it.
                 if (type == 0 && ObjectLayouts.IsValueType(objects, arguments[0]) &&

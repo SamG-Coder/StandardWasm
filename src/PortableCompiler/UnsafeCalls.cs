@@ -142,6 +142,9 @@ namespace PortableCompiler
                 "IsAddressLessThan", compareSignature, true)) kind = LocationCompare;
             if (kind == 0 && CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, Space, "Unsafe",
                 "IsAddressGreaterThan", compareSignature, true)) { kind = LocationCompare; flag = 1; }
+            // static bool AreSame<T>(ref T, ref T): flag 2 (lane C3b, #232: SpanHelpers.SequenceEqual's fast path).
+            if (kind == 0 && CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, Space, "Unsafe",
+                "AreSame", compareSignature, true)) { kind = LocationCompare; flag = 2; }
             return kind != 0 && LowerLocationCall(image, layout, heaps, spec, context, records, slot, kind, flag);
         }
 
@@ -153,6 +156,19 @@ namespace PortableCompiler
             var types = new int[1];
             if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
                 context.Type, context.Objects, context.MethodArguments, spec, types) < 0) return false;
+            // Lane C3b (#232): AreSame<T> over any managed location of T with the (owner, index) carrier, such as
+            // SpanHelpers.SequenceEqual(ref byte, ref byte, nuint)'s `if (Unsafe.AreSame(ref first, ref second))`. Two
+            // locations name the same storage exactly when both are null, or both have the same owner and index.
+            // The operand is T's location type; value locations (a different carrier) keep the placeholder's trap.
+            if (kind == LocationCompare && flag == 2)
+            {
+                int location = ManagedReferenceSignatures.ElementLocation(context.Objects, types[0]);
+                if (!SignatureTypes.IsManagedLocation(location)) return false;
+                records[slot] = kind;
+                records[slot + 1] = location;
+                records[slot + 3] = flag;
+                return true;
+            }
             int element = ScalarElement(types[0]);
             // #232: ushort and short elements share char's packed 16-bit cells (CharacterLocation and Int16Location),
             // as String.Replace's and IndexOf(char)'s value-type searches move over them.
@@ -663,6 +679,7 @@ namespace PortableCompiler
             {
                 if (MatchesAscii(image, heaps, name, "IsAddressLessThan")) kind = LocationCompare;
                 else if (MatchesAscii(image, heaps, name, "IsAddressGreaterThan")) { kind = LocationCompare; flag = 1; }
+                else if (MatchesAscii(image, heaps, name, "AreSame")) { kind = LocationCompare; flag = 2; }
             }
             return kind != 0 && LowerLocationCall(image, layout, heaps, spec, context, records, slot, kind, flag);
         }

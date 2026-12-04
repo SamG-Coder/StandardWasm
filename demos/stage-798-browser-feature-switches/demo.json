@@ -1,0 +1,1 @@
+{"runner":"demos/stage-798-browser-feature-switches/verify.mjs","index":{"expected":"With .NET's browser-wasm default EventSource.IsSupported=false (decision 0226), an EventSource constructs without Initialize and matches the x86 CLR run with the same switch, in Node and Edge"}}

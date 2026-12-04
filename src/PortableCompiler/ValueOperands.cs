@@ -88,10 +88,58 @@ namespace PortableCompiler
                 records[next + 3] = FieldAccess.Encode(receiver, storage);
                 return 0;
             }
+            if (kind == FieldAddress && readOnly && FieldChainCall(image, layout, heaps, records, next, clauses)) return 0;
             if (kind == InitializeValue)
                 return readOnly ? -2 :
                     Clear(bundle, image, layout, heaps, owner, records, slot, next, frame[0], objects, context, methodArguments);
             return LowerAddressUse(image, layout, heaps, methodCount, records, slot, 0, clauses, readOnly);
+        }
+
+        // The call's receiver marker (its spare operand record) for a value already on the stack: the call takes the
+        // snapshot-receiver body (key 0) with no local to reload.
+        internal const int TemporaryValueReceiver = int.MaxValue;
+
+        // #232 (G1b): `ldarg.0; ldflda A; [ldflda B ...]; call M()` on a snapshot receiver (decision 0049), as
+        // System.Value.TryGetValue calls `_union.PackedColor.Extract()`. The receiver is the method's own read-only
+        // copy, so its nested fields can be read as values: each ldflda becomes ldfld, and M, a non-virtual instance
+        // method of the last field's value type with no other arguments, takes that value as its own snapshot
+        // receiver. A callee that writes `this` is diagnosed when its body is compiled, as for any snapshot receiver.
+        // With objects (a location receiver): only a chain that has no field projection, through an explicit-layout owner
+        // or two or more fields deep (decision 0137); a single sequential field keeps its location-receiver call.
+        // There the copy is the location's value at the call. It differs from the CLR's byref only if the callee itself
+        // overwrites the outer storage while it runs, which a call that only reads its receiver's fields does not.
+        internal static bool FieldChainCall(byte[] image, int[] layout, int[] heaps, int[] records, int first, int[] clauses,
+            int owner = 0, int[] objects = null)
+        {
+            int at = first;
+            bool explicitOwner = false;
+            int depth = 0;
+            while (at < records.Length && records[at] == FieldAddress)
+            {
+                if (Entry(records, at / Width, clauses)) return false;
+                if (objects != null)
+                {
+                    if (records[at + 3] != 0) return false; // a MemberRef field: resolved only by the link step
+                    int type = ObjectLayouts.Find(objects, owner, ObjectLayouts.Owner(image, heaps, layout, records[at + 1], true), new int[0]);
+                    explicitOwner |= type > 0 && ObjectLayouts.IsExplicitValue(objects, type);
+                }
+                at = records[at + 2] * Width;
+                depth++;
+            }
+            if (objects != null && !explicitOwner && depth < 2) return false;
+            if (at >= records.Length || Entry(records, at / Width, clauses) || records[at] != Call || records[at + 3] != 0 ||
+                records[at + Width + 1] != 0) return false;
+            int method = records[at + 1];
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0 || method < 1 || method > counts[6]) return false;
+            int flags = MethodDefinitions.ReadColumn(image, layout, method, 2);
+            if ((flags & 0x10) != 0 || (flags & 0x40) != 0 || ObjectLayouts.IsConstructor(image, heaps, layout, method)) return false;
+            var shape = new int[2];
+            if (!NativeInputPins.CallShape(image, heaps, layout, counts, records, at, shape) || shape[0] != 1) return false;
+            for (int field = first; field != at; field = records[field + 2] * Width) records[field] = GetField;
+            records[at + Width + 1] = TemporaryValueReceiver;
+            records[at + 2 * Width + 1] = 1; // the receiver alone
+            return true;
         }
 
         internal static bool PrimitiveLoadMatches(int storage, int opcode)

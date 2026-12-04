@@ -238,6 +238,12 @@ namespace PortableCompiler
         // blittable struct T (operand: T's native aggregate plan; records[slot + 3]: T). Decoded from the byte owner, or from linear
         // memory for a native view.
         internal const int ReadByteValue = 782;
+        // Decision 0222: [ReadOnlySpan<byte>, count] -> [StructByteSpan], MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, T>(ref
+        // GetReference(span)), count): the same owner and start, length count * sizeof(T) bytes (operand: sizeof(T)).
+        internal const int CreateStructByteSpan = 783;
+        // Decision 0222: [StructByteSpan, index] -> [T], ROS<T>.get_Item(index) + ldobj T: a bounds-checked native-layout decode at
+        // start + index * sizeof(T) (operand: T's plan; records[slot + 3]: T).
+        internal const int ReadByteElement = 784;
         // Lane C3b (Stage 640): `ldarg.0; ldflda F` in a value constructor, lent to one direct call: [struct F's value in a
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
@@ -256,6 +262,12 @@ namespace PortableCompiler
         // #232 (lane A): unbox.any Nullable<T> for a primitive or enum T (NullableBoxing): [object] -> [Nullable<T>].
         // The operand is T's element or enum tag; the auxiliary field is the Nullable<T> layout.
         internal const int UnboxNullableValue = 797;
+        // Lane A (Stage 797): `ldelema T; ...; Interlocked.CompareExchange<T>(ref array[i], value, comparand)` for a reference
+        // T (ElementCompareExchange): [array, index, value, comparand] -> [T]. Operand: the T[] vector; auxiliary: T.
+        internal const int CompareExchangeElement = 798;
+        // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, T): [WritableByteLocation, I32] -> []. Extra: the byte
+        // width (2 or 4). A native location stores to linear memory; a managed one writes the owner's bytes little-endian.
+        internal const int WriteUnalignedBytes = 833;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

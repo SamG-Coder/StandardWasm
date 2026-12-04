@@ -66,13 +66,15 @@ foreach (int em in ems)
     }
     // Design advances (decision 0205) for the ideal line width.
     var design = Design.Of(advancesSnapshot, face, style, codes);
-    string failure = null;
     float cellAscent = new FontFamily(face).GetCellAscent((FontStyle)style), emHeight = new FontFamily(face).GetEmHeight((FontStyle)style);
+    string MonoCheck(bool spaces)
+    {
+    string failure = null;
     foreach (bool typographic in new[] { true, false })
         foreach (string text in Strings.For(face, em, style))
             foreach (var (x, y) in new[] { (10f, 10f), (10.4f, 10.25f), (10.6f, 10.5f), (11.5f, 9.75f) })
             {
-                var positions = Placement.Fit(text, hinted, design, codes, em, emHeight, typographic);
+                var positions = Placement.Fit(text, hinted, design, codes, em, emHeight, typographic, spaces);
                 if (positions == null) { declined++; continue; }
                 if (failure != null) continue;
                 var expected = Canvas.Compose(text, glyphs, positions, x, y, em, typographic, cellAscent, emHeight);
@@ -90,6 +92,13 @@ foreach (int em in ems)
                 }
                 else checkedStrings++;
             }
+    return failure;
+    }
+    // The full rule (excess spread over spaces) first; a record where it fails keeps the basic rule,
+    // which declines lines with spaces and an excess of 2 or more.
+    bool monoSpaces = true;
+    string failure = MonoCheck(true);
+    if (failure != null && MonoCheck(false) == null) { Console.WriteLine($"{face} style {style} {em} px: mono keeps the basic rule ({failure})"); failure = null; monoSpaces = false; }
     // ClearTypeGridFit through an HDC-backed Graphics (as WinForms paints): GDI+'s own ClearType
     // levels, placed with CLEARTYPE_NATURAL_QUALITY widths and blended through GDI+'s table.
     var natural = Gdi.Widths(face, em, style, codes, 6);
@@ -103,13 +112,15 @@ foreach (int em in ems)
         clearStream.WriteByte((byte)glyph.Width); clearStream.WriteByte((byte)glyph.Height);
         clearStream.Write(glyph.Levels);
     }
+    string ClearCheck(bool spaces)
+    {
     string clearFailure = null;
     foreach (bool typographic in new[] { true, false })
         foreach (string text in Strings.For(face, em, style))
             foreach (var (x, y, fg, bg) in new[] { (10f, 10f, 0x000000, 0xffffff), (10.4f, 10.25f, 0x2050a0, 0xf0e0c0), (10.6f, 10.5f, 0xffffff, 0x406080), (11.5f, 9.75f, 0x000000, 0xffffff) })
             {
                 if (clearFailure != null) break;
-                var positions = Placement.Fit(text, natural, design, codes, em, emHeight, typographic);
+                var positions = Placement.Fit(text, natural, design, codes, em, emHeight, typographic, spaces);
                 if (positions == null) { declined++; continue; }
                 var expected = HdcCanvas.ComposeClearType(text, clearGlyphs, positions, x, y, em, typographic, fg, bg, clearTypeBlend);
                 var actual = HdcCanvas.Draw(font, text, x, y, typographic, TextRenderingHint.ClearTypeGridFit, fg, bg);
@@ -132,6 +143,11 @@ foreach (int em in ems)
                     if (differing > 0) clearFailure ??= $"SystemDefault differs from ClearTypeGridFit for \"{text}\" in {differing} pixels";
                 }
             }
+    return clearFailure;
+    }
+    bool clearSpaces = true;
+    string clearFailure = ClearCheck(true);
+    if (clearFailure != null && ClearCheck(false) == null) { Console.WriteLine($"{face} style {style} {em} px: ClearType keeps the basic rule ({clearFailure})"); clearFailure = null; clearSpaces = false; }
     if (failure != null)
     {
         // The model does not hold for this record: leave it out, so the host reports a named error.
@@ -154,7 +170,9 @@ foreach (int em in ems)
         face, style, em,
         hinted = failure == null ? Convert.ToBase64String(hinted.Select(w => (byte)w).ToArray()) : null,
         mono = failure == null ? Deflate(stream) : null,
+        monoSpaces = failure == null ? monoSpaces : (bool?)null,
         natural = clearFailure == null ? Convert.ToBase64String(natural.Select(w => (byte)w).ToArray()) : null,
+        clearTypeSpaces = clearFailure == null ? clearSpaces : (bool?)null,
         clearType = clearFailure == null ? Deflate(clearStream) : null
     });
     Console.WriteLine($"{face} style {style} {em} px: {checkedStrings} strings checked so far, {declined} declined");
@@ -185,7 +203,8 @@ static class Strings
     public static IEnumerable<string> For(string face, int em, int style)
     {
         string[] fixedStrings = { "Hello, World!", "OK", "Cancel", "File", "Edit", "View", "Help", "button1", "label1", "Form1",
-            "iiiiiiiiiiiiiiiiiiii", "mmmmmmmmmm", "WWWW", "The quick brown fox", "a b c d e f", "\u00c0\u00e9\u00f1\u00fc\u00df\u20ac\u2122" };
+            "iiiiiiiiiiiiiiiiiiii", "mmmmmmmmmm", "WWWW", "The quick brown fox", "a b c d e f",
+            "a b c d e f g h", "i i i i i i i i i i i i", "ii ii ii ii ii ii ii ii", "l l l l l l l", "Hellooooooo World", "OK Cancel Apply Help", "\u00c0\u00e9\u00f1\u00fc\u00df\u20ac\u2122" };
         foreach (string text in fixedStrings) yield return text;
         var random = new Random(em * 31 + style * 7 + face.Length);
         const string alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,:;!?()-'\"";
@@ -218,10 +237,13 @@ static class Design
 // model declines.
 static class Placement
 {
-    public static int[] Fit(string text, int[] hinted, int[] design, int[] codes, int em, float emHeight, bool typographic)
+    // spaces: whether excess may be spread over spaces (the full rule). Without it, as for records
+    // where the full rule did not hold, lines needing that are declined.
+    public static int[] Fit(string text, int[] hinted, int[] design, int[] codes, int em, float emHeight, bool typographic, bool spaces = true)
     {
         int n = text.Length;
         var advance = new int[n];
+        var idealOf = new double[n];
         double ideal = 0;
         for (int i = 0; i < n; i++)
         {
@@ -229,17 +251,41 @@ static class Placement
             if (index < 0 || design[index] >= 0xfffe) return null;
             advance[i] = hinted[index];
             int units = typographic ? design[index] : (int)Math.Round(design[index] * 1.03, MidpointRounding.AwayFromZero);
-            ideal += units * (double)em / emHeight;
+            idealOf[i] = units * (double)em / emHeight;
+            ideal += idealOf[i];
         }
         int target = ((int)Math.Floor(16 * ideal) + 7) >> 4;
         int excess = advance.Sum() - target;
-        int spaces = text.Take(n - 1).Count(c => c == ' ');
-        if (-excess >= 12) return null;                         // GDI+ may widen the line
-        if (excess >= 2 && (spaces > 0 || !typographic)) return null;
+        var spaceIndices = Enumerable.Range(0, n - 1).Where(i => text[i] == ' ').ToArray();
+        if (-excess >= 12) return null;                                       // GDI+ may widen the line
+        if (excess >= 2 && !typographic) return null;                          // the default format's rule is not modelled
+        if (excess >= 2 && spaceIndices.Length > 0 && !spaces) return null;
+        var cut = new HashSet<int>();
         if (excess > 0)
         {
             advance[n - 1]--; excess--;
-            for (int i = n - 2; excess > 0 && i >= 0; i--) { if (text[i] == ' ') continue; advance[i]--; excess--; }
+            if (excess > 0 && spaceIndices.Length > 0)
+            {
+                // Spaces first: each may give up its hinted width less half its ideal width
+                // (rounded up); the cuts spread evenly by a float32 step k/m over an accumulator
+                // that starts at 0.5 and cuts each time it exceeds 1.
+                int m = spaceIndices.Length, first = spaceIndices[0];
+                int cap = advance[first] - (int)Math.Ceiling(idealOf[first] / 2);
+                int k = Math.Min(excess, Math.Max(0, cap) * m);
+                double accumulator = 0.5, step = (float)((double)k / m);
+                foreach (int i in spaceIndices)
+                {
+                    accumulator += step;
+                    while (accumulator > 1) { accumulator -= 1; advance[i]--; excess--; cut.Add(i); }
+                }
+            }
+            // Then from the end, skipping spaces and a glyph whose following space was cut.
+            for (int i = n - 2; excess > 0 && i >= 0; i--)
+            {
+                if (text[i] == ' ' || (text[i + 1] == ' ' && cut.Contains(i + 1))) continue;
+                advance[i]--; excess--;
+            }
+            if (excess > 0) return null;
         }
         var pen = new int[n];
         for (int i = 1; i < n; i++) pen[i] = pen[i - 1] + advance[i - 1];
