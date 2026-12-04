@@ -1506,6 +1506,14 @@ namespace PortableCompiler
                     ValueObjectOperands.LowerManaged(records, depths, states, maximum);
                     status = projections.BindReachable(records, depths, states, maximum, objects, location);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
+                    // Lane C3b (#232): a T& that may own a T[] vector must not leave this body.
+                    int escape = ClassElementLocations.Escape(records, depths, states, maximum, objects);
+                    if (escape >= 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = escape; }
+                        methodFailure = -2;
+                        goto MethodFailed;
+                    }
                     if (resourceOpen)
                     {
                         hostUse[0] = hostUse[0] | WasmImports.Resources;
@@ -3140,6 +3148,15 @@ namespace PortableCompiler
                             if (vector < 0) return vector;
                             records[slot + 1] = vector;
                             records[slot + 3] = type;
+                            continue;
+                        }
+                        // Lane C3b (#232): `ref keys[i]` on a T[] of a class T is an (owner, index) location over the T[]
+                        // vector itself (ClassElementLocations).
+                        if (type != ObjectReference && ClassElementLocations.IsElementClass(objects, type))
+                        {
+                            int vector = ObjectLayouts.RegisterArray(objects, type);
+                            if (vector < 0) return vector;
+                            records[slot + 1] = vector;
                             continue;
                         }
                         if (type != ObjectReference) return -2;

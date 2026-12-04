@@ -71,6 +71,7 @@ namespace PortableCompiler
             bool tracksRoots = frameRoots != null;
             // Decision 0158: a call consuming a borrowed native-frame value writes it back.
             bool borrows = false, lends = false;
+            bool classElements = ClassElementLocations.Present(records, objects);
             for (int at = 0; at < records.Length; at += Width)
             {
                 if (records[at] == BorrowNativeValue || records[at] == BorrowConstructorField || records[at] == BorrowConstructorThis) borrows = true;
@@ -2524,7 +2525,9 @@ namespace PortableCompiler
                 {
                     int array = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
                     int index = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    int classElement = records[slot + 3] >= FirstClass ? 0 : ClassElementLocations.Location(objects, operand);
                     int resultSpill = Spill(spills, maximum, spillFlags, records[slot + 3] >= FirstClass ? ValueLocation(records[slot + 3]) :
+                        classElement != 0 ? classElement :
                         operand == Ints ? Int32Location : operand == Longs ? Int64Location : operand == NativeVector ? NativeIntLocation :
                         operand == Bytes ? WritableByteLocation : operand == Chars ? CharacterLocation : ObjectLocation, top - 1);
                     if (records[slot + 3] >= FirstClass)
@@ -2540,7 +2543,11 @@ namespace PortableCompiler
                 {
                     int type = states[state + top];
                     int address = Spill(spills, maximum, spillFlags, type, top);
+                    // Lane C3b (#232): a T& in a body with class element addresses may own a T[] (ClassElementLocations).
+                    int elementVector = classElements ? ClassElementLocations.Vector(objects, type) : 0;
+                    if (elementVector != 0) used = ClassElementLocations.OpenRead(code, used, address, elementVector);
                     used = ValueFieldProjectionWasm.Read(code, used, frameShape[7], address, operand, type, projections);
+                    if (elementVector != 0) code[used++] = 0x0b;
                     int value = CellValue(type);
                     used = ManagedLocationWasm.CastCellValue(code, used, Representation(objects, value));
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, value, top));
@@ -2550,7 +2557,10 @@ namespace PortableCompiler
                     int type = states[state + top - 1];
                     int address = Spill(spills, maximum, spillFlags, type, top - 1);
                     int source = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    int elementVector = classElements ? ClassElementLocations.Vector(objects, type) : 0;
+                    if (elementVector != 0) used = ClassElementLocations.OpenWrite(code, used, address, source, elementVector, objects);
                     used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, operand, type, projections);
+                    if (elementVector != 0) code[used++] = 0x0b;
                 }
                 else if (kind == BorrowConstructorThis)
                 {

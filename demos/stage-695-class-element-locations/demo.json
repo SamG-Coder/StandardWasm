@@ -1,0 +1,1 @@
+{"runner":"demos/stage-695-class-element-locations/verify.mjs","index":{"expected":"`ref T` into a T[] of a class (TableLayout's SorterObjectArray.QuickSort swaps, ref locals, null and index checks at the ldelema) matches the x86 CLR in Node and Edge; a location passed to a callee stays diagnosed"}}
