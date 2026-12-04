@@ -212,9 +212,11 @@ namespace PortableCompiler
             // The active `c ? x : y` diamond, if any: [jump at the end of the first arm, second arm, join, depth
             // before either arm].
             int jump = -1, second = -1, join = -1, armBase = 0;
+            // The continuation of an accepted `x ?? throw` guard (NullGuard), the one branch target it may enter.
+            int guarded = -1;
             while (next < records.Length)
             {
-                if (next != second && next != join && Entry(records, next / Width, clauses)) return -2;
+                if (next != second && next != join && next != guarded && Entry(records, next / Width, clauses)) return -2;
                 if (next == join)
                 {
                     // The second arm falls through into the join with the same single value as the first.
@@ -248,6 +250,18 @@ namespace PortableCompiler
                     join = records[diamond + 1] * Width;
                     next = records[next + 2] * Width;
                     continue;
+                }
+                // #232: `x ?? throw new E(...)` on a temporary argument (Guid(byte[] b) : this(new ReadOnlySpan<byte>(b ?? throw
+                // new ArgumentNullException(...)))). The throwing arm never reaches the pending call and leaves nothing.
+                if (kind == Dup && depth > 0 && jump < 0)
+                {
+                    int continuation = NullGuard(image, layout, heaps, methodCount, records, next, clauses);
+                    if (continuation >= 0)
+                    {
+                        guarded = continuation;
+                        next = continuation;
+                        continue;
+                    }
                 }
                 if (kind == SetField && depth == 1)
                 {
@@ -357,6 +371,47 @@ namespace PortableCompiler
                 next = records[next + 2] * Width;
             }
             return -2;
+        }
+
+        // `dup; brtrue T; pop; <temporaries>; throw; T:` (`x ?? throw new E(...)`): returns T's record slot, or -1. The
+        // value tested stays on the stack at T as before the dup. The throwing arm runs straight-line, starts with the
+        // pop, builds its exception only from constants, strings and temporary calls or constructions, and ends in a
+        // throw (ThrowNull, or ThrowFrameworkArgument without a bundled CoreLib), so it cannot reach the pending
+        // location. Only the brtrue reaches T, and T is no exception-region boundary.
+        private static int NullGuard(byte[] image, int[] layout, int[] heaps, int methodCount, int[] records, int dup,
+            int[] clauses)
+        {
+            int test = records[dup + 2] * Width;
+            if (test >= records.Length || records[test] != Conditional || records[test + 3] != 0 ||
+                Entry(records, test / Width, clauses)) return -1;
+            int continuation = records[test + 1] * Width, arm = records[test + 2] * Width;
+            if (continuation <= arm || continuation >= records.Length || records[arm] != Pop ||
+                BranchesTo(records, continuation / Width) != 1) return -1;
+            for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
+            {
+                int tryStart = clauses[clause + 1], handler = clauses[clause + 3], target = continuation / Width;
+                if (target == tryStart || target == tryStart + clauses[clause + 2] ||
+                    target == handler || target == handler + clauses[clause + 4]) return -1;
+            }
+            int depth = 0;
+            for (int at = records[arm + 2] * Width; at < continuation; at = records[at + 2] * Width)
+            {
+                if (Entry(records, at / Width, clauses)) return -1;
+                int kind = records[at];
+                if (kind == ThrowNull || kind == ThrowFrameworkArgument)
+                    return records[at + 2] * Width == continuation ? continuation : -1;
+                if (kind == LoadString || kind == Constant || kind == NullLiteral) depth++;
+                else if (kind == NewObject || kind == MemberCall && records[at + 3] == 0x73 ||
+                    kind == Call && records[at + 3] == 0 || kind == MemberCall && records[at + 3] == 0x28)
+                {
+                    bool construction = kind != Call && (kind == NewObject || records[at + 3] == 0x73);
+                    depth = TemporaryCallDepth(image, layout, heaps, methodCount, kind, records[at + 1], depth, construction,
+                        temporaryReceiver: false);
+                    if (depth < 0) return -1;
+                }
+                else if (kind != Nop) return -1;
+            }
+            return -1;
         }
 
         // `b<cond> T; X…; br M; T: Y…; M:` with straight-line arms: returns the first arm's closing `br` record slot,
