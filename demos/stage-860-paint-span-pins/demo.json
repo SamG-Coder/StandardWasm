@@ -1,0 +1,1 @@
+{"runner": "demos/stage-860-paint-span-pins/verify.mjs", "index": {"expected": "An interface slot with an out !1 parameter (IDictionary<object, object>.TryGetValue, SystemPens.FromSystemColor) dispatches to a class implementing it with out object and matches the x86 CLR in Edge; Span<struct> to ReadOnlySpan<struct> pins (Graphics.DrawLines/FillRectangles) stay located -2"}}
