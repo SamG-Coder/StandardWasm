@@ -5,18 +5,19 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 633 (#329 lane A): a value-type constructor whose last IL is a void call (WinForms' SuspendLayoutScope..ctor:
-// `_control?.SuspendLayout(); ret`). Its Wasm result is the receiver, so that call must not become return_call; the
-// first WinForms module failed validation there. The x86 CLR runs the same DLL; Node and Edge must match it.
-const stage = join(root, "demos", "stage-633-value-constructor-tail-calls");
+// Stage 754 (#329 lane A): a List<IElement> passed as IEnumerable<object> (generic interface covariance, as WinForms'
+// ToolStripItemCollection calls Enumerable.Contains<object> on its List<IArrangedElement>) has no representation, so
+// the call is a located -2 that a trapping build turns into a run-time trap (decision 0180). It was -1 (malformed) and
+// ended the native WinForms build. The x86 CLR runs the same DLL; Reject* kernels stay -2.
+const stage = join(root, "demos", "stage-754-variant-interface-arguments");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
-const output = join(root, "artifacts", "value-constructor-tail-calls");
+const output = join(root, "artifacts", "variant-interface-arguments");
 mkdirSync(output, { recursive: true });
 const evidence = mkdtempSync(join(output, "run-"));
 
 run("dotnet", ["build", "-c", "Release", join(stage, "Fixture")]);
-const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "ValueConstructorTailCalls.dll");
+const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "VariantInterfaceArguments.dll");
 runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
     [evidence, fixture]);
 const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
@@ -51,7 +52,20 @@ async function runCases(compiler, images, cases) {
         const status = build.CompileBundleDetailed(bundle, upload(bytes), output, location);
         if (test.rejected) {
             if (status !== -2) throw Error(test.name + " must be diagnosed (-2) but returned " + status);
-            results.push({ name: test.name, value: "diagnosed" });
+            // A trapping build (decision 0180) turns the -2 into a trap whose message names the byref field.
+            const warnings = build.CreateTrapWarnings(16), messages = build.CreateBytes(1 << 14);
+            const length = build.CompileBundleTrapping(bundle, upload(bytes), output, location, warnings, messages);
+            if (length < 1) throw Error(test.name + " trapping build returned " + length);
+            let at = 0, named = false;
+            for (let i = 0; i < build.ReadWarning(warnings, 0); i++) {
+                const size = build.ReadWarning(warnings, 1 + 6 * i + 5);
+                const text = String.fromCharCode(...Array.from({ length: size }, (_, k) => build.ReadByte(messages, at + k)));
+                at += size;
+                if (text.includes("'VariantInterfaceArguments.Kernels::ContainsObject'") && text.includes("uses an unsupported operation at IL_")) named = true;
+            }
+            // Every Reject kernel reaches ContainsObject, whose covariant argument must be a located trap.
+            if (!named) throw Error(test.name + ": no trap names Kernels::ContainsObject at its covariant call");
+            results.push({ name: test.name, value: "diagnosed; Kernels::ContainsObject traps" });
             continue;
         }
         if (status < 1 || status > capacity)
@@ -93,6 +107,6 @@ try {
         runtime: oracle.runtime, clrProcess: oracle.process, node: process.version, edge: browser.version(), results: node
     }, null, 2) + "\n");
     console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
-        " value-constructor results from the x86 CLR " + oracle.runtime +
-        " (value constructors ending in a void call keep their receiver).");
+        " variant-interface results from the x86 CLR " + oracle.runtime +
+        " (exact interface arguments compile; a covariant one is a located -2 that traps).");
 } finally { await browser.close(); }

@@ -1,10 +1,10 @@
-# Stage 632 · Unformattable type names
+# Stage 751 · Unformattable type names
 
-Run `npm run demo -- stage-632-unformattable-type-names` on Windows with the .NET 10 SDK, the x86 runtime, Node and
+Run `npm run demo -- stage-751-unformattable-type-names` on Windows with the .NET 10 SDK, the x86 runtime, Node and
 Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set
 `STANDARDWASM_COMPILER_PATH`.
 
-On the WinForms-compiles milestone branch (#614), with decision 0214 and Stage 630, the native trapping WinForms build
+On the WinForms-compiles milestone branch (#614), with decision 0214 and Stage 750, the native trapping WinForms build
 ended with -2 at System.Private.CoreLib MethodDef 9368 IL 0x0C. That is `ThrowHelper.ThrowObjectDisposedException`'s
 `instance?.GetType().FullName`. Every Type descriptor in the module needs a FullName case. One of them is a generic
 over `System.Reflection.Assembly`, an argument with no runtime identity

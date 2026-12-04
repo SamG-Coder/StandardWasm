@@ -1,6 +1,6 @@
-# Stage 633 · Value constructor tail calls
+# Stage 752 · Value constructor tail calls
 
-Run `npm run demo -- stage-633-value-constructor-tail-calls` on Windows with the .NET 10 SDK, the x86 runtime, Node
+Run `npm run demo -- stage-752-value-constructor-tail-calls` on Windows with the .NET 10 SDK, the x86 runtime, Node
 and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set
 `STANDARDWASM_COMPILER_PATH`.
 
