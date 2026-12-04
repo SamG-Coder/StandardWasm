@@ -91,13 +91,13 @@ namespace PortableCompiler
         }
 
         internal static int ClearAtLocation(byte[] code, int used, int[] objects, int field, int type, int reference,
-            int temporaries, bool constructorReceiver, ValueFieldProjections projections, int start)
+            int temporary, bool constructorReceiver, ValueFieldProjections projections, int start)
         {
             // A value constructor carries its current snapshot in parameter zero.
             // Other managed receivers carry a cell shared by all aliases.
             if (!constructorReceiver) used = GuardNull(code, used, reference);
             return Update(code, used, objects, type, constructorReceiver ? 0 : reference,
-                temporaries + type - FirstClass, field, -1, 0, !constructorReceiver, projections: projections, start: start);
+                temporary, field, -1, 0, !constructorReceiver, projections: projections, start: start);
         }
 
         private static int FieldDefault(byte[] code, int used, int storage)
