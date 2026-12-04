@@ -9,6 +9,16 @@ namespace PinnedStructs
         public ushort Year, Month, DayOfWeek, Day, Hour, Minute, Second, Milliseconds;
     }
 
+    public struct Counter { public long Value; }
+
+    // A LibraryImport stub with SetLastError = true over one `ref` struct: the generator pushes the pinned pointer,
+    // then calls Marshal.SetLastSystemError(0), then __PInvoke (Microsoft.Win32.SystemEvents' User32.RegisterClassW).
+    public static partial class Generated
+    {
+        [LibraryImport("kernel32", EntryPoint = "QueryPerformanceCounter", SetLastError = true)]
+        internal static partial int QueryCounter(ref Counter counter);
+    }
+
     public sealed class Holder
     {
         public int Before = 7;
@@ -179,6 +189,13 @@ namespace PinnedStructs
             FileTime fileTime = Sample();
             Stubs.ToSystemTime(&fileTime, out SystemTime systemTime);
             return (int)(Stubs.ToFileTimeLow(systemTime) % 1000003);
+        }
+
+        public static int SetLastErrorStub()
+        {
+            Counter first = default, second = default;
+            int ok = Generated.QueryCounter(ref first) & Generated.QueryCounter(ref second);
+            return ok + (second.Value >= first.Value && first.Value > 0 ? 2 : 0) + Marshal.GetLastPInvokeError() * 4;
         }
 
         public static int RejectEscapedPointer()
