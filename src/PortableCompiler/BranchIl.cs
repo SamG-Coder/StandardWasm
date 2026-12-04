@@ -221,6 +221,9 @@ namespace PortableCompiler
         // #232: Buffer.Memmove<char>(ref char, ref char, nuint) outside FreshStringMoves, [destination, source, count] -> []
         // (CharacterMoveWasm).
         internal const int CharacterMove = 711;
+        // Swarm G4 records are 870-879 (#232). SpanHelpers.Memmove(ref byte, ref byte, nuint) and Buffer.Memmove<byte> in
+        // CoreLib, [destination, source, length] -> []: each operand a byte location or a native address (ByteMoveWasm).
+        internal const int ByteMove = 870;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.

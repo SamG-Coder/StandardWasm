@@ -649,6 +649,19 @@ namespace PortableCompiler
             if (kind == SpanAddress)
                 return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
+            if (kind == ByteMove)
+            {
+                // Swarm G4 (#232): [destination, source, nuint length] -> []. Each operand is a byte location or a native
+                // address; at least one is a location (two native addresses stay unsupported). A `ref byte` returned by a
+                // call (`MemoryMarshal.GetReference<byte>(Span<byte>)` in UnmanagedMemoryStream.ReadCore) is typed
+                // StaticByteLocation; both kinds share the location layout, with a byte[] owner or a null (native) one.
+                if (depth < 3 || !IsNativeInteger(stack[depth - 1]) && stack[depth - 1] != I32) return -2;
+                int destination = stack[depth - 3], source = stack[depth - 2];
+                bool destinationLocation = destination == WritableByteLocation || destination == StaticByteLocation;
+                bool sourceLocation = source == WritableByteLocation || source == StaticByteLocation;
+                return (destinationLocation || IsNativeInteger(destination)) && (sourceLocation || IsNativeInteger(source)) &&
+                    (destinationLocation || sourceLocation) ? depth - 3 : -2;
+            }
             if (kind == CharacterMove)
                 // #232: [CharacterLocation destination, character source, nuint count] -> [].
                 return depth >= 3 && stack[depth - 3] == CharacterLocation &&
