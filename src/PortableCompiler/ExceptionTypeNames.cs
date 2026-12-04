@@ -74,10 +74,12 @@ namespace PortableCompiler
             for (int i = 0; i < types.Length; i++)
             {
                 int start = used + 2, at = start;
-                byte[] image = bundle.Get(ObjectLayouts.AssemblyOf(objects, types[i]));
+                // A compiler-made layout has no assembly image (as in Named): its name stays empty.
+                int owner = ObjectLayouts.AssemblyOf(objects, types[i]);
+                byte[] image = owner >= 0 && owner < bundle.Count ? bundle.Get(owner) : null;
                 var layout = new int[4];
                 var heaps = new int[8];
-                if (CompressedTables.FindWithHeaps(image, layout, heaps) >= 0 &&
+                if (image != null && CompressedTables.FindWithHeaps(image, layout, heaps) >= 0 &&
                     ObjectLayouts.TypeDefinitionNames(image, heaps, layout, ObjectLayouts.TypeDef(objects, types[i]), names) >= 0)
                 {
                     at = Text(body, at, image, heaps, names[1]);
