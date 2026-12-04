@@ -815,9 +815,14 @@ namespace PortableCompiler
                 int source = stack[depth - 1];
                 if (source != NullValue && (!IsReference(source) || IsValueType(objects, source))) return -1;
                 // Decision 0110: a descriptor is not an instance of a Type subclass or interface layout.
+                // #232: a checked interface test is exact for a descriptor too. RuntimeInterfaceTests.Bind binds it only
+                // when no descriptor type (RuntimeType, RuntimeAssembly, RuntimeModule) implements the interface, and
+                // the membership function matches no descriptor heap, so a descriptor gives null (isinst) or
+                // InvalidCastException (castclass), as on the CLR (DefaultInterpolatedStringHandler's `is IFormattable`).
                 if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, source) && operand != ObjectReference &&
                     operand != PeLibrary.RuntimeTypeMetadata.Type && operand != PeLibrary.RuntimeTypeMetadata.Module &&
-                    !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand)) return -2;
+                    !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand) &&
+                    !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand))) return -2;
                 // Closed interface casts without a runtime test require
                 // existing nominal assignability in the CLI stack state.
                 if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;

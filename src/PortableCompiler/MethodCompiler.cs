@@ -2968,6 +2968,14 @@ namespace PortableCompiler
                 if (kind == BranchIl.BoxValue || kind == BranchIl.UnboxValue || kind == BranchIl.UnboxAggregateAddress || kind == BranchIl.TestClass)
                 {
                     int operand = records[slot + 1];
+                    if (kind == BranchIl.BoxValue && (operand >> 24) == 0x1b)
+                    {
+                        // #232: `box !!0; isinst I` for a closed value type folds to its compile-time answer.
+                        int folded = BoxInterfaceTests.TryFold(bundle, image, layout, heaps, owner, context, methodArguments,
+                            objects, records, slot, clauses);
+                        if (folded < 0) return folded;
+                        if (folded > 0) continue;
+                    }
                     if (kind == BranchIl.TestClass)
                     {
                         int tag = operand & 3;
