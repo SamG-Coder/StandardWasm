@@ -41,6 +41,34 @@ namespace PortableCompiler
                 StaticByteIntrinsics.Identify(image, layout, heaps, counts, read, methodArguments) == StaticByteIntrinsics.ReadUInt32;
         }
 
+        // The ldind (ReadUnaligned<T>(void*)) or stind (WriteUnaligned<T>(void*, T)) opcode for CoreLib's Unsafe over a
+        // primitive T, or 0.
+        private static int UnalignedPointerAccess(byte[] image, int[] layout, int[] heaps, int[] counts, int first, int row,
+            int[] spec)
+        {
+            int at = spec[MethodSpecifications.Arguments];
+            if (spec[MethodSpecifications.Arity] != 1 || spec[MethodSpecifications.End] - at != 1 || first < 0 ||
+                !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return 0;
+            bool read = CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, "System.Runtime.CompilerServices",
+                "Unsafe", "ReadUnaligned", new byte[] { 0x10, 1, 1, 0x1e, 0, 0x0f, 0x01 }, true);
+            if (!read && !CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, "System.Runtime.CompilerServices",
+                "Unsafe", "WriteUnaligned", new byte[] { 0x10, 1, 2, 0x01, 0x0f, 0x01, 0x1e, 0 }, true)) return 0;
+            switch (image[at])
+            {
+                case 0x02: case 0x05: return read ? 0x47 : 0x52; // bool, byte
+                case 0x04: return read ? 0x46 : 0x52;            // sbyte
+                case 0x03: case 0x07: return read ? 0x49 : 0x53; // char, ushort
+                case 0x06: return read ? 0x48 : 0x53;            // short
+                case 0x08: return read ? 0x4a : 0x54;            // int
+                case 0x09: return read ? 0x4b : 0x54;            // uint
+                case 0x0a: case 0x0b: return read ? 0x4c : 0x55; // long, ulong
+                case 0x0c: return read ? 0x4e : 0x56;            // float
+                case 0x0d: return read ? 0x4f : 0x57;            // double
+                case 0x18: case 0x19: return read ? 0x4d : 0xdf; // nint, nuint
+                default: return 0;
+            }
+        }
+
         // `static ref TTo As<TFrom, TTo>(ref TFrom)` declared by CoreLib's Unsafe.
         internal static bool IsCoreAsLocation(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
         {
@@ -189,6 +217,18 @@ namespace PortableCompiler
             var spec = new int[MethodSpecifications.Width];
             if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0) return;
             int target = spec[MethodSpecifications.Target];
+            // #232 (G1b): CoreLib's own ReadUnaligned<T>(void*) / WriteUnaligned<T>(void*, T) over a primitive T, as
+            // the UTF-8 transcoder reads and writes its native buffers. Their IL bodies are throw placeholders the JIT
+            // replaces with an unaligned load or store of T, which is the plain ldind/stind of T's width on wasm32
+            // linear memory (Wasm loads and stores have no alignment requirement).
+            int unaligned = (target & 1) == 0 ? UnalignedPointerAccess(image, layout, heaps, counts, scan.First, target >> 1, spec) : 0;
+            if (unaligned != 0)
+            {
+                records[slot] = unaligned < 0x50 ? LoadIndirect : StoreIndirect;
+                records[slot + 1] = unaligned;
+                records[slot + 3] = 0;
+                return;
+            }
             if ((target & 1) == 0)
             {
                 // CoreLib's own Unsafe.AsRef<T>(ref readonly T) (Interlocked.Read) and
