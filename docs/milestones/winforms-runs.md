@@ -27,3 +27,4 @@ The same rules as the compile milestone:
 | aa73bccc | C2 (Claude) | Stage 674: `PInvoke.DrawTextEx` @0x0D (Primitives row 22). A `ReadOnlySpan<char>` pin passes through `PWSTR` to `DrawTextExW` as a read-only input guarded by DT_MODIFYSTRING (decision 0112 amendment). Startup census: 256 → 254 traps |
 | 364861bf | C3b | Invalid module at `RegionScope::.ctor` (`struct.new` needs 2 args, got 1): lent constructor and native-frame cells now use the module's cell layout (decision 0106) rather than the frame's root tracking. |
 | 1bb47a58 | C3b | TableLayout `SorterObjectArray.QuickSort` @136 (`ldelema LayoutInfo`, Stage 695): `ref T` into a T[] of a class. ldind.ref/stind.ref test the owner, and a body that lets such a location escape stays a located -2. |
+| 98dd48db | C3b | CsWin32 `RegionScope(Rectangle)` ctor: its setter argument calls getters on `ldarga` (Stage 694 `SetterArgumentGetters`). |
