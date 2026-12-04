@@ -96,6 +96,10 @@ if (moduleIndex < 0) {
         join(publish, appName + ".dll"), desktop.desktop, desktop.shared, join(output, "census"), "--trap-entry", native,
         // --names: a Wasm name section, so a stack trace in the report names the generated functions.
         ...(process.argv.includes("--names") ? ["--function-names"] : []),
+        // --instruction-traps <startup-traps.json> (decision 0221 amendment): the startup trace's executed trapped methods
+        // take instruction traps, so they run their common paths; every other method keeps the whole-method trap.
+        ...(process.argv.includes("--instruction-traps")
+            ? ["--instruction-traps", resolve(process.argv[process.argv.indexOf("--instruction-traps") + 1])] : []),
         // --collect-stops (discovery only, decision 0180 amendment): every failure but -3, -1 included,
         // becomes a located trap, so a complete module runs before every build stop is fixed.
         ...(process.argv.includes("--collect-stops") ? ["--collect-stops"] : [])]);

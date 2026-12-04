@@ -160,6 +160,22 @@ namespace PortableCompiler
             return Count;
         }
 
+        // Decision 0221 amendment (C3b's measurement, #232): instruction traps let trapped methods compile their other paths,
+        // which made the WinForms trapping build reach about 741 more methods (2,974 s instead of 237 s). They are opt-in:
+        // only methods on this list take them; every other method keeps decision 0180's whole-method trap, so reach is as
+        // before. Layout: [count, then (bundle index, MethodDef row) pairs]; count -1 allows every method; null allows none.
+        internal int[] InstructionMethods;
+
+        internal bool AllowsInstructionTraps(int owner, int row)
+        {
+            int[] list = InstructionMethods;
+            if (list == null || list.Length == 0) return false;
+            if (list[0] == -1) return true;
+            for (int i = 0; i < list[0] && 2 + 2 * i < list.Length; i++)
+                if (list[1 + 2 * i] == owner && list[2 + 2 * i] == row) return true;
+            return false;
+        }
+
         // Decision 0221: the most instruction traps one method takes before it falls back to a method trap.
         internal const int MaxInstructionTraps = 16;
 

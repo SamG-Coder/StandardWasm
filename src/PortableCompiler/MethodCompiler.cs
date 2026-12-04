@@ -102,8 +102,10 @@ namespace PortableCompiler
         // receives [count, then (bundle index, MethodDef row, site bundle index, site MethodDef
         // row, site IL offset, message length) per trapped method, while they fit]; messages
         // receives each trap's ASCII message, concatenated, while it fits.
+        // instructionMethods (decision 0221 amendment): the methods that take instruction traps, as
+        // MissingAssemblyStubs.InstructionMethods; null keeps whole-method traps everywhere.
         internal static int CompileBundleTrapping(byte[] bundle, byte[] entries, byte[] output, int[] location,
-            int[] warnings, byte[] messages, bool collectStops = false)
+            int[] warnings, byte[] messages, bool collectStops = false, int[] instructionMethods = null)
         {
             if (location.Length < CompileLocation.Size || warnings.Length < 1) return -3;
             CompileLocation.Clear(location);
@@ -112,6 +114,7 @@ namespace PortableCompiler
             var stubs = new MissingAssemblyStubs();
             stubs.Trapping = true;
             stubs.CollectStops = collectStops;
+            stubs.InstructionMethods = instructionMethods;
             int status = CompileProgram(images, entries, output, location, 0, stubs);
             int capacity = (warnings.Length - 1) / TrapWarningWidth;
             warnings[0] = stubs.Count;
@@ -2368,7 +2371,8 @@ namespace PortableCompiler
                 // fails (the same site, a whole-method -2, a site elsewhere, too many sites, or a -1 the rewrite caused)
                 // falls back to decision 0180's whole-method trap at the first trapped site.
                 bool instructionTrap = stub < 0 && methodFailure == -2 && location[0] == owner && location[1] == source &&
-                    location[2] >= 0 && stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
+                    location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
+                    stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
                 if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -6) && stubs.HasInstructionTraps(owner, source))
                 {
                     int firstSite = stubs.FirstInstructionTrap(owner, source);

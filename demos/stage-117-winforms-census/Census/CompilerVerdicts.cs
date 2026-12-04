@@ -106,9 +106,26 @@ internal sealed class CompilerVerdicts
     }
 
     /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>
-    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false, int startCapacity = 0)
+    // instructionMethods (decision 0221 amendment): (assembly name, MethodDef row) pairs that take instruction traps, such as
+    // the startup trace's executed trapped methods; null keeps whole-method traps everywhere.
+    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false, int startCapacity = 0,
+        IReadOnlyList<(string Assembly, int Row)>? instructionMethods = null)
     {
         (byte[] bundle, byte[] entries) = TrapInputs(method);
+        int[]? allowlist = null;
+        if (instructionMethods != null)
+        {
+            List<LoadedAssembly> bundleOrder = Order(method.Assembly);
+            var pairs = new List<int>();
+            foreach ((string assembly, int row) in instructionMethods)
+            {
+                int index = bundleOrder.FindIndex(loaded => string.Equals(loaded.Name, assembly, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0) { pairs.Add(index); pairs.Add(row); }
+            }
+            allowlist = new int[1 + pairs.Count];
+            allowlist[0] = pairs.Count / 2;
+            pairs.CopyTo(allowlist, 1);
+        }
         int[] location = CompilerExports.CreateDiagnostic();
         int[] warnings = CompilerExports.CreateTrapWarnings(65536);
         var messages = new byte[64 << 20];
@@ -127,7 +144,9 @@ internal sealed class CompilerVerdicts
             output = new byte[capacity];
             status = collectStops
                 ? CompilerExports.CompileBundleCollectingStops(bundle, entries, output, location, warnings, messages)
-                : CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
+                : allowlist != null
+                    ? CompilerExports.CompileBundleTrappingWithInstructionTraps(bundle, entries, output, location, warnings, messages, allowlist)
+                    : CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
             if (status != -3 || capacity >= (collectStops ? 128 << 20 : 256 << 20)) break;
             capacity *= 4;
         }

@@ -16,6 +16,7 @@ int limit = int.MaxValue, parallel = Math.Max(1, Environment.ProcessorCount / 2)
 bool compile = true;
 string? reuse = null, trapEntry = null;
 bool collectStops = false;
+string? instructionTrapsPath = null;
 for (int i = 4; i < args.Length; i++)
 {
     if (args[i] == "--reuse") { reuse = args[++i]; continue; }
@@ -23,6 +24,8 @@ for (int i = 4; i < args.Length; i++)
     if (args[i] == "--trap-entry") { trapEntry = args[++i]; continue; }
     // Decision 0180 amendment: with --trap-entry, also record -1 and other stops as traps (discovery only).
     if (args[i] == "--collect-stops") { collectStops = true; continue; }
+    // Decision 0221 amendment: a startup-traps.json (scripts/winforms-startup-methods.mjs) whose hits take instruction traps.
+    if (args[i] == "--instruction-traps") { instructionTrapsPath = args[++i]; continue; }
     // Diagnostics: append the opt-in Wasm "name" section (Type::Method per function), so an engine's
     // stack trace names the generated functions. Names carry no semantics.
     if (args[i] == "--function-names")
@@ -322,7 +325,21 @@ if (trapEntry != null)
 {
     // Start at the larger of the previous run's size and the entry verdict's: the trapping build compiles the
     // same entry and reaches at least as far.
-    TrapBuild trapped = verdicts.CompileTrapping(entry, collectStops, Math.Max(startCapacity, entryVerdict.Capacity));
+    List<(string, int)>? instructionMethods = null;
+    if (instructionTrapsPath != null)
+    {
+        instructionMethods = new List<(string, int)>();
+        using var startup = System.Text.Json.JsonDocument.Parse(File.ReadAllText(instructionTrapsPath));
+        foreach (var hit in startup.RootElement.GetProperty("hits").EnumerateArray())
+        {
+            if (!hit.TryGetProperty("assembly", out var assembly) || assembly.ValueKind != System.Text.Json.JsonValueKind.String ||
+                !hit.TryGetProperty("token", out var token) || token.ValueKind != System.Text.Json.JsonValueKind.String) continue;
+            int row = Convert.ToInt32(token.GetString()!, 16) & 0xffffff;
+            if (!instructionMethods.Contains((assembly.GetString()!, row))) instructionMethods.Add((assembly.GetString()!, row));
+        }
+        Console.WriteLine($"Instruction traps for {instructionMethods.Count} startup methods ({instructionTrapsPath}).");
+    }
+    TrapBuild trapped = verdicts.CompileTrapping(entry, collectStops, Math.Max(startCapacity, entryVerdict.Capacity), instructionMethods);
     Directory.CreateDirectory(trapEntry);
     // The exact inputs, so tools/CompileTiming can time this build again without the census.
     (byte[] trapBundle, byte[] trapEntries) = verdicts.TrapInputs(entry);

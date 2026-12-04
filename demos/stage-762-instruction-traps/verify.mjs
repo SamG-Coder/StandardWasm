@@ -48,7 +48,10 @@ const readModule = length => Array.from({ length }, (_, i) => compiler.ReadByte(
 function trapping(row) {
     const warnings = compiler.CreateTrapWarnings(16);
     const messages = compiler.CreateBytes(1 << 14);
-    const length = compiler.CompileBundleTrapping(bundle, entry(row), output, location, warnings, messages);
+    // Instruction traps are opt-in (decision 0221 amendment): allow them for every method of this build.
+    const allowAll = compiler.CreateTrapAllowlist(0);
+    compiler.SetTrapAllowlist(allowAll, 0, -1);
+    const length = compiler.CompileBundleTrappingWithInstructionTraps(bundle, entry(row), output, location, warnings, messages, allowAll);
     assert.ok(length > 0 && length <= capacity, "trapping build of row " + row + " returned " + length + " at " + diagnostic());
     const count = compiler.ReadWarning(warnings, 0);
     const traps = [];
