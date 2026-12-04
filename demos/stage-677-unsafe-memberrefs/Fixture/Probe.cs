@@ -60,6 +60,25 @@ namespace UnsafeMemberRefs
             return ints[2] * 100000 + second * 1000 + (int)last + middle;
         }
 
+        // AsPointer turns a managed reference into a native address, which has no representation here; CoreLib's body
+        // is a PlatformNotSupportedException placeholder. The call is a located -2 (a trap in a trapping build), not a
+        // run-time throw.
+        public static unsafe int AsPointerRejected()
+        {
+            int[] values = { 5 };
+            int* pointer = (int*)Unsafe.AsPointer(ref values[0]);
+            return *pointer;
+        }
+
+        // As<long, int> reinterprets an 8-byte location as 4 bytes, which isn't one managed location. CoreLib's As body
+        // (MethodDef 33647) is a PlatformNotSupportedException placeholder: it is now a located -2 (a trap in a trapping
+        // build) instead of a run-time throw.
+        public static int AsWiderRejected()
+        {
+            long wide = 7;
+            return Unsafe.As<long, int>(ref wide);
+        }
+
         // IsAddressLessThan / IsAddressGreaterThan within one array.
         public static int AddressOrder()
         {

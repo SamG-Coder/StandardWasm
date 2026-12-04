@@ -580,6 +580,16 @@ namespace PortableCompiler
                 }
                 int compatibility = FrameworkPacks.CheckBodyOwner(image, layout, heaps, coreLibWidths, owner);
                 if (compatibility < 0) { methodFailure = compatibility; goto MethodFailed; }
+                // #616: CoreLib's Unsafe placeholder bodies (`throw new PlatformNotSupportedException()`, which the JIT
+                // replaces) never run on the CLR. A call no lowering took reaches one, so the body is a located -2 at
+                // IL 0 (a trap in a trapping build) instead of throwing. Its callers still compile; only a path that
+                // calls it fails, and the trap list and the trap-method export name it.
+                if (stub < 0 && UnsafeCalls.IsPlaceholder(image, layout, heaps, source))
+                {
+                    CompileLocation.Set(location, owner, source, 0);
+                    methodFailure = -2;
+                    goto MethodFailed;
+                }
                 // Stage 129 (decision 0057): an initializer body runs behind its guard. A
                 // static method or constructor of a precise (non-BeforeFieldInit) type runs
                 // the type's initializer on entry, after the caller evaluated the arguments.
