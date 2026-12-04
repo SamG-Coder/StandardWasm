@@ -6,6 +6,13 @@ Follows `winforms-compiles.md`, merged in #614. Tracking: #329 (lanes) and #232 
 
 The reference form (Stage 72) starts in headless Edge from the native trapping build (`npm run winforms:traps --collect-stops`, `?prebuilt` with ICU). It reaches `Application.Run` with the message loop idle and the form painted, with no trap or unhandled exception on that path. Verify, the self-compile and the key stages still pass.
 
+## Status (2026-12-05, hourly)
+
+- **Build:** System.Text.Json's reach comes from b6f118e1 (Stage 786): more methods now compile, so more callees are reachable. That growth is legitimate. A located -4 now traps (0ef9d2ed). The bundle now stops at an unlocated -2 in the runtime-type identity pass (RuntimeTypeTokens.ReadClosedIdentity, a type id out of range). G1 is fixing it and making it located. The combined Edge run starts when it lands.
+- **Gate:** c653f2c1 passes the build, record-kinds, and Stages 128/162/202/224 and 806–811/820. Verify fails: Stage 97 RejectBorrowed now compiles. The suspect is cfe1436f (Stage 807); compiler-structure is fixing it.
+- **Startup rows:** about 28 of the 84 cleared. Done since the last status: DynamicInvoke (810), GetUserDefaultUICulture (432), Type.IsInterface (811), arrays as collections (820), and 807–809. Still open: NumberFormatInfo (C3b, recorded en-US NLS data), byref-argument pins (D), Array.IndexOf<int> (A), and the rest split across A, G4, G, compiler-structure and G1b.
+- **Paint path:** built in stages but not yet run in the app.
+
 ## How lanes work
 
 The same rules as the compile milestone:
@@ -60,6 +67,7 @@ The same rules as the compile milestone:
 | ec588535 | G4 (Claude) | Startup row `AppContextConfigHelper.GetInt16Config` @128: a string at an interface dispatch site (`IConvertible`, `IComparable`, `IEnumerable<char>`, `IEquatable<string>`) gets String's own implementation instead of the dispatcher's `unreachable`, Stage 784 (stages 350 and 578 now run their string cases; 643's runner updated). `NumberFormatInfo.CurrentInfo` and culture-sensitive string members are a separate culture stop. |
 | 4f83be89 | G4 (Claude) | Lane A's `Mode.B.GetHashCode()` report: `constrained. Mode` with the enum's own TypeDef token keeps its enum identity, and `where T : Enum` / `where T : struct, Enum` through a platform TypeRef admit enums, Stage 785. Narrow enums stay diagnosed. |
 | 1cc32c59 | G4 (Claude) | Icon(Stream) path: `UnmanagedMemoryStream.ReadCore`/`WriteCore` (every resource stream `Read`) copy through CoreLib's `SpanHelpers.Memmove` with a native `ref byte`; it is now `ByteMove` (byte location or native address, byte by byte, overlap-safe), Stage 786. `Stream.CopyTo` also needs `ArrayPool` (lane A's Stage 797). |
+| 877b810e | G4 (Claude) | Arrays as `IList<T>`/`ICollection<T>`/`IReadOnlyList<T>`/`IEnumerable<T>` (SZArrayHelper) for int[], string[] and sealed-class arrays: direct calls, interface dispatch, isinst; `ReadOnlyCollection<T>`, `Array.AsReadOnly`, `List<T>(IEnumerable<T>)` (rows #145 @0x11, #1230 @0xb). Builds on compiler-structure's b1e59e51. Stage 820. |
 | a36e469c | compiler-structure (Claude) | Stage 703: `UnmanagedMemoryStream.ReadCore` @20 (`ldflda _length` for `Volatile.Read(ref _length)`, a `nuint` field): nint and nuint class fields share the `NativeIntLocation` (`ValueFieldProjections`). `Interlocked.Exchange(ref nuint)` still stops inside CoreLib (not on the startup path). |
 | 4ca84c9d | C2 (Claude) | Stage 763: PInvokeCore.GetWindowText @0x59 (BufferScope<char> pin): a native view pins at its address, a managed view traps |
 | ae7d3771 | G1b | Stage 697: `StringBuilder.Append(ReadOnlySpan<char>)` @14 (startup #818) and `AppendWithExpansion` (#826) run in Edge. A non-virtual method's `ref char` parameter proven never written through is a `ReadOnlyCharacterLocation`, and `span.CopyTo(chars.AsSpan(start))` binds. |
@@ -181,6 +189,8 @@ The same rules as the compile milestone:
 | 3e3411a5 | G1b | Stage 676: `System.Value.TryGetValue<Point>` @0x25b (`Unsafe.As<Union, T>(ref AsRef(in _union))`; ldobj T) reads a packed struct from the union's first eight bytes. |
 | 0f212f39 | G1b | Stage 721: `String.CompareOrdinalHelper` @0x18: decision 0112 read-only string pins accept a second pin's setup before the first pointer's store, and plain pointer copies. |
 | 81ff909d | G1b | Stage 722: `FormattingHelpers.CountDigits(ulong)` @0x1f: ulong RVA tables, and `Unsafe.Add(ref GetReference(table), i)` read as `table[i]`. |
-| 91a35ca9 | G1b | Stage 807: `LayoutTextAndImage` @0xc6 / `PaintTableCellBorder` @0x14f: `x = new Size(x.Width + 1, ...)` in place, whose getters read the pending location as a snapshot. |
+| 91a35ca9 | G1b | Stage 809 (was 807): `LayoutTextAndImage` @0xc6 / `PaintTableCellBorder` @0x14f: `x = new Size(x.Width + 1, ...)` in place, whose getters read the pending location as a snapshot. |
 | cfe1436f | compiler-structure (Claude) | Stage 807: CsWin32 wrappers instantiated with `HandleRef<HWND>` (`InvalidateRect<HandleRef<HWND>>`): a byref-like type argument is admitted where the parameter declares `allows ref struct` (`GenericParameters`). |
 | 1cb265f1 | G1b | Stage 808: `Control.WmWindowPosChanging` @0x8b: a native address passed as `ref int` is the null-owner Int32Location. |
+| 561e6a1c | Claude (lane A) | Stage 810, decision 0227: `Delegate.DynamicInvoke(object[])` over invocation lists (SystemEvents.InvokeMarshaledCallbacks @0x5B, SystemEventInvokeInfo.InvokeCallback @0xC, Control.InvokeMarshaledCallbackDo @0xEB): count and type checks, every entry, TargetInvocationException. Value-type parameters and conversions trap by name. Stage 757 now finishes: the x86 CLR and Edge both exit 1101. |
+| 0d0dc6ff | Claude (lane A) | Stage 811: `Type.get_IsInterface` @0xB (#232 row #520, TypeDescriptor.GetNodeForBaseType) as a descriptor predicate (`RuntimeTypeIsInterface`, TypeDef ClassSemantics). Nominal Type subclasses keep CoreLib's wrapper. |

@@ -1,1 +1,0 @@
-{"runner": "demos/stage-807-in-place-getter-arguments/verify.mjs", "index": {"expected": "Values rebuilt in place from their own getters (`size = new Size(size.Width + 1, size.Height + 1)`), on locals and a parameter, for a library struct and System.Drawing's `Size` and `Rectangle`, match the x86 CLR in Edge in a trapping build without reaching a trap"}}

@@ -11,5 +11,5 @@ public static class Kernels
 
     public static int ReadScalar(Frame frame) => frame.Scalar == null ? 1 : -1;
 
-    public static int RejectBorrowed() => new BorrowedFrame().Value == null ? 1 : -1;
+    public static int BorrowedArgument() => new BorrowedFrame().Value == null ? 1 : -1;
 }
