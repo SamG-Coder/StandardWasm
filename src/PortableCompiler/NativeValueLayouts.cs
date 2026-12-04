@@ -53,7 +53,8 @@ namespace PortableCompiler
             return position < end ? position : -1;
         }
 
-        private static int Measure(BundleImages bundle, int owner, int type, int[] result, int depth, int target, int[] found, bool scopedFrame)
+        private static int Measure(BundleImages bundle, int owner, int type, int[] result, int depth, int target, int[] found, bool scopedFrame,
+            int[] typeArguments = null)
         {
             if (depth > MaxDepth) return -2;
             byte[] image = bundle.Get(owner);
@@ -133,6 +134,34 @@ namespace PortableCompiler
                 if (position < 0) return -1;
                 int element = image[position];
                 int size;
+                // Lane C2 (#329): a generic value field, CsWin32's BITMAPINFO.bmiColors
+                // (VariableLengthInlineArray<RGBQUAD>, whose one field is `T e0`), and that definition's own
+                // type-variable fields. typeArguments holds (size, align, load) per argument.
+                if (element == 0x15 || element == 0x13 && typeArguments != null)
+                {
+                    if (element == 0x13)
+                    {
+                        int index = CompressedUnsigned(image, position + 1, at + length, cursor);
+                        if (index < 0 || index >= typeArguments.Length / 3) return -2;
+                        nested[0] = typeArguments[3 * index];
+                        nested[1] = typeArguments[3 * index + 1];
+                        nested[2] = typeArguments[3 * index + 2];
+                    }
+                    else
+                    {
+                        int status = MeasureGenericInstance(bundle, image, layout, heaps, owner, position + 1, at + length,
+                            nested, depth, typeArguments);
+                        if (status < 0) return status;
+                    }
+                    size = nested[0];
+                    int genericAlign = nested[1];
+                    if (size < 0 || genericAlign < 1) return -2;
+                    offset = (offset + genericAlign - 1) / genericAlign * genericAlign;
+                    if (row == target) { found[0] = offset; found[1] = element == 0x13 ? nested[2] : 0; }
+                    offset += size;
+                    if (genericAlign > align) align = genericAlign;
+                    continue;
+                }
                 if (element == 0x11)
                 {
                     int coded = CompressedUnsigned(image, position + 1, at + length, cursor);
@@ -271,6 +300,61 @@ namespace PortableCompiler
             element == 4 ? 0x46 : element == 2 || element == 5 ? 0x47 : element == 6 ? 0x48 :
             element == 3 || element == 7 ? 0x49 : element == 8 ? 0x4a : element == 9 ? 0x4b :
             element == 0x0a || element == 0x0b ? 0x4c : element == 0x0c ? 0x4e : element == 0x0d ? 0x4f : 0x4d;
+
+        // `valuetype G<args>` at `cursor` (after GENERICINST): G's sequential layout with each argument's measured
+        // (size, align, load). Arguments are primitives, value types, or the enclosing definition's own VAR n.
+        private static int MeasureGenericInstance(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int cursor, int end, int[] result, int depth, int[] outer)
+        {
+            if (depth > MaxDepth || cursor >= end || image[cursor] != 0x11) return -2;
+            var next = new int[1];
+            int coded = CompressedUnsigned(image, cursor + 1, end, next);
+            var definition = new int[2];
+            if (coded < 1 || AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, coded, definition) < 0) return -2;
+            int count = CompressedUnsigned(image, next[0], end, next);
+            if (count < 1 || count > 8) return -2;
+            int at = next[0];
+            var arguments = new int[3 * count];
+            var measured = new int[3];
+            for (int i = 0; i < count; i++)
+            {
+                if (at >= end) return -2;
+                int element = image[at];
+                int size = PrimitiveSize(element);
+                if (size > 0 && element != 0x0f)
+                {
+                    arguments[3 * i] = size;
+                    arguments[3 * i + 1] = size;
+                    arguments[3 * i + 2] = LoadOpcode(element);
+                    at++;
+                }
+                else if (element == 0x11)
+                {
+                    int argument = CompressedUnsigned(image, at + 1, end, next);
+                    var identity = new int[2];
+                    if (argument < 1 || AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, argument, identity) < 0)
+                        return -2;
+                    measured[2] = 0;
+                    int status = Measure(bundle, identity[0], identity[1], measured, depth + 1);
+                    if (status < 0) return status;
+                    arguments[3 * i] = measured[0];
+                    arguments[3 * i + 1] = measured[1];
+                    arguments[3 * i + 2] = measured[2];
+                    at = next[0];
+                }
+                else if (element == 0x13 && outer != null)
+                {
+                    int index = CompressedUnsigned(image, at + 1, end, next);
+                    if (index < 0 || index >= outer.Length / 3) return -2;
+                    arguments[3 * i] = outer[3 * index];
+                    arguments[3 * i + 1] = outer[3 * index + 1];
+                    arguments[3 * i + 2] = outer[3 * index + 2];
+                    at = next[0];
+                }
+                else return -2;
+            }
+            return Measure(bundle, definition[0], definition[1], result, depth + 1, 0, null, false, arguments);
+        }
 
         internal static int PrimitiveSize(int element) =>
             element == 2 || element == 4 || element == 5 ? 1 :           // bool, i1, u1
