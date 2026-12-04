@@ -55,9 +55,13 @@ const defaultMount = launchFileSystem(selection);
 // The same mount at the real Windows folder, with the DOS aliases Windows gave its ancestors.
 const longNames = oracle.launch.slice(3).split("\\"), shortNames = oracle.shortDirectory.slice(3).split("\\");
 assert.equal(shortNames.length, longNames.length);
+// The default mount is rooted at C:\StandardWasm with the launch directory as its App entry and Temp beside it
+// (#232); the mirror is the launch directory alone, so it takes App's entries relative to it.
+const appEntries = defaultMount.longPathMount.entries.filter(entry => entry.path.startsWith("App/"))
+    .map(entry => ({ ...entry, path: entry.path.slice("App/".length) }));
 const mirrorMount = {
     currentDirectory: oracle.launch,
-    longPathMount: { ...defaultMount.longPathMount, root: oracle.launch,
+    longPathMount: { ...defaultMount.longPathMount, root: oracle.launch, entries: appEntries,
         rootDosNames: shortNames.map((name, index) => name.toUpperCase() === longNames[index].toUpperCase() ? null : name) }
 };
 const aliasInput = oracle.shortDirectory + "\\Data \u03a9\\Wide \u03a9\u{1f642}.txt";

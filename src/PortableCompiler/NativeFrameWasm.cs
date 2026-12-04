@@ -132,7 +132,8 @@ namespace PortableCompiler
                         int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
                         if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1],
                             ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1]),
-                            ScopedNativeReceivers.PureGetter(scopedCalls, call, records[at + 1]),
+                            ScopedNativeReceivers.PureGetter(scopedCalls, call, records[at + 1]) ||
+                                TransientFramePointers.NativeForwarder(transient, image, layout, heaps, methodCount, records[call], records[call + 1]),
                             TransientFramePointers.All(transient, image, layout, heaps, methodCount, records, clauses, records[at + 1], call)))
                         {
                             records[at] = BranchIl.BorrowNativeValue;
@@ -268,8 +269,9 @@ namespace PortableCompiler
                         continue;
                     }
                 }
+                // Lane C2 (#329): sizeof is a constant push, as a length argument (`(nuint)sizeof(MSG)`).
                 if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
-                    kind == BranchIl.FrameAddress) depth++;
+                    kind == BranchIl.FrameAddress || kind == BranchIl.SizeOf) depth++;
                 // Stage 694: arithmetic on two temporaries above the address (`left * 100 + right` as an argument).
                 else if (kind == BranchIl.Binary || kind == BranchIl.CheckedInteger)
                 {

@@ -110,6 +110,67 @@ namespace PortableCompiler
             return false;
         }
 
+        // Lane C2 (#329): the borrowing call's target only pins its arguments and calls one P/Invoke (a static
+        // PinvokeImpl, or CsWin32's SetLastError wrapper around one), as CsWin32's `TranslateMessage(in MSG)` does:
+        //   ldarg.0; stloc P (pinned); ldloc P; conv.u; call TranslateMessage(MSG*); ret
+        // Then no managed code runs while the borrow lasts, and the native callee holds no earlier pointer to the slot
+        // (decision 0186's premise), so no other pointer can be used during it: the borrow is exact wherever the slot's
+        // other pointers go, as for a pure field getter. Only argument and local loads, pinned-local stores, conversions,
+        // constants, sizeof, one call, pop and ret are allowed, in straight-line code.
+        internal static bool NativeForwarder(TransientPointerScope scope, byte[] image, int[] layout, int[] heaps, int methodCount,
+            int kind, int row)
+        {
+            if (scope == null || kind != Call && kind != MemberCall) return false;
+            byte[] target = image;
+            int[] targetLayout = layout, targetHeaps = heaps;
+            int targetMethods = methodCount;
+            if (kind == MemberCall)
+            {
+                int callerType = ObjectLayouts.Owner(image, heaps, layout, scope.Source, false);
+                var symbol = new int[7];
+                if (callerType < 1 || AssemblyBundle.Resolve(scope.Bundle, image, layout, heaps, scope.Owner, row, 0x28, false,
+                    scope.Objects, symbol, scope.Context, callerType, callerMethodArguments: scope.MethodArguments) < 0) return false;
+                row = symbol[1];
+                target = scope.Bundle.Get(symbol[0]);
+                if (target == null) return false;
+                targetLayout = new int[4];
+                targetHeaps = new int[8];
+                targetMethods = CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps);
+                if (targetMethods < 0) return false;
+            }
+            if (row < 1 || row > targetMethods) return false;
+            int flags = MethodDefinitions.ReadColumn(target, targetLayout, row, 2);
+            if ((flags & 0x2010) != 0x10) return false; // a static managed method
+            int arguments = NativeFrameWasm.ArgumentCount(target, targetLayout, targetHeaps, targetMethods, Call, row);
+            if (arguments < 0) return false;
+            var body = new int[6];
+            uint rva = unchecked((uint)MethodDefinitions.ReadColumn(target, targetLayout, row, 0));
+            if (rva == 0 || MethodBodies.Read(target, rva, body) != 0 || body[1] < 1 || body[1] > 256 || body[5] != 0) return false;
+            var records = new int[body[1] * Width];
+            if (Decode(target, body[0], body[1], arguments, 256, records, new int[0], false) != 0) return false;
+            int calls = 0;
+            for (int slot = 0; slot >= 0 && slot < records.Length; slot = Next(records, slot))
+            {
+                int record = records[slot];
+                if (record == Return) return calls == 1;
+                if (record == Call)
+                {
+                    int callee = records[slot + 1];
+                    if (++calls > 1 || records[slot + 3] != 0 || callee < 1 || callee > targetMethods) return false;
+                    int calleeFlags = MethodDefinitions.ReadColumn(target, targetLayout, callee, 2);
+                    if ((calleeFlags & 0x2010) == 0x2010) continue; // PinvokeImpl | Static
+                    int calleeArguments = NativeFrameWasm.ArgumentCount(target, targetLayout, targetHeaps, targetMethods, Call, callee);
+                    if ((calleeFlags & 0x10) == 0 || calleeArguments < 0 ||
+                        ScopedValuePins.ForwardingLeaf(target, targetLayout, targetHeaps, callee, targetMethods, calleeArguments) <= 0)
+                        return false;
+                    continue;
+                }
+                if (record != Load && record != Store && record != ConvertInteger && record != Constant && record != WideConstant &&
+                    record != SizeOf && record != Nop && record != Pop) return false;
+            }
+            return false;
+        }
+
         private static bool KeepsNoCopy(TransientPointerScope scope, byte[] image, int[] layout, int[] heaps, int methodCount,
             int kind, int row, int argument)
         {

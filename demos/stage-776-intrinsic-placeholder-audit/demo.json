@@ -1,0 +1,1 @@
+{"runner": "demos/stage-776-intrinsic-placeholder-audit/verify.mjs", "index": {"expected": "CoreLib [Intrinsic] methods whose IL is a placeholder (Math/MathF/double/float estimates, vector acceleration queries, Interlocked, Volatile, MemoryMarshal, RuntimeHelpers, Unsafe) either match the x86 CLR in Edge or are located diagnostics, never a silent throw or recursion"}}

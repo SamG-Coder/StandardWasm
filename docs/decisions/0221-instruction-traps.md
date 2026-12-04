@@ -76,3 +76,19 @@ Fixes that arrived with this decision:
   derived caller.
 - A native address stored to a pointer local whose pointee has no native layout is a located -2, not -1.
 - Instruction traps clear their unreachable records, so dead code registers no callees.
+
+## Amendment: instruction traps are opt-in, per method (coordinator, #232)
+
+C3b measured the WinForms trapping build at e2151a16 (instruction traps for every method). It took 2,974 s and ended -2 [module] with
+1,384 traps; at 3bca93bf it took 237 s with 949 traps. Methods that used to be whole-method traps compiled their other paths, which
+reached about 741 new methods (System.Net.Http, Sockets, Compression, Cryptography, EventSource and others).
+
+- **Default: off.** `CompileBundleTrapping` keeps decision 0180's whole-method trap for every method, so reach is as before.
+- **Allowlist.** `CompileBundleTrappingWithInstructionTraps` takes `[count, then (bundle index, MethodDef row) pairs]`
+  (`MissingAssemblyStubs.InstructionMethods`). Only listed methods take instruction traps; a count of -1 allows every method.
+  The intended list is the startup trace: the methods WinForms actually executes, from `scripts/winforms-startup-methods.mjs`.
+  Those methods run their common paths, and every other method keeps the whole-method trap. Both forms are exact.
+- **Unchanged.** Located run-time checks inside a compiled instruction, such as BufferScope's array-backed pin (Stage 763), and
+  the -1/-6 method traps above.
+
+Stage 762 opts in for every method.

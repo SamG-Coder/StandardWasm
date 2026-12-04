@@ -12,14 +12,10 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.MemoryBarrier, Probe.BarrierLoop, Probe.ArrayDataReference, Probe.ReciprocalEstimate];
-// Math.ReciprocalEstimate(double)'s CoreLib body only calls itself: located at that call (IL 0x01).
-int reciprocalEstimate = typeof(Math).GetMethod("ReciprocalEstimate", [typeof(double)])!.MetadataToken & 0xffffff;
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),
-    memory = false,
-    rejection = run.Method.Name == "ReciprocalEstimate"
-        ? new { status = -2, location = new[] { 5, reciprocalEstimate, 1 } } : null
+    memory = false
 }).ToList();
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new

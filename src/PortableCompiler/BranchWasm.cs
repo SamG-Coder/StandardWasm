@@ -775,7 +775,7 @@ namespace PortableCompiler
                 else if (kind == NativeSpanPointer)
                 {
                     // [native Span<char>] -> [byte address, or 0 for an empty span as GetPinnableReference
-                    // returns a null reference]. NativeSpanPins proved the owner is linear memory.
+                    // returns a null reference]. NativeSpanPins proved the owner is linear memory, or (CheckedOwner) checks it.
                     // A default span is a null descriptor, which is empty as well.
                     int view = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top);
                     used = Local(code, used, 0x20, view);
@@ -783,13 +783,48 @@ namespace PortableCompiler
                     code[used++] = 0x04; code[used++] = 0x7f; // if (result i32)
                     used = Const(code, used, 0);
                     code[used++] = 0x05;
-                    used = SpanWasm.LoadField(code, used, view, 2);
-                    code[used++] = 0x04; code[used++] = 0x7f; // if (result i32): nonempty
-                    used = SpanWasm.LoadField(code, used, view, 1);
-                    code[used++] = 0x05;
-                    used = Const(code, used, 0);
-                    code[used++] = 0x0b;
-                    code[used++] = 0x0b;
+                    if (operand == NativeSpanPins.CheckedReference)
+                    {
+                        // MemoryMarshal.GetReference (BufferScope<char>.GetPinnableReference): a native view's own address,
+                        // even when empty; any managed view (an array's Chars) traps, as CheckedOwner does.
+                        used = SpanWasm.LoadField(code, used, view, 0);
+                        code[used++] = 0xd1; // ref.is_null
+                        code[used++] = 0x45; // i32.eqz: a managed owner
+                        code[used++] = 0x04; code[used++] = 0x40;
+                        int check = records[slot + 3];
+                        if (check != 0)
+                        {
+                            // A trapping build names the pin's located trap (decision 0221) before trapping.
+                            used = Const(code, used, check & 0xffff);
+                            code[used++] = 0x24; // global.set "\0trapMethod"
+                            used = WasmBinary.Unsigned(code, used, (int)((uint)check >> 16));
+                        }
+                        code[used++] = 0x00; // unreachable
+                        code[used++] = 0x0b;
+                        used = SpanWasm.LoadField(code, used, view, 1);
+                        code[used++] = 0x0b;
+                    }
+                    else
+                    {
+                        used = SpanWasm.LoadField(code, used, view, 2);
+                        code[used++] = 0x04; code[used++] = 0x7f; // if (result i32): nonempty
+                        if (operand == NativeSpanPins.CheckedOwner)
+                        {
+                            // A span parameter's owner is the caller's: a nonempty managed view (an array's Chars)
+                            // has no linear-memory address for the native code to write through, so it traps.
+                            used = SpanWasm.LoadField(code, used, view, 0);
+                            code[used++] = 0xd1; // ref.is_null
+                            code[used++] = 0x45; // i32.eqz: a managed owner
+                            code[used++] = 0x04; code[used++] = 0x40;
+                            code[used++] = 0x00; // unreachable
+                            code[used++] = 0x0b;
+                        }
+                        used = SpanWasm.LoadField(code, used, view, 1);
+                        code[used++] = 0x05;
+                        used = Const(code, used, 0);
+                        code[used++] = 0x0b;
+                        code[used++] = 0x0b;
+                    }
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
                 }
                 else if (kind == TakeFreshCharacterLocation)
@@ -1010,7 +1045,8 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, CharacterSpan, top - 1),
                         Spill(spills, maximum, spillFlags, CharacterSpan, top),
                         Spill(spills, maximum, spillFlags, I32, top - 1),
-                        scratch + 3, scratch + 4, frameShape[25] != 0, operand);
+                        scratch + 3, scratch + 4, frameShape[25] != 0, operand,
+                        Spill(spills, maximum, spillFlags, I32, top)); // IndexOfAny's inner index (the right view's depth)
                 }
                 else if (kind == FindCharacterInSpan)
                 {
@@ -1018,9 +1054,10 @@ namespace PortableCompiler
                     used = CharacterSpanSearchWasm.Find(code, used,
                         Spill(spills, maximum, spillFlags, CharacterSpan, view),
                         Spill(spills, maximum, spillFlags, I32, view + 1),
-                        operand == 3 ? Spill(spills, maximum, spillFlags, I32, top) : -1,
+                        operand >= 3 ? Spill(spills, maximum, spillFlags, I32, view + 2) : -1,
                         Spill(spills, maximum, spillFlags, I32, view),
-                        scratch + 3, scratch + 4, frameShape[25] != 0, records[slot + 3]);
+                        scratch + 3, scratch + 4, frameShape[25] != 0, records[slot + 3],
+                        operand == 4 ? Spill(spills, maximum, spillFlags, I32, top) : -1);
                 }
                 else if (kind == StringRange)
                 {
@@ -1285,6 +1322,13 @@ namespace PortableCompiler
                             AggregateBoxing.Test(code, used, source, box, descriptor);
                         used = Local(code, used, 0x21, target);
                     }
+                }
+                else if (kind == UnboxNullableValue)
+                {
+                    int local = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    int nullable = records[slot + 3];
+                    used = NullableBoxing.Unbox(code, used, local, operand, nullable, PrimitiveBoxing.FindLayout(objects));
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, nullable, top));
                 }
                 else if (kind == BoxValue || kind == UnboxValue || kind == TestBox)
                 {

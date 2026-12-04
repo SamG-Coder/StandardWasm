@@ -10,17 +10,25 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ContainsString, Probe.ContainsEmpty, Probe.ContainsSlice, Probe.ContainsArray, Probe.ContainsWide,
-    Probe.ContainsAnyTwo, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
+    Probe.ContainsAnyTwo, Probe.FrameworkNameParse, Probe.FrameworkNameProfile, Probe.IndexOfAnyThree, Probe.IndexOfAnySpan,
+    Probe.SvCreateVowels, Probe.SvCreateDigits, Probe.SvIndexVowels, Probe.SvIndexDigits, Probe.SvMinMax, Probe.SvRange, Probe.SvSeen, Probe.SvSeenClear, Probe.SvContainsFalse, Probe.SvTypeChecks, Probe.SvBitCast];
 // FrameworkName..ctor gets past Contains and, with the separator ProbabilisticMap removed (Stage 655), stops at the
 // located -2 in Ordinal.EqualsIgnoreCase_Scalar (CoreLib MethodDef 14333 until Stage 668, which moved the stop to CompareInfo.NlsCompareStringOrdinalIgnoreCase [13365, IL 0x01], IL 0x0E), lane A's Unsafe.AddByteOffset site.
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
+    // SearchValues and Contains<bool> (#232): RuntimeHelpers.IsBitwiseEquatable<T> now folds to the JIT's constant,
+    // so these no longer escape with its body's InvalidOperationException. They stop at located traps instead: the
+    // SearchValues cases at Unsafe.BitCast's As call (MethodDef 33654, IL 0x35), Contains<bool> at the As<bool, byte>
+    // placeholder (MethodDef 33647, IL 0). A trapping build fires that named trap in Edge.
+    ["SvCreateVowels"] = (-2, [4, 33654, 53]), ["SvCreateDigits"] = (-2, [4, 33654, 53]),
+    ["SvIndexVowels"] = (-2, [4, 33654, 53]), ["SvIndexDigits"] = (-2, [4, 33654, 53]),
+    ["SvSeen"] = (-2, [4, 33647, 0]), ["SvContainsFalse"] = (-2, [4, 33647, 0]),
     ["FrameworkNameParse"] = (-2, [4, 13365, 1]), ["FrameworkNameProfile"] = (-2, [4, 13365, 1]),
 };
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),
-    memory = false,
+    memory = run.Method.Name is "IndexOfAnySpan" or "SvSeen" or "SvSeenClear",
     rejection = rejections.TryGetValue(run.Method.Name, out var stop) ? new { status = stop.Status, location = stop.Location } : null,
 }).ToList();
 

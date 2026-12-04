@@ -102,8 +102,10 @@ namespace PortableCompiler
         // receives [count, then (bundle index, MethodDef row, site bundle index, site MethodDef
         // row, site IL offset, message length) per trapped method, while they fit]; messages
         // receives each trap's ASCII message, concatenated, while it fits.
+        // instructionMethods (decision 0221 amendment): the methods that take instruction traps, as
+        // MissingAssemblyStubs.InstructionMethods; null keeps whole-method traps everywhere.
         internal static int CompileBundleTrapping(byte[] bundle, byte[] entries, byte[] output, int[] location,
-            int[] warnings, byte[] messages, bool collectStops = false)
+            int[] warnings, byte[] messages, bool collectStops = false, int[] instructionMethods = null)
         {
             if (location.Length < CompileLocation.Size || warnings.Length < 1) return -3;
             CompileLocation.Clear(location);
@@ -112,6 +114,7 @@ namespace PortableCompiler
             var stubs = new MissingAssemblyStubs();
             stubs.Trapping = true;
             stubs.CollectStops = collectStops;
+            stubs.InstructionMethods = instructionMethods;
             int status = CompileProgram(images, entries, output, location, 0, stubs);
             int capacity = (warnings.Length - 1) / TrapWarningWidth;
             warnings[0] = stubs.Count;
@@ -587,6 +590,24 @@ namespace PortableCompiler
                 if (stub < 0 && UnsafeCalls.IsPlaceholder(image, layout, heaps, source))
                 {
                     CompileLocation.Set(location, owner, source, 0);
+                    methodFailure = -2;
+                    goto MethodFailed;
+                }
+                // #232 audit: any other CoreLib [Intrinsic] body the JIT always replaces (it only throws, or calls itself
+                // with its own instantiation) is the same located -2, at IL 0 or at the self call (IntrinsicPlaceholders).
+                int estimate = stub < 0 ? IntrinsicEstimates.Identify(image, layout, heaps, source) : 0;
+                if (estimate != 0)
+                {
+                    if (moduleCode.Length - length < 32) return -3;
+                    bodyOffsets[current] = length;
+                    length = IntrinsicEstimates.WriteBody(moduleCode, length, estimate);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
+                int intrinsicPlaceholder = stub < 0 ? IntrinsicPlaceholders.Find(image, layout, heaps, source) : -1;
+                if (intrinsicPlaceholder >= 0)
+                {
+                    CompileLocation.Set(location, owner, source, intrinsicPlaceholder);
                     methodFailure = -2;
                     goto MethodFailed;
                 }
@@ -1089,6 +1110,10 @@ namespace PortableCompiler
                         // fixed (char* p = span) over a Span<char>(void*, int): the span's native address.
                         NativeSpanPins.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                             records, pinned, frame, parameters, locals, catchRegion);
+                        // Lane C2 (#329): BufferScope<char>'s pin (PInvokeCore.GetWindowText), native views only.
+                        status = NativeSpanPins.LowerScopedBuffers(bundle, image, layout, heaps, owner, source, context, methodArguments,
+                            objects, records, pinned, frame, parameters, locals, catchRegion, stubs, globals);
+                        if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = PinnedArrays.Lower(bundle, image, layout, heaps, owner, records, pinned, frame,
                             parameters, locals, catchRegion, globals, location);
                         if (status < 0)
@@ -2092,7 +2117,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.Argument;
                             else if (kind == BranchIl.LoadVirtualFunction)
                                 tags = ExceptionTypes.NullReference;
-                            else if (kind == BranchIl.UnboxValue || kind == BranchIl.UnboxAggregate || kind == BranchIl.UnboxAggregateAddress)
+                            else if (kind == BranchIl.UnboxValue || kind == BranchIl.UnboxAggregate || kind == BranchIl.UnboxAggregateAddress ||
+                                kind == BranchIl.UnboxNullableValue)
                                 tags = ExceptionTypes.InvalidCast | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.CastClass || kind == BranchIl.CastHandler)
                                 tags = ExceptionTypes.InvalidCast;
@@ -2363,7 +2389,8 @@ namespace PortableCompiler
                 // fails (the same site, a whole-method -2, a site elsewhere, too many sites, or a -1 the rewrite caused)
                 // falls back to decision 0180's whole-method trap at the first trapped site.
                 bool instructionTrap = stub < 0 && methodFailure == -2 && location[0] == owner && location[1] == source &&
-                    location[2] >= 0 && stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
+                    location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
+                    stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
                 if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -6) && stubs.HasInstructionTraps(owner, source))
                 {
                     int firstSite = stubs.FirstInstructionTrap(owner, source);
@@ -3093,6 +3120,29 @@ namespace PortableCompiler
                         int table = tag == 1 ? 1 : tag == 0 ? 2 : 0x1b;
                         operand = table << 24 | operand >> 2;
                     }
+                    if (kind == BranchIl.TestClass || kind == BranchIl.UnboxValue)
+                    {
+                        // NullableBoxing: `isinst Nullable<T>` is `isinst T`; `unbox.any Nullable<T>` wraps `unbox.any T`.
+                        int argument = NullableBoxing.Argument(bundle, image, layout, heaps, owner, operand, context,
+                            objects, methodArguments);
+                        if (argument < 0 && argument != -2) return argument;
+                        if (argument != 0)
+                        {
+                            int nullable = ManagedReferenceSignatures.TypeSpecIdentity(bundle, image, layout, heaps, owner,
+                                operand & 0xffffff, context, objects, methodArguments);
+                            if (nullable < 0) return nullable;
+                            int inner = argument == -2 ? -2 : GenericScalar.IsScalar(argument) ? GenericScalar.Element(argument) :
+                                ObjectLayouts.IsEnumKey(argument) ? BoxedEnums.Bind(bundle, objects, argument, globals) : -2;
+                            if (inner < 0) return inner;
+                            if (kind == BranchIl.UnboxValue && !NullableBoxing.HasFieldOrder(objects, nullable, inner)) return -2;
+                            int scalarBox = PrimitiveBoxing.Layout(objects);
+                            if (scalarBox < 0) return scalarBox;
+                            records[slot] = kind == BranchIl.TestClass ? BranchIl.TestBox : BranchIl.UnboxNullableValue;
+                            records[slot + 1] = inner;
+                            records[slot + 3] = kind == BranchIl.TestClass ? scalarBox : nullable;
+                            continue;
+                        }
+                    }
                     int element = PrimitiveBoxing.Element(bundle, image, layout, heaps,
                         owner, operand, context, methodArguments, objects);
                     if (element > 0)
@@ -3143,6 +3193,9 @@ namespace PortableCompiler
                     }
                     if (ObjectLayouts.IsValueType(objects, type))
                     {
+                        if (kind == BranchIl.BoxValue && ObjectLayouts.IsNullableValueType(objects, type) &&
+                            BoxNullTests.TryFoldNullableBoxNullTest(objects, type, records, slot, clauses))
+                            continue;
                         if (ObjectLayouts.IsNullableValueType(objects, type) || ObjectLayouts.IsByRefLikeValue(objects, type)) return -2;
                         int box = AggregateBoxing.Layout(objects);
                         if (box < 0) return box;
@@ -5397,6 +5450,15 @@ namespace PortableCompiler
                 }
                 // Issue #304: ldstr "key"; call SR.GetResourceString(string) in CoreLib folds to the
                 // neutral resource string, so SR properties compile without ResourceManager.
+                // #232: Activator.CreateInstance<T>()'s callvirt RuntimeType::CreateInstanceOfT on typeof(T) (DefaultActivation).
+                if (kind == BranchIl.Call && records[slot + 3] == 1 && DefaultActivation.IsCreateInstanceOfT(image, layout, heaps, target))
+                {
+                    int activated = DefaultActivation.Lower(bundle, objects, globals, records, slot, clauses, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, functions);
+                    if (activated < 0) return activated;
+                    functions = activated;
+                    continue;
+                }
                 if (kind == BranchIl.Call && records[slot + 3] == 0)
                 {
                     if (GenericActivationMetadata.IsCoreWrapper(image, layout, heaps, target))
@@ -5474,8 +5536,8 @@ namespace PortableCompiler
                         records[slot] = BranchIl.SuppressFinalizer;
                         continue;
                     }
-                    if (records[slot + 3] == 0 && ReflectionMembers.CoreEntryAssemblyMember(image, heaps, layout, target) ==
-                        ReflectionMembers.MonoEntryLeaf)
+                    int entryCall = records[slot + 3] == 0 ? ReflectionMembers.CoreEntryAssemblyMember(image, heaps, layout, target) : 0;
+                    if (entryCall == ReflectionMembers.MonoEntryLeaf || entryCall == ReflectionMembers.CoreClrEntryInternal)
                     {
                         int token = PeLocator.ReadManagedEntryToken(bundle.Get(0));
                         if (token < 0 || (token & 0xffffff) > bases[1])

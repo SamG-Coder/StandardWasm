@@ -406,12 +406,51 @@ namespace PortableCompiler
             while (l < leftEnd && r < rightEnd)
             {
                 int a = left[l++], b = right[r++];
+                // Swarm G4 (#232): a generic parameter (VAR or MVAR) stands for a whole type on the other side, as when an
+                // override names Base<string, ValueTuple<string,int>>.Entry where the declaration says Entry<!0,!1>
+                // (WinForms' RefCountedCache<,,>.IsMatch in FontCache). The resolved types already compared equal, so the
+                // substituted subtree has no spelling of its own to check: skip it whole instead of node by node.
+                if (IsGenericParameter(a) != IsGenericParameter(b))
+                {
+                    l = IsGenericParameter(a) ? NextTypeNode(left, l, leftEnd, a, cursor) : SkipType(left, l - 1, leftEnd, cursor, 16);
+                    r = IsGenericParameter(b) ? NextTypeNode(right, r, rightEnd, b, cursor) : SkipType(right, r - 1, rightEnd, cursor, 16);
+                    if (l < 0 || r < 0) return false;
+                    continue;
+                }
                 if ((a == 0x11 && GenericScalar.Key(b) != 0) || (b == 0x11 && GenericScalar.Key(a) != 0))
                     return false;
                 l = NextTypeNode(left, l, leftEnd, a, cursor);
                 r = NextTypeNode(right, r, rightEnd, b, cursor);
             }
             return l == leftEnd && r == rightEnd;
+        }
+
+        private static bool IsGenericParameter(int kind) => kind == 0x13 || kind == 0x1e;
+
+        // The end of the complete type encoded at `at`, or -1 for an encoding this walk does not model (which then keeps
+        // the comparison strict). The signature reader already validated tokens and counts.
+        private static int SkipType(byte[] image, int at, int end, int[] cursor, int depth)
+        {
+            if (depth == 0 || at >= end) return -1;
+            int kind = image[at++];
+            if (kind >= 0x01 && kind <= 0x0e || kind == 0x16 || kind == 0x18 || kind == 0x19 || kind == 0x1c) return at;
+            if (kind == 0x11 || kind == 0x12 || kind == 0x13 || kind == 0x1e)
+            {
+                if (CompressedUnsigned(image, at, end, cursor) < 0) return -1;
+                return cursor[0];
+            }
+            if (kind == 0x1d || kind == 0x0f || kind == 0x10 || kind == 0x45) return SkipType(image, at, end, cursor, depth - 1);
+            if (kind == 0x15)
+            {
+                at = SkipType(image, at, end, cursor, depth - 1); // CLASS or VALUETYPE and its TypeDefOrRef
+                if (at < 0) return -1;
+                int count = CompressedUnsigned(image, at, end, cursor);
+                if (count < 0) return -1;
+                at = cursor[0];
+                for (int i = 0; i < count && at >= 0; i++) at = SkipType(image, at, end, cursor, depth - 1);
+                return at;
+            }
+            return -1;
         }
 
         private static int NextTypeNode(byte[] image, int at, int end, int kind, int[] cursor)
