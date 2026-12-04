@@ -31,3 +31,4 @@ The same rules as the compile milestone:
 | 4c6864d0 | G1b | Stage 668 (pair reads): CoreLib `Unsafe.As<char, byte>` feeding `ReadUnaligned<uint>` reads two UTF-16 units from a character location, so `Ordinal.EqualsIgnoreCase_Scalar` (OrdinalIgnoreCase compares) runs in Edge; it reached the located `Unsafe.As` trap [33647] before. |
 | 98dd48db | C3b | CsWin32 `RegionScope(Rectangle)` ctor: its setter argument calls getters on `ldarga` (Stage 694 `SetterArgumentGetters`). |
 | 84901619 | A | Edge run's NotSupportedException (GCHandle.InternalAlloc via WeakReference<T> in Control..ctor): weak and resurrection-tracking GC handles, exact across GC.Collect (decision 0220, Stage 758) |
+| 9b602aa1 | A | SystemEvents' window thread: EnsureSystemEvents replaced by hash-guarded body substitution, window on the UI thread (decision 0219, Stage 757). Edge then stops at the located Dictionary.TryGetValue trap (lane G) |
