@@ -3167,6 +3167,9 @@ namespace PortableCompiler
                     }
                     if (ObjectLayouts.IsValueType(objects, type))
                     {
+                        if (kind == BranchIl.BoxValue && ObjectLayouts.IsNullableValueType(objects, type) &&
+                            BoxNullTests.TryFoldNullableBoxNullTest(objects, type, records, slot, clauses))
+                            continue;
                         if (ObjectLayouts.IsNullableValueType(objects, type) || ObjectLayouts.IsByRefLikeValue(objects, type)) return -2;
                         int box = AggregateBoxing.Layout(objects);
                         if (box < 0) return box;
