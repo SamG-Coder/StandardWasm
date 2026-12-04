@@ -18,10 +18,11 @@ var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
     // SearchValues and Contains<bool> (#232): RuntimeHelpers.IsBitwiseEquatable<T> now folds to the JIT's constant,
     // so these no longer escape with its body's InvalidOperationException. They stop at located traps instead: the
-    // SearchValues cases at Unsafe.BitCast's As call (MethodDef 33654, IL 0x35), Contains<bool> at the As<bool, byte>
-    // placeholder (MethodDef 33647, IL 0). A trapping build fires that named trap in Edge.
-    ["SvCreateVowels"] = (-2, [4, 33654, 53]), ["SvCreateDigits"] = (-2, [4, 33654, 53]),
-    ["SvIndexVowels"] = (-2, [4, 33654, 53]), ["SvIndexDigits"] = (-2, [4, 33654, 53]),
+    // SearchValues cases (since Stage 821 lowers Unsafe.BitCast between same-storage and equal-width narrow primitives)
+    // at IndexOfAnyAsciiSearcher.ComputeAsciiState's `initobj Vector128` (MethodDef 15033, IL 0x08), Contains<bool> at
+    // the As<bool, byte> placeholder (MethodDef 33647, IL 0). A trapping build fires that named trap in Edge.
+    ["SvCreateVowels"] = (-2, [4, 15033, 8]), ["SvCreateDigits"] = (-2, [4, 15033, 8]),
+    ["SvIndexVowels"] = (-2, [4, 15033, 8]), ["SvIndexDigits"] = (-2, [4, 15033, 8]),
     ["SvSeen"] = (-2, [4, 33647, 0]), ["SvContainsFalse"] = (-2, [4, 33647, 0]),
     ["FrameworkNameParse"] = (-2, [4, 13365, 1]), ["FrameworkNameProfile"] = (-2, [4, 13365, 1]),
 };

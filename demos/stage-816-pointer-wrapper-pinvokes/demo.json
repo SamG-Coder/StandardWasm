@@ -1,0 +1,1 @@
+{"runner": "demos/stage-816-pointer-wrapper-pinvokes/verify.mjs", "index": {"expected": "CsWin32 single-pointer wrapper structs (PCWSTR, HANDLE, HMODULE) passed and returned by value through a LibraryImport-style LoadLibraryExW wrapper match the x86 CLR in Edge in a trapping build without reaching a trap"}}
