@@ -99,6 +99,17 @@ namespace PortableCompiler
                     if (slice >= 0) copy = RecordWalk.Following(records, slice, clauses);
                     else if (!ints && index >= 0 && IsDirectMemberCall(records, index)) copy = index;
                 }
+                // #232 (G1b, Stage 873): source.CopyTo(s.Member), the destination an argument-free member of another struct
+                // local (System.Drawing's `name.CopyTo(logFont.lfFaceName)`). The member receives only s's address, never
+                // this span local's, so it cannot replace the source descriptor; its own address is lowered when visited.
+                if (copy < 0 && !ints && !field && (records[call] == FrameAddress || records[call] == LoadFrameLocation) &&
+                    records[call + 1] != records[address + 1] && records[call + 1] >= 0 && records[call + 1] < frame.Length &&
+                    ObjectLayouts.IsValueType(objects, frame[records[call + 1]]))
+                {
+                    int member = RecordWalk.Following(records, call, clauses);
+                    if (member >= 0 && (records[member] == Call || IsDirectMemberCall(records, member)))
+                        copy = RecordWalk.Following(records, member, clauses);
+                }
                 if (copy >= 0 && IsDirectMemberCall(records, copy) &&
                     SpanMetadata.IsCharacterCopyTo(bundle, image, layout, heaps, owner, records[copy + 1],
                         context, methodArguments, spanType, objects))
