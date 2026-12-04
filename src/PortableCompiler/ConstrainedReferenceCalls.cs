@@ -88,7 +88,7 @@ namespace PortableCompiler
             return 1;
         }
 
-        private static int MemberArity(byte[] image, int[] layout, int[] heaps, int method, int methodCount)
+        internal static int MemberArity(byte[] image, int[] layout, int[] heaps, int method, int methodCount)
         {
             int row = method & 0xffffff;
             int signature;
