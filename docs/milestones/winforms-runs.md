@@ -181,6 +181,6 @@ The same rules as the compile milestone:
 | 3e3411a5 | G1b | Stage 676: `System.Value.TryGetValue<Point>` @0x25b (`Unsafe.As<Union, T>(ref AsRef(in _union))`; ldobj T) reads a packed struct from the union's first eight bytes. |
 | 0f212f39 | G1b | Stage 721: `String.CompareOrdinalHelper` @0x18: decision 0112 read-only string pins accept a second pin's setup before the first pointer's store, and plain pointer copies. |
 | 81ff909d | G1b | Stage 722: `FormattingHelpers.CountDigits(ulong)` @0x1f: ulong RVA tables, and `Unsafe.Add(ref GetReference(table), i)` read as `table[i]`. |
-| 91a35ca9 | G1b | Stage 807: `LayoutTextAndImage` @0xc6 / `PaintTableCellBorder` @0x14f: `x = new Size(x.Width + 1, ...)` in place, whose getters read the pending location as a snapshot. |
+| 91a35ca9 | G1b | Stage 809 (was 807): `LayoutTextAndImage` @0xc6 / `PaintTableCellBorder` @0x14f: `x = new Size(x.Width + 1, ...)` in place, whose getters read the pending location as a snapshot. |
 | cfe1436f | compiler-structure (Claude) | Stage 807: CsWin32 wrappers instantiated with `HandleRef<HWND>` (`InvalidateRect<HandleRef<HWND>>`): a byref-like type argument is admitted where the parameter declares `allows ref struct` (`GenericParameters`). |
 | 1cb265f1 | G1b | Stage 808: `Control.WmWindowPosChanging` @0x8b: a native address passed as `ref int` is the null-owner Int32Location. |

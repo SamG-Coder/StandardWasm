@@ -8,7 +8,7 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
 // Stage 807: a value rebuilt in place from its own getters (#232, LayoutOptions.LayoutTextAndImage @0xc6). A trapping
 // build (decision 0180) runs Probe.All in Edge, which must return the x86 CLR's value without reaching a trap.
-const stageName = "stage-807-in-place-getter-arguments";
+const stageName = "stage-809-in-place-getter-arguments";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });

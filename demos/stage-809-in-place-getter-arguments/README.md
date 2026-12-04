@@ -1,4 +1,4 @@
-# Stage 807 · In-place getter arguments
+# Stage 809 · In-place getter arguments
 
 `size = new Size(size.Width + 1, size.Height + 1)` on a local compiles to an in-place construction whose arguments read the same location: `ldloca size; ldloca size; call Size::get_Width; …; call Size::.ctor`. WinForms does this in `ButtonBaseAdapter.LayoutOptions.LayoutTextAndImage` (@0xc6) and, on a parameter, in `ControlPaint.PaintTableCellBorder` (@0x14f) (#232). The pending location's own address inside the arguments was -2, because argument code could otherwise observe or write it before the constructor takes it.
 
@@ -7,5 +7,5 @@
 `Probe.All` rebuilds a library struct from its own getters and from a method, a `System.Drawing.Size` and a `Rectangle` local, and a `Rectangle` parameter. A decision 0180 trapping build runs it in Edge, where it matches the x86 CLR without reaching a trap.
 
 ```sh
-npm run demo -- stage-807-in-place-getter-arguments
+npm run demo -- stage-809-in-place-getter-arguments
 ```
