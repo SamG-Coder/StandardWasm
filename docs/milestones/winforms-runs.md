@@ -18,3 +18,4 @@ The same rules as the compile milestone:
 | Commit | Lane | Startup row or Edge stop cleared |
 |---|---|---|
 | 706ce345 | C3b | Stage 663 red after Stage 691: `RejectComplement` (a complement filter) now compiles exactly. It is now `ComplementPredicate`, compared with the x86 CLR (13332). |
+| 744248ce | C2 (Claude) | Stage 668: `BufferedGraphicsContext.CreateCompatibleDIB` @26 (`sizeof BITMAPINFO`). Native layouts now measure generic value fields (`VariableLengthInlineArray<RGBQUAD>`) |
