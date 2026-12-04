@@ -17,10 +17,11 @@ reproduces both shapes and compares them with the x86 CLR in Edge.
   reads through it. A read loads the location's current snapshot and then
   the overlapping slot. `UnionFieldThroughRef` reads the long, int and short
   views of one slot inside a try/finally.
-- **Stores through that ref stay diagnosed.** Writing an explicit union's field
-  through a managed location would have to rewrite the overlapping slot inside
-  the location's snapshot. It is not lowered, so `UnionStoreDiagnostic` is a
-  located -2 at its `stfld`, not -1.
+- **Stores through that ref.** Writing an explicit union's field through a
+  managed location rewrites the overlapping slot inside the location's snapshot
+  ([decision 0238](../../docs/decisions/0238-explicit-values-at-locations.md),
+  Stage 862). `UnionStoreThroughRef` writes the int view and reads the long and
+  int views back. It was a located -2 at its `stfld` before.
 
 VARIANT itself nests its union in a sequential struct inside a second explicit
 union (with `DECIMAL`), and `VARIANT.vt` returns a `ref` to a scalar field of its

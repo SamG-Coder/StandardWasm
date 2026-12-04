@@ -1580,10 +1580,9 @@ namespace PortableCompiler
                 // location. A value on the stack is only a copy.
                 if (!IsValueType(objects, owner)) return Assignable(receiver, owner, objects) ? depth - 2 : -1;
                 if (receiver != ValueLocation(owner)) return -1;
-                // Valid IL, but a store into an explicit-layout value through a managed location is
-                // not lowered: it would have to rewrite the overlapping slot inside the location's
-                // snapshot (ExplicitValueWasm.UpdateSlot works on frame locals only). Stage 645.
-                return IsExplicitValue(objects, owner) ? -2 : depth - 2;
+                // An explicit-layout value's store rewrites the overlapping slot inside the location's snapshot
+                // (ExplicitValueWasm.UpdateAtLocation, Stage 862; Stage 645 diagnosed it before).
+                return depth - 2;
             }
             if (kind == UpdateConstructorField)
                 return depth >= 2 && stack[depth - 2] == ConstructorAddress &&
