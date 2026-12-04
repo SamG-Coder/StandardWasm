@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
-// Stage 696 (#232, swarm G4). Run on the 32-bit CLR: its runtime directory supplies the CoreLib and facades
+// Stage 780 (#232, swarm G4). Run on the 32-bit CLR: its runtime directory supplies the CoreLib and facades
 // the Wasm runner bundles, and its results are the expected values. Reject* kernels run on the CLR too, but
 // the compiler must diagnose them: -2 located at the kernel's own call named in `rejections`.
 if (Environment.Is64BitProcess || IntPtr.Size != 4)
