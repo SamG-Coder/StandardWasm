@@ -6133,6 +6133,26 @@ namespace PortableCompiler
                     int receiver = declaring < 1 ? 0 : ObjectLayouts.Find(objects, owner, declaring, new int[0]);
                     if (receiver > 0 && ObjectLayouts.IsValueType(objects, receiver)) localValueReceiver = receiver;
                 }
+                // Stage 823: a body compiled for a box arm (VirtualDispatch.ExpandBoxes)
+                // has the primitive's nominal struct as `this`, so its direct calls on
+                // `this` (an addressed receiver) take the struct. Every other direct or
+                // constrained caller of the same method takes the primitive's cell
+                // (DirectReceiver), registered at context 0. Key the struct variant by
+                // the nominal context, as ExpandBoxes keys the arm itself, so the two
+                // receiver representations never share one function entry
+                // (UIntPtr.Equals(object) calls Equals(nuint) on `this`, while
+                // GenericEqualityComparer<nuint> calls it on the cell).
+                if (kind == BranchIl.Call && fieldReceiver >= 0 && localPrimitiveReceiver == 0 && records[slot + 3] == 0 &&
+                    (targetFlags & 0x10) == 0 && !ObjectLayouts.IsConstructor(image, heaps, layout, target))
+                {
+                    int declaring = ObjectLayouts.Owner(image, heaps, layout, target, false);
+                    if (declaring > 0 && PrimitiveReceivers.IsNominalContext(objects, context, owner, declaring) &&
+                        PrimitiveReceivers.DirectReceiver(image, layout, heaps, declaring, target) != 0)
+                    {
+                        key = context;
+                        localValueReceiver = context;
+                    }
+                }
                 // The clone shares the metadata identity and ABI. All ordinary
                 // calls, exports and function pointers still use the original index.
                 int[] targetIndices = kind == BranchIl.Call && key == 0 && context == 0 &&
