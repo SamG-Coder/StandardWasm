@@ -1,0 +1,1 @@
+{"runner": "demos/stage-786-comparer-object-bridges/verify.mjs", "index": {"expected": "The generic comparers' non-generic IEqualityComparer/IComparer bridges (isinst T) and Dictionary's boxed IEnumerable<KeyValuePair> enumerator match the x86 CLR in Edge"}}

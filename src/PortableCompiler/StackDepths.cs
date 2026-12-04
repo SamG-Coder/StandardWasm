@@ -352,7 +352,8 @@ namespace PortableCompiler
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
                         DelegateAsClass(argument, parameter, objects) || VariantInterface(argument, parameter, objects) ||
-                        BoxedAsInterface(argument, parameter, objects) || ClassAsDescriptor(argument, parameter, objects) ? -2 : -1;
+                        BoxedAsInterface(argument, parameter, objects) || ClassAsDescriptor(argument, parameter, objects) ||
+                        TypeClassAsDescriptor(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
@@ -460,6 +461,13 @@ namespace PortableCompiler
         private static bool ClassAsDescriptor(int argument, int parameter, int[] objects) =>
             PeLibrary.RuntimeTypeMetadata.IsStorage(parameter) && argument >= FirstClass && !IsValueType(objects, argument) &&
             DescriptorKind(objects, argument) == parameter;
+
+        // #232: a value held as a class derived from CoreLib's Type (RuntimeType.GetMethodBase's RuntimeType local and
+        // parameter) passed where a Type descriptor is expected (Type.op_Inequality). Valid IL whose representations
+        // differ (decision 0110), so unsupported (-2), not malformed.
+        private static bool TypeClassAsDescriptor(int argument, int parameter, int[] objects) =>
+            PeLibrary.RuntimeTypeMetadata.IsStorage(parameter) && argument >= FirstClass && !IsValueType(objects, argument) &&
+            PeLibrary.ObjectLayouts.DerivesFromKind(objects, argument, parameter);
 
         private static bool DescriptorAsClass(int argument, int parameter, int[] objects) =>
             PeLibrary.RuntimeTypeMetadata.IsStorage(argument) && parameter >= FirstClass && !IsValueType(objects, parameter) &&
