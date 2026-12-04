@@ -54,10 +54,11 @@ namespace PortableCompiler
                     int store = RecordWalk.Successor(records, slot);
                     if (store >= 0 && records[store] == Store && records[store + 1] == local) pins[count++] = slot;
                 }
-                if (scope != null) scope.Guard = 0;
+                if (scope != null) { scope.Guard = 0; scope.Terminated = false; }
                 if (count == 0 || !ProveReadOnly(image, heaps, layout, counts, records, local, pins, count, scope)) continue;
                 // A guard is proved for one pointer use, so it must belong to the method's one pin site.
                 int guard = scope != null ? scope.Guard : 0;
+                int terminated = scope != null && scope.Terminated ? CharacterSpanPinWasm.ToOwnerEnd : 0;
                 if (guard != 0 && count != 1) continue;
                 for (int k = 0; k < count; k++)
                 {
@@ -68,7 +69,7 @@ namespace PortableCompiler
                     {
                         records[address] = Load;
                         records[pin] = PinCharacterSpan;
-                        records[pin + 1] = CharacterSpanPinWasm.NullWhenEmpty | guard;
+                        records[pin + 1] = CharacterSpanPinWasm.NullWhenEmpty | guard | terminated;
                         records[pin + 3] = SignatureTypes.CharacterSpan;
                     }
                     else if (guard != 0) continue; // a guard only applies to a span reference pin
