@@ -11,13 +11,24 @@ namespace PortableCompiler
     internal static class IdentityHashWasm
     {
         private const string Module = "standardwasm:runtime", Member = "identityHash";
+        // Lane A (Stage 799): CoreLib's `static int RuntimeHelpers.TryGetHashCode(object)` returns the object's hash code
+        // only if one was already assigned, else 0, and never assigns one (ConditionalWeakTable's lookups use it). Here it
+        // reads the same host table without assigning: `identityHashPeek` (eqref) -> i32, 0 for null or no entry.
+        internal const string PeekMember = "identityHashPeek";
         internal const int BodyCapacity = 24, TypeBytes = 5;
 
         // Whether row is CoreLib's `public static int RuntimeHelpers.GetHashCode(object)`.
-        internal static bool IsIdentityHash(byte[] image, int[] layout, int[] heaps, int row)
+        internal static bool IsIdentityHash(byte[] image, int[] layout, int[] heaps, int row) =>
+            IsRuntimeHelpersHash(image, layout, heaps, row, "GetHashCode");
+
+        // Whether row is CoreLib's `internal static int RuntimeHelpers.TryGetHashCode(object)`.
+        internal static bool IsTryGetHashCode(byte[] image, int[] layout, int[] heaps, int row) =>
+            IsRuntimeHelpersHash(image, layout, heaps, row, "TryGetHashCode");
+
+        private static bool IsRuntimeHelpersHash(byte[] image, int[] layout, int[] heaps, int row, string name)
         {
             if ((MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) == 0 ||
-                !MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3), "GetHashCode"))
+                !MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3), name))
                 return false;
             int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
             // MethodDefSig: default convention, one parameter, returns int32, takes object.
@@ -31,7 +42,8 @@ namespace PortableCompiler
                 "System.Runtime.CompilerServices", "RuntimeHelpers");
         }
 
-        internal static int EntryBytes(int type) => Module.Length + Member.Length + 3 + WasmBinary.UnsignedSize(type);
+        internal static int EntryBytes(int type, string member = Member) =>
+            Module.Length + member.Length + 3 + WasmBinary.UnsignedSize(type);
 
         internal static int WriteType(byte[] output, int used)
         {
@@ -43,10 +55,10 @@ namespace PortableCompiler
             return used;
         }
 
-        internal static int WriteEntry(byte[] output, int used, int type)
+        internal static int WriteEntry(byte[] output, int used, int type, string member = Member)
         {
             used = Win32ErrorWasm.WriteName(output, used, Module);
-            used = Win32ErrorWasm.WriteName(output, used, Member);
+            used = Win32ErrorWasm.WriteName(output, used, member);
             output[used++] = 0;
             return WasmBinary.Unsigned(output, used, type);
         }

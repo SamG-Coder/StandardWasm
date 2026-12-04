@@ -691,6 +691,18 @@ namespace PortableCompiler
                         continue;
                     }
                 }
+                if (stub < 0 && IdentityHashWasm.IsTryGetHashCode(image, layout, heaps, source))
+                {
+                    // Lane A (Stage 799): the assigned identity hash, or 0, without assigning one.
+                    if (arities[current] != 1 || signatures[offsets[current]] != I32) return -2;
+                    hostUse[0] = hostUse[0] | WasmImports.IdentityHashPeek;
+                    if (moduleCode.Length - length < IdentityHashWasm.BodyCapacity) return -3;
+                    bodyOffsets[current] = length;
+                    length = IdentityHashWasm.WriteBody(moduleCode, length, WasmImports.IdentityHashPeekSlot(hostFeatures),
+                        hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
                 if (stub < 0 && IdentityHashWasm.IsIdentityHash(image, layout, heaps, source))
                 {
                     // Decision 0162: the identity hash comes from the host's table, not the object.
@@ -712,6 +724,36 @@ namespace PortableCompiler
                     bodyOffsets[current] = length;
                     length = StringHashWasm.WriteBody(moduleCode, length, WasmImports.StringHashSeedSlot(hostFeatures),
                         hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
+                int dependentOperation = stub < 0 && initializerPrologue < 0 ? DependentHandles.Identify(image, layout, heaps, source) : 0;
+                if (dependentOperation != 0)
+                {
+                    // Decision 0220 amendment: dependent handles in the handle table, marked as ephemerons by a collection.
+                    if (!DependentHandles.Matches(dependentOperation, signatures, offsets[current], arities[current]))
+                        { methodFailure = -2; goto MethodFailed; }
+                    if (handleSlots < 0)
+                    {
+                        handleSlots = StaticFields.Register(globals, 0, GcHandleWasm.GlobalKey, I32);
+                        if (handleSlots < 0) { methodFailure = handleSlots; goto MethodFailed; }
+                    }
+                    int failureMethod = GcHandleBinding.FindFailure(image, layout, heaps, "ThrowInvalidOperationException_HandleIsNotInitialized");
+                    if (failureMethod == 0) { methodFailure = -2; goto MethodFailed; }
+                    int failureIndex = indices[bases[owner] + failureMethod] - 1;
+                    if (failureIndex < 0)
+                    {
+                        functions = Register(bundle, image, layout, heaps, owner, failureMethod, 0, owners, rows, contexts,
+                            bases, indices, arities, offsets, signatures, objects, functions);
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
+                        failureIndex = functions - 1;
+                    }
+                    int objectCells = ObjectLayouts.RegisterArray(objects, ObjectLayouts.ObjectReference);
+                    if (objectCells < 0) { methodFailure = objectCells; goto MethodFailed; }
+                    bodyOffsets[current] = length;
+                    length = DependentHandles.WriteBody(moduleCode, length, dependentOperation, handleSlots, hostImports + failureIndex,
+                        objectCells, arities[current] == 2 ? signatures[offsets[current] + 2] : 0, projections);
+                    if (length < 0) { methodFailure = length; goto MethodFailed; }
                     sizes[current] = length - bodyOffsets[current];
                     continue;
                 }

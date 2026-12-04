@@ -103,6 +103,9 @@ namespace PortableCompiler
                 used = Call(code, used, first + Mark);
                 code[used++] = 0x1a;
                 used = ClearWeak(code, used, first, handles, GcHandleWasm.WeakTrackResurrectionMarker, cursor, receiver);
+                // Dependent handles clear in the same phase (CoreCLR scans them for clearing after finalization): a
+                // target still unmarked loses both itself and its dependent.
+                used = ClearWeak(code, used, first, handles, DependentHandles.DependentMarker, cursor, receiver, true);
             }
             used = Call(code, used, first + Clear);
             used = Index(code, used, 0x23, pending);
@@ -113,7 +116,8 @@ namespace PortableCompiler
 
         // Clears the target of every handle entry with `marker` whose target is not marked. Uses `cursor` (i32)
         // and `scratch` (eqref).
-        private static int ClearWeak(byte[] code, int used, int first, int handles, int marker, int cursor, int scratch)
+        private static int ClearWeak(byte[] code, int used, int first, int handles, int marker, int cursor, int scratch,
+            bool dependent = false)
         {
             used = Const(code, used, 0);
             used = Local(code, used, 0x21, cursor);
@@ -136,6 +140,15 @@ namespace PortableCompiler
             used = Local(code, used, 0x20, cursor);
             used = Null(code, used);
             used = Index(code, used, 0x26, GcHandleWasm.Table); // the entry stays allocated; its target is gone
+            if (dependent)
+            {
+                // A dependent handle's dependent is in the following pair.
+                used = Local(code, used, 0x20, cursor);
+                used = Const(code, used, 2);
+                code[used++] = 0x6a;
+                used = Null(code, used);
+                used = Index(code, used, 0x26, GcHandleWasm.Table);
+            }
             code[used++] = 0x0b;
             code[used++] = 0x0b;
             code[used++] = 0x0b;
