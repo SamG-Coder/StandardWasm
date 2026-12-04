@@ -20,15 +20,19 @@
 // Anything the host does not model is a named error: line breaks, tabs, wrapping or clipping by
 // the layout rectangle, hotkey prefixes, right-to-left or vertical text, characters outside the
 // capture or without a glyph in the face (GDI+ falls back to another font there), world
-// transforms and physical page units. DrawString is a named error: GDI+'s grid-fitted glyph
-// placement differs from GDI's hinted advances (decision 0205), so it is not modelled yet.
+// transforms and physical page units.
+// GdipDrawString (decision 0230) draws SingleBitPerPixelGridFit text at a point, with an opaque solid
+// brush, from gdiplus-glyphs.mjs's capture and line-fitting model; other hints, layout rectangles,
+// alignment and lines the model declines are named errors.
 
 import advances from "./gdiplus-advances.json" with { type: "json" };
+import { fitLine, glyphRecord, lineMask } from "./gdiplus-glyphs.mjs";
 
 const F = Math.fround;
 const UnitDisplay = 1, UnitPixel = 2;
 const FlagsDirectionRightToLeft = 0x1, FlagsDirectionVertical = 0x2, FlagsMeasureTrailingSpaces = 0x800;
 const TrimmingCharacter = 1;
+const HintSingleBitPerPixelGridFit = 1;
 const sixth = F(1 / 6);
 
 // code point -> index into a face's advance table.
@@ -181,8 +185,44 @@ export function createGdiplusText(context) {
             if ((lines >>> 0) !== 0) writeInt(state, name, lines, string.length > 0 ? 1 : 0);
             return Ok;
         }),
-        GdipDrawString: entry("GdipDrawString", () => {
-            throw fail("GdipDrawString", "drawing text is not implemented (GDI+'s grid-fitted glyph placement is not modelled, decision 0205)");
+        // (graphics, text, length, font, layoutRect, format, brush): grid-fitted mono text (decision 0230).
+        GdipDrawString: withGraphics("GdipDrawString", (state, graphics, text, length, fontHandle, layout, formatHandle, brushHandle) => {
+            const name = "GdipDrawString";
+            const font = context.fontOf(fontHandle), brush = objectOf(brushHandle, "solid");
+            if ((text >>> 0) === 0 || !font || (layout >>> 0) === 0 || (brushHandle >>> 0) === 0) return InvalidParameter;
+            if (!brush) throw fail(name, "text with a non-solid brush is not implemented");
+            const format = (formatHandle >>> 0) === 0 ? newFormat(0, false) : formatOf(formatHandle);
+            if (!format) return InvalidParameter;
+            const string = readText(state, name, text, length | 0);
+            if (string.length === 0) return Ok;
+            if (graphics.textHint !== HintSingleBitPerPixelGridFit)
+                throw fail(name, "text rendering hint " + graphics.textHint + " is not implemented (only SingleBitPerPixelGridFit, decision 0230)");
+            if (brush.color >>> 24 !== 255) throw fail(name, "text with a translucent brush is not implemented");
+            const [x, y, layoutWidth, layoutHeight] = readFloats(state, name, layout, 4);
+            if (layoutWidth !== 0 || layoutHeight !== 0) throw fail(name, "drawing text in a layout rectangle is not implemented (only at a point)");
+            if (format.align !== 0 || format.lineAlign !== 0) throw fail(name, "aligned text is not implemented");
+            if (/^\s|\s$/.test(string)) throw fail(name, "leading or trailing spaces are not implemented");
+            measureLine(name, graphics, font, string, format);   // the same named errors as MeasureString
+            // Glyphs are hinted at whole pixels per em: a point size such as 9 pt reaches 12 px only
+            // within float32 error (12.000001). The ideal widths keep GDI+'s float em.
+            const style = font.style & 3, em = context.fontEmPixels(font, graphics), ppem = Math.round(em);
+            const record = Math.abs(em - ppem) < 1e-4 ? glyphRecord(font.face, style, ppem) : undefined;
+            if (!record) throw fail(name, font.face + " style " + style + " at " + em + " px is not in gdiplus-glyphs.json");
+            const codes = [...string].map(character => character.codePointAt(0));
+            for (const code of codes)
+                if (!record.glyphs.has(code)) throw fail(name, "U+" + code.toString(16).toUpperCase().padStart(4, "0") + " is not in gdiplus-glyphs.json");
+            const table = advanceTable(font.face, style), metrics = context.fontFamilies[font.face].styles[style];
+            const idealUnits = codes.map(code => {
+                const advance = table[indexOf.get(code)];
+                return format.typographic ? advance : Math.round(advance * 1.03);
+            });
+            const pen = fitLine(codes, record, idealUnits, em, metrics.emHeight, format.typographic);
+            if (!pen) throw fail(name, "GDI+'s line fitting for " + JSON.stringify(string) + " is outside the measured model (decision 0230)");
+            // The origin rounds half up; the default format starts em/6 in.
+            const left = format.typographic ? x : F(x + F(em * sixth));
+            const mask = lineMask(codes, record, pen, Math.floor(left + 0.5), Math.floor(y + 0.5));
+            context.compositeMask(graphics, mask, context.shaderOf(graphics, brush, name));
+            return Ok;
         })
     };
 
