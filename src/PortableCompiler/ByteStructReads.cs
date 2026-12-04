@@ -67,15 +67,28 @@ namespace PortableCompiler
         // platform type (and, when given, its signature blob after the length byte is exactly `signature`); 0 otherwise.
         internal static int Generic(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int[] counts, int owner,
             int context, int[] methodArguments, int[] objects, int token, string space, string typeName, string name, int arity,
-            int[] arguments, byte[] signature = null)
+            int[] arguments, byte[] signature = null, bool allowDefinition = false)
         {
             var spec = new int[MethodSpecifications.Width];
             if (MethodSpecifications.Read(image, heaps, layout, counts, token, spec) < 0 ||
                 spec[MethodSpecifications.Arity] != arity || arguments.Length < arity) return 0;
             int target = spec[MethodSpecifications.Target];
-            if ((target & 1) == 0) return 0;
             var member = new int[AssemblyReferences.SymbolWidth];
-            if (AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, member) < 0 ||
+            if ((target & 1) == 0)
+            {
+                // #232 (swarm G1, decision 0238 amendment): inside CoreLib the target is the MethodDef itself (Guid.TryParseExactD's
+                // MemoryMarshal.AsBytes<GuidResult>). Only when the caller asks, and only for CoreLib's own definition.
+                int row = target >> 1;
+                int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
+                if (!allowDefinition || first < 0 || row < 1 || row > counts[6] ||
+                    !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ||
+                    !MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3), name)) return 0;
+                int declaring = ObjectLayouts.Owner(image, heaps, layout, row, false);
+                if (declaring < 1 || !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, declaring, space, typeName))
+                    return 0;
+                member[5] = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            }
+            else if (AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, member) < 0 ||
                 !MatchesAscii(image, heaps, (uint)member[4], name) || !MatchesAscii(image, heaps, (uint)member[2], typeName) ||
                 !MatchesAscii(image, heaps, (uint)member[3], space)) return 0;
             if (signature != null)

@@ -242,7 +242,7 @@ namespace PortableCompiler
             return DecodeScalar(code, used, storage);
         }
 
-        private static int ReadField(byte[] code, int used, int type, int ordinal, int storage)
+        internal static int ReadField(byte[] code, int used, int type, int ordinal, int storage)
         {
             used = Gc(code, used, FieldAccess.LoadInstruction(storage), type);
             return WasmBinary.Unsigned(code, used, ordinal);

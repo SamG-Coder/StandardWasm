@@ -35,16 +35,50 @@ address.
 
 ## Cost
 
-A program that projects a 16-bit or byte member of an explicit value sends every `CharacterLocation`,
-`Int16Location` and `WritableByteLocation` access through a projection helper. The helper is one marker test before
-the ordinary vector access.
+A program that projects a 16-bit or byte member of an explicit value dispatches every `CharacterLocation`,
+`Int16Location` and `WritableByteLocation` access. Each access first tests its owner inline (one `ref.test`) and uses
+the ordinary vector directly. Only a projection or byte-view owner calls the helper. The amendment below gives the
+measured cost.
+
+## Amendment: byte views of a value cell (Stage 863)
+
+Coordinator direction: Guid(string) is on the native first-JIT trace. .NET 10's `TryParseExactD` and `TryParseExactN`
+write the parsed bytes through `MemoryMarshal.AsBytes(new Span<GuidResult>(ref result))`. Copying in and out isn't
+exact if another alias writes the value while the span is live, so the view's owner is the value cell itself.
+
+- **Shape.** `<T location>; newobj Span<T>(ref T); call MemoryMarshal.AsBytes<T>; stloc V` becomes `ValueByteView`. That
+  is a `Span<byte>` descriptor whose owner is the cell, start 0, length sizeof(T). `ldloca V; <index>; call get_Item`
+  becomes `ValueByteAddress`, and `ldloca V; call get_Length` becomes the descriptor's length. `ValueByteViews` proves
+  that V is a `Span<byte>` local, stored once and otherwise only indexed. Span operations other than indexing and
+  `Length` don't know this owner kind, so any other use keeps the constructor's located -2. Inside CoreLib the
+  `AsBytes` target is a MethodDef, which `ByteStructReads.Generic` now matches on request.
+- **Layout.** T must be a value with slots, not a ref struct, where each byte a member stores lives in exactly one
+  integer slot (I32, I64 or a narrow integer). sizeof(T) is the declared size, or the members' reach rounded up to the
+  largest member's alignment (at most the declared pack). GuidResult is 20 bytes, and its bytes 17–19 after the
+  one-byte `_throwStyle` are padding.
+- **Element access.** After the CLR's bounds check (IndexOutOfRangeException), the element location keeps the cell as
+  its owner and stores `~(tag << 16 | byte offset)` as its index. Selectors are nonnegative, so in the byte projection
+  helper one sign test separates a view from a member projection. The helper reads the snapshot, picks the slot that
+  holds the byte, and shifts and masks it out. A write replaces that byte and publishes a fresh snapshot to the same
+  cell, as a member store does. Every alias, including a member reference taken while the view is live, sees the
+  bytes. Padding has no home, so reading or writing it traps (`unreachable`). The CLR would use bytes this
+  representation doesn't keep.
+- **Cost.** A view turns on the byte projection kind for the whole module, so every writable byte location access
+  dispatches. To keep that cheap, a byte or 16-bit location tests its owner inline (one `ref.test`) and uses the
+  ordinary vector directly; only a projection or view owner calls the helper. Measured with
+  `demos/stage-863-value-byte-views/bench.mjs` in Edge 158.0.4370.45: 2M `ref byte` writes plus 2M reads took a
+  median of 6.4–9.9 ms without a view and 6.4–9.9 ms with one, a ratio of 1.00–1.03 over three runs. Before the
+  inline test, every access called the helper, and the ratio was 1.19–1.24.
+- **Index walk.** `SpanOperands.ByteIndexCall` also admits a static call that takes and returns only values (Guid's
+  `DecodeByte` indexes `CharToHexLookup` with `Byte.CreateTruncating(c)`), as `FindSlice` already did.
+
+With these, Guid(string) parses `0f8fad5b-d9cb-469f-a165-70867728950e` in a trapping build in Edge and compares equal
+member by member to the Guid built from its components (Stage 863's `GuidParse`, also run with the trapping build).
 
 ## Still unsupported
 
-.NET 10's `TryParseExactD` and `TryParseExactN` write the parsed bytes through
-`MemoryMarshal.AsBytes(new Span<GuidResult>(ref result))`. That is a writable byte view of the explicit value at its
-location, which no span owner represents. Guid(string) is diagnosed there in a trapping build. A plain build stops
-first at `TryParseExactX`'s generic `ldobj TChar` (CoreLib MethodDef 5199, IL 425). Explicit-layout ref structs are
-still rejected at registration.
+A plain build of Guid(string) still stops first at `TryParseExactX`'s generic `ldobj TChar` (CoreLib MethodDef 5199,
+IL 425). That method handles the `{0x...}` format, not D, so a trapping build runs D. Explicit-layout ref structs are
+still rejected at registration. A byte view that is copied, passed, sliced or pinned stays diagnosed.
 
-See [Stage 862](../../demos/stage-862-explicit-value-locations).
+See [Stage 862](../../demos/stage-862-explicit-value-locations) and [Stage 863](../../demos/stage-863-value-byte-views).

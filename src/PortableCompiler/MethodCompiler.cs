@@ -1202,6 +1202,9 @@ namespace PortableCompiler
                     // Decision 0222: ReadOnlySpan<T> of a blittable struct over bytes (StructByteSpan) and its element reads.
                     if (status >= 0) StructByteSpans.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
                         records, catchRegion, nativePlans);
+                    // Decision 0238 amendment: a writable byte view of a value cell (Guid.TryParseExactD's AsBytes(new Span<GuidResult>(ref r))).
+                    if (status >= 0) ValueByteViews.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
+                        parameters, records, catchRegion, projections);
                     // Lane C2 (#329): a `ref Span<T>` range temporary reads its span local's address instead.
                     ByrefSpanLocals.Lower(records, frame, unresolvedLocals, parameters, catchRegion);
                     // The CoreLib call and shape rewrites (CoreLibCallLowering), in table order. Decision 0104:

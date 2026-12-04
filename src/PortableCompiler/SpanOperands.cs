@@ -258,7 +258,7 @@ namespace PortableCompiler
             }
             bool directCall = IsDirectMemberCall(records, call);
             if (!directCall && !field && indexed && lengthCall < 0 && spanType == SignatureTypes.ReadOnlyByteSpan)
-                call = ByteIndexCall(records, argument, clauses);
+                call = ByteIndexCall(image, layout, heaps, records, argument, clauses);
             if (call < 0 || !IsDirectMemberCall(records, call)) return 0;
             if (directCall && !field && indexed && lengthCall < 0 &&
                 (spanType == SignatureTypes.WritableCharacterSpan || spanType == SignatureTypes.ReadOnlyByteSpan))
@@ -587,13 +587,17 @@ namespace PortableCompiler
 
         // Track only values above the descriptor. Reads and integer operators
         // cannot use or replace it, and Next excludes branch and handler entries.
-        private static int ByteIndexCall(int[] records, int first, int[] clauses)
+        // #232 (swarm G1, Stage 863): nor can a static call that receives only values (Guid.DecodeByte's
+        // CharToHexLookup[Byte.CreateTruncating(c)]), as FindSlice already admits.
+        private static int ByteIndexCall(byte[] image, int[] layout, int[] heaps, int[] records, int first, int[] clauses)
         {
             int depth = 0;
             for (int slot = first; slot >= 0; slot = RecordWalk.Following(records, slot, clauses))
             {
                 int kind = records[slot], operand = records[slot + 1];
+                int shape = kind == Load || kind == Constant ? -1 : StaticValueShape(image, layout, heaps, records, slot);
                 if (kind == Load || kind == Constant) depth++;
+                else if (shape >= 0 && depth >= shape / 2) depth = depth - shape / 2 + (shape & 1);
                 else if (kind == Binary && depth >= 2 &&
                     (operand >= 0x6a && operand <= 0x6c || operand >= 0x71 && operand <= 0x76))
                     depth--;

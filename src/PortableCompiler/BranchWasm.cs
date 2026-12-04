@@ -2630,6 +2630,34 @@ namespace PortableCompiler
                         stackPointer, stackBase, stackLimit, pcLocal, nativePlans, objects, spills, maximum, spillFlags, top,
                         projections, frameShape[7]);
                 }
+                else if (kind == ValueByteView)
+                {
+                    // Decision 0238 amendment: `MemoryMarshal.AsBytes(new Span<T>(ref value))`, a byte view whose owner is the cell.
+                    int cell = Spill(spills, maximum, spillFlags, ValueLocation(records[slot + 3]), top);
+                    used = Local(code, used, 0x20, cell);
+                    used = Const(code, used, 0);
+                    used = Const(code, used, operand);
+                    used = Gc(code, used, 0, ObjectSpan); // struct.new span descriptor: owner, start 0, sizeof(T) bytes
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, WritableByteSpan, top));
+                }
+                else if (kind == ValueByteAddress)
+                {
+                    // Decision 0238 amendment: Span<byte>.get_Item over a value cell's view. After the CLR's bounds check, the location
+                    // keeps the cell as its owner and ~(tag << 16 | byte offset) as its index, which the byte helpers decode.
+                    int view = Spill(spills, maximum, spillFlags, WritableByteSpan, top - 1);
+                    int index = Spill(spills, maximum, spillFlags, I32, top);
+                    used = SpanWasm.CheckIndex(code, used, view, index);
+                    used = SpanWasm.LoadField(code, used, view, 0);
+                    used = SpanWasm.LoadField(code, used, view, 1);
+                    used = Local(code, used, 0x20, index);
+                    code[used++] = 0x6a; // i32.add: the byte offset
+                    used = Const(code, used, operand << 16);
+                    code[used++] = 0x72; // i32.or
+                    used = Const(code, used, -1);
+                    code[used++] = 0x73; // i32.xor
+                    used = Gc(code, used, 0, WritableByteLocation); // struct.new traced location
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, WritableByteLocation, top - 1));
+                }
                 else if (kind == ReadByteValue)
                 {
                     // Decision 0222: decode T's native layout from the view's byte owner at its start, or from linear memory

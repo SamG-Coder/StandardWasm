@@ -34,17 +34,50 @@ namespace PortableCompiler
         {
             if (projections.Uses(location))
             {
+                // Decision 0238 amendment: a byte or 16-bit location whose owner is the ordinary vector skips the helper, so
+                // only a projection or a byte view pays for the dispatch (one ref.test per access otherwise).
+                bool fast = vector == Bytes || vector == Chars;
+                if (fast) used = OwnerIsVector(code, used, address, vector, I32);
+                if (fast) used = Gc(code, ManagedLocationWasm.AccessElement(code, used, address, vector), 0x0d, vector);
+                if (fast) code[used++] = 0x05; // else
                 used = Local(code, used, 0x20, address);
-                return Call(code, used, start, location, false, projections);
+                used = Call(code, used, start, location, false, projections);
+                if (fast) code[used++] = 0x0b;
+                return used;
             }
             used = ManagedLocationWasm.AccessElement(code, used, address, vector);
             return Gc(code, used, vector == Bytes || vector == Chars ? 0x0d : 0x0b, vector);
+        }
+
+        // [] -> [], opening `if (location.owner is vector) (result)`.
+        private static int OwnerIsVector(byte[] code, int used, int address, int vector, int result)
+        {
+            used = ManagedLocationWasm.LoadField(code, used, address, 0);
+            used = RefType(code, used, 0x14, vector); // ref.test, non-null
+            code[used++] = 0x04;
+            if (result == I32) code[used++] = 0x7f;
+            else code[used++] = 0x40;
+            return used;
         }
 
         internal static int Write(byte[] code, int used, int start, int address, int source, int vector, int location,
             ValueFieldProjections projections)
         {
             bool dispatch = projections.Uses(location);
+            if (dispatch && (vector == Bytes || vector == Chars))
+            {
+                // Decision 0238 amendment: the ordinary vector owner writes directly; a projection or byte view calls the helper.
+                used = OwnerIsVector(code, used, address, vector, Void);
+                used = ManagedLocationWasm.AccessElement(code, used, address, vector);
+                used = source >= 0 ? Local(code, used, 0x20, source) : Const(code, used, 0);
+                used = Gc(code, used, 0x0e, vector); // array.set
+                code[used++] = 0x05;
+                used = Local(code, used, 0x20, address);
+                used = source >= 0 ? Local(code, used, 0x20, source) : Const(code, used, 0);
+                used = Call(code, used, start, location, true, projections);
+                code[used++] = 0x0b;
+                return used;
+            }
             used = dispatch ? Local(code, used, 0x20, address) :
                 ManagedLocationWasm.AccessElement(code, used, address, vector);
             if (source >= 0) used = Local(code, used, 0x20, source);
@@ -115,6 +148,10 @@ namespace PortableCompiler
             for (int i = 0; i < projections.Count; i++)
                 if (ValueFieldProjections.Kind(projections.Location(i)) == kind &&
                     IsValueType(objects, projections.Owner(i))) locals++;
+            // Decision 0238 amendment: byte views add one snapshot local per view type and two i32 locals (offset, shift).
+            bool views = kind == ByteScalar && projections.ViewCount > 0;
+            int viewBase = parent + locals;
+            if (views) locals += projections.ViewCount + 2;
             if (code.Length - used < 96 || locals > 49998 || locals > (code.Length - used - 96) / 8) return -3;
             used = WasmBinary.Unsigned(code, used, locals);
             code[used++] = 1;
@@ -130,6 +167,16 @@ namespace PortableCompiler
                     !IsValueType(objects, projections.Owner(i))) continue;
                 code[used++] = 1;
                 used = WasmBinary.ValueType(code, used, projections.Owner(i));
+            }
+            if (views)
+            {
+                for (int tag = 0; tag < projections.ViewCount; tag++)
+                {
+                    code[used++] = 1;
+                    used = WasmBinary.ValueType(code, used, projections.ViewType(tag));
+                }
+                code[used++] = 1; code[used++] = 0x7f; // i32: the byte offset
+                code[used++] = 1; code[used++] = 0x7f; // i32: its bit shift in the slot
             }
 
             used = GuardNull(code, used, address);
@@ -151,6 +198,11 @@ namespace PortableCompiler
             used = ManagedLocationWasm.LoadField(code, used, descriptor, 0);
             used = RefType(code, used, 0x16, ValueLocation(FirstClass)); // ref.cast, non-null
             used = Local(code, used, 0x21, parent);
+            if (views)
+            {
+                used = ValueByteViewsWasm.Dispatch(code, used, objects, projections, write, address, replacement, parent, viewBase);
+                if (used < 0) return used;
+            }
             int snapshot = parent + (aggregate ? 2 : 1);
             for (int i = 0; i < projections.Count; i++)
             {

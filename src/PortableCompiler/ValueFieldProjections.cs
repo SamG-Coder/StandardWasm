@@ -52,6 +52,42 @@ namespace PortableCompiler
             location == BooleanLocation ? ClassBooleanScalar : location == NativeIntLocation ? ClassNativeScalar : 0;
         internal bool Aggregates => (KnownKinds & Aggregate) != 0;
 
+        // Decision 0238 amendment: the value types of this pass's byte views (ValueByteViews), by tag, and each one's slot byte
+        // extents (two entries per slot: first byte and end byte). A view's byte locations need the byte helpers.
+        private int[] viewTypes = new int[2], viewData = new int[2], viewStarts = new int[2];
+        private int viewDataUsed;
+        internal int ViewCount;
+        internal int ViewType(int tag) => viewTypes[tag];
+        internal int ViewBegin(int tag, int slot) => viewData[viewStarts[tag] + 2 * slot];
+        internal int ViewEnd(int tag, int slot) => viewData[viewStarts[tag] + 2 * slot + 1];
+
+        internal int AddView(int type, int[] slotBytes)
+        {
+            Kinds |= ByteScalar;
+            for (int tag = 0; tag < ViewCount; tag++)
+                if (viewTypes[tag] == type) return tag;
+            if (ViewCount >= 0x7fff) return -2; // the tag shares a location index with the byte offset
+            if (ViewCount == viewTypes.Length)
+            {
+                viewTypes = Grow(viewTypes, ViewCount * 2);
+                viewStarts = Grow(viewStarts, ViewCount * 2);
+            }
+            if (viewDataUsed + slotBytes.Length > viewData.Length)
+                viewData = Grow(viewData, (viewDataUsed + slotBytes.Length) * 2);
+            for (int i = 0; i < slotBytes.Length; i++) viewData[viewDataUsed + i] = slotBytes[i];
+            viewTypes[ViewCount] = type;
+            viewStarts[ViewCount] = viewDataUsed;
+            viewDataUsed += slotBytes.Length;
+            return ViewCount++;
+        }
+
+        private static int[] Grow(int[] values, int length)
+        {
+            var grown = new int[length];
+            for (int i = 0; i < values.Length; i++) grown[i] = values[i];
+            return grown;
+        }
+
         internal int Owner(int selector) => fields[selector * Width];
         internal int Ordinal(int selector) => fields[selector * Width + 1];
         internal int Location(int selector) => fields[selector * Width + 2];

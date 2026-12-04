@@ -266,6 +266,14 @@ namespace PortableCompiler
         // its address; a byte or struct-cell owner is copied to a shadow-stack block; an empty view gives 0 (operand: T's native
         // aggregate plan; records[slot + 3]: T).
         internal const int PinStructByteSpan = 816;
+        // Decision 0238 amendment (#232, swarm G1, Guid.TryParseExactD's `MemoryMarshal.AsBytes(new Span<GuidResult>(ref result))`):
+        // [T location] -> [Span<byte>], a writable byte view whose owner is the value cell itself (start 0, length sizeof(T)).
+        // operand: sizeof(T); records[slot + 3]: T. ValueByteViews proves the view local is only indexed.
+        internal const int ValueByteView = 817;
+        // Decision 0238 amendment: [view, index] -> [byte location], Span<byte>.get_Item over a ValueByteView after the CLR's bounds
+        // check. The location's owner is the cell and its index ~(tag << 16 | byte offset): the byte projection helpers read and
+        // rewrite that byte of the snapshot (operand: the view's tag in ValueFieldProjections; records[slot + 3]: T).
+        internal const int ValueByteAddress = 818;
         // Lane C3b (Stage 640): `ldarg.0; ldflda F` in a value constructor, lent to one direct call: [struct F's value in a
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
