@@ -32,6 +32,15 @@ namespace PortableCompiler
         // NativeSpanPointer's operand: the span is a parameter, so a managed owner is checked at run time.
         internal const int CheckedOwner = 1;
 
+        // Lane C2 (#329): NativeSpanPointer for MemoryMarshal.GetReference: a native view's address even when empty, and
+        // any managed view traps. System.Private.Windows.Core's BufferScope<char>.GetPinnableReference() is exactly
+        //   ldarg.0; ldfld _span; call MemoryMarshal.GetReference<!0>(Span<!0>); ret
+        // and PInvokeCore.GetWindowText pins it (`fixed (char* b = buffer)`) for GetWindowTextW to write the text into.
+        // The buffer starts as a stackalloc span (a native view, pinned at its own address, so the native writes land
+        // where the CLR's do). A rented array (a title longer than the stack buffer) has no linear-memory address, so
+        // that pin traps rather than lending a copy whose writes would be lost.
+        internal const int CheckedReference = 2;
+
         internal static void Lower(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int context,
             int[] methodArguments, int[] objects, int[] records, int[] pinned, int[] frame, int parameters, int locals,
             int[] clauses)
@@ -63,6 +72,128 @@ namespace PortableCompiler
                     break;
                 }
             }
+        }
+
+        // `ldloca S; call S::GetPinnableReference(); stloc P` where S's type has the BufferScope shape above. The address
+        // becomes `ldloc S`, the call a bound read of its Span<char> field, and the call's first operand-byte record the
+        // NativeSpanPointer (CheckedReference); P becomes a native-int local.
+        internal static void LowerScopedBuffers(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int caller,
+            int context, int[] methodArguments, int[] objects, int[] records, int[] pinned, int[] frame, int parameters, int locals,
+            int[] clauses)
+        {
+            int callerType = 0;
+            for (int i = 0; i < locals; i++)
+            {
+                if (pinned[i] != PinnedLocals.Character) continue;
+                int pin = parameters + i;
+                for (int address = 0; address < records.Length; address += Width)
+                {
+                    if (records[address] != FrameAddress) continue;
+                    int scope = records[address + 1], type = frame[scope];
+                    if (!ObjectLayouts.IsValueType(objects, type)) continue;
+                    int call = Next(records, address, clauses);
+                    if (call < 0 || call + Width >= records.Length || records[call + Width] != 0 ||
+                        !(records[call] == MemberCall && records[call + 3] == 0x28 || records[call] == Call && records[call + 3] == 0))
+                        continue;
+                    int store = Next(records, call, clauses);
+                    if (store < 0 || records[store] != Store || records[store + 1] != pin) continue;
+                    if (callerType == 0) callerType = ObjectLayouts.Owner(image, heaps, layout, caller, false);
+                    if (callerType < 1) return;
+                    int field = ScopedSpanField(bundle, image, layout, heaps, owner, callerType, context, methodArguments, objects,
+                        records[call], records[call + 1], type);
+                    if (field <= 0 || ObjectLayouts.FieldType(objects, type, field) != WritableCharacterSpan) continue;
+                    int ordinal = ObjectLayouts.FieldOrdinal(objects, type, field);
+                    if (ordinal < 0 || !PointerUsesOnly(records, pin, store, clauses)) continue;
+                    int after = records[call + 2];
+                    records[address] = Load;
+                    records[call] = BoundScopedFieldLoad;
+                    records[call + 1] = ordinal;
+                    records[call + 2] = call / Width + 1;
+                    records[call + 3] = FieldAccess.Encode(type, WritableCharacterSpan);
+                    records[call + Width] = NativeSpanPointer;
+                    records[call + Width + 1] = CheckedReference;
+                    records[call + Width + 2] = after;
+                    records[call + Width + 3] = 0;
+                    frame[pin] = Native;
+                    pinned[i] = 0;
+                    break;
+                }
+            }
+        }
+
+        // The FieldDef row of the span field read by the call's target when the target is an instance method of `type`'s own
+        // definition whose whole body is `ldarg.0; ldfld F; call MemoryMarshal.GetReference<!0>(Span<!0>); ret`, or 0.
+        private static int ScopedSpanField(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int callerType,
+            int context, int[] methodArguments, int[] objects, int kind, int token, int type)
+        {
+            int targetOwner = owner, row = token;
+            if (kind == MemberCall)
+            {
+                var symbol = new int[7];
+                if (AssemblyBundle.Resolve(bundle, image, layout, heaps, owner, token, 0x28, false, objects, symbol, context, callerType,
+                    callerMethodArguments: methodArguments) < 0) return 0;
+                targetOwner = symbol[0];
+                row = symbol[1];
+            }
+            if (targetOwner != ObjectLayouts.AssemblyOf(objects, type)) return 0;
+            byte[] target = bundle.Get(targetOwner);
+            if (target == null) return 0;
+            var targetLayout = new int[4];
+            var targetHeaps = new int[8];
+            int methods = CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps);
+            int definition = ObjectLayouts.TypeDef(objects, type);
+            if (methods < 0 || row < 1 || row > methods || (MethodDefinitions.ReadColumn(target, targetLayout, row, 2) & 0x10) != 0 ||
+                ObjectLayouts.Owner(target, targetHeaps, targetLayout, row, false) != definition ||
+                !MatchesAscii(target, targetHeaps, (uint)MethodDefinitions.ReadColumn(target, targetLayout, row, 3), "GetPinnableReference"))
+                return 0;
+            var body = new int[6];
+            uint rva = unchecked((uint)MethodDefinitions.ReadColumn(target, targetLayout, row, 0));
+            if (rva == 0 || MethodBodies.Read(target, rva, body) != 0 || body[1] != 12 || body[5] != 0) return 0;
+            uint at = (uint)body[0];
+            if (target[at] != 0x02 || target[at + 1] != 0x7b || target[at + 6] != 0x28 || target[at + 11] != 0x2a ||
+                target[at + 10] != 0x2b) return 0;
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(target, targetHeaps[4], targetHeaps[5], counts) < 0 ||
+                !IsGetReference(target, targetLayout, targetHeaps, counts, (int)(U32(target, at + 7) & 0xffffff))) return 0;
+            // The field: a FieldDef of the definition, or a MemberRef on its own instantiation, found by name.
+            uint fieldToken = U32(target, at + 2);
+            var shape = new int[6];
+            if (ObjectLayouts.ReadShape(target, targetHeaps, targetLayout, definition, shape, true) < 0) return 0;
+            int direct = (int)(fieldToken & 0xffffff);
+            if (fieldToken >> 24 == 4) return direct >= shape[1] && direct < shape[1] + shape[2] ? direct : 0;
+            if (fieldToken >> 24 != 0x0a) return 0;
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(target, targetHeaps, targetLayout, direct, reference, allowClosedParent: true) < 0) return 0;
+            var record = new int[3];
+            for (int field = shape[1]; field < shape[1] + shape[2]; field++)
+            {
+                AssemblyReferences.ReadField(target, targetLayout, shape[0], field, record);
+                if ((record[0] & 0x10) == 0 &&
+                    AssemblyReferences.SameString(target, targetHeaps, record[1], target, targetHeaps, reference[4]))
+                    return field;
+            }
+            return 0;
+        }
+
+        // MemoryMarshal.GetReference<T>(Span<T>) instantiated at the declaring type's !0.
+        private static bool IsGetReference(byte[] image, int[] layout, int[] heaps, int[] counts, int spec)
+        {
+            var reading = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, spec, reading) < 0 || reading[MethodSpecifications.Arity] != 1)
+                return false;
+            int at = reading[MethodSpecifications.Arguments];
+            if (reading[MethodSpecifications.End] != at + 2 || image[at] != 0x13 || image[at + 1] != 0) return false;
+            int target = reading[MethodSpecifications.Target];
+            if ((target & 1) == 0) return false;
+            var member = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, member) < 0 ||
+                !MatchesAscii(image, heaps, (uint)member[4], "GetReference") ||
+                !MatchesAscii(image, heaps, (uint)member[2], "MemoryMarshal") ||
+                !MatchesAscii(image, heaps, (uint)member[3], "System.Runtime.InteropServices")) return false;
+            // Blob 07 10 01 10 1e 00 15 ...: generic, one type parameter, `ref !!0` returned from one Span<!!0>.
+            int blob = member[5];
+            return blob > 0 && blob + 5 < heaps[1] && image[heaps[0] + blob + 1] == 0x10 && image[heaps[0] + blob + 2] == 1 &&
+                image[heaps[0] + blob + 3] == 1 && image[heaps[0] + blob + 4] == 0x10 && image[heaps[0] + blob + 5] == 0x1e;
         }
 
         // Every store of the span local comes straight from `newobj Span<char>(void*, int)`, and every
