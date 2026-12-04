@@ -300,6 +300,9 @@ namespace PortableCompiler
         // #232 (G1b): an Int32 word of a blittable struct argument read through a `ref int` alias (StructWordReads):
         // [] -> [I32]. Operand: the argument (the struct, or a `ref S` location); extra: native plan << 8 | byte offset.
         internal const int LoadStructWord = 834;
+        // #232 (G1b): an element address of a fixed buffer in `this` (FixedBufferElements): [byte offset] ->
+        // [FixedElementLocation]; extra: the location tag.
+        internal const int FixedElementAddress = 835;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

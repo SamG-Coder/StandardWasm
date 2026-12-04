@@ -18,6 +18,19 @@ namespace PortableCompiler
             DelegateDynamicInvoke.Plan plan = reflection.DynamicInvokes;
             for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
             {
+                // Decision 0228: the first Activator.CreateInstance(Type, bool, bool) call names the activation's check trap.
+                if (records[slot] == BranchIl.Call && records[slot + 3] == 0 && stubs != null &&
+                    reflection.DefaultActivations.Check == 0 && RuntimeDefaultActivation.IsCore(image, layout, heaps, records[slot + 1]))
+                {
+                    RuntimeDefaultActivation activation = reflection.DefaultActivations;
+                    activation.Check = stubs.AddCheckTrap(bundle, owner, source, slot / BranchIl.Width, RuntimeDefaultActivation.CheckMessage);
+                    if (activation.Check > 0)
+                    {
+                        activation.TrapGlobal = StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, I32);
+                        if (activation.TrapGlobal < 0) return activation.TrapGlobal;
+                    }
+                    continue;
+                }
                 if (records[slot] != BranchIl.MemberCall || records[slot + 3] != 0x6f ||
                     !DelegateDynamicInvoke.IsMember(image, layout, heaps, records[slot + 1])) continue;
                 if (!plan.Bound)
@@ -103,6 +116,55 @@ namespace PortableCompiler
                 functions, plan.Fixed);
         }
 
+        // Decision 0228: the module's activation function (type, nonPublic, wrapExceptions) -> object, registered once, and
+        // CoreLib's TargetInvocationException(Exception) for wrapExceptions.
+        private static int BindDefaultActivation(BundleImages bundle, int[] owners, int[] rows, int[] contexts, int[] bases,
+            int[] indices, int[] arities, int[] offsets, int[] signatures, int[] objects, int functions, RuntimeDefaultActivation activation)
+        {
+            if (activation.Function >= 0) return functions;
+            if (functions >= owners.Length) return -3;
+            int offset = NextSignature(offsets, arities, functions);
+            if (offset + 3 >= signatures.Length) return -3;
+            offsets[functions] = offset;
+            arities[functions] = 3;
+            signatures[offset] = ObjectLayouts.ObjectReference;
+            signatures[offset + 1] = RuntimeTypeMetadata.Type;
+            signatures[offset + 2] = Unsigned8;
+            signatures[offset + 3] = Unsigned8;
+            activation.Function = functions++;
+            var found = new int[2];
+            if (InitializerFailures.FindCoreLib(bundle, found) < 0) return -1;
+            if (found[0] < 0) return functions;
+            int core = found[0];
+            byte[] coreLib = bundle.Get(core);
+            var coreLayout = new int[4];
+            var coreHeaps = new int[8];
+            if (CompressedTables.FindWithHeaps(coreLib, coreLayout, coreHeaps) < 0) return -1;
+            int wrap = FindConstructor(coreLib, coreHeaps, coreLayout, "TargetInvocationException", 0x12);
+            if (wrap > 0)
+            {
+                functions = Bound(bundle, coreLib, coreLayout, coreHeaps, core, wrap, owners, rows, contexts, bases, indices, arities,
+                    offsets, signatures, objects, functions, found);
+                if (functions < 0) return functions;
+                if (arities[found[0]] != 2) return -1;
+                activation.WrapConstructor = found[0];
+                activation.WrapClass = signatures[offsets[found[0]] + 1];
+                activation.WrapException = signatures[offsets[found[0]] + 2];
+            }
+            // instance void System.MissingMethodException::.ctor(string), for the CLR's messages
+            int missing = FindConstructor(coreLib, coreHeaps, coreLayout, "MissingMethodException", 0x0e, "System");
+            if (missing > 0)
+            {
+                functions = Bound(bundle, coreLib, coreLayout, coreHeaps, core, missing, owners, rows, contexts, bases, indices,
+                    arities, offsets, signatures, objects, functions, found);
+                if (functions < 0) return functions;
+                if (arities[found[0]] != 2) return -1;
+                activation.MissingConstructor = found[0];
+                activation.MissingClass = signatures[offsets[found[0]] + 1];
+            }
+            return functions;
+        }
+
         // found[0] = the function index of CoreLib MethodDef `row`, registering it on first use.
         private static int Bound(BundleImages bundle, byte[] coreLib, int[] coreLayout, int[] coreHeaps, int core, int row,
             int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures,
@@ -121,9 +183,10 @@ namespace PortableCompiler
         }
 
         // System.Reflection.<name>'s `instance void .ctor(T)` with one parameter whose element type is `element`, or 0.
-        private static int FindConstructor(byte[] image, int[] heaps, int[] layout, string name, byte element)
+        private static int FindConstructor(byte[] image, int[] heaps, int[] layout, string name, byte element,
+            string space = "System.Reflection")
         {
-            int type = ObjectLayouts.FindTypeDefinition(image, heaps, layout, "System.Reflection", name);
+            int type = ObjectLayouts.FindTypeDefinition(image, heaps, layout, space, name);
             if (type == 0) return 0;
             var range = new int[2];
             if (ObjectLayouts.MethodRange(image, heaps, layout, type, range) < 0) return 0;

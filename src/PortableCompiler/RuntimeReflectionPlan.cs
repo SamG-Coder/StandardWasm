@@ -11,6 +11,8 @@ namespace PortableCompiler
         internal const int AssemblyRow = -2;
         private const string UnknownName = "<Unknown>";
 
+        // Stage 900: synthesized enum formatters, shared by every dispatch entry that formats an enum box.
+        internal readonly EnumFormatters EnumFormatters = new EnumFormatters();
         internal readonly int[] TypeNameFixups = new int[1];
         internal readonly int[] TypeSimpleNameFixups = new int[1];
         internal readonly int[] TypeNamespaceFixups = new int[1];
@@ -28,6 +30,8 @@ namespace PortableCompiler
         internal readonly int[] ArrayValueGuardFixups = new int[1];
         // Decision 0227 (Stage 810): the module's one Delegate.DynamicInvoke helper.
         internal readonly DelegateDynamicInvoke.Plan DynamicInvokes = new DelegateDynamicInvoke.Plan();
+        // Decision 0228 (Stage 815): Activator.CreateInstance(Type) over the published descriptors.
+        internal readonly RuntimeDefaultActivation DefaultActivations = new RuntimeDefaultActivation();
         // Decision 0218: the per-source helpers of Array.Copy into an Array-typed destination.
         internal readonly ArrayCopyInto ArrayCopies = new ArrayCopyInto();
         internal readonly int[] TypeGenericKindFixups = new int[1];

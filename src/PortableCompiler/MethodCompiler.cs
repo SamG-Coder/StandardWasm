@@ -464,6 +464,7 @@ namespace PortableCompiler
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
+            dispatch.EnumFormatters = reflection.EnumFormatters; // Stage 900
             if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
             reflection.GenericTypes.Trapping = stubs.Trapping; // decision 0196: the generic type factories
             for (int export = 0; export < exportCount; export++)
@@ -578,6 +579,21 @@ namespace PortableCompiler
                             bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
                         if (expanded < 0) return expanded;
                     }
+                    expanded = reflection.DefaultActivations.Expand(bundle, objects, globals, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
+                    if (expanded < 0) return expanded;
+                    // Decisions 0227 and 0228: exceptions the synthesized helpers construct are allocations too, so virtual
+                    // dispatch (Message, ToString) includes their overrides.
+                    if (reflection.DynamicInvokes.Bound)
+                    {
+                        DelegateDynamicInvoke.Plan invokes = reflection.DynamicInvokes;
+                        if (invokes.WrapConstructor >= 0) dispatch.AddAllocation(invokes.WrapClass);
+                        if (invokes.CountConstructor >= 0) dispatch.AddAllocation(invokes.CountClass);
+                        for (int i = 0; i < invokes.Fixed.Length; i += 2)
+                            if (invokes.Fixed[i] >= 0) dispatch.AddAllocation(invokes.Fixed[i + 1]);
+                    }
+                    if (reflection.DefaultActivations.WrapConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.WrapClass);
+                    if (reflection.DefaultActivations.MissingConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.MissingClass);
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
                     if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
@@ -1177,6 +1193,8 @@ namespace PortableCompiler
                     // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
                     if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                         records, catchRegion, nativePlans);
+                    // #232 (G1b): fixed-buffer elements of `this` (BitVector256.Set and Contains).
+                    if (status >= 0) FixedBufferElements.Lower(image, layout, heaps, objects, frame, records, catchRegion);
                     // #232 (G1b): a blittable struct read as Int32 words through a `ref int` alias (Guid.GetHashCode, EqualsCore).
                     if (status >= 0) StructWordReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
                         records, catchRegion, nativePlans);
@@ -2606,6 +2624,12 @@ namespace PortableCompiler
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
                 hostImports, location, reflection, primitiveArrays, dispatchTrapGlobal);
             if (length < 0) return length;
+            // Stage 900: the enum formatters the dispatcher's arms call.
+            var formatterPosition = new[] { length };
+            functions = reflection.EnumFormatters.WriteBodies(moduleCode, formatterPosition, objects, literals, offsets, signatures,
+                sizes, bodyOffsets, arities, functions, hostImports);
+            if (functions < 0) return functions;
+            length = formatterPosition[0];
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
                 reflection.ObjectTypes.HasEnumBoxes, offsets, signatures,
@@ -2823,6 +2847,13 @@ namespace PortableCompiler
             {
                 exceptionTags |= ExceptionTypes.NullReference;
                 length = reflection.Activations[index].Write(moduleCode, length, bodyOffsets, sizes, hostImports, rootCount);
+                if (length < 0) return length;
+            }
+            if (reflection.DefaultActivations.Function >= 0)
+            {
+                exceptionTags |= ExceptionTypes.Object;
+                length = reflection.DefaultActivations.Write(bundle, objects, literals, literalSize, moduleCode, length, bodyOffsets, sizes,
+                    hostImports, rootCount);
                 if (length < 0) return length;
             }
             if (reflection.RuntimeTypeCastFixups[0] != 0)
@@ -3412,6 +3443,12 @@ namespace PortableCompiler
                         if (kind == BranchIl.UnboxAggregateAddress) return -2;
                         int tag = BoxedEnums.Bind(bundle, objects, type, globals);
                         if (tag < 0) return tag;
+                        if (kind == BranchIl.BoxValue)
+                        {
+                            // Stage 900: a boxed enum may reach Object.ToString; its formatter formats it there.
+                            int formatter = reflection.EnumFormatters.Register(bundle, objects, type, tag, globals, literals, literalSize);
+                            if (formatter < 0) return formatter;
+                        }
                         int box = PrimitiveBoxing.Layout(objects);
                         if (box < 0) return box;
                         if (kind == BranchIl.TestClass) records[slot] = BranchIl.TestBox;
@@ -4147,10 +4184,12 @@ namespace PortableCompiler
                             // #232: the UTF-16 digit writers only; TChar = byte keeps its body.
                             if (character[0] == GenericScalar.Key(3))
                             {
-                                bool hex = integerWriter >= IntegerSpanFormatting.HexWriter;
+                                bool padded = integerWriter >= IntegerSpanFormatting.PaddedDecimalWriter;
+                                bool hex = !padded && integerWriter >= IntegerSpanFormatting.HexWriter;
                                 records[slot] = hex ? BranchIl.FormatHexIntoSpan : BranchIl.FormatDecimalIntoSpan;
-                                records[slot + 1] = integerWriter - (hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
-                                records[slot + 3] = 0;
+                                records[slot + 1] = integerWriter - (padded ? IntegerSpanFormatting.PaddedDecimalWriter :
+                                    hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
+                                records[slot + 3] = padded ? IntegerSpanFormatting.Padded : 0;
                                 continue;
                             }
                         }
@@ -5844,6 +5883,15 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.Call && records[slot + 3] == 0)
                 {
+                    // Decision 0228: CoreLib's Activator.CreateInstance(Type, bool, bool) becomes the module's descriptor activation.
+                    if (RuntimeDefaultActivation.IsCore(image, layout, heaps, target))
+                    {
+                        functions = BindDefaultActivation(bundle, owners, rows, contexts, bases, indices, arities, offsets,
+                            signatures, objects, functions, reflection.DefaultActivations);
+                        if (functions < 0) return functions;
+                        records[slot + 1] = reflection.DefaultActivations.Function;
+                        continue;
+                    }
                     if (GenericActivationMetadata.IsCoreWrapper(image, layout, heaps, target))
                     {
                         int template = RuntimeGenericActivation.Template(records, slot, clauses);

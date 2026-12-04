@@ -1034,7 +1034,8 @@ namespace PortableCompiler
                     // depth: the value and the hex inputs are in the I32/I64 banks, the destination in the span bank and
                     // charsWritten in the location bank; the hex length and index use the I32 slots of those last two.
                     bool hex = kind == FormatHexIntoSpan, wideValue = operand == IntegerSpanFormatting.Wide;
-                    int first = top - (hex ? 4 : 2);
+                    bool padded = !hex && records[slot + 3] == IntegerSpanFormatting.Padded;
+                    int first = top - (hex ? 4 : padded ? 3 : 2);
                     int formatValue = Spill(spills, maximum, spillFlags, wideValue ? I64 : I32, first);
                     int formatDestination = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1);
                     int formatWritten = Spill(spills, maximum, spillFlags, Int32Location, top);
@@ -1051,6 +1052,11 @@ namespace PortableCompiler
                         used = EnumFormattingWasm.FormatDecimal(code, used, false, scratch, scratch + 3, scratch + 4,
                             enumLocals, enumLocals + 1);
                     used = Local(code, used, 0x21, formatText);
+                    // #232 (G1b): "D<digits>": at least `digits` characters, zero-padded on the left (the digits are in
+                    // the I32 bank at top - 2; scratch and scratch + 3 are free after the text is built).
+                    if (padded)
+                        used = IntegerSpanFormatting.PadLeft(code, used, formatText, Spill(spills, maximum, spillFlags, I32, top - 2),
+                            scratch, scratch + 3);
                     used = IntegerSpanFormatting.CopyText(code, used, formatText, Spill(spills, maximum, spillFlags, CharacterSpan, first),
                         formatDestination, formatWritten, Spill(spills, maximum, spillFlags, I32, first),
                         Spill(spills, maximum, spillFlags, I32, top), scratch, frameShape[25] != 0, frameShape[7], projections);
@@ -2998,6 +3004,25 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, address);
                     }
                 }
+                else if (kind == LoadIndirect && FixedBufferElements.IsLocation(states[state + top]))
+                {
+                    int location = states[state + top];
+                    int receiverType = frame[0], valueType = IsValueLocation(receiverType) ? receiverType - ValueLocation(0) : receiverType;
+                    used = FixedBufferElements.Read(code, used, objects, receiverType, location, Spill(spills, maximum, spillFlags, I32, top),
+                        Temporary(temporaries, valueType, spillFlags),
+                        Temporary(temporaries, FixedBufferElements.BufferType(objects, valueType, FixedBufferElements.Ordinal(location)), spillFlags),
+                        projections, frameShape[7]);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackDepths.IndirectType(operand), top));
+                }
+                else if (kind == StoreIndirect && FixedBufferElements.IsLocation(states[state + top - 1]))
+                {
+                    int location = states[state + top - 1];
+                    int receiverType = frame[0], valueType = IsValueLocation(receiverType) ? receiverType - ValueLocation(0) : receiverType;
+                    used = FixedBufferElements.Write(code, used, objects, receiverType, location, Spill(spills, maximum, spillFlags, I32, top - 1),
+                        Spill(spills, maximum, spillFlags, states[state + top], top), Temporary(temporaries, valueType, spillFlags),
+                        Temporary(temporaries, FixedBufferElements.BufferType(objects, valueType, FixedBufferElements.Ordinal(location)), spillFlags),
+                        projections, frameShape[7]);
+                }
                 else if (kind == LoadIndirect)
                 {
                     int type = states[state + top];
@@ -3194,6 +3219,16 @@ namespace PortableCompiler
                     used = Local(code, ValueFieldsWasm.Materialize(code, used, type, value), 0x21, value);
                     used = StructWordWasm.Read(code, used, objects, nativePlans, records[slot + 3] >> 8, records[slot + 3] & 0xff, value);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, depth));
+                }
+                else if (kind == FixedElementAddress)
+                {
+                    // #232 (G1b): the element location is its byte offset, in the I32 bank at this depth.
+                    int offsetType = states[state + top];
+                    if (offsetType != I32)
+                    {
+                        used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, offsetType, top));
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
+                    }
                 }
                 else if (kind == WriteUnalignedBytes)
                 {

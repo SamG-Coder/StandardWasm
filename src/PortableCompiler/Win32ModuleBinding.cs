@@ -326,9 +326,13 @@ namespace PortableCompiler
                     types[offset + 4] == I32 && types[offset + 5] == Native;
             // CoreLib's generated P/Invoke is the raw UTF-16 form. Its
             // managed wrapper pins the string and captures last error.
+            // Lane D (#232, Stage 890): WinForms.Primitives' CsWin32 form takes and returns the Foundation wrappers,
+            // HMODULE LoadLibraryEx(PCWSTR, HANDLE, LOAD_LIBRARY_FLAGS), with the same words.
             if (member == LoadLibrary)
-                return result == Native && types[offset + 1] == Native &&
-                    types[offset + 2] == Native && types[offset + 3] == I32;
+                return IsAbiShape(bundle, objects, result, Native, "HMODULE") &&
+                    IsAbiShape(bundle, objects, types[offset + 1], Native, "PCWSTR") &&
+                    IsAbiShape(bundle, objects, types[offset + 2], Native, "HANDLE") &&
+                    IsAbiShape(bundle, objects, types[offset + 3], I32, "LOAD_LIBRARY_FLAGS", "Windows.Win32.System.LibraryLoader");
             if (member == GetProcedure)
                 return IsAbiShape(bundle, objects, types[offset + 1], Native, "HMODULE") &&
                     IsAbiShape(bundle, objects, types[offset + 2], Native, "PCSTR") &&
