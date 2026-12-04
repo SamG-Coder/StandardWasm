@@ -85,6 +85,29 @@ namespace PortableCompiler
             return resolved == GenericScalar.Key(Boolean);
         }
 
+        // Decision 0110 amendment (#232, Stage 882): whether frame slot `slot` of method `row` (argument 0 is `this` for an
+        // instance method) is declared as a generic parameter (VAR or MVAR) rather than a closed type.
+        internal static bool IsGenericParameter(byte[] image, int[] layout, int[] heaps, int row, int slot)
+        {
+            int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            if (blob < 1 || blob >= heaps[1]) return false;
+            var next = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            int at = next[0];
+            if (size < 3 || size > limit - at) return false;
+            int end = at + size, flags = image[at++];
+            if ((flags & 0x10) != 0) { if (CompressedUnsigned(image, at, end, next) < 0) return false; at = next[0]; }
+            int count = CompressedUnsigned(image, at, end, next);
+            if (count < 0) return false;
+            at = next[0];
+            int index = slot - ((flags & 0x20) != 0 ? 1 : 0);
+            if (index < 0 || index >= count) return false;
+            at = SignatureExtents.Type(image, at, end); // the return type
+            for (int i = 0; i < index && at >= 0; i++) at = SignatureExtents.Type(image, at, end);
+            return at >= 0 && at < end && (image[at] == 0x13 || image[at] == 0x1e);
+        }
+
         internal static int Packed16Location(int storage) =>
             storage == Unsigned16 || storage == SignatureTypes.Character || storage == GenericScalar.Key(7) ? CharacterLocation :
             storage == Signed16 || storage == GenericScalar.Key(6) ? Int16Location : 0;

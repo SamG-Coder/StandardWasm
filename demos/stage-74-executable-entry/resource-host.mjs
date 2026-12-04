@@ -280,7 +280,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         if (requestedResources.size !== resourceImportKinds.size || typeof compiler.FindEmbeddedResource !== "function")
             throw Error("The generated module requires the complete StandardWasm resource contract.");
         // The bundle owner indices use this same image order, starting at zero.
-        const resource = createResourceHost(compiler, assets.map(asset => asset.bytes));
+        // platform.resourceImages (a prebuilt module): the images of the bundle it was compiled from, in owner order.
+        const resource = createResourceHost(compiler, platform.resourceImages ?? assets.map(asset => asset.bytes));
         memory = resource.memory;
         imports = { ...imports, ...resource.imports };
     }
@@ -319,7 +320,11 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // host the launch holds no module handle, so every handle is ERROR_MOD_NOT_FOUND.
         registry["kernel32!FreeLibrary"] = dynamicLibraries ? (state, module) => dynamicLibraries.freeLibrary(module)
             : state => { state.system = 126; return 0; };
-        Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
+        // #232 (lane C3b): platform.onMessageLoopIdle(adapter) hears when the message loop goes idle (winforms:traps).
+        windows ??= createWindowState();
+        const onIdle = typeof platform?.onMessageLoopIdle === "function"
+            ? () => platform.onMessageLoopIdle(createWindowManagerAdapter(windows)) : undefined;
+        Object.assign(registry, createUser32Registry(windows, { onIdle }));
         // Lane D2, decision 0170: GetClassNameW and GetClassLongW over win32-host's class state.
         Object.assign(registry, createWindowClassQueries(windows));
         // Stage 441: activation writes WINDOWPOS into memory 0.

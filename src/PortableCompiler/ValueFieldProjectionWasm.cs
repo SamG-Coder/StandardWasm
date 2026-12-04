@@ -8,7 +8,7 @@ namespace PortableCompiler
     internal static class ValueFieldProjectionWasm
     {
         internal const int FirstSnapshotHelper = 4, FirstBooleanHelper = 6, FirstWideHelper = 8, FirstNativeHelper = 10,
-            FirstSingleHelper = 12, FirstDoubleHelper = 14, HelperCount = 16;
+            FirstSingleHelper = 12, FirstDoubleHelper = 14, FirstPacked16Helper = 16, FirstByteHelper = 18, HelperCount = 20;
 
         internal static bool IsSnapshotHelper(int helper) => helper >= FirstSnapshotHelper && helper < FirstBooleanHelper;
 
@@ -73,7 +73,8 @@ namespace PortableCompiler
             int helper = location == Int32Location ? 0 : location == BooleanLocation ? FirstBooleanHelper :
                 location == Int64Location ? FirstWideHelper :
                 location == NativeIntLocation ? FirstNativeHelper : location == SingleLocation ? FirstSingleHelper :
-                location == DoubleLocation ? FirstDoubleHelper : 2;
+                location == DoubleLocation ? FirstDoubleHelper : IsPacked16Location(location) ? FirstPacked16Helper :
+                location == WritableByteLocation ? FirstByteHelper : 2;
             if (write) helper++;
             return CallHelper(code, used, start, helper, projections);
         }
@@ -87,7 +88,8 @@ namespace PortableCompiler
             return WasmIndexFixups.WriteAt(code, used, start, projections.Fixups, helper);
         }
 
-        internal static int ValueType(int helper) => helper >= FirstDoubleHelper ? F64 : helper >= FirstSingleHelper ? F32 :
+        internal static int ValueType(int helper) => helper >= FirstPacked16Helper ? I32 :
+            helper >= FirstDoubleHelper ? F64 : helper >= FirstSingleHelper ? F32 :
             helper >= FirstNativeHelper ? Native :
             helper >= FirstWideHelper ? I64 :
             helper < 2 || helper >= FirstBooleanHelper ? I32 : ObjectReference;
@@ -97,10 +99,11 @@ namespace PortableCompiler
             bool write = (helper & 1) != 0;
             bool aggregate = IsSnapshotHelper(helper);
             int kind = aggregate ? Aggregate : helper < 2 ? Scalar :
+                helper >= FirstByteHelper ? ByteScalar : helper >= FirstPacked16Helper ? Packed16Scalar :
                 helper >= FirstDoubleHelper ? DoubleScalar : helper >= FirstSingleHelper ? SingleScalar :
                 helper >= FirstNativeHelper ? NativeScalar : helper >= FirstWideHelper ? WideScalar : helper >= FirstBooleanHelper ? BooleanScalar : Reference;
             int value = ValueType(helper);
-            int vector = kind == Scalar ? Ints : kind == BooleanScalar ? Bytes :
+            int vector = kind == Scalar ? Ints : kind == BooleanScalar || kind == ByteScalar ? Bytes : kind == Packed16Scalar ? Chars :
                 kind == WideScalar ? Longs : kind == NativeScalar ? NativeVector : kind == SingleScalar ? Singles :
                 kind == DoubleScalar ? Doubles : projections.ReferenceVector;
             int scalarLocation = kind == Scalar ? Int32Location : kind == WideScalar ? Int64Location :
@@ -161,7 +164,23 @@ namespace PortableCompiler
                 used = Const(code, used, i);
                 code[used++] = 0x46; // i32.eq
                 code[used++] = 0x04; code[used++] = 0x40;
-                if (write)
+                if (IsExplicitValue(objects, owner))
+                {
+                    // Stage 862: an explicit-layout owner's selector ordinal is the member's slot projection. The helper
+                    // carries the member zero-extended (a 16-bit location's ldind.i2 sign-extends after the read, as for Chars).
+                    int storage = ExplicitStorage(kind);
+                    if (write)
+                        used = ExplicitValueWasm.UpdateAtLocation(code, used, objects, owner, parent, snapshot, field, storage,
+                            replacement, value, projections, 0);
+                    else
+                    {
+                        used = ManagedValueLocationWasm.ReadLocation(code, used, parent, owner, projections);
+                        used = Local(code, used, 0x21, snapshot);
+                        used = ValueFieldsWasm.Materialize(code, used, owner, snapshot);
+                        used = ExplicitValueWasm.LoadSlot(code, used, objects, owner, field, storage, snapshot);
+                    }
+                }
+                else if (write)
                     used = ValueFieldsWasm.Update(code, used, objects, owner, parent, snapshot, field,
                         replacement, value, location: true, widenedReplacement: value == ObjectReference, projections: projections);
                 else

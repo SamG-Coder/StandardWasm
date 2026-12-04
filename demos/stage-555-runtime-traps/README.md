@@ -23,11 +23,11 @@ The runner checks:
   untaken branch calls the trapped method, and a trap fires only when called.
   `CallsUnsupported(4)` throws a managed exception where the CLR returns 9. `TrapKind()` sees an
   InvalidProgramException.
-- **Unsafe placeholder:** `SameLocation` calls `Unsafe.AreSame<int>`, a JIT intrinsic that
-  StandardWasm does not lower. In trapping mode CoreLib's placeholder body
-  (`throw new PlatformNotSupportedException()`) becomes a located trap in
-  `System.Runtime.CompilerServices.Unsafe::AreSame` at IL_0000. In Edge the call throws, and the
-  trap global names that trap, where the CLR returns 1.
+- **Unsafe intrinsic:** `SameLocation` calls `Unsafe.AreSame<int>`, a JIT intrinsic whose CoreLib
+  body is a placeholder (`throw new PlatformNotSupportedException()`). It used to reach that
+  placeholder, which became a located trap. Since lane C3b's Stage 698 (d5c1c0a9, 2026-12-04), UnsafeCalls
+  lowers AreSame over managed locations, so `SameLocation` builds without traps and returns the
+  x86 CLR's 1 in Edge.
 - **Trap global:** the module's exported `\0trapMethod` global then reads 1, naming trap 1 as the
   one that fired. It reads 0 after `SupportedBeside(0)`, and a module without traps has no such
   global.

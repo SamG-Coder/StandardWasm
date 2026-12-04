@@ -11,12 +11,19 @@
 // app finishes or a trap fires. A build stop is reported without opening Edge. The report names every trap, the trap that fired
 // (the module's "\0trapMethod" export), or the build's stop when a -1 or another status remains.
 // Results: artifacts/winforms-traps/report.json and report.html.
+//
+// #232 (lane C3b), the milestone's done condition: the run ends at the message loop's first idle with a window shown
+// (state "ran", ?idle), as Application.Run reaches it after the form's creation and first paint. The form's client
+// area is then compared, pixel for pixel at tolerance 0 (alpha byte included, as Stages 631 and 852 do), with the
+// recorded Windows frame of the same app (--reference <recording.json>; for Stage 72's app, Stage 631's
+// recorded/reference-frame.win-x86.json), and frame-diff.png shows the recording, Edge's frame and the difference.
 import { readdirSync, readFileSync, mkdirSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "./toolchain.mjs";
 import { wasm32Runtime, win32DesktopRuntime } from "./runtime-packs.mjs";
 import { serveLaunch } from "../demos/stage-74-executable-entry/launch-server.mjs";
+import { compareFrames, decodeFrame, expandRuns, writeDiffPng, writeFramePng } from "./frame-diff.mjs";
 
 const serve = process.argv.includes("--serve");
 // --app <project>: run another executable through the same native build and ?prebuilt Edge path (a smaller
@@ -146,8 +153,13 @@ const trapsPath = join(output, "prebuilt-traps.json");
 writeFileSync(trapsPath, JSON.stringify(nativeTraps));
 const server = await serveLaunch(serve ? 5174 : 0, compilerPath, [
     ["/prebuilt/module.wasm", ["application/wasm", modulePath]], ["/prebuilt/traps.json", ["application/json", trapsPath]],
+    // #232 (lane C3b): the bundle the module was compiled from, so the launch's embedded-resource lookups read the
+    // images in the module's own owner order (Census bundle order, not the launch's asset order).
+    ...(existsSync(join(native, "bundle.bin")) ? [["/prebuilt/bundle.bin", ["application/octet-stream", join(native, "bundle.bin")]]] : []),
     ...(icu ? [["/prebuilt/icu-sidecar.wasm", ["application/wasm", icuSidecar]], ["/prebuilt/icudt.dat", ["application/octet-stream", icuData]]] : [])]);
-const url = server.url + "/?run&traps&prebuilt";
+// --serve keeps the launch interactive, and --no-idle runs the entry as before (no "ran" stop); otherwise the run ends
+// at the message loop's first idle (state "ran").
+const url = server.url + "/?run&traps&prebuilt" + (serve || process.argv.includes("--no-idle") ? "" : "&idle");
 // STANDARDWASM_EDGE_ARGS: extra browser arguments for diagnosis, for example "--js-flags=--stack-size=4000".
 const edgeArgs = (process.env.STANDARDWASM_EDGE_ARGS ?? "").split(" ").filter(Boolean);
 // --pause-on-exceptions (diagnosis): the launch worker's debugger pauses at every thrown exception and the
@@ -214,7 +226,7 @@ try {
     const exceptions = pauseOnExceptions ? await watchExceptions(debugPort, 40) : null;
     const started = Date.now();
     await page.getByRole("button", { name: "Run managed entry" }).click();
-    await page.waitForFunction(() => ["finished", "unsupported", "error", "trapped", "exception"].includes(
+    await page.waitForFunction(() => ["finished", "ran", "unsupported", "error", "trapped", "exception"].includes(
         document.querySelector("#status").dataset.state), null, { timeout: runTimeout });
     clearInterval(progress);
     const state = await page.locator("#status").evaluate(element => element.dataset.state);
@@ -246,6 +258,7 @@ if (result.stack) console.log("  Trap stack:\n" + result.stack.split("\n").map(l
 if (result.state === "exception") console.log(`  Unhandled exception: ${result.type ?? "(type unknown)"} on tag ${result.tag}.`);
 if (result.diagnostic) console.log(`  Build stop: status ${result.compilerStatus} at [${result.diagnostic.join(", ")}].`);
 if (result.exitCode !== undefined) console.log(`  Exit code ${result.exitCode}.`);
+if (result.state === "ran") reportFrame(result.frame);
 console.log("Report: " + join(output, "report.html"));
 if (serve) console.log("Launcher page (drop the publish folder and the framework DLLs, then Run): " + url);
 else await server.close();
@@ -282,4 +295,38 @@ ${rows}
 </tbody></table>
 </body></html>
 `;
+}
+
+// #232 (lane C3b): the form at the message loop's first idle, compared with the recorded Windows frame.
+function reportFrame(frame) {
+    const referenceIndex = process.argv.indexOf("--reference");
+    const referencePath = referenceIndex > 0 ? resolve(process.argv[referenceIndex + 1]) : appIndex > 0 ? null :
+        join(root, "demos/stage-631-reference-form-frame/recorded/reference-frame.win-x86.json");
+    console.log(`  Ran: the message loop went idle with window 0x${frame.hwnd.toString(16)} shown, client area ` +
+        `${frame.width}x${frame.height}.`);
+    const actual = decodeFrame(frame);
+    if (!referencePath || !existsSync(referencePath)) {
+        writeFramePng(join(output, "frame.png"), actual, frame.width, frame.height);
+        console.log("  No recorded Windows frame for this app (pass --reference <recording.json>). Record one with Stage 631's\n" +
+            "  capture.mjs pattern: the app on a private CreateDesktop desktop (never shown), its first-idle client area\n" +
+            "  through GetDC/BitBlt. Edge's frame: " + join(output, "frame.png"));
+        return;
+    }
+    const recording = JSON.parse(readFileSync(referencePath, "utf8"));
+    if (recording.client.width !== frame.width || recording.client.height !== frame.height) {
+        console.log(`  The recorded frame is ${recording.client.width}x${recording.client.height}; Edge's client area differs in size.`);
+        return;
+    }
+    const expected = expandRuns(recording.client);
+    const comparison = compareFrames(expected, actual, frame.width, frame.height);
+    const png = join(output, "frame-diff.png");
+    writeDiffPng(png, expected, actual, frame.width, frame.height);
+    report.frameComparison = { reference: referencePath, ...comparison, png };
+    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
+    console.log(comparison.differing === 0
+        ? `  Frame: all ${comparison.total} pixels match the recorded Windows frame (tolerance 0).`
+        : `  Frame: ${comparison.differing} of ${comparison.total} pixels differ from the recorded Windows frame ` +
+          `(tolerance 0), within [${comparison.bounds.join(", ")}]; first at (${comparison.first.x}, ${comparison.first.y}): ` +
+          `Windows ${comparison.first.expected}, Edge ${comparison.first.actual}.`);
+    console.log("  Recording | Edge | difference: " + png);
 }

@@ -105,9 +105,9 @@ public static class Probe
         return sum * 7 + (int)(variant.data.llVal >> 32) * 1000 + variant.data.intVal * 10 + variant.data.iVal;
     }
 
-    // Valid IL, explicitly diagnosed (-2 at the stfld): a store into an explicit union through the
-    // ref that get_data returns.
-    public static int UnionStoreDiagnostic()
+    // A store into an explicit union through the ref that get_data returns rewrites the overlapping slot
+    // in the location's snapshot (decision 0238; this was a located -2 at the stfld before Stage 862).
+    public static int UnionStoreThroughRef()
     {
         var variant = new Variant(3, 0x0000_0001_0000_0010);
         variant.data.intVal = 40;
