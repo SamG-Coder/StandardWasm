@@ -62,4 +62,5 @@ The same rules as the compile milestone:
 >>>>>>> 156b27ec4ffa468c3cdf7f81f19bd798d7cb8499
 =======
 | c72f71cd | Claude (lane A) | Stage 790: `Application.GetSystemColorModeInternal` @0x20 (`Registry.GetValue(...) as int?`): `isinst Nullable<T>` tests as `isinst T`, and `unbox.any Nullable<T>` gives no value for null and T's value for a boxed T (`NullableBoxing`, primitive and enum T; struct T stays -2). |
+| 8da8f025 | G4 (Claude) | Startup rows `RefCountedCache` Find @38 / Add @47: overrides spelling `Base<..., ValueTuple<...>>.CacheEntry` where the slot says `CacheEntry<!0,!1,!2>` now match (the signature walk skips a generic parameter's whole subtree), Stage 782. `WeakReference<T>.TryGetTarget` (CoreLib 881 `ComAwareWeakReference`) is a separate stop. |
 >>>>>>> 057f5e924089636623137ffa853c8dbfd3b3cc4d
