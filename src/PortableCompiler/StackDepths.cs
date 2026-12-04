@@ -665,8 +665,11 @@ namespace PortableCompiler
                 return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
             }
             if (kind == LocationAsSpan)
-                // #232: [location, I32 length] -> [span] over the same cells.
-                return depth >= 2 && LocationViews(operand, stack[depth - 2]) && Match(stack, depth, I32)
+                // #232: [location, I32 length] -> [span] over the same cells. Lane D (Stage 892): an unmanaged address
+                // in the location's place (a fixed buffer through a linear-memory receiver) gives the native view
+                // Span<T>(void*, int) builds, for the span types that have one.
+                return depth >= 2 && (LocationViews(operand, stack[depth - 2]) ||
+                    IsNativeInteger(stack[depth - 2]) && FactorySpans.HasNativeView(operand)) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, operand) : -2;
             if (kind == ArrayTailSpan)
             {
@@ -1364,10 +1367,13 @@ namespace PortableCompiler
             if (kind == OffsetLocation)
                 return depth >= 2 && ArrayIndex(stack, depth) && Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
                     ? Push(stack, allocated, depth - 2, UnsafeCalls.ElementLocation(operand)) : -2;
-            // AreSame (extra 2): both arguments must be T's location (operand), or narrow to it.
-            if (kind == LocationCompare && extra == 2)
-                return depth >= 2 && Assignable(stack[depth - 1], operand, objects) && Assignable(stack[depth - 2], operand, objects)
-                    ? Push(stack, allocated, depth - 2, I32) : -2;
+            // AreSame (extra 2) and ByteOffset (extra 3, a native int): both arguments must be T's location (operand), or
+            // narrow to it. A read-only character location names the same storage as a writable one (#232 G1b:
+            // BitmapCharSearchValues.IndexOfAny walks GetReference(ReadOnlySpan<char>) through ref locals).
+            if (kind == LocationCompare && extra >= 2)
+                return depth >= 2 && SameStorageKind(stack[depth - 1], operand, objects) &&
+                    SameStorageKind(stack[depth - 2], operand, objects)
+                    ? Push(stack, allocated, depth - 2, extra == 3 ? Native : I32) : -2;
             if (kind == LocationCompare)
                 return depth >= 2 && Match(stack, depth, UnsafeCalls.ElementLocation(operand)) &&
                     Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
@@ -1580,10 +1586,9 @@ namespace PortableCompiler
                 // location. A value on the stack is only a copy.
                 if (!IsValueType(objects, owner)) return Assignable(receiver, owner, objects) ? depth - 2 : -1;
                 if (receiver != ValueLocation(owner)) return -1;
-                // Valid IL, but a store into an explicit-layout value through a managed location is
-                // not lowered: it would have to rewrite the overlapping slot inside the location's
-                // snapshot (ExplicitValueWasm.UpdateSlot works on frame locals only). Stage 645.
-                return IsExplicitValue(objects, owner) ? -2 : depth - 2;
+                // An explicit-layout value's store rewrites the overlapping slot inside the location's snapshot
+                // (ExplicitValueWasm.UpdateAtLocation, Stage 862; Stage 645 diagnosed it before).
+                return depth - 2;
             }
             if (kind == UpdateConstructorField)
                 return depth >= 2 && stack[depth - 2] == ConstructorAddress &&
@@ -1657,6 +1662,11 @@ namespace PortableCompiler
             opcode == 0x56 || opcode == 0x57 ? value == F32 || value == F64 :
             opcode == 0xdf ? IsNativeInteger(value) || value == I32 :
             value == I32;
+
+        // A location argument of Unsafe.AreSame/ByteOffset over `operand`: assignable to it, or the read-only form of a
+        // character location (the same (owner, index) carrier).
+        private static bool SameStorageKind(int argument, int operand, int[] objects) =>
+            Assignable(argument, operand, objects) || operand == CharacterLocation && argument == ReadOnlyCharacterLocation;
 
         private static bool Match(int[] stack, int depth, int type) =>
             depth > 0 && (stack[depth - 1] == type || stack[depth - 1] == NullValue && IsReference(type));

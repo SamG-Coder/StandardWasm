@@ -10,12 +10,9 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ReadOnlyMembers, Probe.MutatingMember];
-// Only an argument-free member called at once on the native local takes the value receiver; Inflate(3) (a member that
-// writes the slot, with an argument) stays a located -2 at its ldloca (IL 0x10), never a write lost on a copy.
-var rejections = new Dictionary<string, (int Status, int[] Location)>
-{
-    ["MutatingMember"] = (-2, [0, 7, 16]),
-};
+// Stage 892: every member called on the native local receives the slot's own address (NativeReceiverCalls' linear-memory
+// body), so Inflate(3), which writes the receiver, matches the CLR too. No case is diagnosed now.
+var rejections = new Dictionary<string, (int Status, int[] Location)>();
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),

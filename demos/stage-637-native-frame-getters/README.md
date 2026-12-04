@@ -26,4 +26,5 @@ The fixture is an ordinary net10.0 library with a second library holding a CsWin
 - **Own getters:** an ordinary getter and a `readonly` getter.
 - **Fresh reads:** getter reads after each of three pointer writes in a loop.
 - **Mixed access:** a getter read, then an ordinary field store, then another getter read.
-- **Diagnosis:** a computed getter (`width * height`) reports -2.
+- **Computed getter:** `width * height`. It reported -2 until Stage 892 (decision 0237) gave members on a native local
+  the slot's own address. It now matches the x86 CLR.

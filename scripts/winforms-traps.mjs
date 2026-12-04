@@ -146,6 +146,9 @@ const trapsPath = join(output, "prebuilt-traps.json");
 writeFileSync(trapsPath, JSON.stringify(nativeTraps));
 const server = await serveLaunch(serve ? 5174 : 0, compilerPath, [
     ["/prebuilt/module.wasm", ["application/wasm", modulePath]], ["/prebuilt/traps.json", ["application/json", trapsPath]],
+    // #232 (lane C3b): the bundle the module was compiled from, so the launch's embedded-resource lookups read the
+    // images in the module's own owner order (Census bundle order, not the launch's asset order).
+    ...(existsSync(join(native, "bundle.bin")) ? [["/prebuilt/bundle.bin", ["application/octet-stream", join(native, "bundle.bin")]]] : []),
     ...(icu ? [["/prebuilt/icu-sidecar.wasm", ["application/wasm", icuSidecar]], ["/prebuilt/icudt.dat", ["application/octet-stream", icuData]]] : [])]);
 const url = server.url + "/?run&traps&prebuilt";
 // STANDARDWASM_EDGE_ARGS: extra browser arguments for diagnosis, for example "--js-flags=--stack-size=4000".

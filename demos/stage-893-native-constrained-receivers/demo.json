@@ -1,0 +1,1 @@
+{"runner": "demos/stage-893-native-constrained-receivers/verify.mjs", "index": {"expected": "A constrained call to a value type's ToString override on a parameter whose address reached native code (LinearGradientBrush's argument check) matches the x86 CLR in Edge in a trapping build without reaching a trap"}}

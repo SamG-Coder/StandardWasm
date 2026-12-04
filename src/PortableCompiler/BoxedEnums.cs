@@ -29,21 +29,47 @@ namespace PortableCompiler
         // ToString, ToType and ToDateTime differ (names, the conversion target, the exception text) and give 0.
         internal static int DelegatesToUnderlying(BundleImages bundle, int[] objects, int declared, int declaredOwner, int declaredRow)
         {
-            if (!ObjectLayouts.IsInterface(objects, declared) || ObjectLayouts.ArgumentCount(objects, declared) != 0) return 0;
+            var name = new int[1];
+            byte[] image = CoreInterfaceMember(bundle, objects, declared, declaredOwner, declaredRow, "IConvertible", name);
+            if (image == null) return name[0];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, new int[4], heaps) < 0) return -1;
+            foreach (string member in UnderlyingMembers)
+                if (ImageBytes.MatchesAscii(image, heaps, (uint)name[0], member)) return 1;
+            return 0;
+        }
+
+        // Stage 901: 1 when (declaredOwner, declaredRow) is CoreLib's ISpanFormattable.TryFormat.
+        internal static int IsSpanTryFormat(BundleImages bundle, int[] objects, int declared, int declaredOwner, int declaredRow)
+        {
+            var name = new int[1];
+            byte[] image = CoreInterfaceMember(bundle, objects, declared, declaredOwner, declaredRow, "ISpanFormattable", name);
+            if (image == null) return name[0];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, new int[4], heaps) < 0) return -1;
+            return ImageBytes.MatchesAscii(image, heaps, (uint)name[0], "TryFormat") ? 1 : 0;
+        }
+
+        // The declaring image when the slot (declaredOwner, declaredRow) of non-generic interface `declared` is a member of
+        // CoreLib's System.`interfaceName`, with its name's string index in name[0]; otherwise null, with name[0] = 0 (not
+        // that member) or a negative status.
+        private static byte[] CoreInterfaceMember(BundleImages bundle, int[] objects, int declared, int declaredOwner,
+            int declaredRow, string interfaceName, int[] name)
+        {
+            name[0] = 0;
+            if (!ObjectLayouts.IsInterface(objects, declared) || ObjectLayouts.ArgumentCount(objects, declared) != 0) return null;
             byte[] image = bundle.Get(declaredOwner);
             var layout = new int[4];
             var heaps = new int[8];
             var counts = new int[45];
-            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) { name[0] = -1; return null; }
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
-            if (first < 0) return -1;
+            if (first < 0) { name[0] = -1; return null; }
             int owner = ObjectLayouts.Owner(image, heaps, layout, declaredRow, false);
             if (owner < 1 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ||
-                !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner, "System", "IConvertible")) return 0;
-            uint name = (uint)MethodDefinitions.ReadColumn(image, layout, declaredRow, 3);
-            foreach (string member in UnderlyingMembers)
-                if (ImageBytes.MatchesAscii(image, heaps, name, member)) return 1;
-            return 0;
+                !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner, "System", interfaceName)) return null;
+            name[0] = MethodDefinitions.ReadColumn(image, layout, declaredRow, 3);
+            return image;
         }
 
         private static readonly string[] UnderlyingMembers =
