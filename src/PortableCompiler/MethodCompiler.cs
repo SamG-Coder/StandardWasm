@@ -3797,7 +3797,7 @@ namespace PortableCompiler
                         continue;
                     }
                     int dereferenced = ConstrainedReferenceCalls.LowerDereference(bundle, image, layout, heaps, owner,
-                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner]);
+                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner], clauses);
                     if (dereferenced < 0) return dereferenced;
                     if (dereferenced > 0) continue;
                     var overrideSymbol = new int[4];
@@ -6441,6 +6441,24 @@ namespace PortableCompiler
                     if (ObjectLayouts.IsValueType(objects, bound) ||
                         !Assignable(bound, declared, objects)) return -2;
                     int rootSlot = RootObjectSlots.None;
+                    // #232 (startup rows 459, 862, 1024: EqualityComparer<Type> over WinForms' Dictionary<Type, …> keys):
+                    // `constrained. !0 callvirt Object.GetHashCode/Equals` on a Type descriptor (decision 0110). RuntimeType's
+                    // overrides are exactly Object's bodies (reference equality, the identity hash), which the root-slot
+                    // dispatcher's descriptor arm runs (decision 0163, VirtualDispatch.Write). So the receiver is dispatched
+                    // as an Object; ToString keeps the descriptor's own path, and any other slot stays the diagnostic below. A Type-class layout that holds descriptors (MayHoldDescriptor) is
+                    // widened the same way for these slots: the root dispatcher also keeps the overrides of any allocated
+                    // Type subclass (TypeDelegator), so either kind of receiver runs its own body.
+                    if (declared == ObjectReference && bound != ObjectReference &&
+                        (bound == RuntimeTypeMetadata.Type || ObjectLayouts.MayHoldDescriptor(objects, bound)))
+                    {
+                        byte[] slotImage = bundle.Get(owner);
+                        var slotLayout = new int[4];
+                        var slotHeaps = new int[8];
+                        if (CompressedTables.FindWithHeaps(slotImage, slotLayout, slotHeaps) < 0) return -1;
+                        int slotKind = RootObjectSlots.Identify(slotImage, slotHeaps, slotLayout, row);
+                        // ToString on a descriptor keeps its own display-text path (decision 0053).
+                        if (slotKind == RootObjectSlots.Equals || slotKind == RootObjectSlots.GetHashCode) bound = ObjectReference;
+                    }
                     if (bound < ObjectLayouts.FirstClass)
                     {
                         // Decision 0163: an Object-typed receiver dispatches CoreLib's ToString, Equals
