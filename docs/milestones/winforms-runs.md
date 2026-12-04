@@ -29,3 +29,4 @@ The same rules as the compile milestone:
 | cc3e2b46 | G1 | Stage 677: Unsafe.Add/Subtract<T>(ref T, nuint) over ushort and short locations (CoreLib 33651, reached by String.Replace and IndexOf(char) on G1b's run) |
 | 1bb47a58 | C3b | TableLayout `SorterObjectArray.QuickSort` @136 (`ldelema LayoutInfo`, Stage 695): `ref T` into a T[] of a class. ldind.ref/stind.ref test the owner, and a body that lets such a location escape stays a located -2. |
 | 98dd48db | C3b | CsWin32 `RegionScope(Rectangle)` ctor: its setter argument calls getters on `ldarga` (Stage 694 `SetterArgumentGetters`). |
+| 84901619 | A | Edge run's NotSupportedException (GCHandle.InternalAlloc via WeakReference<T> in Control..ctor): weak and resurrection-tracking GC handles, exact across GC.Collect (decision 0220, Stage 758) |
