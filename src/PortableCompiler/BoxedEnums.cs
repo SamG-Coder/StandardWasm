@@ -22,6 +22,36 @@ namespace PortableCompiler
             return BundleConstraints.ImplementsCoreEnum(bundle, objects, required);
         }
 
+        // 1 when the interface slot (declaredOwner, declaredRow) of `declared` is an IConvertible member that System.Enum
+        // implements as the underlying primitive does: ToBoolean, ToChar, ToSByte through ToUInt64, ToSingle, ToDouble and
+        // ToDecimal are `Convert.ToX(GetValue())`, where GetValue is the boxed underlying value, so they run that
+        // primitive's IConvertible body; GetTypeCode returns the underlying type's code, as the primitive's does.
+        // ToString, ToType and ToDateTime differ (names, the conversion target, the exception text) and give 0.
+        internal static int DelegatesToUnderlying(BundleImages bundle, int[] objects, int declared, int declaredOwner, int declaredRow)
+        {
+            if (!ObjectLayouts.IsInterface(objects, declared) || ObjectLayouts.ArgumentCount(objects, declared) != 0) return 0;
+            byte[] image = bundle.Get(declaredOwner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            var counts = new int[45];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0) return -1;
+            int owner = ObjectLayouts.Owner(image, heaps, layout, declaredRow, false);
+            if (owner < 1 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ||
+                !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner, "System", "IConvertible")) return 0;
+            uint name = (uint)MethodDefinitions.ReadColumn(image, layout, declaredRow, 3);
+            foreach (string member in UnderlyingMembers)
+                if (ImageBytes.MatchesAscii(image, heaps, name, member)) return 1;
+            return 0;
+        }
+
+        private static readonly string[] UnderlyingMembers =
+        {
+            "GetTypeCode", "ToBoolean", "ToChar", "ToSByte", "ToByte", "ToInt16", "ToUInt16", "ToInt32", "ToUInt32",
+            "ToInt64", "ToUInt64", "ToSingle", "ToDouble", "ToDecimal"
+        };
+
         internal static int Bind(BundleImages bundle, int[] objects, int type, int[] globals)
         {
             var identity = new int[2];

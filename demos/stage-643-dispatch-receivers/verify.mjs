@@ -54,11 +54,15 @@ const kernels = oracle.cases.map(test => {
     return { name: test.name, expected: test.expected, module: readModule(length) };
 });
 
+// Stage 813: at an IConvertible member that System.Enum implements as its underlying value's (ToInt32 here), an enum box
+// takes the underlying primitive's arm, so ConvertibleReceiver's site has no trap and its enum receiver matches the CLR.
+// Its strict build still stops, in the String arm's parsing closure outside the fixture. ObjectText keeps the trap.
+const enumConverted = name => name === "ConvertibleReceiver";
 const sites = oracle.sites.map(site => {
     // Strict: a located -2 in the site's own method, at its callvirt.
     assert.equal(compiler.CompileBundleDetailed(bundle, entry(site.row), output, location), -2, site.name + " strict status");
     const strict = diagnostic();
-    assert.deepEqual(strict.slice(0, 2), [0, site.row], site.name + " strict location");
+    if (!enumConverted(site.name)) assert.deepEqual(strict.slice(0, 2), [0, site.row], site.name + " strict location");
     // Trapping: the dispatch site in this method is a site trap. Swarm G4 (Stage 784): an IConvertible site also has a
     // String arm, whose String.ToInt32 closure (number parsing, culture data) adds method traps elsewhere in CoreLib;
     // none of them is in this fixture, and no receiver below reaches one.
@@ -79,6 +83,11 @@ const sites = oracle.sites.map(site => {
             message = String.fromCharCode(...Array.from({ length: size }, (_, k) => compiler.ReadByte(messages, offset + k)));
         }
         offset += size;
+    }
+    if (enumConverted(site.name))
+    {
+        assert.equal(fixtureTraps, 0, site.name + " has no method or site trap in the fixture");
+        return { name: site.name, values: site.values, module: readModule(length), strict, message: "", ordinal: 0 };
     }
     assert.ok(ordinal > 0, site.name + "'s trap is the strict -2's call site");
     assert.equal(fixtureTraps, 1, site.name + " has no other method or site trap in the fixture");
@@ -134,8 +143,12 @@ try {
         for (let which = 0; which < 3; which++)
             assert.deepEqual(edge.sites[i][which], { value: String(site.values[which]), trap: 0 },
                 site.name + "(" + which + ") matches the CLR without a trap");
-        assert.deepEqual(edge.sites[i][3], { value: "trap", trap: site.ordinal },
-            site.name + "(3), the enum receiver, stops at its site's trap " + site.ordinal + " (the CLR returns " + site.values[3] + ")");
+        if (enumConverted(site.name))
+            assert.deepEqual(edge.sites[i][3], { value: String(site.values[3]), trap: 0 },
+                site.name + "(3), the enum receiver, matches the CLR through its underlying Int32 arm (Stage 813)");
+        else
+            assert.deepEqual(edge.sites[i][3], { value: "trap", trap: site.ordinal },
+                site.name + "(3), the enum receiver, stops at its site's trap " + site.ordinal + " (the CLR returns " + site.values[3] + ")");
     });
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
         runtime: oracle.runtime, clrProcess: oracle.process, edge: browser.version(),
@@ -143,5 +156,5 @@ try {
         sites: sites.map((site, i) => ({ name: site.name, strict: site.strict, trap: site.message, clr: site.values, edge: edge.sites[i] }))
     }, null, 2) + "\n");
     console.log("Edge " + browser.version() + " matched the x86 CLR " + oracle.runtime + " for " + kernels.length +
-        " comparer kernels and every non-enum receiver at " + sites.length + " sites; each enum receiver stopped at its site's trap.");
+        " comparer kernels and every non-enum receiver at " + sites.length + " sites; the ObjectText enum receiver stopped at its site's trap and the ConvertibleReceiver enum matched (Stage 813).");
 } finally { await browser.close(); }
