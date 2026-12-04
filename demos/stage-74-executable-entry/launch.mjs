@@ -165,7 +165,11 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         // message, so report it as its own state instead of rethrowing it to the worker.
         if (!fired && error instanceof WebAssembly.Exception) {
             const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
-            return { ...result, state: "exception", message: "An unhandled managed exception escaped the entry point.",
+            // Which exception tag it travels on: a framework tag names its type (nullReference, ...);
+            // "object" carries any other managed exception object.
+            const tag = WebAssembly.Module.exports(module).filter(item => item.kind === "tag")
+                .find(item => error.is(exports[item.name]))?.name.slice(1) ?? null;
+            return { ...result, state: "exception", tag, message: "An unhandled managed exception escaped the entry point.",
                 moduleBytes: length, moduleSha256: Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") };
         }
         if (!fired) throw error;
