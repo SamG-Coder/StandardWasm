@@ -1,0 +1,1 @@
+{"runner": "demos/stage-666-utf16-marshaller-pins/verify.mjs", "index": {"expected": "LibraryImport string parameters pinned through Utf16StringMarshaller.GetPinnableReference from another assembly (Microsoft.Win32.SystemEvents' GetModuleHandle and CreateWindowExW stubs) pass a frame-owned UTF-16 copy, matching the x86 CLR in Edge"}}
