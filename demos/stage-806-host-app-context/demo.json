@@ -1,0 +1,1 @@
+{"runner": "demos/stage-806-host-app-context/verify.mjs", "index": {"expected": "AppContext.BaseDirectory and GetData read the APP_CONTEXT_BASE_DIRECTORY the host sets through the setAppContextData export before run (decision 0232), as hostfxr does, and match the x86 CLR in Edge; SetData replaces it; without the property the Assembly.Location fallback stays a located -2"}}
