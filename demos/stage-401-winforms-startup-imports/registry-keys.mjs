@@ -9,6 +9,7 @@ import { createGdiPalettes } from "../stage-74-executable-entry/gdi-palettes.mjs
 import { createGdiplusCodecs } from "../stage-74-executable-entry/gdiplus-codecs.mjs";
 import { createGdiplusFonts } from "../stage-74-executable-entry/gdiplus-fonts.mjs";
 import { createGdiplusHost } from "../stage-74-executable-entry/gdiplus-host.mjs";
+import { createGdiplusText } from "../stage-74-executable-entry/gdiplus-text.mjs";
 import { createIconHost } from "../stage-74-executable-entry/icon-host.mjs";
 import { createMemoryStreams } from "../stage-74-executable-entry/memory-streams.mjs";
 import { monoLocaleEntry, monoLocaleModule } from "../stage-74-executable-entry/mono-locale-host.mjs";
@@ -46,7 +47,7 @@ export function createServedBy() {
 // registry entries. checkMirror() fails when resource-host.mjs gains one that is in neither list.
 export const mirrored = {
     factories: ["createPlatformServices", "createUser32Registry", "createGdiHost", "createGdiPalettes", "createIconHost",
-        "createMemoryStreams", "createStreamHelpers", "createGdiplusHost", "createGdiplusCodecs", "createGdiplusFonts", "createUxThemeHost", "createWindowClassQueries"],
+        "createMemoryStreams", "createStreamHelpers", "createGdiplusHost", "createGdiplusCodecs", "createGdiplusFonts", "createGdiplusText", "createUxThemeHost", "createWindowClassQueries"],
     keys: ["qcall!NativeLibrary_GetSymbol", "kernel32!FreeLibrary"],
     unrelated: ["createWindowState", "createNativeSymbolLookup", "createPresenterSource", "createWindowManagerAdapter"]
 };
@@ -85,7 +86,7 @@ export function registryKeys() {
     Object.assign(registry, createMemoryStreams().registry);
     // The stream helpers call back into the guest only when called, so no callbacks are needed here.
     Object.assign(registry, createStreamHelpers(undefined));
-    Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, extensions: [createGdiplusCodecs, createGdiplusFonts] }).registry);
+    Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, extensions: [createGdiplusCodecs, createGdiplusFonts, createGdiplusText] }).registry);
     Object.assign(registry, createUxThemeHost({ gdi, appThemed: true, dpi: 96, windows }).registry);
     registry[nativeKey(monoLocaleModule, monoLocaleEntry)] = null;
     return new Set(Object.keys(registry));
