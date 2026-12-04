@@ -3554,7 +3554,7 @@ namespace PortableCompiler
                         if (intrinsic != 0)
                         {
                             if (intrinsic == BranchIl.OffsetCharacterLocation &&
-                                !CharacterOffsetProof.IsAligned(records, slot, clauses)) return -2;
+                                !CharacterOffsetProof.IsAligned(records, slot, clauses, parameterCount)) return -2;
                             records[slot] = intrinsic;
                             continue;
                         }
