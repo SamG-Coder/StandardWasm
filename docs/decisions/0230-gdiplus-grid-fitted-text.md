@@ -1,6 +1,6 @@
 # 0230 · GDI+ grid-fitted text drawing
 
-Status: proposed by lane D of #329 (Claude), Stages 526, 527 and 528. It builds on decision 0205 (GDI+ text
+Status: proposed by lane D of #329 (Claude), Stages 526 to 529. It builds on decision 0205 (GDI+ text
 measurement) and lane D2's font model (decision 0149).
 
 ## Problem
@@ -62,6 +62,28 @@ faces at 11, 12, 13 and 16 px.
     error.
   Everything else is a named error, including the other hints, among them the default
   `SystemDefault`.
+
+## Layout rectangles (Stage 529)
+
+These were measured on 144 rectangle draws: fractional rectangles, nine alignments, three sizes and
+both layouts. Each draw equals the same line drawn at some point, so a rectangle only moves the
+origin.
+
+- **Vertical:** y = the rectangle's y + (none, half, or all) of (height − the `MeasureString`
+  height), rounded half up.
+- **Horizontal:** the `MeasureString` box is aligned the same way. A center or far line then moves
+  further right by half or all of its shortfall. The shortfall is how far the hinted line falls
+  short of its target width, or 0 when the line is fitted down.
+  - In `GenericTypographic`, that target is the fitting target above.
+  - In the default format, the target is the tracked ideal width rounded half up. That rule
+    reproduced all 72 default-format rows.
+  - Then the default format's em/6 is added, and the origin rounds half up.
+- **Host, supported:** rectangles with every alignment.
+- **Host, named errors:**
+  - text wider or taller than its rectangle (wrapping, line limits);
+  - alignment against an extent of 0;
+  - a rectangle whose clip would cut ink: GDI+ clips to the layout rectangle unless `NoClip`, and
+    the host draws only lines that stay inside the rectangle's whole pixels.
 
 ## Spaces (Stage 528)
 
@@ -128,11 +150,15 @@ These were measured through an HDC-backed Graphics, which is how WinForms paints
 
 - SystemDefault after another hint (mono for the rest of the process), AntiAlias and AntiAliasGridFit.
 - Text on a Graphics over an image (`GdipGetImageGraphicsContext`).
-- Layout rectangles and alignment.
+- Wrapping, several lines, and text clipped by its layout rectangle.
 - The widening rule and the default format's excess rule.
 - The records that keep the basic rule (Segoe UI 13 px among them).
 
 ## Verification
+
+Stage 529 compares four alignment kernels with the x86 CLR pixel for pixel in Edge, and all of
+them match: nine alignments in fractional rectangles, mono and ClearType, both layouts, Segoe UI at
+three sizes.
 
 Stage 528 compares five line-fitting kernels with the x86 CLR pixel for pixel in Edge, and all of
 them match: lines with several spaces in mono and ClearType, in Segoe UI (regular and bold, four
