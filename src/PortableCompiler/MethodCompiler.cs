@@ -3778,6 +3778,16 @@ namespace PortableCompiler
                             records[slot + 3] = ReadOnlyInt16Span;
                             continue;
                         }
+                        // CoreLib's Unsafe.As<char, byte>(ref c) feeding ReadUnaligned<uint> directly
+                        // (Ordinal.EqualsIgnoreCase_Scalar's two-unit reads): the cast passes the character location
+                        // through unchanged, and the read takes two units from it (#232 G1b).
+                        if (UnsafeCalls.IsCharacterPairCast(image, layout, heaps, counts, spec, records, slot, clauses, methodArguments))
+                        {
+                            records[slot] = BranchIl.Nop;
+                            records[slot + 1] = 0;
+                            records[slot + 3] = 0;
+                            continue;
+                        }
                         int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
                         if (intrinsic == StaticByteIntrinsics.ReadUInt32)
                         {
