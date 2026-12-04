@@ -9,6 +9,34 @@ namespace PortableCompiler
     // receiver need a representation bridge.
     internal static class SzArrayEnumeration
     {
+        // Swarm G4 (#232, ReadOnlyCollection<T>/Array.AsReadOnly over arrays): whether the SZ array `source` implements the
+        // generic collection interface `target` with exactly its own element (no variance). `source` is a primitive vector
+        // (int[] and uint[] share Ints, decision 0105; char/short/ushort share Packed16) or a registered T[] layout whose
+        // element is String or a reference class. Value-type and enum elements stay unsupported here.
+        internal static bool IsArrayInterface(int[] objects, int source, int target)
+        {
+            if (!IsArrayCollectionInterface(objects, target) || ArgumentCount(objects, target) != 1) return false;
+            int argument = Argument(objects, target, 0);
+            if (SignatureTypes.IsArray(source))
+                return GenericScalar.IsScalar(argument) && ArrayTypeRefs.Storage(GenericScalar.Element(argument)) == source;
+            if (source < FirstClass || source - FirstClass >= objects[0]) return false;
+            int element = ArrayElementKey(objects, source);
+            if (element == 0 || element != argument) return false;
+            return element == SignatureTypes.String || element >= FirstClass && element - FirstClass < objects[0] &&
+                ArrayElementKey(objects, element) == 0 && !IsInterface(objects, element) && !IsValueType(objects, element);
+        }
+
+        // Whether an array of static type `source` can only be exactly that array at run time: a primitive vector, or an
+        // array of String or of a sealed class. (An Animal[] may hold a Dog[], which is another Wasm array type.)
+        internal static bool IsExactArrayType(int[] objects, int source)
+        {
+            if (SignatureTypes.IsArray(source)) return true;
+            if (source < FirstClass || source - FirstClass >= objects[0]) return false;
+            int element = ArrayElementKey(objects, source);
+            return element == SignatureTypes.String || element >= FirstClass && element - FirstClass < objects[0] &&
+                IsSealed(objects, element);
+        }
+
         internal static bool IsEnumerable(byte[] image, int[] layout, int[] heaps, int row) =>
             IsCoreType(image, layout, heaps, row, "System.Collections.Generic", "IEnumerable`1");
 
@@ -85,10 +113,9 @@ namespace PortableCompiler
             int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets,
             int[] signatures, int functions, MethodInstantiations instantiations)
         {
-            bool enumerable = IsExactArrayEnumerable(objects, vector, declared);
-            if (instantiations == null || !enumerable && !IsExactArrayList(objects, vector, declared) ||
-                AssemblyOf(objects, declared) != owner)
+            if (instantiations == null || !IsArrayInterface(objects, vector, declared) || AssemblyOf(objects, declared) != owner)
                 return -2;
+            bool enumerable = IsArrayEnumerableInterface(objects, declared);
             byte[] image = bundle.Get(owner);
             var heaps = new int[8];
             var layout = new int[4];
@@ -120,7 +147,8 @@ namespace PortableCompiler
                 factory = candidate;
             }
             if (factory == 0) return -2;
-            var arguments = new[] { ArrayElementKey(objects, vector) };
+            // T is the interface's own argument (a primitive vector has no element key; IsArrayInterface proved they agree).
+            var arguments = new[] { Argument(objects, declared, 0) };
             int bound = instantiations.Find(owners, rows, contexts, functions, owner, factory, 0, arguments);
             if (bound >= 0) return bound;
             status = MethodCompiler.Register(bundle, image, layout, heaps, owner, factory, 0,

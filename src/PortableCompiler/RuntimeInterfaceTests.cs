@@ -257,7 +257,8 @@ namespace PortableCompiler
         }
 
         // #232: a T[] implements ICollection<T> and IList<T> (the runtime's SZArrayHelper). Each registered array layout
-        // the registry proves implements the target (ObjectLayouts.IsExactArrayList: an exact class element) matches.
+        // the registry proves implements the target (ObjectLayouts.IsExactArrayList: an exact class element, or a String
+        // element) matches.
         // Any other array, such as int[], a struct array or a covariant Derived[] for ICollection<Base>, may implement
         // it on the CLR too, so it traps instead of answering (never a guessed false, as ReferenceCastWasm's covariant
         // vector test).
@@ -265,7 +266,10 @@ namespace PortableCompiler
         {
             for (int type = FirstClass; type - FirstClass < objects[0]; type++)
             {
-                if (ArrayElement(objects, type) == 0 || !Implements(objects, type, target)) continue;
+                // Swarm G4 (#232): also string[] (String has no class layout with interface edges) through the same exact
+                // element rule as SZArrayHelper's binding (SzArrayEnumeration.IsArrayInterface).
+                if (ArrayElement(objects, type) == 0 ||
+                    !Implements(objects, type, target) && !SzArrayEnumeration.IsArrayInterface(objects, type, target)) continue;
                 used = WriteHeapMatch(code, used, type);
                 if (used < 0) return used;
             }
