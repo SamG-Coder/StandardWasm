@@ -13,8 +13,8 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 // Decision 0232: the launcher sets hostfxr's APP_CONTEXT_BASE_DIRECTORY through "\0setAppContextData" before run.
 // The app is launched as a WinForms app is, as a trapping build (decision 0180): AppContext.GetBaseDirectoryCore's
 // Assembly.Location fallback is a located trap there, and the host property keeps it from running.
-const stage = join(root, "demos/stage-709-host-app-context");
-const evidence = join(root, "artifacts/stage-709-host-app-context");
+const stage = join(root, "demos/stage-806-host-app-context");
+const evidence = join(root, "artifacts/stage-806-host-app-context");
 const publish = join(evidence, "publish");
 const exe = "HostAppContextProbe.exe";
 const dll = "HostAppContextProbe.dll";

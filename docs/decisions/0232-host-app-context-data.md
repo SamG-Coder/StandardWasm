@@ -35,7 +35,7 @@ when something on a run's path reads them.
 ## Why it's exact
 
 The value goes into the same `Dictionary<string, object>` that `Setup` fills, through CoreLib's own `SetData`.
-`GetData`, `BaseDirectory` and a later `SetData` of the same key behave as on the CLR; Stage 709 replaces the
+`GetData`, `BaseDirectory` and a later `SetData` of the same key behave as on the CLR; Stage 806 replaces the
 key and restores it. Nothing is folded at compile time. `GetBaseDirectoryCore` keeps its located diagnostic for
 a host that sets nothing: a trap in a trapping build, or a -2 in a plain build, which still reaches it
 statically.
@@ -45,7 +45,7 @@ JS host can't allocate from (decision 0138).
 
 ## Evidence
 
-[Stage 709](../../demos/stage-709-host-app-context/README.md) launches an ordinary executable that reads
+[Stage 806](../../demos/stage-806-host-app-context/README.md) launches an ordinary executable that reads
 `AppContext.BaseDirectory`, `GetData` and `SetData`. The run goes through `runManagedEntry` as a trapping
 launch, with the x86 `System.Private.CoreLib` and `System.Runtime`. Windows x86 sees its publish folder. Node
 and Edge see `C:\StandardWasm\App\`, and a platform-supplied directory overrides it. Every check passes in all
