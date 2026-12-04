@@ -900,7 +900,8 @@ namespace PortableCompiler
                             }
                             int start = catchRegion[clause + 5], end = catchRegion[clause + 3];
                             int filtered = ExceptionFilters.Bind(bundle, image, layout, heaps, owner,
-                                body[0] + start, body[0] + end, objects, filters, clause / ExceptionRegions.Width * ExceptionFilters.Width);
+                                body[0] + start, body[0] + end, objects, filters, clause / ExceptionRegions.Width * ExceptionFilters.Width,
+                                ObjectLayouts.Owner(image, heaps, layout, source, false));
                             if (filtered < 0) { methodFailure = filtered; goto MethodFailed; }
                             if (start == 0) { methodFailure = -1; goto MethodFailed; }
                             for (int offset = 0; offset < end; offset++)
@@ -1581,6 +1582,7 @@ namespace PortableCompiler
                         int handlerBytes = 32 + (ExceptionTagsWasm.Count + 1) * 20 +
                             catchRegion.Length / ExceptionClauses.Width * (48 * (ExceptionTagsWasm.Count + 1));
                         if (tracksFinalizers) handlerBytes += (ExceptionTagsWasm.Count + 1) * 32;
+                        handlerBytes += ExceptionFilters.FormulaBytes(filters); // Stage 691
                         if (capacity > int.MaxValue - handlerBytes) return -3;
                         capacity += handlerBytes;
                     }
