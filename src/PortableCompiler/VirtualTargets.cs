@@ -15,7 +15,10 @@ namespace PortableCompiler
     //   - Another bundle image could derive from D (or one of its derived classes) through a TypeRef. When any TypeDef
     //     of another image has a base (TypeRef, or the generic definition of a TypeSpec base) naming the outermost type
     //     of a class in the set, the targets are unknown.
-    //   - Interface slots and malformed metadata are unknown too.
+    //   - An interface slot's classes are those of its image that implement the interface (or an interface of the image
+    //     extending it), directly or through a generic instance, and every class derived from them (Implementers). If
+    //     another bundle image implements one of those interfaces, the targets are unknown (ImplementedElsewhere).
+    //   - Malformed metadata is unknown too.
     // Find returns the number of targets written to `targets` (MethodDef rows of `image`), or -1 when unknown.
     internal static class VirtualTargets
     {
@@ -32,9 +35,12 @@ namespace PortableCompiler
                 return count;
             }
             int declaring = ObjectLayouts.Owner(image, heaps, layout, slot, false);
-            if (declaring < 1 || (ObjectLayouts.TypeDefinitionFlags(image, heaps, layout, declaring) & 0x20) != 0) return -1;
-            bool[] derived = Derived(image, layout, heaps, counts, declaring);
-            if (derived == null || DerivedElsewhere(bundle, image, layout, heaps, counts, owner, derived)) return -1;
+            if (declaring < 1) return -1;
+            bool interfaceSlot = (ObjectLayouts.TypeDefinitionFlags(image, heaps, layout, declaring) & 0x20) != 0;
+            bool[] derived = interfaceSlot ? Implementers(image, layout, heaps, counts, declaring) :
+                Derived(image, layout, heaps, counts, declaring);
+            if (derived == null || DerivedElsewhere(bundle, image, layout, heaps, counts, owner, derived) ||
+                interfaceSlot && ImplementedElsewhere(bundle, image, layout, heaps, counts, owner, derived)) return -1;
             int name = MethodDefinitions.ReadColumn(image, layout, slot, 3);
             int signature = MethodDefinitions.ReadColumn(image, layout, slot, 4);
             var range = new int[2];
@@ -73,6 +79,95 @@ namespace PortableCompiler
             if (count >= targets.Length) return -1;
             targets[count] = row;
             return count + 1;
+        }
+
+        // Interface slots: the interface, every interface of this image that extends it, every class that implements one
+        // of those (InterfaceImpl, directly or through a generic instance), and every class derived from such a class.
+        private static bool[] Implementers(byte[] image, int[] layout, int[] heaps, int[] counts, int declaring)
+        {
+            var set = new bool[counts[2] + 1];
+            set[declaring] = true;
+            if (counts[9] == 0) return set;
+            int table = MetadataTableRows.TableStart(heaps, layout, counts, 9);
+            if (table < 0) return null;
+            int classWidth = counts[2] < 65536 ? 2 : 4;
+            int interfaceWidth = counts[2] < 16384 && counts[1] < 16384 && counts[27] < 16384 ? 2 : 4;
+            for (bool changed = true; changed;)
+            {
+                changed = false;
+                for (int i = 0; i < counts[9]; i++)
+                {
+                    uint at = (uint)(table + i * (classWidth + interfaceWidth));
+                    int type = Index(image, at, classWidth);
+                    int coded = Index(image, at + (uint)classWidth, interfaceWidth);
+                    if (type < 1 || type > counts[2] || set[type]) continue;
+                    int target = (coded & 3) == 0 ? coded >> 2 : (coded & 3) == 2 ?
+                        GenericDefinition(image, layout, heaps, counts, coded >> 2) : 0;
+                    if ((coded & 3) == 2) target = (target & 3) == 0 ? target >> 2 : 0;
+                    if (target < 1 || target > counts[2] || !set[target]) continue;
+                    set[type] = true;
+                    changed = true;
+                }
+                // Classes derived from an implementer implement the interface too.
+                for (int type = 2; type <= counts[2]; type++)
+                {
+                    if (set[type]) continue;
+                    int extends = ObjectLayouts.TypeDefinitionBase(image, heaps, layout, type);
+                    if (extends < 0) return null;
+                    int baseType = (extends & 3) == 0 ? extends >> 2 : 0;
+                    if ((extends & 3) == 2)
+                    {
+                        int definition = GenericDefinition(image, layout, heaps, counts, extends >> 2);
+                        if ((definition & 3) == 0) baseType = definition >> 2;
+                    }
+                    if (baseType < 1 || baseType > counts[2] || !set[baseType]) continue;
+                    set[type] = true;
+                    changed = true;
+                }
+            }
+            return set;
+        }
+
+        // Whether another bundle image implements (InterfaceImpl through a TypeRef, or a generic instance of one) an
+        // interface of the set: its classes would be targets this image cannot list. Unreadable metadata counts as yes.
+        private static bool ImplementedElsewhere(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int[] counts,
+            int owner, bool[] set)
+        {
+            var names = new int[2];
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            for (int other = 0; other < bundle.Count; other++)
+            {
+                if (other == owner) continue;
+                byte[] candidate = bundle.Get(other);
+                var candidateLayout = new int[4];
+                var candidateHeaps = new int[8];
+                if (CompressedTables.FindWithHeaps(candidate, candidateLayout, candidateHeaps) < 0) return true;
+                var candidateCounts = new int[45];
+                if (MetadataTableRows.ReadCounts(candidate, candidateHeaps[4], candidateHeaps[5], candidateCounts) < 0) return true;
+                if (candidateCounts[9] == 0) continue;
+                int table = MetadataTableRows.TableStart(candidateHeaps, candidateLayout, candidateCounts, 9);
+                if (table < 0) return true;
+                int classWidth = candidateCounts[2] < 65536 ? 2 : 4;
+                int interfaceWidth = candidateCounts[2] < 16384 && candidateCounts[1] < 16384 && candidateCounts[27] < 16384 ? 2 : 4;
+                for (int i = 0; i < candidateCounts[9]; i++)
+                {
+                    int coded = Index(candidate, (uint)(table + i * (classWidth + interfaceWidth) + classWidth), interfaceWidth);
+                    if ((coded & 3) == 2) coded = GenericDefinition(candidate, candidateLayout, candidateHeaps, candidateCounts, coded >> 2);
+                    if ((coded & 3) != 1) continue;
+                    int found = AssemblyReferences.ReadType(candidate, candidateHeaps, candidateLayout, coded >> 2, reference);
+                    if (found == -1) return true;
+                    if (found < 0) continue;
+                    for (int type = 1; type <= counts[2]; type++)
+                    {
+                        if (!set[type] || (ObjectLayouts.TypeDefinitionFlags(image, heaps, layout, type) & 0x20) == 0 ||
+                            ObjectLayouts.TypeDefinitionNames(image, heaps, layout, type, names) < 0) continue;
+                        if (AssemblyReferences.SameString(image, heaps, names[0], candidate, candidateHeaps, reference[2]) &&
+                            AssemblyReferences.SameString(image, heaps, names[1], candidate, candidateHeaps, reference[3]))
+                            return true;
+                    }
+                }
+            }
+            return false;
         }
 
         // TypeDefs of this image that are `declaring` or derive from it, through TypeDef bases or a TypeSpec base whose

@@ -55,6 +55,9 @@ namespace PortableCompiler
                 code[used++] = 0x0b;
             }
             int size = span ? 1 : ElementBytes(type);
+            // A GetArrayDataReference pin (PinnedArrays.LowerArrayReference) of a null array raises
+            // NullReferenceException, as the call does; an empty array still gets a one-byte block (non-null).
+            if (!span && reference) used = GuardNull(code, used, source);
             // count = elements in view; an empty span (or a null one) pins to address 0.
             used = Count(code, used, type, source);
             used = Local(code, used, 0x21, s[NativeHeapWasm.Extra]);

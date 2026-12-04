@@ -681,6 +681,9 @@ namespace PortableCompiler
                     if (status == length)
                         status = ReferenceExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                             objects, signatures, offsets[current], arities[current], projections);
+                    if (status == length)
+                        status = GenericScalarExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
+                            signatures, offsets[current], arities[current], projections);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (status != length)
                     {
@@ -2270,6 +2273,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.CloneArray)
                                 tags = ExceptionTypes.NullReference;
+                            else if (kind == BranchIl.PinArray && (records[slot + 3] & PinnedArrays.ReferencePin) != 0)
+                                tags = ExceptionTypes.NullReference; // MemoryMarshal.GetArrayDataReference(null)
                             else if (kind == BranchIl.WideOp)
                                 tags = operation == WideTuples.SortRange
                                     ? ExceptionTypes.ArgumentNull | ExceptionTypes.ArgumentOutOfRange | ExceptionTypes.Argument
@@ -2447,7 +2452,8 @@ namespace PortableCompiler
                 // Decision 0221 amendment: in a trapping build a located -1 (a compiler gap on valid IL) or -6 (an
                 // unresolved member) also becomes the method's trap, so instruction traps exposing new callees never end
                 // the build. Its message keeps the status, and the census reports it distinctly. Strict builds still fail.
-                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -6) ||
+                // Coordinator amendment: a located -5 (an ambiguous member binding) is the same kind of compiler gap.
+                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -5 || methodFailure == -6) ||
                     stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
                 // Decision 0221: a -2 located at an instruction of this method traps that instruction instead, and the
                 // method compiles again with the trap in place, so its other paths run as on the CLR. A retry that still
@@ -2458,7 +2464,8 @@ namespace PortableCompiler
                     location[0] == owner && location[1] == source &&
                     location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
                     stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
-                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -6) && stubs.HasInstructionTraps(owner, source))
+                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -5 || methodFailure == -6) &&
+                    stubs.HasInstructionTraps(owner, source))
                 {
                     int firstSite = stubs.FirstInstructionTrap(owner, source);
                     stubs.RemoveInstructionTraps(bundle, owner, source);
@@ -2941,6 +2948,43 @@ namespace PortableCompiler
             for (int i = 0; i < parameters; i++)
                 if (IsManagedLocation(frame[i]) || IsValueLocation(frame[i])) return false;
             return true;
+        }
+
+        // Lane C3b (#232): whether the field address at `slot` is the receiver of a `call` to an instance method of a CoreLib
+        // primitive (System.Int64, Int16, ...), after at most one pushed argument (Color.Name's `value.ToString("x")`).
+        // The method's parameter count must equal the pushed arguments, so the address is its `this`.
+        private static bool PrimitiveInstanceConsumer(byte[] image, int[] layout, int[] heaps, int[] records, int slot, int[] clauses)
+        {
+            int at = records[slot + 2] * BranchIl.Width, pushed = 0;
+            while (at < records.Length && !ValueOperands.Entry(records, at / BranchIl.Width, clauses))
+            {
+                int kind = records[at];
+                if (kind == BranchIl.MemberCall && records[at + 3] == 0x28)
+                {
+                    var member = new int[AssemblyReferences.SymbolWidth];
+                    if (AssemblyReferences.ReadMember(image, heaps, layout, records[at + 1], member) < 0) return false;
+                    if (!ImageBytes.MatchesAscii(image, heaps, (uint)member[3], "System") || !IsPrimitiveName(image, heaps, member[2]))
+                        return false;
+                    int blob = member[5];
+                    if (blob < 1 || blob + 2 >= heaps[1]) return false;
+                    int signature = heaps[0] + blob;
+                    // [length][calling convention: HASTHIS][parameter count] ...
+                    return (image[signature + 1] & 0x20) != 0 && image[signature + 2] == pushed;
+                }
+                if (pushed == 1 || kind != BranchIl.Load && kind != BranchIl.Constant && kind != BranchIl.WideConstant &&
+                    kind != BranchIl.LoadString && kind != BranchIl.NullLiteral) return false;
+                pushed++;
+                at = records[at + 2] * BranchIl.Width;
+            }
+            return false;
+        }
+
+        private static bool IsPrimitiveName(byte[] image, int[] heaps, int name)
+        {
+            foreach (string primitive in new[] { "Boolean", "Char", "SByte", "Byte", "Int16", "UInt16", "Int32", "UInt32", "Int64",
+                "UInt64", "Single", "Double", "IntPtr", "UIntPtr" })
+                if (ImageBytes.MatchesAscii(image, heaps, (uint)name, primitive)) return true;
+            return false;
         }
 
         private static bool IsCoreLibImage(byte[] image, int[] heaps, int[] layout)
@@ -4544,6 +4588,13 @@ namespace PortableCompiler
                         bool byRefLikeOwner = valueOwner && valueReceiver && !valueConstructor && ObjectLayouts.IsByRefLikeValue(objects, fieldOwner) &&
                             slot >= BranchIl.Width && records[slot - BranchIl.Width] == BranchIl.Load && records[slot - BranchIl.Width + 1] == 0 &&
                             !(nextSlot < records.Length && records[nextSlot] == BranchIl.ConvertInteger);
+                        // Lane C3b (#232, System.Drawing.Color's GetHashCode and Name): `this.value.GetHashCode()` on a readonly
+                        // struct's own init-only primitive field, as `ldarg.0; ldflda F; [one argument;] call Prim::M`. Every
+                        // primitive is a readonly struct, so M cannot write through the address, and the init-only
+                        // projection is only read.
+                        bool primitiveReceiver = valueOwner && valueReceiver && !valueConstructor && !byRefLikeOwner &&
+                            slot >= BranchIl.Width && records[slot - BranchIl.Width] == BranchIl.Load && records[slot - BranchIl.Width + 1] == 0 &&
+                            PrimitiveInstanceConsumer(image, layout, heaps, records, slot, clauses);
                         if (classScalar != 0 || valueOwner && !ObjectLayouts.IsExplicitValue(objects, fieldOwner) &&
                             (!byRefLikeOwner || scopedReceiver == 0 && !IsSpan(fieldStorage)))
                         {
@@ -4557,7 +4608,13 @@ namespace PortableCompiler
                             // EndPaint(HWND, in _paintStruct)). The projection is the field itself, not a copy, so any
                             // access through it behaves as the CLR's (which does not block such writes either).
                             int projected = ValueFieldProjections.Bind(bundle, objects, fieldOwner, field, classScalar,
-                                ownConstructor || byRefLikeOwner);
+                                ownConstructor || byRefLikeOwner || primitiveReceiver);
+                            // A 16-bit field has no projection kind: for a primitive receiver, a fresh cell with its value.
+                            if (projected == -2 && primitiveReceiver && BranchIl.FieldCellLocation(fieldStorage) != 0)
+                            {
+                                records[slot] = BranchIl.FieldValueCell;
+                                continue;
+                            }
                             if (projected != -2)
                             {
                                 if (projected < 0) return projected;

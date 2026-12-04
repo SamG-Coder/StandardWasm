@@ -207,7 +207,7 @@ namespace PortableCompiler
         }
 
         // `static ref T GetArrayDataReference<T>(T[])` declared by CoreLib's MemoryMarshal.
-        private static bool IsCoreArrayDataReference(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
+        internal static bool IsCoreArrayDataReference(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
         {
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
             return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
@@ -256,6 +256,10 @@ namespace PortableCompiler
                 records[slot + 3] = 0;
                 return;
             }
+            if ((target & 1) == 0 && spec[MethodSpecifications.Arity] == 2 &&
+                IsCoreAsLocation(image, layout, heaps, counts, target >> 1) &&
+                OverlayRead(image, layout, heaps, spec, context, records, slot, clauses))
+                return;
             if ((target & 1) == 0)
             {
                 // CoreLib's own Unsafe.AsRef<T>(ref readonly T) (Interlocked.Read) and
@@ -345,6 +349,10 @@ namespace PortableCompiler
                 records[slot + 1] = 0;
                 return;
             }
+            if (arity == 2 && MatchesAscii(image, heaps, name, "As") &&
+                SignatureIs(image, heaps, member[5], new byte[] { 0x10, 2, 1, 0x10, 0x1e, 1, 0x10, 0x1e, 0 }) &&
+                OverlayRead(image, layout, heaps, spec, context, records, slot, clauses))
+                return;
             // #616: Add/Subtract<T>(ref T, int | nint | nuint) and IsAddressLessThan/GreaterThan<T> with T resolved in the
             // caller's context, as CoreLocationCall lowers CoreLib's own calls.
             if (arity == 1 && context != null && MemberLocationCall(image, layout, heaps, member, spec, context, records, slot))
@@ -432,6 +440,157 @@ namespace PortableCompiler
         internal static void Finish(CoreLibCallScan scan)
         {
             if (scan.BitwiseBranchFolded && scan.Clauses.Length == 0) RuntimeTypeBranches.RemoveUnreachable(scan.Records);
+        }
+
+        // #232 (swarm G1): `Unsafe.As<TFrom, TTo>(ref TFrom)` whose result `ldobj TTo` reads at once, where TFrom is an
+        // explicit-layout value with slots (decision 0137) and TTo a sequential value of integer fields. GuidResult.ToGuid
+        // does `ldarg.0; Unsafe.AsRef(in this); Unsafe.As<GuidResult, Guid>; ldobj Guid`. An explicit value's methods take
+        // their receiver by value (decision 0049), so the pair becomes one OverlayValue that builds TTo from TFrom's
+        // bytes, and the ldobj becomes a Nop. StackDepths requires the TFrom value itself on the stack, so an address (a
+        // local's or a field's) stays a located -2.
+        //
+        // The result is exact only where every TTo byte is a byte TFrom's represented fields store. Each TTo field must
+        // be an integer whose native width is its storage width (no bool, char or float), at the offset natural
+        // alignment gives. That offset is checked against the native layout, so Pack and explicit sizes are refused.
+        // Its bytes must lie inside one TFrom slot (a merged i64 slot or a single integer field) and be covered by TFrom
+        // fields. GuidResult's `_e` is byte 9, inside the slot shared by `_defg`, `_de`, `_d` and `_fg`. Each TTo
+        // field's (slot, byte shift) is kept in the unused records after the call and the ldobj, kind still zero, as
+        // switch tables keep their targets.
+        private static bool OverlayRead(byte[] image, int[] layout, int[] heaps, int[] spec, Context context,
+            int[] records, int slot, int[] clauses)
+        {
+            if (context == null) return false;
+            var types = new int[2];
+            if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
+                context.Type, context.Objects, context.MethodArguments, spec, types) < 0) return false;
+            int from = types[0], to = types[1];
+            int[] objects = context.Objects;
+            if (from == to || !ObjectLayouts.HasExplicitSlots(objects, from) || !ObjectLayouts.IsValueType(objects, to) ||
+                ObjectLayouts.IsExplicitValue(objects, to)) return false;
+            int load = RecordWalk.Forward(records, slot, clauses);
+            if (load < 0 || records[load] != LoadObject || load != records[slot + 2] * Width) return false;
+            int token = records[load + 1];
+            if ((token >> 24) != 0x02 && (token >> 24) != 0x01) return false;
+            // TypeDefOrRef coded index: TypeDef tag 0, TypeRef tag 1.
+            int coded = (token & 0xffffff) << 2 | ((token >> 24) == 0x01 ? 1 : 0);
+            if (BundleLayouts.RegisterType(context.Bundle, image, layout, heaps, context.Owner, coded, objects, true, true) != to)
+                return false;
+            var encoded = new int[64];
+            int count = OverlayFields(context.Bundle, objects, from, to, encoded);
+            if (count <= 0) return false;
+            int words = (count + 2) / 3;
+            for (int word = 0; word < words; word++)
+                if (OverlaySpare(records, slot, word) < 0) return false;
+            for (int word = 0; word < words; word++)
+            {
+                int packed = 0;
+                for (int i = 0; i < 3 && word * 3 + i < count; i++) packed |= encoded[word * 3 + i] << (9 * i);
+                records[OverlaySpare(records, slot, word) + 1] = packed;
+            }
+            records[slot] = OverlayValue;
+            records[slot + 1] = to;
+            records[slot + 3] = from;
+            records[load] = Nop;
+            records[load + 1] = 0;
+            records[load + 3] = 0;
+            return true;
+        }
+
+        // The record of the `word`-th unused IL offset (kind 0) inside the call or the ldobj that follows it, or -1.
+        internal static int OverlaySpare(int[] records, int slot, int word)
+        {
+            int load = records[slot + 2];
+            for (int pc = slot / Width + 1, seen = 0; pc < load + 5 && pc * Width < records.Length; pc++)
+            {
+                if (pc == load || records[pc * Width] != 0) continue;
+                if (seen++ == word) return pc * Width;
+            }
+            return -1;
+        }
+
+        // The TTo field at `ordinal` (in struct.new order) is TFrom slot (code >> 3)'s bytes from (code & 7):
+        // each code is 9 bits, three to a spare word.
+        internal static int OverlayCode(int[] records, int slot, int ordinal) =>
+            (records[OverlaySpare(records, slot, ordinal / 3) + 1] >> (9 * (ordinal % 3))) & 0x1ff;
+
+        // Fills `encoded` with one (slot << 3 | shift) per stored TTo field and returns their count, or -1.
+        private static int OverlayFields(BundleImages bundle, int[] objects, int from, int to, int[] encoded)
+        {
+            byte[] source = bundle.Get(ObjectLayouts.AssemblyOf(objects, from));
+            var sourceLayout = new int[4];
+            var sourceHeaps = new int[8];
+            if (source == null || CompressedTables.FindWithHeaps(source, sourceLayout, sourceHeaps) < 0) return -1;
+            int sourceFields = ObjectLayouts.FieldCount(objects, from), sourceFirst = ObjectLayouts.FirstRow(objects, from);
+            var offsets = new int[sourceFields];
+            if (ExplicitValueLayouts.Read(source, sourceHeaps, sourceLayout, ObjectLayouts.TypeDef(objects, from), sourceFirst,
+                offsets, wide: true) < 0) return -1;
+            int slots = ObjectLayouts.LayoutFieldCount(objects, from);
+            if (slots > 64) return -1;
+            var begins = new int[slots];
+            var ends = new int[slots]; // the end of the bytes a slot's members store (a merged slot may hold fewer than 8)
+            for (int i = 0; i < slots; i++) begins[i] = -1;
+            long covered = 0; // TFrom bytes 0..63 a represented field stores
+            for (int index = 0; index < sourceFields; index++)
+            {
+                int storage = ObjectLayouts.FieldTypeAt(objects, from, index);
+                int projection = storage == 0 ? -1 : ObjectLayouts.FieldOrdinal(objects, from, sourceFirst + index);
+                if (projection < 0 || offsets[index] <= 0) continue;
+                int offset = offsets[index] - 1, width = ExplicitValueLayouts.Width(storage);
+                int rawSlot = projection / ObjectLayouts.ExplicitSlotWidth;
+                if (rawSlot >= slots) return -1;
+                begins[rawSlot] = offset - projection % ObjectLayouts.ExplicitSlotWidth;
+                if (width == 0 || offset + width > 64) continue;
+                if (offset + width > ends[rawSlot]) ends[rawSlot] = offset + width;
+                for (int at = offset; at < offset + width; at++) covered |= 1L << at;
+            }
+
+            int owner = ObjectLayouts.AssemblyOf(objects, to), definition = ObjectLayouts.TypeDef(objects, to);
+            int first = ObjectLayouts.FirstRow(objects, to), fields = ObjectLayouts.FieldCount(objects, to);
+            var field = new int[2];
+            int natural = 0, count = 0;
+            for (int index = 0; index < fields; index++)
+            {
+                int storage = ObjectLayouts.FieldTypeAt(objects, to, index);
+                if (storage == 0) continue;
+                int width = ExplicitValueLayouts.Width(storage);
+                if (width == 0 || storage == F32 || storage == F64 ||
+                    NativeValueLayouts.Field(bundle, owner, definition, first + index, field) < 0 ||
+                    LoadWidth(field[1]) != width) return -1;
+                natural = (natural + width - 1) / width * width;
+                if (field[0] != natural || natural + width > 64 || count >= encoded.Length) return -1;
+                for (int at = natural; at < natural + width; at++)
+                    if ((covered & (1L << at)) == 0) return -1;
+                int found = -1;
+                for (int rawSlot = 0; rawSlot < slots && found < 0; rawSlot++)
+                {
+                    int physical = ObjectLayouts.LayoutFieldType(objects, from, rawSlot);
+                    int extent = physical == I64 ? ObjectLayouts.ExplicitSlotWidth : IntegerSlotWidth(physical);
+                    if (extent != 0 && begins[rawSlot] >= 0 && begins[rawSlot] <= natural &&
+                        natural + width <= begins[rawSlot] + extent && natural + width <= ends[rawSlot]) found = rawSlot;
+                }
+                if (found < 0) return -1;
+                encoded[count++] = found << 3 | (natural - begins[found]);
+                natural += width;
+            }
+            return count;
+        }
+
+        // The byte width of a slot holding one integer field (read as i32), or 0.
+        private static int IntegerSlotWidth(int physical) =>
+            physical == F32 || physical == F64 || physical == I64 ? 0 : ExplicitValueLayouts.Width(physical) == 8 ? 0 :
+            ExplicitValueLayouts.Width(physical);
+
+        // The byte width an ldind opcode reads; 0 for native ints, floats and references.
+        private static int LoadWidth(int opcode)
+        {
+            switch (opcode)
+            {
+                case 0x46: case 0x47: return 1;
+                case 0x48: case 0x49: return 2;
+                case 0x4a: case 0x4b: return 4;
+                case 0x4c: return 8;
+                default: return 0;
+            }
         }
 
         // `static bool IsBitwiseEquatable<T>()` declared by CoreLib's RuntimeHelpers.
