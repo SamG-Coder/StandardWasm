@@ -1,1 +1,0 @@
-{"runner":"demos/stage-698-span-out-parameters/verify.mjs","index":{"expected":"out and ref span parameters reached by ldloca of a span local (SpanReader.TryRead's out ReadOnlySpan<T> shape): default and slice assignments, a ref advance, writes through an out Span<int>, and an out assignment before a throw match the x86 CLR in Node and Edge"}}

@@ -41,7 +41,7 @@ The span descriptor itself is the same value an ordinary span local holds. The v
 - CoreLib's span locals (see Scope).
 - A span local's address used as the receiver of a span member that `SpanOperands` doesn't lower stays -2, now located at the call.
 
-[Stage 698](../../demos/stage-698-span-out-parameters/README.md) checks:
+[Stage 700](../../demos/stage-700-span-out-parameters/README.md) checks:
 - `out ReadOnlySpan<byte>` with a slice or `default`;
 - `ref ReadOnlySpan<char>` advanced by the callee;
 - writes through an `out Span<int>`;

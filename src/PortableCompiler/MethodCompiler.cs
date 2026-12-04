@@ -4036,6 +4036,12 @@ namespace PortableCompiler
                             records[slot + 3] = 4; // byte width
                             continue;
                         }
+                        if (intrinsic == StaticByteIntrinsics.ReadNativeWord)
+                        {
+                            records[slot] = BranchIl.ReadStaticUInt16;
+                            records[slot + 3] = 5; // 4 bytes, read as a native word
+                            continue;
+                        }
                         if (intrinsic == StaticByteIntrinsics.WriteUInt16 || intrinsic == StaticByteIntrinsics.WriteUInt32)
                         {
                             records[slot] = BranchIl.WriteUnalignedBytes;

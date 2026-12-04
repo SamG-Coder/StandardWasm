@@ -219,6 +219,11 @@ namespace PortableCompiler
             int expected = StackType(target);
             if (source == expected) return true;
             if (source == CharacterLocation && expected == ReadOnlyCharacterLocation) return true;
+            // Lane C3b (#232, the current culture's MemoryExtensions.SequenceCompareTo<byte>): a writable byte location
+            // where `ref byte` (a StaticByteLocation) is expected, as in GetReference<byte>(ReadOnlySpan<byte>)'s return.
+            // Both read the same Bytes carrier, and the verifier admits no store through a StaticByteLocation, so the
+            // narrowing only drops write access, as CharacterLocation -> ReadOnlyCharacterLocation does above.
+            if (source == WritableByteLocation && expected == StaticByteLocation) return true;
             if (IsManagedLocation(source) || IsManagedLocation(expected)) return false;
             if (source >= ConstructorAddress || expected >= ConstructorAddress) return false;
             // Decision 0110 probe: a RuntimeTypeHandle descriptor where the CoreLib struct is expected.
