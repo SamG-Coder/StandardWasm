@@ -9,7 +9,7 @@ namespace PortableCompiler
         internal const int Read = 0, Write = 1, Address = 2;
 
         internal static int Emit(byte[] code, int used, int[] records, int slot, int[] objects,
-            int input, int depth, int spills, int maximum, int spillFlags)
+            int input, int depth, int spills, int maximum, SpillLayout spillFlags)
         {
             int action = records[slot + 3], type = records[slot + BranchIl.Width + 1];
             int vector = records[slot + BranchIl.Width + 2];

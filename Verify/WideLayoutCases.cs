@@ -46,8 +46,20 @@ internal static class WideLayoutCases
 
         // CLI maxstack is an upper bound. Increasing it keeps the program's
         // behavior while exercising the local count around the engine limit.
+        // The limit's maxstack depends on how many spill banks a body declares (one per class its
+        // verified states hold since #232's dense layout), so find the first rejected maxstack.
         int row = entry.MetadataToken & 0xffffff;
-        byte[] below = WithMaxStack(image, dependency, row, 149);
+        int accepted = 149, rejected = ushort.MaxValue;
+        if (CompilerExports.CompileBundleDetailed(WithMaxStack(image, dependency, row, (ushort)rejected), manifest, output, location) != -2)
+            throw new InvalidOperationException("Wide layout never reached the local limit.");
+        while (rejected - accepted > 1)
+        {
+            int middle = accepted + (rejected - accepted) / 2;
+            if (CompilerExports.CompileBundleDetailed(WithMaxStack(image, dependency, row, (ushort)middle), manifest, output, location) > 0)
+                accepted = middle;
+            else rejected = middle;
+        }
+        byte[] below = WithMaxStack(image, dependency, row, (ushort)accepted);
         int length = CompilerExports.CompileBundleDetailed(below, manifest, output, location);
         if (length <= 0)
             throw new InvalidOperationException($"Wide layout near local limit returned {length} at [{string.Join(", ", location)}].");
@@ -60,7 +72,7 @@ internal static class WideLayoutCases
             expected = Kernels.Run(5, 0)
         });
 
-        byte[] above = WithMaxStack(image, dependency, row, 150);
+        byte[] above = WithMaxStack(image, dependency, row, (ushort)rejected);
         int[] diagnostic = [0, row, -1];
         Array.Fill(output, (byte)0xa5);
         int status = CompilerExports.CompileBundleDetailed(above, manifest, output, location);

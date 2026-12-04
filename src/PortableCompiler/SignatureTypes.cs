@@ -104,6 +104,11 @@ namespace PortableCompiler
         internal static int ElementShift(int type) =>
             type == WritableByteSpan || type == ReadOnlyByteSpan ? 0 : type == WritableInt32Span || type == ReadOnlyInt32Span ? 2 : 1;
 
+        // #232: the array vector a char or Int32 span views for Span<T>(T[], int, int), or 0 (MemoryExtensions.AsSpan).
+        internal static int PrimitiveArrayVector(int type) =>
+            type == CharacterSpan || type == WritableCharacterSpan ? Chars :
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Ints : 0;
+
         // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
         internal static int ReferenceLocationType(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :
@@ -190,8 +195,15 @@ namespace PortableCompiler
                 target == ObjectLayouts.DelegateReference && DelegateShapes.IsKey(source) ||
                 DelegateShapes.IsKey(source) && DelegateShapes.IsKey(expected) &&
                     DelegateVariance.Assignable(objects, source, expected) ||
-                ObjectLayouts.Inherits(objects, source, expected) || ObjectLayouts.Implements(objects, source, expected);
+                ObjectLayouts.Inherits(objects, source, expected) || ObjectLayouts.Implements(objects, source, expected) ||
+                // Decision 0218: every vector is a System.Array.
+                ObjectLayouts.IsArrayBase(objects, expected) && IsVectorValue(source, objects);
         }
+
+        // A CLI vector: a primitive vector heap or a registered T[] layout (decision 0218).
+        internal static bool IsVectorValue(int type, int[] objects) =>
+            IsArray(type) || type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] &&
+                ObjectLayouts.ArrayElementKey(objects, type) != 0;
 
         // T[] viewed as U[] where T is a reference type assignable to U (ECMA-335 I.8.7.1).
         private static bool CovariantArray(int source, int target, int[] objects)
@@ -435,6 +447,22 @@ namespace PortableCompiler
                     next[0] = cursor;
                     int location = ManagedReferenceSignatures.ReadLocation(bundle, image, methods, heap,
                         assembly, next, end, context, objects, methodArguments);
+                    if (location < 0 && locals && unresolvedLocals != null)
+                    {
+                        // Lane C2 (#329): a `ref Span<T>` local, Roslyn's temporary for `span = span[1..]`
+                        // (Font.Initialize). It gets decision 0104's placeholder; ByrefSpanLocals then
+                        // replaces each read with the span local's own address, or the method keeps the -2.
+                        next[0] = cursor;
+                        int referent = ManagedReferenceSignatures.ReadStorage(bundle, image, methods, heap,
+                            assembly, next, end, context, objects, methodArguments);
+                        if (referent > 0 && IsSpan(referent))
+                        {
+                            cursor = next[0];
+                            types[target] = I32;
+                            unresolvedLocals[i] = true;
+                            continue;
+                        }
+                    }
                     if (location < 0) return location;
                     // Internal calls return the tracked location itself. The
                     // compiler entry-point check still rejects host byref exports.

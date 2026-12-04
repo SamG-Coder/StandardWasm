@@ -576,8 +576,9 @@ namespace PortableCompiler
             if (kind == ValueArrayRangeSpan)
             {
                 // [T[] or null, I32 start, I32 length] -> [span]; a null array admits only (0, 0) (SpanWasm.Slice).
-                if (!IsVectorSpan(operand) || depth < 3 || !Match(stack, depth, I32) || !Match(stack, depth - 1, I32)) return -2;
-                int vector = FindArray(objects, SpanElement(operand));
+                if (!IsVectorSpan(operand) && PrimitiveArrayVector(operand) == 0 || depth < 3 || !Match(stack, depth, I32) ||
+                    !Match(stack, depth - 1, I32)) return -2;
+                int vector = IsVectorSpan(operand) ? FindArray(objects, SpanElement(operand)) : PrimitiveArrayVector(operand);
                 if (vector == 0 || stack[depth - 3] != vector && stack[depth - 3] != NullValue) return -2;
                 // Operand 3, when set, is the span local the constructor initializes in place.
                 return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
@@ -609,7 +610,7 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
             if (kind == SpanReference)
                 return ReferenceLocationType(extra) != 0 && Match(stack, depth, extra)
-                    ? Push(stack, allocated, depth - 1, ReferenceLocationType(extra)) : -2;
+                    ? Push(stack, allocated, depth - 1, operand == BooleanLocation ? BooleanLocation : ReferenceLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == SpanFill)
@@ -634,6 +635,9 @@ namespace PortableCompiler
                     return stack[start] == Bytes && stack[start + 2] == Bytes ? start : -2;
                 int vector = ArrayCopyWasm.Vector(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)],
                     (extra & ArrayCopyElements.Exact) != 0);
+                // Decision 0218: a reference-element vector into an Array-typed destination (ArrayCopyInto).
+                if (vector == 0 && ArrayCopyInto.IsDynamic(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)]))
+                    return start;
                 return vector == 0 ? -2 : start;
             }
             if (kind == SpanSlice)
@@ -709,6 +713,8 @@ namespace PortableCompiler
                     if (!Match(stack, depth - i, String)) return -1;
                 return Push(stack, allocated, depth - extra, String);
             }
+            if (kind == JoinStringSpans && extra == CoreStringJoin.NoSeparator)
+                return Match(stack, depth, ReferenceSpan(String)) ? Push(stack, allocated, depth - 1, String) : -2;
             if (kind == JoinStringSpans)
                 return (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan)) &&
                     Match(stack, depth, ReferenceSpan(String)) ? Push(stack, allocated, depth - 2, String) : -2;
@@ -1388,9 +1394,11 @@ namespace PortableCompiler
             }
             else if (kind == ArrayLength)
             {
+                // Decision 0218: Array.Length / Array.Rank also read a System.Array-typed value.
+                bool member = ArrayValues.IsMember(operand);
                 if (depth < 1 || (stack[depth - 1] != NullValue && !IsArray(stack[depth - 1]) &&
-                    ArrayElement(objects, stack[depth - 1]) == 0)) return -1;
-                stack[depth - 1] = operand == I32 ? I32 : Native;
+                    ArrayElement(objects, stack[depth - 1]) == 0 && !(member && IsArrayBase(objects, stack[depth - 1])))) return -1;
+                stack[depth - 1] = operand == I32 || member ? I32 : Native;
             }
             else if (kind == ArrayGet)
             {

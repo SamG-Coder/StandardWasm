@@ -122,7 +122,7 @@ namespace PortableCompiler
         // aggregate uses its own type's spill local at the store's depth: that slot holds the
         // outer struct, so the nested type's bank there is free.
         internal static int Store(byte[] code, int used, int[] plans, int[] objects, int plan, int address, int offset,
-            int value, int spills, int maximum, int spillFlags, int depth)
+            int value, int spills, int maximum, SpillLayout spillFlags, int depth)
         {
             int count = plans[plan + 2], type = plans[plan];
             for (int i = 0; i < count; i++)
