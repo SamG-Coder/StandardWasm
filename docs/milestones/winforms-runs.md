@@ -218,4 +218,6 @@ The same rules as the compile milestone:
 | 2c568b12 | G4 | Stage 823: `GenericEqualityComparer<nuint>.Equals` @0x13 (Stage 852 paint path via `Dictionary.TryGetValue` from `PropertyStore`): a box arm's direct call on its struct `this` (`UIntPtr.Equals(object)` → `Equals(nuint)`) registers under the nominal context, so the cell receiver the constrained call needs gets its own entry. IntPtr and UIntPtr covered. |
 =======
 | 2c2c9899 | G1b | Stage 874: `BitmapCharSearchValues.IndexOfAny` @0xe: the read-only `ref char` proof follows ref locals and accepts `Unsafe.AreSame`/`ByteOffset<char>`; `ByteOffset<char>` lowered (same owner or native address, traps across owners). |
+| 2d15c256 | G1b | Stage 873: char fixed-buffer struct locals (LOGFONTW face name, System.Drawing LOGFONT) live in a native slot whenever their address is taken; spans view the slot (decision 0237). |
+| 3204a54f | G1b | Stage 875: `Number.FormatFloat` @0xe0: a constrained static argument to the in-place NumberBuffer constructor; ReadOnlySpan<ulong> and short RVA tables (Grisu3). Precision formats still reach `Dragon4`. |
 >>>>>>> b82acbb8556f30da99a8104bd439b8429c8793c1
