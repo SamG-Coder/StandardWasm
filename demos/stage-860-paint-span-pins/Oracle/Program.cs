@@ -10,13 +10,13 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.DictionaryOut, Probe.PinnedPoints, Probe.PinnedBoxes];
-// Graphics.DrawLines/FillRectangles' array overloads convert Span<T> (decision 0211's value span over T[]'s cells) to
-// ReadOnlySpan<T> of a blittable struct, which decision 0222 types as a read-only byte view (StructByteSpan). No exact
-// conversion exists between the two yet, so both stay a located -2 at the op_Implicit (IL 0x06 of the array overload).
+// Stage 861 (decision 0222 amendment) converts Span<T> to ReadOnlySpan<T> over T[]'s struct cells and pins it read-only when the
+// pointer is only read in place or handed to an allowlisted native input. Here the pointer goes to a managed method (ReadPoints,
+// ReadBoxes) that nothing proves read-only, so the span overload's pin stays a located -2 at its first instruction.
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    ["PinnedPoints"] = (-2, [0, 20, 6]),
-    ["PinnedBoxes"] = (-2, [0, 16, 6]),
+    ["PinnedPoints"] = (-2, [0, 14, 0]),
+    ["PinnedBoxes"] = (-2, [0, 15, 0]),
 };
 var cases = checks.Select(run => new
 {
