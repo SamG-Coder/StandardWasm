@@ -642,6 +642,13 @@ namespace PortableCompiler
             if (kind == SpanAddress)
                 return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
+            if (kind == CharacterMove)
+                // #232: [CharacterLocation destination, character source, nuint count] -> [].
+                return depth >= 3 && stack[depth - 3] == CharacterLocation &&
+                    (stack[depth - 2] == CharacterLocation || stack[depth - 2] == ReadOnlyCharacterLocation) &&
+                    (IsNativeInteger(stack[depth - 1]) || stack[depth - 1] == I32) ? depth - 3 : -2;
+            if (kind == SpanToArray)
+                return ToArrayVector(extra) != 0 && Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, ToArrayVector(extra)) : -2;
             if (kind == SpanReference)
                 return ReferenceLocationType(extra) != 0 && Match(stack, depth, extra)
                     ? Push(stack, allocated, depth - 1, operand == BooleanLocation ? BooleanLocation : ReferenceLocationType(extra)) : -2;
@@ -857,7 +864,9 @@ namespace PortableCompiler
                 if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, source) && operand != ObjectReference &&
                     operand != PeLibrary.RuntimeTypeMetadata.Type && operand != PeLibrary.RuntimeTypeMetadata.Module &&
                     !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand) &&
-                    !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand))) return -2;
+                    !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand)) &&
+                    // Decision 0217: the EventArgs test matches only EventArgs heaps, never a descriptor's.
+                    extra != ReferenceCastWasm.EventArgsTest) return -2;
                 // Closed interface casts without a runtime test require
                 // existing nominal assignability in the CLI stack state.
                 if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;

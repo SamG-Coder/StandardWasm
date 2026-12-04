@@ -97,6 +97,46 @@ namespace SpanReferences
             return chars[2] * 100000 + text[3] * 1000 + text.Length * 100 + ints[1] + stack[2] * 10 + middle.Length;
         }
 
+        // FormattingHelpers.CountDigits(ulong) (a startup trap): a ReadOnlySpan<byte> table indexed by (int)Log2(value),
+        // then GetReference + Unsafe.Add over a static ReadOnlySpan<ulong>. Reached through ulong.TryFormat.
+        public static int CountedDigits()
+        {
+            Span<char> buffer = stackalloc char[24];
+            ulong big = 12345678901234UL, small = 7;
+            int total = 0;
+            if (big.TryFormat(buffer, out int written)) total += written * 100 + buffer[written - 1];
+            if (small.TryFormat(buffer, out written)) total += written * 10000;
+            return total;
+        }
+
+        // Span<T>.ToArray(): UTF8EncodingSealed.GetBytesForSmallInput copies its stackalloc'd byte buffer this way.
+        // Native (stackalloc) and managed owners, a slice, and the default span (an empty array).
+        private static char[] Copy(ReadOnlySpan<char> text) => text.ToArray();
+
+        public static int SpansToArrays()
+        {
+            Span<byte> stack = stackalloc byte[4];
+            stack[1] = 7;
+            stack[3] = 250;
+            byte[] bytes = stack.Slice(1).ToArray();
+            char[] chars = "hello".AsSpan(1, 3).ToArray();
+            int[] ints = new Span<int>(new[] { 5, 6, 7 }).Slice(1).ToArray();
+            char[] none = Copy(default);
+            ints[0] = 60;
+            return bytes.Length * 1000000 + bytes[0] * 10000 + bytes[2] + chars[2] * 1000 + ints[0] * 10 + ints[1] + none.Length;
+        }
+
+        // Buffer.Memmove<char> into storage other than a fresh string (SpanHelpers.Memmove, the first startup trap on
+        // G4's list): string.ToCharArray, ToCharArray(start, length) and string.CopyTo into a char[].
+        public static int CharacterMoves()
+        {
+            char[] all = "hello world".ToCharArray();
+            char[] part = "hello world".ToCharArray(6, 5);
+            char[] target = { '-', '-', '-', '-', '-', '-' };
+            "abcdef".CopyTo(2, target, 1, 3);
+            return all.Length * 100000 + all[4] * 100 + part[0] + target[1] * 1000 + target[3] + target[5];
+        }
+
         // GetReference<bool>: Span<bool> shares the byte span representation; `ref bool` reads and writes the array.
         public static int Bools()
         {

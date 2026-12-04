@@ -2,6 +2,7 @@
 //
 //   npm run winforms:traps              build, run startup headless, write the report and exit
 //   npm run winforms:traps -- --serve   also keep the launcher page open for an interactive run
+//   npm run winforms:traps -- --no-icu  run without the ICU sidecar (otherwise a missing sidecar stops the run)
 //
 // The native compiler builds the original framework-dependent publish with CompileBundleTrapping
 // (Stage 117's Census --trap-entry): every method it cannot compile (a located -2) becomes a run-time
@@ -47,6 +48,26 @@ const files = [];
 // The framework DLLs the census found reachable from Program.Main (Stage 117), or Stage 148's
 // startup set when no census has run.
 const runtime = wasm32Runtime();
+// Decision 0123: CoreLib's culture paths load ICU (GlobalizationNative_LoadICU). Without platform.icu that
+// fails, so GlobalizationMode's type initializer throws and every culture-dependent path dies. Serve lane
+// B's sidecar (Stage 336's build-icu.ps1) and the browser-wasm icudt.dat, located as Stage 413 does.
+// A run without them reports misleading culture traps, so it stops here, before the native build, unless
+// --no-icu asks for exactly that.
+const icuSidecar = process.env.STANDARDWASM_ICU_SIDECAR || join(root, "artifacts", "icu-sidecar.wasm");
+const icuData = process.env.STANDARDWASM_ICU_DATA || join(process.env.USERPROFILE ?? "", ".nuget", "packages",
+    "microsoft.netcore.app.runtime.mono.browser-wasm", runtime.version, "runtimes", "browser-wasm", "native", "icudt.dat");
+const icu = existsSync(icuSidecar) && existsSync(icuData);
+if (!icu && !process.argv.includes("--no-icu")) {
+    console.error("winforms:traps needs ICU (decision 0123), and " +
+        (existsSync(icuSidecar) ? "the ICU data " + icuData : "the ICU sidecar " + icuSidecar) + " is missing. Either:\n" +
+        "  - build the sidecar with Stage 336's build-icu.ps1 (it writes artifacts/icu-sidecar.wasm);\n" +
+        "  - copy artifacts/icu-sidecar.wasm from a worktree that built it;\n" +
+        "  - or set STANDARDWASM_ICU_SIDECAR (and STANDARDWASM_ICU_DATA, if the browser-wasm runtime pack is not\n" +
+        "    restored) to existing files.\n" +
+        "Pass --no-icu to run without ICU anyway; culture-dependent code then fails at its ICU load.");
+    process.exit(2);
+}
+if (!icu) console.log("No ICU (--no-icu): culture-dependent code will fail at its ICU load.");
 const desktop = win32DesktopRuntime(runtime.version);
 const censusPath = join(root, "artifacts", "winforms-census", "census.json");
 const stage148 = ["System.Windows.Forms", "System.Windows.Forms.Primitives", "System.Private.Windows.Core", "System.Drawing.Common",
@@ -119,15 +140,6 @@ if (!WebAssembly.validate(moduleBytes)) {
 // The natively built module and its traps, for the launcher's ?prebuilt run, served as files.
 const trapsPath = join(output, "prebuilt-traps.json");
 writeFileSync(trapsPath, JSON.stringify(nativeTraps));
-// Decision 0123: CoreLib's culture paths load ICU (GlobalizationNative_LoadICU). Without platform.icu that
-// fails, so GlobalizationMode's type initializer throws and every culture-dependent path dies. Serve lane
-// B's sidecar (Stage 336's build-icu.ps1) and the browser-wasm icudt.dat, located as Stage 413 does.
-const icuSidecar = process.env.STANDARDWASM_ICU_SIDECAR || join(root, "artifacts", "icu-sidecar.wasm");
-const icuData = process.env.STANDARDWASM_ICU_DATA || join(process.env.USERPROFILE ?? "", ".nuget", "packages",
-    "microsoft.netcore.app.runtime.mono.browser-wasm", runtime.version, "runtimes", "browser-wasm", "native", "icudt.dat");
-const icu = existsSync(icuSidecar) && existsSync(icuData);
-if (!icu) console.log("No ICU: build the sidecar (Stage 336's build-icu.ps1) or set STANDARDWASM_ICU_SIDECAR and STANDARDWASM_ICU_DATA. " +
-    "Culture-dependent code will fail at its ICU load.");
 const server = await serveLaunch(serve ? 5174 : 0, compilerPath, [
     ["/prebuilt/module.wasm", ["application/wasm", modulePath]], ["/prebuilt/traps.json", ["application/json", trapsPath]],
     ...(icu ? [["/prebuilt/icu-sidecar.wasm", ["application/wasm", icuSidecar]], ["/prebuilt/icudt.dat", ["application/octet-stream", icuData]]] : [])]);

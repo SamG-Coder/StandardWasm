@@ -106,11 +106,12 @@ namespace PortableCompiler
             int start = literalSize[0] + (literalSize[0] & 1);
             if (bits > int.MaxValue / 2 || literals.Length - start < bytes) return -3;
             for (int i = 0; i < bytes; i++) literals[start + i] = 0;
+            int[] proofs = NewProofs(objects);
             for (int row = 0; row < rowCount; row++)
                 for (int column = 0; column < columnCount; column++)
                 {
                     int answer = subclass ? Subclass(objects, rowTypes[row], columnTypes[column]) :
-                        Compare(bundle, objects, columnTypes[column], rowTypes[row]);
+                        Compare(bundle, objects, columnTypes[column], rowTypes[row], proofs);
                     if (answer < 0) continue; // not established: both bits stay zero
                     int bit = 2 * (row * columnCount + column);
                     literals[start + (bit >> 3)] |= (byte)((answer == 1 ? 3 : 2) << (bit & 7));

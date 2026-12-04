@@ -22,5 +22,8 @@ The fixture is compiled strictly, and each kernel must return the x86 CLR's valu
 | `HandlerWritesBack` | a handler sets a field through the downcast; the raiser sees it on the same instance (`ReferenceEquals`) |
 | `VirtualOverrideDowncasts` | an `OnChanged(EventArgs)` override downcasts its argument |
 | `FieldKeepsSubclass` | an `EventArgs`-typed field keeps the subclass, read back with `as` and `is` |
+| `CastToEventArgs` | `(EventArgs)object` and `is EventArgs` on a subclass, `EventArgs.Empty`, a string and null |
+| `CastToEventArgsFails` | `(EventArgs)` on a string throws `InvalidCastException` |
+| `MarshaledArguments` | `Control.InvokeMarshaledCallbackDo`'s shape: an `EventHandler` raised with arguments cast back out of an `object[]` |
 
 Before decision 0217, each kernel stopped at -2 where a subclass instance met an `EventArgs` slot.

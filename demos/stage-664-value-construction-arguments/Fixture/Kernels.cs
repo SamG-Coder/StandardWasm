@@ -48,6 +48,6 @@ namespace ValueArguments
             return (int)a.Mode * 10 + (int)b.Mode + (b.Save ? 100 : 0) + (a.Context != null ? 1000 : 0);
         }
 
-        public static int RejectCallArm() => new Computed(true).Mode;
+        public static int CallArm() => new Computed(true).Mode * 10 + new Computed(false).Mode;
     }
 }

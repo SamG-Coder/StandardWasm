@@ -17,6 +17,6 @@ build turns it into a run-time trap (decision 0180). Nothing approximates the co
 The fixture is an ordinary net10.0 library. The x86 CLR runs it as the oracle:
 - **`ClassEnumerator`** passes a class enumerator, and must match the CLR in Node and Edge.
 - **`BoxedEnumerator` and `EmptyWalk`** reach `Wrap`, which has the WinForms shape. Swarm G4's boxing design (#232,
-  Stage 696) now verifies the box as the constructor's `IEnumerator` argument and dispatches `MoveNext` to
+  Stage 780) now verifies the box as the constructor's `IEnumerator` argument and dispatches `MoveNext` to
   `List<T>.Enumerator` on the boxed copy. They were `Reject*` kernels until then (located -2s). Now they must match
   the CLR in Node and Edge.

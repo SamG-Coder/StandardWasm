@@ -610,6 +610,44 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, accumulator);
                     }
                 }
+                else if (kind == CharacterMove)
+                    used = CharacterMoveWasm.Emit(code, used, Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2),
+                        Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),
+                        Spill(spills, maximum, spillFlags, states[state + top], top),
+                        Spill(spills, maximum, spillFlags, CharacterLocation, top), scratch + 3, scratch + 4);
+                else if (kind == SpanToArray)
+                {
+                    // #232: [view] -> [a fresh array of view.Length elements copied from it]. Each element is read the way
+                    // span[i] reads it, so a native (stackalloc) owner and a managed one both work; a default view gives
+                    // an empty array, as the CLR's ToArray of an empty span does.
+                    int type = records[slot + 3], vector = ToArrayVector(type);
+                    int view = Spill(spills, maximum, spillFlags, type, top);
+                    int copy = Spill(spills, maximum, spillFlags, vector, top);
+                    int index = scratch + 3, element = scratch + 4;
+                    used = SpanWasm.Length(code, used, view);
+                    used = Gc(code, used, 7, vector); // array.new_default
+                    used = Local(code, used, 0x21, copy);
+                    used = Local(code, Const(code, used, 0), 0x21, index);
+                    code[used++] = 0x02; code[used++] = 0x40; // block
+                    code[used++] = 0x03; code[used++] = 0x40; // loop
+                    used = Local(code, used, 0x20, index);
+                    used = SpanWasm.Length(code, used, view);
+                    code[used++] = 0x4f; // i32.ge_u
+                    code[used++] = 0x0d; code[used++] = 1; // br_if out
+                    used = Local(code, used, 0x20, copy);
+                    used = Local(code, used, 0x20, index);
+                    used = Local(code, Local(code, used, 0x20, index), 0x21, element); // the read consumes its index local
+                    used = frameShape[25] != 0 ? NativeCharacterViewWasm.Read(code, used, view, element, ElementShift(type))
+                        : SpanWasm.Read(code, used, vector, view, element);
+                    used = Gc(code, used, 0x0e, vector); // array.set
+                    used = Local(code, used, 0x20, index);
+                    used = Const(code, used, 1);
+                    code[used++] = 0x6a;
+                    used = Local(code, used, 0x21, index);
+                    code[used++] = 0x0c; code[used++] = 0; // continue
+                    code[used++] = 0x0b; // loop
+                    code[used++] = 0x0b; // block
+                }
                 else if (kind == SpanReference)
                 {
                     // #232: MemoryMarshal.GetReference. A default (null) view gives a null reference, as the CLR's
@@ -623,7 +661,17 @@ namespace PortableCompiler
                     code[used++] = 0xd0; // ref.null
                     used = WasmBinary.Signed(code, used, WasmBinary.HeapType(location));
                     code[used++] = 0x05;
-                    used = NativeCharacterViewWasm.FirstLocation(code, used, view, ElementShift(type));
+                    if (type == ReadOnlyInt64Span)
+                    {
+                        // Int64 spans have no native views: the owner is the Longs array (static data or long[]).
+                        used = SpanWasm.LoadField(code, used, view, 0);
+                        code[used++] = 0xfb;
+                        code[used++] = 0x16; // ref.cast nonnull
+                        used = WasmBinary.Signed(code, used, WasmBinary.HeapType(Longs));
+                        used = SpanWasm.LoadField(code, used, view, 1);
+                        used = Gc(code, used, 0, Int64Location); // struct.new location
+                    }
+                    else used = NativeCharacterViewWasm.FirstLocation(code, used, view, ElementShift(type));
                     code[used++] = 0x0b;
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, location, top));
                 }
@@ -1286,6 +1334,9 @@ namespace PortableCompiler
                     else if (type == PeLibrary.RuntimeTypeMetadata.Type)
                         used = RuntimeTypeWasm.Cast(code, used, frameShape[7], sourceLocal, targetLocal,
                             source == PeLibrary.RuntimeTypeMetadata.Type || source == NullValue, kind == CastClass, reflection);
+                    else if (shape == ReferenceCastWasm.EventArgsTest)
+                        used = ReferenceCastWasm.EmitEventArgs(code, used, sourceLocal, targetLocal,
+                            EventArgsClass(objects), kind == CastClass);
                     else if (shape == ReferenceCastWasm.CheckedInterface)
                         used = ReferenceCastWasm.EmitInterface(code, used, sourceLocal, targetLocal, type,
                             kind == CastClass, frameShape[7], reflection.InterfaceTests);
