@@ -372,6 +372,20 @@ namespace PortableCompiler
                     next = records[next + 2] * Width;
                     continue;
                 }
+                // #232 (G1b, Stage 875): a static abstract member through `constrained. T call` computing an argument
+                // (Number.FormatFloat's `new NumberBuffer(kind, digits, TNumber.NumberBufferLength)` in place). A static
+                // call receives only the operands above the pending address, which it cannot name.
+                if (kind == ConstrainedStatic)
+                {
+                    int member = records[next + 3];
+                    int table = (int)((uint)member >> 24);
+                    int afterStatic = table == 6 || table == 0x0a ? TemporaryCallDepth(image, layout, heaps, methodCount,
+                        table == 6 ? Call : MemberCall, member & 0xffffff, depth, false) : -1;
+                    if (afterStatic < 0) return -2;
+                    depth = afterStatic;
+                    next = records[next + 2] * Width;
+                    continue;
+                }
                 if (construction || kind == Call && records[next + 3] == 0 || kind == MemberCall && records[next + 3] == 0x28)
                 {
                     int after = TemporaryCallDepth(image, layout, heaps, methodCount,

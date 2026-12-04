@@ -256,7 +256,9 @@ namespace PortableCompiler
                     // ldind.i4 (identical int32 stack bits). Valid IL cannot pass one where the
                     // other is expected without MemoryMarshal.Cast.
                     arguments[0] == GenericScalar.Key(8) || arguments[0] == GenericScalar.Key(9) ? ReadOnlyInt32Span :
-                    arguments[0] == GenericScalar.Key(0x0a) ? ReadOnlyInt64Span : 0;
+                    // #232 (G1b, Stage 875): ReadOnlySpan<ulong> (Grisu3's CachedPowersSignificand) shares the int64
+                    // representation in the same way, read with ldind.i8.
+                    arguments[0] == GenericScalar.Key(0x0a) || arguments[0] == GenericScalar.Key(0x0b) ? ReadOnlyInt64Span : 0;
                 if (type != 0 && SpanMetadata.IsDefinition(image, layout, heaps, head[0])) return type;
                 // Decision 0213: ReadOnlySpan<string>, over string[]'s vector (MemoryExtensions.Split's separators).
                 if (arguments[0] == String && SpanMetadata.IsDefinition(image, layout, heaps, head[0]))
