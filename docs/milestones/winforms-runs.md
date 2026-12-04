@@ -212,3 +212,4 @@ The same rules as the compile milestone:
 | 2c2ccfbf | compiler-structure (Claude) | Stage 901: `ISpanFormattable.TryFormat` on a boxed enum (`string.Format`): synthesized formatters with Enum's G/D/X/F formats, CoreLib's FormatException for others, and the too-short contract; root ToString shares the selector. |
 | b37d9c39 | G1b | Stage 872: `UInt32.TryConvertToTruncating` @0x1cd: a closed 16-bit `initobj` stores zero through the char/short location. |
 | f96d7599 | G1b | Stage 472 fix-forward of Stage 808: a caller that uses `localloc` (address kept only on the stack, `localloc; dup; call Bump(ref int)`) turns native views on; `PointerAsByrefRead/Write` now compare the CLR's results. |
+| 1d862287 | compiler-structure (Claude) | Stage 902: `IFormattable.ToString(format, provider)` on a boxed enum: a text entry parses the format as `Enum.ToString(string)` (FormatException otherwise) and calls the shared per-enum formatter selector. |
