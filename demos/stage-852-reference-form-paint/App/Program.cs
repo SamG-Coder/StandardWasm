@@ -23,7 +23,7 @@ internal static unsafe class Program
         Application.DoEvents();
 
         string recorded = ReadRecording();
-        int[] client = new int[4];
+        int* client = stackalloc int[4];
         GetClientRect(form.Handle, client);
         int width = client[2], height = client[3];
         int[] expected = ExpandRuns(recorded, width, height);
@@ -86,12 +86,13 @@ internal static unsafe class Program
     {
         nint panel = GetWindow(form, 5);
         if (panel == 0) return 7;
-        int[] origin = new int[2];
+        int* origin = stackalloc int[2];
+        origin[0] = 0; origin[1] = 0;
         ClientToScreen(form, origin);
         int differences = 0, index = 0;
         int search = recorded.IndexOf("\"depth\":2", StringComparison.Ordinal);
         char* text = stackalloc char[256];
-        int[] rect = new int[4];
+        int* rect = stackalloc int[4];
         for (nint child = GetWindow(panel, 5); child != 0; child = GetWindow(child, 2), index++)
         {
             if (search < 0) { differences++; continue; }
@@ -138,9 +139,9 @@ internal static unsafe class Program
         return pixels;
     }
 
-    [DllImport("user32")] private static extern int ClientToScreen(nint hwnd, int[] point);
-    [DllImport("user32")] private static extern int GetClientRect(nint hwnd, int[] rect);
-    [DllImport("user32")] private static extern int GetWindowRect(nint hwnd, int[] rect);
+    [DllImport("user32")] private static extern int ClientToScreen(nint hwnd, int* point);
+    [DllImport("user32")] private static extern int GetClientRect(nint hwnd, int* rect);
+    [DllImport("user32")] private static extern int GetWindowRect(nint hwnd, int* rect);
     [DllImport("user32")] private static extern nint GetWindow(nint hwnd, int command);
     [DllImport("user32")] private static extern int GetWindowTextW(nint hwnd, char* text, int count);
     [DllImport("user32")] private static extern nint GetDC(nint hwnd);

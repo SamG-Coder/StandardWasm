@@ -184,7 +184,7 @@ async function watchExceptions(port, limit) {
             if (waitingForDebugger) send("Runtime.runIfWaitingForDebugger", {}, sessionId);
         } else if (message.method === "Debugger.paused") {
             count++;
-            const frames = message.params.callFrames.slice(0, 8).map(frame => (frame.functionName || "?") + " @ " +
+            const frames = message.params.callFrames.slice(0, 24).map(frame => (frame.functionName || "?") + " @ " +
                 frame.url.split("/").pop() + ":" + frame.location.lineNumber + ":" + frame.location.columnNumber);
             pauses.push({ ordinal: count, reason: message.params.reason, frames });
             if (pauses.length > limit) pauses.shift();
@@ -242,6 +242,7 @@ const { result } = report;
 console.log(`WinForms reference app, trapping build in Edge ${report.edge} (${report.seconds} s): ${report.state}.`);
 if (result.traps) console.log(`  ${result.traps.length} trapped methods.`);
 if (result.trap) console.log(`  First trap hit: #${result.trap.ordinal} ${result.trap.message}`);
+if (result.stack) console.log("  Trap stack:\n" + result.stack.split("\n").map(line => "    " + line).join("\n"));
 if (result.state === "exception") console.log(`  Unhandled exception: ${result.type ?? "(type unknown)"} on tag ${result.tag}.`);
 if (result.diagnostic) console.log(`  Build stop: status ${result.compilerStatus} at [${result.diagnostic.join(", ")}].`);
 if (result.exitCode !== undefined) console.log(`  Exit code ${result.exitCode}.`);

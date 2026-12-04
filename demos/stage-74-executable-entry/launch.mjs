@@ -207,7 +207,10 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         }
         if (!fired) throw error;
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
-        return { ...result, state: "trapped", trap: result.traps[fired - 1] ?? { ordinal: fired },
+        // Lane C3b (#232): the trap's call stack (function names when the build has a name section, as
+        // winforms:traps --names gives it), so a trap reached from startup shows who reached it.
+        const stack = typeof error?.stack === "string" ? error.stack.split("\n").slice(0, 60).join("\n") : null;
+        return { ...result, state: "trapped", trap: result.traps[fired - 1] ?? { ordinal: fired }, stack,
             moduleBytes: length, moduleSha256: Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") };
     }
     if (!Number.isInteger(exitCode)) throw Error("This entry host expects a scalar integer exit result.");
