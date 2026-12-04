@@ -775,7 +775,7 @@ namespace PortableCompiler
                 else if (kind == NativeSpanPointer)
                 {
                     // [native Span<char>] -> [byte address, or 0 for an empty span as GetPinnableReference
-                    // returns a null reference]. NativeSpanPins proved the owner is linear memory.
+                    // returns a null reference]. NativeSpanPins proved the owner is linear memory, or (CheckedOwner) checks it.
                     // A default span is a null descriptor, which is empty as well.
                     int view = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top);
                     used = Local(code, used, 0x20, view);
@@ -785,6 +785,17 @@ namespace PortableCompiler
                     code[used++] = 0x05;
                     used = SpanWasm.LoadField(code, used, view, 2);
                     code[used++] = 0x04; code[used++] = 0x7f; // if (result i32): nonempty
+                    if (operand == NativeSpanPins.CheckedOwner)
+                    {
+                        // A span parameter's owner is the caller's: a nonempty managed view (an array's Chars)
+                        // has no linear-memory address for the native code to write through, so it traps.
+                        used = SpanWasm.LoadField(code, used, view, 0);
+                        code[used++] = 0xd1; // ref.is_null
+                        code[used++] = 0x45; // i32.eqz: a managed owner
+                        code[used++] = 0x04; code[used++] = 0x40;
+                        code[used++] = 0x00; // unreachable
+                        code[used++] = 0x0b;
+                    }
                     used = SpanWasm.LoadField(code, used, view, 1);
                     code[used++] = 0x05;
                     used = Const(code, used, 0);
