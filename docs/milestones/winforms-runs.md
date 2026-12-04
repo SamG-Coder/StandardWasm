@@ -1,0 +1,19 @@
+# Milestone: the unchanged WinForms app runs in Edge
+
+Follows `winforms-compiles.md`, merged in #614. Tracking: #329 (lanes) and #232 (stops and startup traps). Branch: `claude/329-milestone-winforms-runs`, one PR.
+
+## Done when
+
+The reference form (Stage 72) starts in headless Edge from the native trapping build (`npm run winforms:traps --collect-stops`, `?prebuilt` with ICU). It reaches `Application.Run` with the message loop idle and the form painted, with no trap or unhandled exception on that path. Verify, the self-compile and the key stages still pass.
+
+## How lanes work
+
+The same rules as the compile milestone:
+- Commit small fixes to this branch from your own worktree. Pull with `--no-rebase` before pushing, and never force-push.
+- Add a stage for each fix.
+- Record each cleared startup row or Edge stop in the table below.
+
+## Progress
+
+| Commit | Lane | Startup row or Edge stop cleared |
+|---|---|---|
