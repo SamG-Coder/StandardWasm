@@ -428,7 +428,7 @@ namespace PortableCompiler
         // `b<cond> T; X…; br M; T: Y…; M:` with straight-line arms: returns the first arm's closing `br` record slot,
         // or -1. Only these two branches reach T and M, and neither is an exception-region boundary. The caller scans
         // both arms with its own rules, so anything else in them (another branch included) still fails there.
-        private static int Diamond(int[] records, int conditional, int[] clauses)
+        internal static int Diamond(int[] records, int conditional, int[] clauses)
         {
             int first = records[conditional + 2] * Width, second = records[conditional + 1] * Width;
             if (second <= first || second >= records.Length) return -1;

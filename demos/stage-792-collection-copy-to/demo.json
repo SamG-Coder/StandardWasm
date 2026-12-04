@@ -1,0 +1,1 @@
+{"runner":"demos/stage-792-collection-copy-to/verify.mjs","index":{"expected":"List<T>'s ICollection.CopyTo into Array-typed destinations (same-type, covariant, interface, downcast and mismatched element types), as WinForms copies its lists, matches the x86 CLR in Node and Edge"}}

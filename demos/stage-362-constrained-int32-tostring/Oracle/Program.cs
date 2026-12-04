@@ -45,11 +45,13 @@ var cases = checks.Select(run => (object)new
 // String.FastAllocateString directly (CoreCLR's wrapper went through TypeHandle.TypeHandleOf; Mono's
 // is an internal call). Number.WriteTwoDigits' Unsafe.CopyBlockUnaligned into the caller's TChar*
 // now lowers too (Stage 464), and the two profiles' closures stop in different places:
-// - CoreCLR: MemoryMarshal.AsBytes<T>, whose newobj Span<byte>(ref byte, int) reinterprets a span;
+// - CoreCLR: Unsafe.As<TFrom, TTo>(ref TFrom), whose IL body is the JIT's placeholder (a located -2 at IL 0). Since
+//   Stage 708 folds IsBitwiseEquatable<T> at a branch target, the bitwise search paths that reach it are kept for
+//   primitive T (the CLR takes them too); before, the first stop was MemoryMarshal.AsBytes<T>'s span newobj;
 // - Mono: Number's static constructor, at its first ldloca.s.
 // Both are reported as unsupported at that instruction. Bundle index 2 is the linked CoreLib.
 int[] formatting = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") is null
-    ? FirstOpcode(linkedCore, "System.Runtime.InteropServices", "MemoryMarshal", "AsBytes", 0x73, "ReadOnlySpan`1")
+    ? [GenericMethodRow(linkedCore, "System.Runtime.CompilerServices", "Unsafe", "As", 2), 0]
     : FirstOpcode(linkedCore, "System", "Number", ".cctor", 0x12, null);
 foreach (Func<int> run in new Func<int>[] { Probe.Zero, Probe.Positive, Probe.Minimum, Probe.Maximum,
     Probe.BoxedPositive, Probe.BoxedMinimum, Probe.UpdatedLocal })
@@ -79,6 +81,22 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
 // Returns [MethodDef row, IL offset] of the first one-byte opcode in the named method's IL body, found by
 // decoding instruction lengths (so operand bytes never match). Only the opcodes these bodies use are sized.
 // returns, when given, names the generic type the method returns (to pick one overload).
+// The row of a CoreLib method definition with that name and generic arity.
+static int GenericMethodRow(string path, string space, string type, string name, int arity)
+{
+    using var pe = new PEReader(File.OpenRead(path));
+    MetadataReader md = pe.GetMetadataReader();
+    foreach (MethodDefinitionHandle handle in md.MethodDefinitions)
+    {
+        MethodDefinition definition = md.GetMethodDefinition(handle);
+        TypeDefinition owner = md.GetTypeDefinition(definition.GetDeclaringType());
+        if (md.GetString(owner.Namespace) == space && md.GetString(owner.Name) == type &&
+            md.GetString(definition.Name) == name && definition.GetGenericParameters().Count == arity)
+            return MetadataTokens.GetRowNumber(handle);
+    }
+    throw new InvalidOperationException(type + "." + name);
+}
+
 static int[] FirstOpcode(string path, string space, string type, string name, byte opcode, string? returns)
 {
     using var pe = new PEReader(File.OpenRead(path));

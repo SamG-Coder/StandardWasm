@@ -1,0 +1,1 @@
+{"runner":"demos/stage-526-gdiplus-text-drawing/verify.mjs","index":{"expected":"Draw SingleBitPerPixelGridFit text with GDI+'s own glyphs and line fitting in three faces, matching Windows x86 bit for bit in Edge"}}

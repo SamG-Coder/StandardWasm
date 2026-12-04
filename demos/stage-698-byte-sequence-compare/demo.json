@@ -1,0 +1,1 @@
+{"runner": "demos/stage-698-byte-sequence-compare/verify.mjs", "index": {"expected": "`Byte.CompareTo`, `Equals` and `GetHashCode` on array elements and a local match the x86 CLR in Edge in a trapping build without reaching a trap; the oracle also records byte-span `SequenceCompareTo` cases"}}

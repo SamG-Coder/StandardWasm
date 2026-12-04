@@ -24,26 +24,31 @@ namespace PortableCompiler
         // float& and double& (lane C3b, #329): System.Drawing's `ref Matrix3x2` updates and `out float` locals.
         // A cell holds the exact IEEE value, so ldind.r4/stind.r4 through it neither widen nor round.
         internal const int SingleLocation = 0x98, DoubleLocation = 0x99;
+        // Decision 0222 (lane C2): ReadOnlySpan<T> of a blittable struct T, as a read-only byte view (owner byte[] or a native
+        // address, byte start, byte length). One key for every such T; each rewrite site reads T from its own TypeSpec.
+        internal const int StructByteSpan = 0x9A;
         // Span& (lane C3b, #232: Icon.Initialize's SpanReader<byte>.TryRead(int, out ReadOnlySpan<T>)). A span local whose
         // address goes to an `out`/`ref` span parameter lives in a one-element cell of the shared object vector holding
         // its descriptor, as a class-typed local does, and every load, store and address of it uses that cell. The
         // location keeps the span kind, so only the same span type is assignable through it.
-        // Codes 0xB0-0xB6 (decision 0231), clear of lane B's 0xA0-0xA7 and lane C2's 0x9A (StructByteSpan). 0xB6 is
-        // reserved for StructByteSpan's location.
+        // Codes 0xB0-0xB6 (decision 0231), clear of lane B's 0xA0-0xA7 and lane C2's 0x9A (StructByteSpan).
         internal const int CharacterSpanLocation = 0xB0, WritableCharacterSpanLocation = 0xB1, ReadOnlyByteSpanLocation = 0xB2,
-            WritableByteSpanLocation = 0xB3, ReadOnlyInt32SpanLocation = 0xB4, WritableInt32SpanLocation = 0xB5;
+            WritableByteSpanLocation = 0xB3, ReadOnlyInt32SpanLocation = 0xB4, WritableInt32SpanLocation = 0xB5,
+            StructByteSpanLocation = 0xB6;
 
-        internal static bool IsSpanLocation(int type) => type >= CharacterSpanLocation && type <= WritableInt32SpanLocation;
+        internal static bool IsSpanLocation(int type) => type >= CharacterSpanLocation && type <= StructByteSpanLocation;
 
         internal static int SpanLocationType(int span) =>
             span == CharacterSpan ? CharacterSpanLocation : span == WritableCharacterSpan ? WritableCharacterSpanLocation :
             span == ReadOnlyByteSpan ? ReadOnlyByteSpanLocation : span == WritableByteSpan ? WritableByteSpanLocation :
-            span == ReadOnlyInt32Span ? ReadOnlyInt32SpanLocation : span == WritableInt32Span ? WritableInt32SpanLocation : 0;
+            span == ReadOnlyInt32Span ? ReadOnlyInt32SpanLocation : span == WritableInt32Span ? WritableInt32SpanLocation :
+            span == StructByteSpan ? StructByteSpanLocation : 0;
 
         private static int LocatedSpan(int location) =>
             location == CharacterSpanLocation ? CharacterSpan : location == WritableCharacterSpanLocation ? WritableCharacterSpan :
             location == ReadOnlyByteSpanLocation ? ReadOnlyByteSpan : location == WritableByteSpanLocation ? WritableByteSpan :
-            location == ReadOnlyInt32SpanLocation ? ReadOnlyInt32Span : WritableInt32Span;
+            location == ReadOnlyInt32SpanLocation ? ReadOnlyInt32Span : location == WritableInt32SpanLocation ? WritableInt32Span :
+            StructByteSpan;
         // Lane B type codes 0xA0-0xA7 (#273, #329).
         internal const int WritableInt32Span = 0xA0;
         internal const int Vector128Word = SimdValueStorage.Vector128Word; // Nominal Vector128<UInt16>, Wasm v128 (Stage 323).
@@ -95,7 +100,7 @@ namespace PortableCompiler
             type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == WritableInt32Span ||
             type == ReadOnlyInt16Span ||
             type == ReadOnlyInt64Span || // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
-            IsValueSpan(type) || IsReferenceSpan(type);
+            IsValueSpan(type) || IsReferenceSpan(type) || type == StructByteSpan;
 
         // Decision 0211: Span<T> of a value type T keeps T's layout id in the verifier. The range sits
         // between class layouts (FirstClass + MaxClasses) and reference locations (32768). Its Wasm

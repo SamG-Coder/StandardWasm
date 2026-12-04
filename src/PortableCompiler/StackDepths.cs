@@ -874,7 +874,9 @@ namespace PortableCompiler
                     !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand) &&
                     !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand)) &&
                     // Decision 0217: the EventArgs test matches only EventArgs heaps, never a descriptor's.
-                    extra != ReferenceCastWasm.EventArgsTest) return -2;
+                    extra != ReferenceCastWasm.EventArgsTest &&
+                    // A descriptor is not an array: the covariant vector test gives null or InvalidCastException.
+                    extra != ReferenceCastWasm.CovariantVector) return -2;
                 // Closed interface casts without a runtime test require
                 // existing nominal assignability in the CLI stack state.
                 if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;
@@ -941,6 +943,13 @@ namespace PortableCompiler
             }
             if (kind == StaticDataCopy)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32 ? depth - 2 : -2;
+            // Decision 0222: [ReadOnlySpan<byte>, count] -> [StructByteSpan]; [StructByteSpan, index] -> [T], T in extra.
+            if (kind == CreateStructByteSpan)
+                return Match(stack, depth - 1, ReadOnlyByteSpan) && Match(stack, depth, I32) && operand > 0
+                    ? Push(stack, allocated, depth - 2, StructByteSpan) : -2;
+            if (kind == ReadByteElement)
+                return Match(stack, depth - 1, StructByteSpan) && Match(stack, depth, I32) && extra >= PeLibrary.ObjectLayouts.FirstClass
+                    ? Push(stack, allocated, depth - 2, extra) : -2;
             // Decision 0222: [ReadOnlySpan<byte>] -> [T], T in extra.
             if (kind == ReadByteValue)
                 return Match(stack, depth, ReadOnlyByteSpan) && extra >= PeLibrary.ObjectLayouts.FirstClass

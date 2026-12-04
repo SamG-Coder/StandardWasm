@@ -1,0 +1,1 @@
+{"runner":"demos/stage-793-array-bounds/verify.mjs","index":{"expected":"Array.GetLowerBound, GetUpperBound and GetLength on Array values (RuntimeHelpers.GetMultiDimensionalArrayRank is 0 for vectors), including ArrayList.CopyTo and a module with a rank-2 array, match the x86 CLR in Node and Edge"}}

@@ -1,0 +1,1 @@
+{"runner": "demos/stage-777-virtual-calls-in-pins/verify.mjs", "index": {"expected": "fixed over a byte[] across virtual calls whose closed-world overrides only use the pointer (decision 0105 amendment) matches the x86 CLR in Edge; an override that reads a byte[] keeps the located diagnostic"}}
