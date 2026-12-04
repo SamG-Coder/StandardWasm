@@ -223,7 +223,7 @@ namespace PortableCompiler
         // straight run of argument pushes (loads, constants, other frame addresses, field reads,
         // conversions); -1 otherwise.
         private static int BorrowingCall(byte[] image, int[] layout, int[] heaps, int methodCount,
-            int[] records, int at, int[] clauses)
+            int[] records, int at, int[] clauses, bool temporaryCalls = false)
         {
             int next = records[at + 2] * BranchIl.Width, depth = 1;
             while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
@@ -232,7 +232,18 @@ namespace PortableCompiler
                 if (kind == BranchIl.Call || kind == BranchIl.MemberCall && records[next + 3] != 0x73)
                 {
                     int arguments = ArgumentCount(image, layout, heaps, methodCount, kind, records[next + 1]);
-                    return arguments >= depth ? next : -1;
+                    if (arguments >= depth) return next;
+                    if (!temporaryCalls) return -1;
+                    // Lane C3b (CsWin32's RegionScope(Rectangle)): a call whose receiver and arguments all lie above
+                    // the lent address (`rectangle.X` on `ldarga 1`) pushes at most one value and cannot reach it:
+                    // the scan stops at any other use of the constructor's `this`, and decision 0075 keeps every
+                    // other address of it inside the frame.
+                    int above = ValueOperands.TemporaryCallDepth(image, layout, heaps, methodCount, kind, records[next + 1],
+                        depth - 1, false, temporaryReceiver: true);
+                    if (above < 0) return -1;
+                    depth = above + 1;
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
                 }
                 if (kind == BranchIl.NewObject || kind == BranchIl.MemberCall && records[next + 3] == 0x73)
                 {
@@ -276,7 +287,7 @@ namespace PortableCompiler
         internal static int ConstructorFieldCall(byte[] image, int[] layout, int[] heaps, int methodCount,
             int[] records, int at, int[] clauses)
         {
-            int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
+            int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses, temporaryCalls: true);
             if (call < 0) return -1;
             int callPc = call / BranchIl.Width;
             for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
