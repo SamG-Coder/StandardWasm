@@ -206,7 +206,7 @@ namespace PortableCompiler
             if (rva == 0 || MethodBodies.Read(target2, rva, body) != 0 || body[1] < 1 || body[1] > 512 || body[5] != 0) return -1;
             var decoded = new int[body[1] * Width];
             // The stub's locals only bound the decoder's operand check; StubShape reads their indices.
-            if (Decode(target2, body[0], body[1], arguments, 16, decoded, new int[0], false) != 0) return -1;
+            if (Decode(target2, body[0], body[1], arguments, 256, decoded, new int[0], false) != 0) return -1;
             int[] shape = StubShape(decoded, new int[0]);
             // [lent argument | argument count << 8]
             return shape == null || shape[0] >= arguments || arguments > 255 ? -1 : shape[0] | arguments << 8;

@@ -148,7 +148,8 @@ namespace PortableCompiler
             uint rva = unchecked((uint)MethodDefinitions.ReadColumn(image, layout, row, 0));
             if (rva == 0 || MethodBodies.Read(image, rva, body) != 0 || body[1] < 1 || body[1] > 4096 || body[5] != 0) return false; // no exception clauses
             var records = new int[body[1] * Width];
-            if (Decode(image, body[0], body[1], arguments, 0, records, new int[0], false) != 0) return false;
+            // The callee's locals only bound the decoder's operand check (FContinueMessageLoop stores one).
+            if (Decode(image, body[0], body[1], arguments, 256, records, new int[0], false) != 0) return false;
             for (int slot = 0; slot < records.Length; slot = Next(records, slot))
             {
                 if (slot < 0) return false;
