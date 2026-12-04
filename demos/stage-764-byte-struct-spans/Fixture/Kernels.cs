@@ -129,6 +129,13 @@ namespace ByteStructSpans
 
         public static long ShortData() => Icons.Headers(new byte[] { 0, 0, 1, 0, 3 });
 
+        // Icon.Initialize's directory walk: TryRead(idCount, out ReadOnlySpan<ICONDIRENTRY>) through a span location (lane C3b,
+        // decision 0231), then each entry read in place.
+        public static long ParsedIcon() => Icons.Parse(Icon(3));
+
+        // Too few bytes for the entries: TryRead's `value = default` path.
+        public static long TruncatedIcon() => Icons.Parse(Icon(2, 4));
+
         public static long ThreeEntries() => Icons.Entries(Icon(3), 6, 3);
 
         public static long NoEntries() => Icons.Entries(Icon(1), 22, 0);
