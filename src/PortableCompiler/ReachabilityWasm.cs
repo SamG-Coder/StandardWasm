@@ -12,7 +12,7 @@ namespace PortableCompiler
         internal static int Write(byte[] code, int used, int entry, int first, int roots, int marks, int pending, int pins,
             int handles, int[] globals)
         {
-            if (code.Length - used < 384 || globals[0] > (code.Length - used - 384) / 24) return -3;
+            if (code.Length - used < 512 || globals[0] > (code.Length - used - 512) / 24) return -3;
             if (entry == Mark) used = Walk(code, used, first, roots, marks, pending, pins, handles, globals);
             else if (entry == Contains) used = Find(code, used, marks);
             else if (entry == Clear) used = Reset(code, used, marks);
@@ -58,6 +58,9 @@ namespace PortableCompiler
 
             used = Const(code, used, 0);
             used = Local(code, used, 0x21, 0);
+            // Decision 0220 amendment (dependent handles): an outer loop reruns the worklist while the ephemeron scan
+            // below marks dependents of marked targets, until nothing new is marked.
+            code[used++] = 0x03; code[used++] = 0x40; // loop
             // The marked prefix doubles as a worklist. Appending a distinct
             // receiver extends the loop without revisiting an alias or cycle.
             used = BeginWasmLoop(code, used);
@@ -81,10 +84,47 @@ namespace PortableCompiler
             used = EndBeginWasmLoop(code, used);
             used = Advance(code, used, 0);
             used = EndBeginWasmLoop(code, used);
+            if (handles >= 0)
+            {
+                used = MarkDependents(code, used, handles, first);
+                used = Index(code, used, 0x23, marks);
+                used = Local(code, used, 0x20, 0);
+                code[used++] = 0x4b; // i32.gt_u: the scan marked something the worklist has not visited
+                code[used++] = 0x0d; code[used++] = 0; // br_if the outer loop
+            }
+            code[used++] = 0x0b; // end loop
             return Index(code, used, 0x23, marks);
         }
 
-        // Seeds each live handle entry whose marker is Normal or Pinned (GcHandleWasm.StrongMarker or above).
+        // Ephemerons (DependentHandles): a dependent handle whose target is marked marks its dependent, as CoreCLR's
+        // dependent-handle scans promote a secondary only through its primary. Locals: index (2, i32), scratch (3, eqref).
+        private static int MarkDependents(byte[] code, int used, int handles, int first)
+        {
+            used = Const(code, used, 0);
+            used = Local(code, used, 0x21, 2);
+            used = BeginWasmLoop(code, used);
+            used = StopAtGlobal(code, used, 2, handles);
+            used = HandleMarker(code, used, 2, 3);
+            used = Const(code, used, DependentHandles.DependentMarker);
+            code[used++] = 0x46; // i32.eq
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Local(code, used, 0x20, 2);
+            used = Index(code, used, 0x25, GcHandleWasm.Table);
+            used = Call(code, used, first + Contains); // a null target is never marked
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Local(code, used, 0x20, 2);
+            used = Const(code, used, 2);
+            code[used++] = 0x6a;
+            used = Index(code, used, 0x25, GcHandleWasm.Table); // the dependent; Add skips null and marked values
+            used = Call(code, used, first + Add);
+            code[used++] = 0x0b;
+            code[used++] = 0x0b;
+            used = Advance(code, used, 2, 2);
+            return EndBeginWasmLoop(code, used);
+        }
+
+        // Seeds each live handle entry whose marker is Normal or Pinned (3 or 4). Dependent handles' markers (5, 6;
+        // DependentHandles) and the weak ones are never roots.
         // Locals: cursor (0, i32) and a scratch eqref (3).
         private static int SeedStrongHandles(byte[] code, int used, int count, int add)
         {
@@ -94,7 +134,9 @@ namespace PortableCompiler
             used = StopAtGlobal(code, used, 0, count);
             used = HandleMarker(code, used, 0, 3);
             used = Const(code, used, GcHandleWasm.StrongMarker);
-            code[used++] = 0x4f; // i32.ge_u
+            code[used++] = 0x6b; // i32.sub
+            used = Const(code, used, 1);
+            code[used++] = 0x4d; // i32.le_u: marker - 3 is 0 (Normal) or 1 (Pinned); a freed 0 wraps above
             code[used++] = 0x04; code[used++] = 0x40;
             used = Local(code, used, 0x20, 0);
             used = Index(code, used, 0x25, GcHandleWasm.Table);

@@ -10,7 +10,7 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.Equal, Probe.FirstDiffers, Probe.LastDiffers, Probe.ShorterPrefix, Probe.LongerPrefix, Probe.Empty,
-    Probe.Long, Probe.ByteReceiver];
+    Probe.Long, Probe.ByteReceiver, Probe.NativeSpan, Probe.Equality];
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),

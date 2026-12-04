@@ -41,6 +41,8 @@ namespace PortableCompiler
         internal static int ElementLocation(int[] objects, int type)
         {
             int location = LocationFromIdentity(objects, type);
+            // Lane C3b (#232): `out ReadOnlySpan<T>` / `ref Span<T>` of a char, byte or int span.
+            if (location == 0) location = SpanLocationType(type);
             int storage = ObjectLayouts.IsEnumKey(type) ? ObjectLayouts.SignatureStorage(objects, type) : type;
             if (location == 0 && ObjectLayouts.IsEnumKey(type))
                 location = storage == I32 ? Int32Location : storage == I64 ? Int64Location : 0;
