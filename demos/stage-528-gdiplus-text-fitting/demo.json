@@ -1,0 +1,1 @@
+{"runner":"demos/stage-528-gdiplus-text-fitting/verify.mjs","index":{"expected":"Fit grid-fitted GDI+ lines with spaces to their ideal width as Windows does, in mono and ClearType, matching Windows x86 bit for bit in Edge"}}

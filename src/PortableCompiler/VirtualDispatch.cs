@@ -9,7 +9,7 @@ namespace PortableCompiler
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
             Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
-            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, SiteWidth = 16;
+            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, StringArm = 16, SiteWidth = 17;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
 
         private readonly byte[] known = new byte[MaxClasses];
@@ -259,6 +259,21 @@ namespace PortableCompiler
                         if (!TrapSite(bundle, site)) return -2;
                     }
                 }
+                if (receiver != ObjectReference && sites[site + StringArm] == 0 && IsInterface(objects, sites[site + Declared]))
+                {
+                    // Swarm G4 (#232, AppContextConfigHelper.GetInt16Config @128): a string reaches interface sites
+                    // with no allocation in this module (literals, concatenation, CoreLib's own strings), so the class
+                    // loop below never sees it. When String implements the site's interfaces ((IConvertible)data,
+                    // (IComparable)o, IEnumerable<char>, IEquatable<string>), String's own implementation gets an
+                    // arm, as the root String arm above does for Object slots. Without it a string fell through to
+                    // the dispatcher's unreachable even in strict mode. A failure to bind is a located -2 (a trap in
+                    // trapping mode), never an approximation.
+                    sites[site + StringArm] = 1;
+                    CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                    functions = ExpandString(bundle, objects, owners, rows, contexts, bases, indices, arities, offsets, signatures,
+                        functions, instantiations, site);
+                    if (functions < 0) return functions;
+                }
                 for (int index = sites[site + Scanned]; index < allocationsCount; index++)
                 {
                     int type = allocations[index];
@@ -342,6 +357,33 @@ namespace PortableCompiler
             return functions;
         }
 
+        // The String arm of an interface site (swarm G4, #232): the functions count, or a status. A site whose interfaces
+        // String does not implement is left unchanged.
+        private int ExpandString(BundleImages bundle, int[] objects, int[] owners, int[] rows, int[] contexts, int[] bases,
+            int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, MethodInstantiations instantiations, int site)
+        {
+            int declared = sites[site + Declared], receiver = sites[site + Receiver], dispatcher = sites[site + Function];
+            int converts = BundleConstraints.ReferenceConverts(bundle, objects, SignatureTypes.String, declared, 0);
+            if (converts > 0 && receiver != declared)
+                converts = BundleConstraints.ReferenceConverts(bundle, objects, SignatureTypes.String, receiver, 0);
+            if (converts == 0) return functions;
+            if (converts < 0) return converts == -2 && TrapSite(bundle, site) ? functions : converts;
+            int target = MethodCompiler.BindVirtualBody(bundle, objects, SignatureTypes.String, true, declared,
+                sites[site + Owner], sites[site + Row], owners, rows, contexts, bases, indices,
+                arities, offsets, signatures, functions, instantiations);
+            if (target < 0) return target == -2 && TrapSite(bundle, site) ? functions : target;
+            if (target == functions) functions++;
+            int shape = offsets[dispatcher];
+            int signatureStatus = BindShape(bundle, objects, signatures, shape, arities[dispatcher], signatures, offsets,
+                owners, rows, contexts, target);
+            if (signatureStatus < 0) return signatureStatus == -2 && TrapSite(bundle, site) ? functions : signatureStatus;
+            if (!MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target, signatures, shape, arities[dispatcher],
+                SignatureTypes.String, objects))
+                return TrapSite(bundle, site) ? functions : -2;
+            int added = AddCase(site, SignatureTypes.String, target, 0);
+            return added < 0 ? added : functions;
+        }
+
         private int expandedFlags = -1, expandedSites;
 
         private int ExpandFlags() =>
@@ -354,6 +396,7 @@ namespace PortableCompiler
             int receiver = sites[site + Receiver];
             if (sites[site + Scanned] != allocationsCount) return false;
             if (receiver == ObjectReference && sites[site + RootTarget] == 0) return false;
+            if (receiver != ObjectReference && sites[site + StringArm] == 0 && IsInterface(objects, sites[site + Declared])) return false;
             if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver) && sites[site + DescriptorText] == 0)
                 return false;
             if (receiver == ObjectReference || IsInterface(objects, sites[site + Declared]))

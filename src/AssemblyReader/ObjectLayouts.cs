@@ -20,6 +20,9 @@ namespace PeLibrary
         private const int DescriptorKindSlot = 14;
         private const int ValueShape = 0x40000000, NullableShape = 0x20000000, InlineArrayShape = 0x10000000, ByRefLikeShape = 0x08000000;
         private const int ArrayEnumerableShape = 0x04000000;
+        // Swarm G4 (#232): an interface System.String implements (IComparable, IConvertible, IEnumerable<char>, ...).
+        // TypeAttributes leaves bit 23 unused.
+        private const int StringInterfaceShape = 0x00800000;
         private const int ArrayListShape = 0x02000000;
         // CoreLib's System.EventArgs class layout (#329, swarm G4). ECMA-335 reserves this TypeDef flag bit.
         private const int EventArgsBaseShape = 0x01000000;
@@ -812,6 +815,13 @@ namespace PeLibrary
 
         internal static void MarkArrayList(int[] registry, int type) =>
             registry[Slot(type) + ShapeFlags] |= ArrayListShape;
+
+        internal static void MarkStringInterface(int[] registry, int type) =>
+            registry[Slot(type) + ShapeFlags] |= StringInterfaceShape;
+
+        // Whether System.String implements the interface layout `type` (marked when the layout completed).
+        internal static bool IsStringInterface(int[] registry, int type) =>
+            IsInterface(registry, type) && (registry[Slot(type) + ShapeFlags] & StringInterfaceShape) != 0;
 
         internal static bool IsExactArrayList(int[] registry, int source, int target)
         {

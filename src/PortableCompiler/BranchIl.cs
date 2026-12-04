@@ -265,6 +265,9 @@ namespace PortableCompiler
         // Lane A (Stage 797): `ldelema T; ...; Interlocked.CompareExchange<T>(ref array[i], value, comparand)` for a reference
         // T (ElementCompareExchange): [array, index, value, comparand] -> [T]. Operand: the T[] vector; auxiliary: T.
         internal const int CompareExchangeElement = 798;
+        // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, T): [WritableByteLocation, I32] -> []. Extra: the byte
+        // width (2 or 4). A native location stores to linear memory; a managed one writes the owner's bytes little-endian.
+        internal const int WriteUnalignedBytes = 833;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

@@ -156,6 +156,45 @@ namespace PortableCompiler
             return used;
         }
 
+        // #232 (G1b): a native pointer as a `ref byte`: (null owner, byte address).
+        internal static int NativeByteLocation(byte[] code, int used, int pointer)
+        {
+            used = NullOwner(code, used);
+            used = Local(code, used, 0x20, pointer);
+            return Gc(code, used, 0, WritableByteLocation); // struct.new
+        }
+
+        // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, value), `width` bytes little-endian. A native location
+        // stores to linear memory (address 0 throws NullReferenceException); a managed one writes the owner's bytes, and
+        // a write past the owner traps (the CLR's would corrupt memory). Without native views every location is managed.
+        internal static int WriteUnalignedBytes(byte[] code, int used, bool nativeViews, int location, int value, int width)
+        {
+            if (nativeViews)
+            {
+                used = OpenLocation(code, used, location, Void);
+                used = LinearMemoryWasm.Store(code, Local(code, used, 0x20, value), width == 2 ? 0x53 : 0x54);
+                code[used++] = 0x05;
+            }
+            for (int index = 0; index < width; index++)
+            {
+                used = ManagedLocationWasm.AccessElement(code, used, location, Bytes);
+                if (index != 0)
+                {
+                    used = Const(code, used, index);
+                    code[used++] = 0x6a; // i32.add
+                }
+                used = Local(code, used, 0x20, value);
+                if (index != 0)
+                {
+                    used = Const(code, used, index * 8);
+                    code[used++] = 0x76; // i32.shr_u
+                }
+                used = Gc(code, used, 0x0e, Bytes); // array.set keeps the low byte
+            }
+            if (nativeViews) code[used++] = 0x0b;
+            return used;
+        }
+
         private static int OpenAccess(byte[] code, int used, int view, int index, int type)
         {
             used = SpanWasm.CheckIndex(code, used, view, index);

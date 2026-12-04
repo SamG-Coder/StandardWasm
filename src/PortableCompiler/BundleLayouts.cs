@@ -192,6 +192,22 @@ namespace PortableCompiler
                 else if (SzArrayEnumeration.IsList(image, layout, heaps, row))
                     ObjectLayouts.MarkArrayList(objects, type);
             }
+            if (ObjectLayouts.IsInterface(objects, type))
+            {
+                // Swarm G4 (#232): record whether String implements this interface, so verification accepts a string
+                // where it is expected (`IEquatable<string> e = "ab"` has no cast in IL) and dispatch binds String's arm.
+                // String implements only CoreLib interfaces.
+                var stringIdentity = new int[2];
+                int found = RuntimeTypeTokens.FindCoreType(bundle, "String", stringIdentity);
+                if (found < 0 && found != -6) return found;
+                if (found >= 0 && stringIdentity[0] == owner)
+                {
+                    int implemented = BundleConstraints.ImplementsCoreReference(bundle, objects,
+                        BundleConstraints.LayoutIdentity(objects, type), "String", "System");
+                    if (implemented < 0 && implemented != -2) return implemented;
+                    if (implemented > 0) ObjectLayouts.MarkStringInterface(objects, type);
+                }
+            }
             int parent = ObjectLayouts.Parent(objects, type);
             if (parent != 0)
             {
