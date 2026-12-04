@@ -40,3 +40,4 @@ The same rules as the compile milestone:
 | eebb85ce | compiler-structure (Claude) | Compiler crash (IndexOutOfRange) in Stage 654's `ExceptionTypeNames.Named` when a class layout has no assembly image (a runtime type descriptor widened to Object): such layouts are skipped. Found by Stage 687's DescriptorReceiver on this branch. |
 | 9b602aa1 | A | SystemEvents' window thread: EnsureSystemEvents replaced by hash-guarded body substitution, window on the UI thread (decision 0219, Stage 757). Edge then stops at the located Dictionary.TryGetValue trap (lane G) |
 >>>>>>> 95e93f50626bb234ffe67988754b3f51977bbda7
+| 95e43473 | C2 (Claude) | Decision 0221 (Stage 762): instruction traps. A located -2 traps only its instruction, so methods with one rare unsupported branch run their normal paths. In trapping builds a -1 or -6 becomes a method trap (kinds "compiler -1" / "unresolved -6") |
