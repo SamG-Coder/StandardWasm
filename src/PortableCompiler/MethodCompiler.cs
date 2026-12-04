@@ -1086,6 +1086,11 @@ namespace PortableCompiler
                             goto MethodFailed;
                         }
                     }
+                    // Decision 0222: SpanReader<T>'s private UnsafeAdvance is `_unread = _unread.Slice(count)`.
+                    if (status >= 0 && body[1] == 26) SpanReaderAdvance.Lower(image, layout, heaps, source, body, records, objects, context);
+                    // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
+                    if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
+                        records, catchRegion, nativePlans);
                     // Lane C2 (#329): a `ref Span<T>` range temporary reads its span local's address instead.
                     ByrefSpanLocals.Lower(records, frame, unresolvedLocals, parameters, catchRegion);
                     // The CoreLib call and shape rewrites (CoreLibCallLowering), in table order. Decision 0104:
@@ -1816,6 +1821,8 @@ namespace PortableCompiler
                         if (nativeField) linearMemory = true;
                         // Decision 0105: a pin copies into the native heap even when its address is only compared.
                         if (kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) linearMemory = true;
+                        // Decision 0222: a native view decodes from linear memory.
+                        if (kind == BranchIl.ReadByteValue && depths[pc] != 0) linearMemory = true;
                         if (depths[pc] != 0 && (kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString))
                         {
                             linearMemory = true;
@@ -2324,7 +2331,7 @@ namespace PortableCompiler
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
                             kind == BranchIl.TryCopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
-                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
+                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans || kind == BranchIl.ReadByteValue ||
                             kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||

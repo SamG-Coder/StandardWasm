@@ -2340,6 +2340,30 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top));
                     code[used++] = 0xfc; code[used++] = 0x08; code[used++] = 0; code[used++] = 0; // memory.init 0 0
                 }
+                else if (kind == ReadByteValue)
+                {
+                    // Decision 0222: decode T's native layout from the view's byte owner at its start, or from linear memory
+                    // for a native view (a null owner: the start is a byte address). A default view traps, as reading through
+                    // MemoryMarshal.GetReference of a default span dereferences null.
+                    int type = records[slot + 3];
+                    int view = Spill(spills, maximum, spillFlags, ReadOnlyByteSpan, top);
+                    int start = scratch + 4;
+                    used = Local(code, used, 0x20, view);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04; code[used++] = 0x40;
+                    code[used++] = 0x00; // unreachable
+                    code[used++] = 0x0b;
+                    used = Local(code, SpanWasm.LoadField(code, used, view, 1), 0x21, start);
+                    used = SpanWasm.LoadField(code, used, view, 0);
+                    code[used++] = 0xd1; // ref.is_null: a native view
+                    code[used++] = 0x04;
+                    used = WasmBinary.ValueType(code, used, type);
+                    used = NativeAggregates.Load(code, used, nativePlans, operand, start, 0);
+                    code[used++] = 0x05;
+                    used = NativeAggregates.LoadBytes(code, used, nativePlans, operand, view, start, 0);
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, type, top));
+                }
                 else if (kind == PinCharacterSpan)
                 {
                     // Decision 0112: the String scratch bank supplies the Char[] and two i32 locals.
