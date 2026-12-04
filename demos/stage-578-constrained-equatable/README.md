@@ -24,15 +24,15 @@ The fixture has the same IL in an ordinary generic class, closed over different 
 ## Change
 
 - `PrimitiveReceivers` accepts `IEquatable<T>.Equals` for `int`/`uint`, as described above.
-- `StackDepths.CallShape` now reports a `String` passed where an interface is expected as unsupported: a located -2, never -1 and never a silent approximation. This follows the existing `ArrayAsReference` rule (#401). Supporting it needs a `String` arm in interface dispatch and `String` values in interface-typed slots, which is follow-up work for G4.
+- `StackDepths.CallShape` reported a `String` passed where an interface is expected as unsupported: a located -2, never -1 and never a silent approximation. Stage 784 (G4) adds the `String` arm in interface dispatch, so `T = string` now runs.
 
 ## Fixture
 
-An ordinary net10.0 library. The x86 CLR runs it as the oracle. Edge must return its values for the value kernels, and the compiler must report both `Reject*` kernels as -2.
+An ordinary net10.0 library. The x86 CLR runs it as the oracle. Edge must return its values for the value kernels, and the compiler must report `RejectCharacters` as -2.
 
 | Kernel | Shape |
 | --- | --- |
-| `RejectStrings` | `T = string` must be diagnosed (-2) |
+| `Strings` | `T = string`, with null on either side (diagnosed before Stage 784) |
 | `Integers` | `T = int` and `T = uint` |
 | `RejectCharacters` | `T = char` must be diagnosed (-2) |
 | `Structs` | a user struct implementing `IEquatable<Point>` |

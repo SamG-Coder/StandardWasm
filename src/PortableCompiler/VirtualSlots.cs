@@ -131,7 +131,8 @@ namespace PortableCompiler
         private static int SelectStringBody(BundleImages bundle, int[] objects, int declared, int owner, int row,
             int[] symbol)
         {
-            if (declared != ObjectReference && declared != String) return -2;
+            if (declared != ObjectReference && declared != String)
+                return IsInterface(objects, declared) ? SelectStringInterfaceBody(bundle, objects, declared, owner, row, symbol) : -2;
             byte[] image = bundle.Get(owner);
             var layout = new int[4];
             var heaps = new int[8];
@@ -168,6 +169,59 @@ namespace PortableCompiler
             }
             symbol[0] = owner;
             symbol[1] = selected;
+            if (symbol.Length > 2) symbol[2] = 0;
+            return 0;
+        }
+
+        // Swarm G4 (#232): String's implementation of an interface method (IConvertible, IComparable, IComparable<string>,
+        // IEquatable<string>, IEnumerable<char>, ...), the interface case of InterfaceSlots.SelectBody for String's
+        // compiler-owned layout. String is sealed, so an explicit MethodImpl wins, then the public instance method
+        // whose name and signature match the declaration in the interface's closed context. The caller has proved that
+        // String implements `declared`.
+        private static int SelectStringInterfaceBody(BundleImages bundle, int[] objects, int declared, int owner, int row,
+            int[] symbol)
+        {
+            var identity = new int[2];
+            int status = RuntimeTypeTokens.FindCoreType(bundle, "String", identity);
+            if (status < 0) return status == -6 ? -2 : status;
+            int targetOwner = identity[0], targetType = identity[1];
+            byte[] declaration = bundle.Get(owner);
+            var declarationLayout = new int[4];
+            var declarationHeaps = new int[8];
+            if (CompressedTables.FindWithHeaps(declaration, declarationLayout, declarationHeaps) < 0) return -1;
+            int name = MethodDefinitions.ReadColumn(declaration, declarationLayout, row, 3);
+            int signature = MethodDefinitions.ReadColumn(declaration, declarationLayout, row, 4);
+            int declaredContext = HasArguments(objects, declared) ? declared : 0;
+            byte[] image = bundle.Get(targetOwner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            int body = ExplicitInterfaceSlots.Find(bundle, objects, image, layout, heaps, targetOwner, targetType, owner, row,
+                declaration, declarationLayout, declarationHeaps, name, signature, declaredContext, 0);
+            if (body < 0) return body;
+            if (body == 0)
+            {
+                var range = new int[2];
+                status = VirtualSlotMetadata.ReadMethodRange(image, heaps, layout, targetType, range);
+                if (status < 0) return status;
+                for (int method = range[0]; method < range[1]; method++)
+                {
+                    int flags = MethodDefinitions.ReadColumn(image, layout, method, 2);
+                    if ((flags & 0x17) != 6) continue; // public instance member
+                    int methodName = MethodDefinitions.ReadColumn(image, layout, method, 3);
+                    if (!AssemblyReferences.SameString(declaration, declarationHeaps, name, image, heaps, methodName)) continue;
+                    int blob = MethodDefinitions.ReadColumn(image, layout, method, 4);
+                    int match = BundleSignatures.Match(bundle, declaration, declarationLayout, declarationHeaps, owner,
+                        signature, image, layout, heaps, targetOwner, blob, false, objects, declaredContext, 0);
+                    if (match < 0) return match;
+                    if (match == 0) continue;
+                    if (body != 0) return -5;
+                    body = method;
+                }
+                if (body == 0) return -2;
+            }
+            symbol[0] = targetOwner;
+            symbol[1] = body;
             if (symbol.Length > 2) symbol[2] = 0;
             return 0;
         }

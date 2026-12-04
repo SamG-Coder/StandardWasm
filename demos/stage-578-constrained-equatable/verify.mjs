@@ -12,4 +12,4 @@ const { version, results: edge } = await runBundleCasesInEdge(files, oracle.case
 assert.equal(edge.length, oracle.cases.length);
 writeOracleResults(evidence, oracle, version, edge);
 console.log("Edge " + version + " matched " + edge.length + " constrained IEquatable<T>.Equals results from the x86 CLR " +
-    oracle.runtime + " (int and uint, struct, class and virtual Equals arguments; string and char diagnosed).");
+    oracle.runtime + " (int and uint, string, struct, class and virtual Equals arguments; char diagnosed).");

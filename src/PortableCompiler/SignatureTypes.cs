@@ -204,6 +204,9 @@ namespace PortableCompiler
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||
                 target == ObjectLayouts.ObjectReference && IsObjectReference(source) ||
+                // Swarm G4 (#232): a string where an interface String implements is expected. Interface dispatch has a
+                // String arm for it (VirtualDispatch.ExpandString).
+                source == String && ObjectLayouts.IsStringInterface(objects, expected) ||
                 // Decision 0217: an EventArgs subclass where EventArgs is expected (Form.WmClose passes a
                 // FormClosedEventArgs to OnClosed(EventArgs)); both are eqref, so the instance passes unchanged.
                 target == ObjectLayouts.EventArgsReference && ObjectLayouts.DerivesFromEventArgs(objects, source) ||
