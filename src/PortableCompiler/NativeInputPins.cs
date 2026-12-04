@@ -120,8 +120,19 @@ namespace PortableCompiler
                     else
                     {
                         // This call consumes the pointer at argument index arguments - depth.
-                        if (kind != Call || records[at + 3] != 0) return false;
-                        int input = IsInput(image, heaps, layout, counts, records[at + 1], arguments - depth, 2);
+                        int input;
+                        if (kind == MemberCall)
+                        {
+                            // Decision 0222 amendment (#232, swarm G1): a P/Invoke declared in another bundle assembly, such as
+                            // System.Drawing's Graphics.DrawLines calling System.Private.Windows.GdiPlus's GdipDrawLinesI.
+                            if (records[at + 3] != 0x28) return false;
+                            input = MemberInput(image, heaps, layout, records[at + 1], arguments - depth, scope);
+                        }
+                        else
+                        {
+                            if (kind != Call || records[at + 3] != 0) return false;
+                            input = IsInput(image, heaps, layout, counts, records[at + 1], arguments - depth, 2);
+                        }
                         if (input <= 0) return input == 0;
                         // A guarded input: the flags argument's position above the pointer.
                         int flags = (input & 0xff) - 1 - (arguments - depth) + 1;
@@ -253,6 +264,22 @@ namespace PortableCompiler
             return argument >= index + 1 && (input == 0 || input > 0 && argument >= (input & 0xff)) ? input : -1;
         }
 
+        // The input verdict of a MemberRef call target resolved in the bundle (IsInput's values), or -1.
+        private static int MemberInput(byte[] image, int[] heaps, int[] layout, int member, int index, PointerWordWraps.Scope scope)
+        {
+            if (scope == null || scope.CallerType < 1) return -1;
+            var symbol = new int[7];
+            if (AssemblyBundle.Resolve(scope.Bundle, image, layout, heaps, scope.Owner, member, 0x28, false, scope.Objects, symbol,
+                scope.Context, scope.CallerType) < 0 || symbol[0] < 0 || symbol[1] < 1) return -1;
+            byte[] target = scope.Bundle.Get(symbol[0]);
+            var targetLayout = new int[4];
+            var targetHeaps = new int[8];
+            var targetCounts = new int[45];
+            if (target == null || CompressedTables.FindWithHeaps(target, targetLayout, targetHeaps) < 0 ||
+                MetadataTableRows.ReadCounts(target, targetHeaps[4], targetHeaps[5], targetCounts) < 0) return -1;
+            return IsInput(target, targetHeaps, targetLayout, targetCounts, symbol[1], index, 2);
+        }
+
         private static int IsAllowed(byte[] image, int[] heaps, int[] map, int index) =>
             IsUnguardedInput(image, heaps, map, index) ? 0 : GuardedInput(image, heaps, map, index);
 
@@ -272,6 +299,12 @@ namespace PortableCompiler
         private static bool IsUnguardedInput(byte[] image, int[] heaps, int[] map, int index)
         {
             uint module = (uint)map[2], entry = (uint)map[1];
+            // Decision 0222 amendment (#232, swarm G1): GDI+'s flat API takes point and rectangle arrays as `GDIPCONST` inputs it only
+            // reads and does not retain (gdiplusflat.h): GdipDrawLines(I)(GpGraphics*, GpPen*, GDIPCONST GpPoint(F)* points (2), INT)
+            // and GdipFillRectangles(I)(GpGraphics*, GpBrush*, GDIPCONST GpRect(F)* rects (2), INT).
+            if (MatchesAscii(image, heaps, module, "gdiplus.dll") || MatchesAscii(image, heaps, module, "gdiplus"))
+                return index == 2 && (MatchesAscii(image, heaps, entry, "GdipDrawLinesI") || MatchesAscii(image, heaps, entry, "GdipDrawLines") ||
+                    MatchesAscii(image, heaps, entry, "GdipFillRectanglesI") || MatchesAscii(image, heaps, entry, "GdipFillRectangles"));
             // kernel32!CompareStringEx (CompareInfo.NlsCompareString): LPCWSTR lpLocaleName (0), LPCWCH lpString1 (2)
             // and LPCWCH lpString2 (4) in winnls.h are const inputs the API only reads and does not retain.
             // The lengths, flags and lpVersionInformation/lpReserved/lParam arguments are not on the list.

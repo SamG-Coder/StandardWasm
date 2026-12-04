@@ -52,3 +52,49 @@ System.Drawing's `Icon.Initialize` runs for every form's default icon. It parses
   `ParsedIcon` and `TruncatedIcon` run Icon.Initialize's exact directory parse.
 
 Stage 764 reads ICONDIR headers through a SpanReader with exactly the real advance, and ICONDIRENTRY spans built in place. Both match the x86 CLR in Edge.
+
+## Amendment: struct-cell owners and read-only pins (#232)
+
+**Author:** swarm G1 (Claude), at the coordinator's direction. Lane C2 (Claude) wrote the original decision.
+
+### Problem
+
+System.Drawing's paint path (Lane D's triage of Stage 852) reaches two shapes:
+
+- `Graphics.DrawLines(Pen, Point[])` and `FillRectangles(Brush, Rectangle[])` pass `points.AsSpan()`, a `Span<T>`, as a
+  `ReadOnlySpan<T>`. `Span<T>` of a value type is decision 0211's view over T[]'s struct cells. `ReadOnlySpan<T>` of a blittable
+  struct is this decision's StructByteSpan, a byte view, and no exact conversion existed between the two.
+- The span overloads pin the span (`fixed (Point* p = points)`) and hand the pointer to GDI+.
+
+### Decision
+
+- **A third owner kind.** A StructByteSpan's owner may also be T[]'s struct-cell vector. `Span<T>.op_Implicit` to `ReadOnlySpan<T>`
+  (record `CellStructByteSpan`) keeps the owner and scales the start and length by `sizeof(T)`, so the view aliases the array as on
+  the CLR. A later store to the array is seen through the view. Length and slicing arithmetic is unchanged.
+  - A byte length past `Int32.MaxValue` traps. No engine holds such an array.
+- **Element reads** (`ReadByteElement`) test the owner. A native view decodes from memory, and a byte owner decodes from its bytes.
+  A cell owner reads the cell at `start / sizeof(T) + index` directly (a null cell is T's default value).
+- **Read-only pins** (record `PinStructByteSpan`) cover `ldarga/ldloca S; call ReadOnlySpan<T>::GetPinnableReference(); stloc P` over a
+  StructByteSpan, with P a pinned `T&`. They need `ReadOnlyStringPins.ProveReadOnly`'s proof that nothing writes through the pointer:
+  - it is only read through (`ldind`, or `ldobj T` after an index scaled by `sizeof T`), or
+  - it is passed to an allowlisted native input (`NativeInputPins`). That now includes a P/Invoke declared in another bundle
+    assembly, and GDI+'s `GDIPCONST` point and rectangle arrays (`GdipDrawLines(I)`, `GdipFillRectangles(I)`, argument 2,
+    gdiplusflat.h).
+
+  The pin's result:
+  - an empty or default view gives a null pointer, as `GetPinnableReference` returns a null reference;
+  - a native view pins at its own address;
+  - a byte or struct-cell owner is copied to a fresh shadow-stack block (decision 0065), bytes one by one and cells through T's native
+    aggregate plan (decision 0071).
+
+  The copy is exact on the same grounds as decision 0112's string copy pins. The callee is native, or the pinning method's own
+  reads, and can't see the managed array; nothing writes through the pointer; and the copy is made where the CLR pins, with no
+  thread to race it.
+- **A writable pin stays a located -2.** That covers a `Span<T>` of a struct (decision 0211's cells), and any pin whose pointer
+  could be written through or reaches an unproved callee. A copy would lose the writes the CLR keeps.
+
+### Evidence
+
+[Stage 861](../../demos/stage-861-struct-span-pins/README.md) runs DrawLines/FillRectangles' array-overload shape, a partial view, a
+byte-owned view (SpanReader's producer) through the same pin, and element reads over cells. All match the x86 CLR in Edge.
+[Stage 860](../../demos/stage-860-paint-span-pins/README.md) keeps a pin whose pointer goes to a managed method as a located -2.

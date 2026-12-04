@@ -1043,6 +1043,11 @@ namespace PortableCompiler
             if (kind == CreateStructByteSpan)
                 return Match(stack, depth - 1, ReadOnlyByteSpan) && Match(stack, depth, I32) && operand > 0
                     ? Push(stack, allocated, depth - 2, StructByteSpan) : -2;
+            // Decision 0222 amendment: [Span<T>] -> [StructByteSpan] over T[]'s cells, and the read-only pin's address.
+            if (kind == CellStructByteSpan)
+                return Match(stack, depth, ValueSpan(extra)) && operand > 0 ? Push(stack, allocated, depth - 1, StructByteSpan) : -2;
+            if (kind == PinStructByteSpan)
+                return Match(stack, depth, StructByteSpan) && operand > 0 ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == ReadByteElement)
                 return Match(stack, depth - 1, StructByteSpan) && Match(stack, depth, I32) && extra >= PeLibrary.ObjectLayouts.FirstClass
                     ? Push(stack, allocated, depth - 2, extra) : -2;
