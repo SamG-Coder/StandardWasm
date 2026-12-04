@@ -1,1 +1,0 @@
-{"runner": "demos/stage-807-generic-comparer-keys/verify.mjs", "index": {"expected": "constrained. !0 calls of Equals, GetHashCode and ToString on Type, class and object type arguments (CoreLib generic comparers' pattern) match the x86 CLR in Edge"}}

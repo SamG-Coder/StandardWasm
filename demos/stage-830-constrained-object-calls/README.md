@@ -1,4 +1,4 @@
-# Stage 807: constrained calls on reference type parameters
+# Stage 830: constrained Object calls
 
 CoreLib's generic comparers call `T`'s `Equals` and `GetHashCode` through `ldarga`, then `constrained. !0`, then
 `callvirt Object::…`. That covers `ObjectEqualityComparer<T>` and `GenericEqualityComparer<T>` (#232 startup rows
@@ -17,7 +17,7 @@ The cases make the same constrained calls on `Type`, on an ordinary class and on
 oracle in Edge:
 
 ```powershell
-npm run demo -- stage-807-generic-comparer-keys --no-rebuild
+npm run demo -- stage-830-constrained-object-calls --no-rebuild
 ```
 
 `ObjectEqualityComparer<Type>` itself still stops. Its null test copies the descriptor-typed parameter into a local

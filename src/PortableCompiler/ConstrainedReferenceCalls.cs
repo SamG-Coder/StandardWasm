@@ -92,7 +92,7 @@ namespace PortableCompiler
             return 1;
         }
 
-        // #232 (Stage 807): `ldarga/ldloca L; [one argument, possibly boxed]; constrained. T; callvirt Object::M` for a reference T,
+        // #232 (Stage 830): `ldarga/ldloca L; [one argument, possibly boxed]; constrained. T; callvirt Object::M` for a reference T,
         // as ObjectEqualityComparer<T>.Equals and GetHashCode call T's Equals and GetHashCode. constrained. on a reference
         // type dereferences the address, which here is local L's own address, so the receiver is simply L's value: the
         // address becomes `ldloc/ldarg L`, the prefix a nop, and the call an ordinary callvirt (virtual dispatch binds it,
