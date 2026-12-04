@@ -74,7 +74,10 @@ if (moduleIndex < 0) {
     run("dotnet", [join(root, "demos/stage-117-winforms-census/Census/bin/Release/net10.0/Census.dll"),
         join(publish, appName + ".dll"), desktop.desktop, desktop.shared, join(output, "census"), "--trap-entry", native,
         // --names: a Wasm name section, so a stack trace in the report names the generated functions.
-        ...(process.argv.includes("--names") ? ["--function-names"] : [])]);
+        ...(process.argv.includes("--names") ? ["--function-names"] : []),
+        // --collect-stops (discovery only, decision 0180 amendment): every failure but -3, -1 included,
+        // becomes a located trap, so a complete module runs before every build stop is fixed.
+        ...(process.argv.includes("--collect-stops") ? ["--collect-stops"] : [])]);
 }
 const nativeReport = JSON.parse(readFileSync(join(native, "traps.json"), "utf8"));
 const nativeTraps = nativeReport.traps.map((trap, index) => ({ ordinal: index + 1, method: trap.method, site: trap.site,
