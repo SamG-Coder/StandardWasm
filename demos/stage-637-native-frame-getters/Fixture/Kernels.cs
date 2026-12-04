@@ -68,7 +68,7 @@ namespace NativeFrameGetters
         }
 
         // A getter that computes from several fields is not a plain field read. It was diagnosed (-2) until Stage 892
-        // (decision 0236) passed the slot's own address as the receiver.
+        // (decision 0237) passed the slot's own address as the receiver.
         public static int ComputedGetter()
         {
             Extent extent = default;

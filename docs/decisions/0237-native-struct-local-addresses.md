@@ -1,4 +1,4 @@
-# 0236 · Native struct locals pass their own address
+# 0237 · Native struct locals pass their own address
 
 Status: adopted in Stage 892 (lane D, #232). Agreed with G1b, whose Stage 873 builds on it.
 

@@ -96,7 +96,7 @@ namespace CrossAssemblyNativeFields
             c->hCursor = (IntPtr)c->cbClsExtra;
         }
 
-        // A stored value computed across branches. Diagnosed until Stage 892 (decision 0236) made the address the
+        // A stored value computed across branches. Diagnosed until Stage 892 (decision 0237) made the address the
         // slot's own, so the store is exact.
         public static long ConditionalStore()
         {
