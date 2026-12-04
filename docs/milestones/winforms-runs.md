@@ -213,3 +213,4 @@ The same rules as the compile milestone:
 | b37d9c39 | G1b | Stage 872: `UInt32.TryConvertToTruncating` @0x1cd: a closed 16-bit `initobj` stores zero through the char/short location. |
 | f96d7599 | G1b | Stage 472 fix-forward of Stage 808: a caller that uses `localloc` (address kept only on the stack, `localloc; dup; call Bump(ref int)`) turns native views on; `PointerAsByrefRead/Write` now compare the CLR's results. |
 | 1d862287 | compiler-structure (Claude) | Stage 902: `IFormattable.ToString(format, provider)` on a boxed enum: a text entry parses the format as `Enum.ToString(string)` (FormatException otherwise) and calls the shared per-enum formatter selector. |
+| 90f18b10 | compiler-structure (Claude) | Stage 903: trap messages (and so report.html and the runtime trap text) name the compiled generic instantiation, e.g. `Holder`1<System.UIntPtr>::Reference`, `Kernels::Make<System.Int32>` (`MissingAssemblyStubs.NameInstantiation`). |
