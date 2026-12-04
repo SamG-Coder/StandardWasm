@@ -47,8 +47,20 @@ The same rules as the compile milestone:
 | 3e9328d0 | C3b | `LayoutUtils.Stretch` @48 (Size ctor) and `TableLayoutPanel.OnPaintBackground` @213 (Rectangle ctor), Stage 696: in-place constructor arguments with compare-branch conditionals and struct element getters. |
 | 8eb85098 | G1 | Stage 659: Buffer.Memmove<char> outside fresh strings lowered (CharacterMove), clearing SpanHelpers.Memmove [CoreLib 7869 @59] for char copies (first JIT 55) |
 | 4fbfccc6 | C3b | Build time: the plain WinForms trapping build took 30+ min, all in decision 0188's relation table (negative interface proof per pair). Cached per source, it now takes 511 s. |
+<<<<<<< HEAD
+| 1f65a01b | G4 (Claude) | Startup row `Label.GetPreferredSizeCore` (SWF 8348, method-level): a ref struct field of a ref struct (`GdiCache.ScreenGraphicsScope` holding `ScreenDcCache.ScreenDcScope`) is now allowed when the nested type holds no spans (Stage 781). |
+=======
 | 295d3f54 | C3b | Build time: interfaces each relation-table source implements are collected once, and interface-map checks are cached. The plain WinForms trapping build is 237 s with a byte-identical module. |
 | 831b0e8a | G1b | Decision 0225 / Stage 676: single-scalar struct members of explicit layouts (System.Value's PackedColor) are that scalar at their offset; clears `Value(Color)` (startup #1331 .ctor). TryGetValue's `ldflda Union::PackedColor; call Extract` receiver remains. |
 | c8dcf980 | G1 | Stage 652: MemoryExtensions.IndexOfAny<char> with three needles [CoreLib 6602 @73] and with a span of needles [6604 @269], lowered at the call site |
 | f5144708 | Claude (lane A) | Stage 759: LibraryImport stubs of hosted Win32 functions bind whatever the DLL name's case (`NativeImports.Find` compares `.dll` names as Windows does). SystemEvents' `GetModuleHandleW` (the `SystemEvents.Initialize` EntryPointNotFound, Stage 757's stop), `GetProcAddress`, `GetCurrentThreadId`, `CreateWindowExW`, `RegisterClassW`, `GetClassInfoW`, `RegisterWindowMessageW` and `GetWindowThreadProcessId` (signed DWORD gate) now reach the win32 host. |
 | f4899179 | compiler-structure (Claude) | Startup `ArgumentNullException` (EnableVisualStyles → GetTempPath → `NativeLibrary.TryGetExport(0, ...)`): desktop launches register kernel32 `GetTempPath2W`/`GetTempPathW` (`desktop-kernel32.mjs`, the one place for desktop kernel32 exports) over a writable `C:\StandardWasm\Temp` in the mount, now rooted at `C:\StandardWasm`. Stages 363, 394, 165, 74 pass; Edge confirmation deferred. |
+<<<<<<< HEAD
+>>>>>>> d4b05a08d0f69e08a1507b9239c22818e1567ec9
+=======
+| afc016f2 | compiler-structure (Claude) | Stage 701: a struct constructor chained on its own receiver through an `x ?? throw` guard binds (`ValueOperands.NullGuard`), clearing `Guid::.ctor(byte[])` @22 (#232 startup row 79). `Guid(string)` @0x29 (`this = …`, #271) and Guid's Unsafe/Vector128 paths remain. |
+<<<<<<< HEAD
+>>>>>>> 156b27ec4ffa468c3cdf7f81f19bd798d7cb8499
+=======
+| c72f71cd | Claude (lane A) | Stage 790: `Application.GetSystemColorModeInternal` @0x20 (`Registry.GetValue(...) as int?`): `isinst Nullable<T>` tests as `isinst T`, and `unbox.any Nullable<T>` gives no value for null and T's value for a boxed T (`NullableBoxing`, primitive and enum T; struct T stays -2). |
+>>>>>>> 057f5e924089636623137ffa853c8dbfd3b3cc4d

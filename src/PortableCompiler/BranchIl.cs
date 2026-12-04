@@ -249,6 +249,9 @@ namespace PortableCompiler
         // #232: Number.TryInt32ToHexStr<char> / TryInt64ToHexStr<char> lowered to their contract (IntegerSpanFormatting):
         // [I32 or I64 value, I32 hexBase, I32 digits, writable char span, Int32Location charsWritten] -> [Boolean].
         internal const int FormatHexIntoSpan = 796;
+        // #232 (lane A): unbox.any Nullable<T> for a primitive or enum T (NullableBoxing): [object] -> [Nullable<T>].
+        // The operand is T's element or enum tag; the auxiliary field is the Nullable<T> layout.
+        internal const int UnboxNullableValue = 797;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;
