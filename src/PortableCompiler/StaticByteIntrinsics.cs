@@ -44,9 +44,12 @@ namespace PortableCompiler
             {
                 var afterIndex = new int[1];
                 int index = CompressedUnsigned(image, argument + 1, end, afterIndex);
-                if (index < 0 || index >= methodArguments.Length || afterIndex[0] != end ||
-                    methodArguments[index] != GenericScalar.Key(3)) return 0;
-                key = 3;
+                if (index < 0 || index >= methodArguments.Length || afterIndex[0] != end) return 0;
+                // A method argument that closes `!!0` to char or (lane C3b, Guid.TryFormatCore<byte>) byte is the
+                // non-generic member over that element.
+                if (methodArguments[index] == GenericScalar.Key(3)) key = 3;
+                else if (methodArguments[index] == GenericScalar.Key(5)) key = 5;
+                else return 0;
             }
             else if (end != argument + 1) return 0;
             // Char, Byte, UInt16 or UInt32, and (ReadUnaligned only) UInt32 and the native words.
