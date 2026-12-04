@@ -1,0 +1,1 @@
+{"runner":"demos/stage-696-branched-constructor-arguments/verify.mjs","index":{"expected":"In-place value constructors whose arguments are compare-branch conditionals with getter arms (LayoutUtils.Stretch's Size) or struct array element getters (TableLayoutPanel.OnPaintBackground's Rectangle) match the x86 CLR in Node and Edge"}}
