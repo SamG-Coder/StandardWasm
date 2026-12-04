@@ -41,6 +41,13 @@ namespace PortableCompiler
         internal static int CompileBundle(byte[] bundle, byte[] entries, byte[] output) =>
             CompileBundleCore(bundle, entries, output, new int[0]);
 
+        // Whether callerRow is an instance constructor of `type`, a layout of the caller's own assembly: the method in
+        // which ECMA-335 II.16.1.2 lets an init-only instance field of that type be written or addressed.
+        private static bool IsOwnInstanceConstructor(byte[] image, int[] layout, int[] heaps, int[] objects, int owner,
+            int callerRow, int type) =>
+            ObjectLayouts.IsConstructor(image, heaps, layout, callerRow) && ObjectLayouts.AssemblyOf(objects, type) == owner &&
+            ObjectLayouts.TypeDef(objects, type) == ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
+
         internal static int CompileBundleDetailed(byte[] bundle, byte[] entries, byte[] output, int[] location)
         {
             if (location.Length < CompileLocation.Size) return -3;
@@ -102,8 +109,10 @@ namespace PortableCompiler
         // receives [count, then (bundle index, MethodDef row, site bundle index, site MethodDef
         // row, site IL offset, message length) per trapped method, while they fit]; messages
         // receives each trap's ASCII message, concatenated, while it fits.
+        // instructionMethods (decision 0221 amendment): the methods that take instruction traps, as
+        // MissingAssemblyStubs.InstructionMethods; null keeps whole-method traps everywhere.
         internal static int CompileBundleTrapping(byte[] bundle, byte[] entries, byte[] output, int[] location,
-            int[] warnings, byte[] messages, bool collectStops = false)
+            int[] warnings, byte[] messages, bool collectStops = false, int[] instructionMethods = null)
         {
             if (location.Length < CompileLocation.Size || warnings.Length < 1) return -3;
             CompileLocation.Clear(location);
@@ -112,6 +121,7 @@ namespace PortableCompiler
             var stubs = new MissingAssemblyStubs();
             stubs.Trapping = true;
             stubs.CollectStops = collectStops;
+            stubs.InstructionMethods = instructionMethods;
             int status = CompileProgram(images, entries, output, location, 0, stubs);
             int capacity = (warnings.Length - 1) / TrapWarningWidth;
             warnings[0] = stubs.Count;
@@ -587,6 +597,24 @@ namespace PortableCompiler
                 if (stub < 0 && UnsafeCalls.IsPlaceholder(image, layout, heaps, source))
                 {
                     CompileLocation.Set(location, owner, source, 0);
+                    methodFailure = -2;
+                    goto MethodFailed;
+                }
+                // #232 audit: any other CoreLib [Intrinsic] body the JIT always replaces (it only throws, or calls itself
+                // with its own instantiation) is the same located -2, at IL 0 or at the self call (IntrinsicPlaceholders).
+                int estimate = stub < 0 ? IntrinsicEstimates.Identify(image, layout, heaps, source) : 0;
+                if (estimate != 0)
+                {
+                    if (moduleCode.Length - length < 32) return -3;
+                    bodyOffsets[current] = length;
+                    length = IntrinsicEstimates.WriteBody(moduleCode, length, estimate);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
+                int intrinsicPlaceholder = stub < 0 ? IntrinsicPlaceholders.Find(image, layout, heaps, source) : -1;
+                if (intrinsicPlaceholder >= 0)
+                {
+                    CompileLocation.Set(location, owner, source, intrinsicPlaceholder);
                     methodFailure = -2;
                     goto MethodFailed;
                 }
@@ -1089,6 +1117,10 @@ namespace PortableCompiler
                         // fixed (char* p = span) over a Span<char>(void*, int): the span's native address.
                         NativeSpanPins.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                             records, pinned, frame, parameters, locals, catchRegion);
+                        // Lane C2 (#329): BufferScope<char>'s pin (PInvokeCore.GetWindowText), native views only.
+                        status = NativeSpanPins.LowerScopedBuffers(bundle, image, layout, heaps, owner, source, context, methodArguments,
+                            objects, records, pinned, frame, parameters, locals, catchRegion, stubs, globals);
+                        if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = PinnedArrays.Lower(bundle, image, layout, heaps, owner, records, pinned, frame,
                             parameters, locals, catchRegion, globals, location);
                         if (status < 0)
@@ -2364,7 +2396,8 @@ namespace PortableCompiler
                 // fails (the same site, a whole-method -2, a site elsewhere, too many sites, or a -1 the rewrite caused)
                 // falls back to decision 0180's whole-method trap at the first trapped site.
                 bool instructionTrap = stub < 0 && methodFailure == -2 && location[0] == owner && location[1] == source &&
-                    location[2] >= 0 && stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
+                    location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
+                    stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
                 if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -6) && stubs.HasInstructionTraps(owner, source))
                 {
                     int firstSite = stubs.FirstInstructionTrap(owner, source);
@@ -3167,6 +3200,9 @@ namespace PortableCompiler
                     }
                     if (ObjectLayouts.IsValueType(objects, type))
                     {
+                        if (kind == BranchIl.BoxValue && ObjectLayouts.IsNullableValueType(objects, type) &&
+                            BoxNullTests.TryFoldNullableBoxNullTest(objects, type, records, slot, clauses))
+                            continue;
                         if (ObjectLayouts.IsNullableValueType(objects, type) || ObjectLayouts.IsByRefLikeValue(objects, type)) return -2;
                         int box = AggregateBoxing.Layout(objects);
                         if (box < 0) return box;
@@ -4179,8 +4215,12 @@ namespace PortableCompiler
                         // not represent (FieldOrdinal -1, as for ProbabilisticMapState._slowContainsValuesPtr)
                         // or an unrepresented explicit member (-2) is unsupported, not malformed (#401).
                         if (fieldIndex < 0) return -2;
+                        // ECMA-335 II.16.1.2: an init-only field is writable in an instance constructor of its own
+                        // class too (#232: DrawingEventArgs clears `readonly HDC _hdc` with `ldflda; initobj`).
                         if (initializesField && !ValueOperands.IsWritableInteriorField(image, layout, heaps, field,
-                            initializesConstructorField && frame[0] == type)) return -2;
+                            initializesConstructorField && frame[0] == type ||
+                            !ObjectLayouts.IsValueType(objects, type) &&
+                            IsOwnInstanceConstructor(image, layout, heaps, objects, owner, callerRow, type))) return -2;
                         records[slot + 1] = fieldIndex;
                         records[slot + 3] = FieldAccess.Encode(type, ObjectLayouts.FieldType(objects, type, field));
                         int nativeStatus = RecordNativeField(bundle, objects, nativePlans, records, slot, owner, fieldOwner,
@@ -4365,9 +4405,7 @@ namespace PortableCompiler
                             // an instance constructor of its own declaring type (SafeHandle's
                             // Volatile.Write(ref _fullyInitialized, true)).
                             bool ownConstructor = classScalar != 0 && !linked &&
-                                ObjectLayouts.IsConstructor(image, heaps, layout, callerRow) &&
-                                ObjectLayouts.AssemblyOf(objects, fieldOwner) == owner &&
-                                ObjectLayouts.TypeDef(objects, fieldOwner) == ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
+                                IsOwnInstanceConstructor(image, layout, heaps, objects, owner, callerRow, fieldOwner);
                             // A readonly ref struct's fields are init-only, and C# takes their address outside the
                             // constructor for readonly calls and `in` arguments (SetBkModeScope._hdc.IsNull,
                             // EndPaint(HWND, in _paintStruct)). The projection is the field itself, not a copy, so any
@@ -4393,7 +4431,8 @@ namespace PortableCompiler
                             {
                                 if (status != -2) return status;
                                 bool readOnly = linked ? readOnlyAddress :
-                                    !ValueOperands.IsWritableInteriorField(image, layout, heaps, field, false);
+                                    !ValueOperands.IsWritableInteriorField(image, layout, heaps, field, !valueOwner &&
+                                        IsOwnInstanceConstructor(image, layout, heaps, objects, owner, callerRow, fieldOwner));
                                 if (readOnly && !ReadOnlyAggregateCalls.ReadsFinalArgument(bundle, image, layout, heaps, owner,
                                     bases[owner + 1] - bases[owner], records, slot, clauses, fieldStorage, objects)) return status;
                             }
@@ -5452,6 +5491,15 @@ namespace PortableCompiler
                 }
                 // Issue #304: ldstr "key"; call SR.GetResourceString(string) in CoreLib folds to the
                 // neutral resource string, so SR properties compile without ResourceManager.
+                // #232: Activator.CreateInstance<T>()'s callvirt RuntimeType::CreateInstanceOfT on typeof(T) (DefaultActivation).
+                if (kind == BranchIl.Call && records[slot + 3] == 1 && DefaultActivation.IsCreateInstanceOfT(image, layout, heaps, target))
+                {
+                    int activated = DefaultActivation.Lower(bundle, objects, globals, records, slot, clauses, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, functions);
+                    if (activated < 0) return activated;
+                    functions = activated;
+                    continue;
+                }
                 if (kind == BranchIl.Call && records[slot + 3] == 0)
                 {
                     if (GenericActivationMetadata.IsCoreWrapper(image, layout, heaps, target))

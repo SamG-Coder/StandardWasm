@@ -68,6 +68,16 @@ namespace PortableCompiler
                 next[0] = after;
                 return PointerStorage.NullPointer;
             }
+            // Lane C2 (#329): a pointer to a pointer to a generic variable (CsWin32's ComScope<T> `T**` conversion) is a
+            // native word; the variable has nothing to bind and its layout is never read through this pointer.
+            if (position + 2 < end && image[position] == PointerStorage.Element &&
+                (image[position + 1] == 0x13 || image[position + 1] == 0x1e))
+            {
+                int afterVariable = SignatureExtents.Type(image, position, end);
+                if (afterVariable < 0) return -1;
+                next[0] = afterVariable;
+                return SignatureTypes.Native;
+            }
             int pointee = PointerStorage.ReadPointee(image, position, end, next);
             if (pointee < 0) return pointee;
             if (image[position] == PointerStorage.Element)

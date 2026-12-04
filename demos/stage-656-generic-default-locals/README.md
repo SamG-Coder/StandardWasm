@@ -30,11 +30,9 @@ The fixture is an ordinary net10.0 library. `Default<T>()` returns `default(T)` 
 - `object`, an interface, an array and a class.
 
 `DefaultNullable` and `HolderValues` cover `int?` and `default` in a generic class. Every case matches
-the x86 CLR in Edge, except the two below.
+the x86 CLR in Edge, except the one below.
 
-Two cases still stop at a `box !!0`, not at `default(T)`, and the runner checks it:
-
-- **BoxArray:** `T` is `int[]`.
-- **NullTests:** includes `CanBeNull<int?>`.
-
-Both are located -2 at the `box` [row 2, IL_0009].
+**BoxArray** (`T` is `int[]`) still stops at a `box !!0`, not at `default(T)`, and the runner checks it is located -2
+at the `box` [row 2, IL_0009]. **NullTests** includes `CanBeNull<int?>`, which was located -2 there too until
+[Stage 702](../stage-702-nullable-box-null-tests/README.md) read `hasValue` for a `Nullable<T>` box that only meets a
+null test.

@@ -160,6 +160,22 @@ namespace PortableCompiler
             return Count;
         }
 
+        // Decision 0221 amendment (C3b's measurement, #232): instruction traps let trapped methods compile their other paths,
+        // which made the WinForms trapping build reach about 741 more methods (2,974 s instead of 237 s). They are opt-in:
+        // only methods on this list take them; every other method keeps decision 0180's whole-method trap, so reach is as
+        // before. Layout: [count, then (bundle index, MethodDef row) pairs]; count -1 allows every method; null allows none.
+        internal int[] InstructionMethods;
+
+        internal bool AllowsInstructionTraps(int owner, int row)
+        {
+            int[] list = InstructionMethods;
+            if (list == null || list.Length == 0) return false;
+            if (list[0] == -1) return true;
+            for (int i = 0; i < list[0] && 2 + 2 * i < list.Length; i++)
+                if (list[1 + 2 * i] == owner && list[2 + 2 * i] == row) return true;
+            return false;
+        }
+
         // Decision 0221: the most instruction traps one method takes before it falls back to a method trap.
         internal const int MaxInstructionTraps = 16;
 
@@ -191,6 +207,38 @@ namespace PortableCompiler
             Traps[Count] = true;
             SiteTraps[Count] = true;
             Instructions[Count] = true;
+            Sites[3 * Count] = owner;
+            Sites[3 * Count + 1] = row;
+            Sites[3 * Count + 2] = offset;
+            Count++;
+            return Count;
+        }
+
+        // Lane C2 (#329): a located run-time check inside a compiled instruction, such as BufferScope<char>'s pin trapping on an
+        // array-backed buffer (NativeSpanPins.CheckedReference). The instruction stays compiled; only the failing case traps,
+        // naming this ordinal in "\0trapMethod". Reported like an instruction trap (same prefix, kind "instruction"), but
+        // never rewritten into the records. Returns the ordinal, the existing one for the same site, or 0 when not trapping.
+        internal int AddCheckTrap(BundleImages bundle, int owner, int row, int offset, string detail)
+        {
+            if (!Trapping || offset < 0) return 0;
+            for (int i = 0; i < Count; i++)
+                if (SiteTraps[i] && !Instructions[i] && Owners[i] == owner && Rows[i] == row && Sites[3 * i + 2] == offset &&
+                    Sites[3 * i] == owner && Sites[3 * i + 1] == row) return i + 1;
+            Reserve();
+            int start = UnitCount;
+            Text(InstructionTrapPrefix);
+            Hex(offset, 4);
+            Text(" of ");
+            if (!MethodName(bundle, owner, row)) { UnitCount = start; return 0; }
+            Text(": ");
+            Text(detail);
+            Text(" (StandardWasm status -2).");
+            Owners[Count] = owner;
+            Rows[Count] = row;
+            NameStart[Count] = start;
+            NameLength[Count] = UnitCount - start;
+            Traps[Count] = true;
+            SiteTraps[Count] = true;
             Sites[3 * Count] = owner;
             Sites[3 * Count + 1] = row;
             Sites[3 * Count + 2] = offset;

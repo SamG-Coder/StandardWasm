@@ -37,8 +37,8 @@ public static class Probe
         return MemoryMarshal.GetArrayDataReference(values) + values.Length;
     }
 
-    // Math.ReciprocalEstimate's CoreLib body only calls itself (the JIT supplies the instruction).
-    // No lowering covers it yet, so it is a located -2 at that self call; it used to compile to an
-    // endless recursion.
+    // Math.ReciprocalEstimate's CoreLib body only calls itself (the JIT supplies the instruction). It
+    // used to compile to an endless recursion, then was the located -2 at that self call; Stage 776's
+    // IntrinsicEstimates now writes its exact 1 / x body.
     public static int ReciprocalEstimate() => (int)(Math.ReciprocalEstimate(4.0) * 1000);
 }

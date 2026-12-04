@@ -1,0 +1,1 @@
+{"runner": "demos/stage-775-generic-new-instances/verify.mjs", "index": {"expected": "new T() and Activator.CreateInstance<T>() for plain, closed generic and finalizable classes, with a constructor exception wrapped in TargetInvocationException, match the x86 CLR in Edge"}}

@@ -39,3 +39,14 @@ the call site.
 Both read native and managed views. **IndexOfAnyThree** searches a path for `\`, `/` and `:`, a slice for a
 non-ASCII needle, and a miss. **IndexOfAnySpan** uses one, two, three, five (a `stackalloc`'d view) and zero
 needles, and a miss. Both match the x86 CLR in Edge.
+
+**SearchValues and `Contains<bool>` (the startup exception on #232).** `SearchValues.Create("0123456789")` and
+`IndexOfAny` over it threw `InvalidOperationException` in a trapping build where the CLR returns, with no trap
+fired. The Sv* cases reduce it step by step, each returning a code that names any exception. The throw came from
+`RuntimeHelpers.IsBitwiseEquatable<T>()`, a JIT intrinsic whose IL body is `throw new InvalidOperationException()`;
+`SearchValues.TryGetSingleRange` reaches it through `MemoryExtensions.Contains<bool>`. It now folds to the JIT's
+answer for the resolved `T`: true for bool, char, the integers, nint/nuint and enums, false otherwise (for other
+structs the flag only picks the bitwise or the Equals path, which agree). The second `Unsafe` placeholder form
+(`typeof(T).ToString()` before the throw) is also a located trap now. The cases then stop at named located traps
+(`Unsafe.BitCast`'s `As` call and `As<bool, byte>`) instead of escaping, and the generic-math and
+stackalloc'd `Span<bool>` steps match the CLR.
