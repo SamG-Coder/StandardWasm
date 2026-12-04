@@ -20,6 +20,9 @@ namespace PortableCompiler
             internal readonly int[] Objects;
             // Output of NativeInputPins: the CharacterSpanPinWasm guard a native input requires, or 0.
             internal int Guard;
+            // Output of NativeInputPins (lane D, Stage 894): the pointer reaches a NUL-terminated input, so the pin copies
+            // to the end of the view's owner.
+            internal bool Terminated;
 
             internal Scope(BundleImages bundle, int owner, int context, int callerType, int[] objects, int parameters)
             {

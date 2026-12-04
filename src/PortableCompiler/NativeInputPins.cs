@@ -133,6 +133,13 @@ namespace PortableCompiler
                             if (kind != Call || records[at + 3] != 0) return false;
                             input = IsInput(image, heaps, layout, counts, records[at + 1], arguments - depth, 2);
                         }
+                        if (input == TerminatedInput)
+                        {
+                            // Lane D (Stage 894): a NUL-terminated input with no length; the pin copies to the owner's end.
+                            if (scope == null) return false;
+                            scope.Terminated = true;
+                            return true;
+                        }
                         if (input <= 0) return input == 0;
                         // A guarded input: the flags argument's position above the pointer.
                         int flags = (input & 0xff) - 1 - (arguments - depth) + 1;
@@ -280,8 +287,21 @@ namespace PortableCompiler
             return IsInput(target, targetHeaps, targetLayout, targetCounts, symbol[1], index, 2);
         }
 
+        // Lane D (#232, Stage 894): an input GDI+ reads as a NUL-terminated string, with no length argument:
+        // GdipCreateFontFamilyFromName(GDIPCONST WCHAR* name (0), ...). On the CLR a pin of a span over part of a string
+        // reads on to the string's own terminator, so the pin's copy must run to the end of the view's owner, not the view's.
+        internal const int TerminatedInput = 1 << 20;
+
         private static int IsAllowed(byte[] image, int[] heaps, int[] map, int index) =>
+            IsTerminatedInput(image, heaps, map, index) ? TerminatedInput :
             IsUnguardedInput(image, heaps, map, index) ? 0 : GuardedInput(image, heaps, map, index);
+
+        private static bool IsTerminatedInput(byte[] image, int[] heaps, int[] map, int index)
+        {
+            uint module = (uint)map[2], entry = (uint)map[1];
+            return index == 0 && (MatchesAscii(image, heaps, module, "gdiplus.dll") || MatchesAscii(image, heaps, module, "gdiplus")) &&
+                MatchesAscii(image, heaps, entry, "GdipCreateFontFamilyFromName");
+        }
 
         // Lane C2 (#329): user32!DrawTextExW(HDC, LPWSTR lpchText (1), int, LPRECT, UINT format (4), LPDRAWTEXTPARAMS)
         // only reads lpchText and keeps no pointer to it, except under DT_MODIFYSTRING (0x10000, bit 16), when it
@@ -302,9 +322,16 @@ namespace PortableCompiler
             // Decision 0222 amendment (#232, swarm G1): GDI+'s flat API takes point and rectangle arrays as `GDIPCONST` inputs it only
             // reads and does not retain (gdiplusflat.h): GdipDrawLines(I)(GpGraphics*, GpPen*, GDIPCONST GpPoint(F)* points (2), INT)
             // and GdipFillRectangles(I)(GpGraphics*, GpBrush*, GDIPCONST GpRect(F)* rects (2), INT).
+            // Lane D (#232, Stage 894): its text entries take the string as a `GDIPCONST WCHAR*` input they only read and do
+            // not retain (gdiplusflat.h): GdipDrawString, GdipMeasureString and GdipMeasureCharacterRanges(GpGraphics*,
+            // GDIPCONST WCHAR* string (1), INT length, ...). System.Drawing's Graphics.DrawStringInternal and
+            // MeasureStringInternal pin a ReadOnlySpan<char> parameter (`fixed (char* c = text)`) and pass it there.
+            // GdipCreateFontFamilyFromName's name is a terminated input (IsTerminatedInput).
             if (MatchesAscii(image, heaps, module, "gdiplus.dll") || MatchesAscii(image, heaps, module, "gdiplus"))
                 return index == 2 && (MatchesAscii(image, heaps, entry, "GdipDrawLinesI") || MatchesAscii(image, heaps, entry, "GdipDrawLines") ||
-                    MatchesAscii(image, heaps, entry, "GdipFillRectanglesI") || MatchesAscii(image, heaps, entry, "GdipFillRectangles"));
+                    MatchesAscii(image, heaps, entry, "GdipFillRectanglesI") || MatchesAscii(image, heaps, entry, "GdipFillRectangles")) ||
+                    index == 1 && (MatchesAscii(image, heaps, entry, "GdipDrawString") || MatchesAscii(image, heaps, entry, "GdipMeasureString") ||
+                    MatchesAscii(image, heaps, entry, "GdipMeasureCharacterRanges"));
             // kernel32!CompareStringEx (CompareInfo.NlsCompareString): LPCWSTR lpLocaleName (0), LPCWCH lpString1 (2)
             // and LPCWCH lpString2 (4) in winnls.h are const inputs the API only reads and does not retain.
             // The lengths, flags and lpVersionInformation/lpReserved/lParam arguments are not on the list.

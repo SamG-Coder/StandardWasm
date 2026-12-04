@@ -28,6 +28,11 @@ namespace PortableCompiler
         // records[pin + 1] of PinCharacterSpan: bit 0 NullWhenEmpty; bits 1-15 the guarded local + 1; bits 16-20 the bit.
         internal const int NullWhenEmpty = 1;
 
+        // records[pin + 1] bit 21 (lane D, #232, Stage 894): the pointer reaches a NUL-terminated input
+        // (GdipCreateFontFamilyFromName's name), so a managed view's copy runs from the view's start to the end of its owner,
+        // then the zero unit. On the CLR the native function reads on past the view to the owning string's own terminator.
+        internal const int ToOwnerEnd = 1 << 21;
+
         internal static int Guard(int local, int bit) => (local + 1) << 1 | bit << 16;
 
         internal static int GuardedLocal(int options) => ((options >> 1) & 0x7fff) - 1;
@@ -56,7 +61,18 @@ namespace PortableCompiler
                 code[used++] = 0x0b;
             }
 
-            used = Local(code, SpanWasm.Length(code, used, view), 0x22, length);
+            if ((options & ToOwnerEnd) != 0)
+            {
+                // length = owner.Length - view offset: the characters a terminated read can reach.
+                used = SpanWasm.LoadField(code, used, view, 0);
+                code[used++] = 0xfb; code[used++] = 0x16; // ref.cast (non-null) Chars
+                used = WasmBinary.Signed(code, used, WasmBinary.HeapType(Chars));
+                code[used++] = 0xfb; code[used++] = 0x0f; // array.len
+                used = SpanWasm.LoadField(code, used, view, 1);
+                code[used++] = 0x6b; // i32.sub
+                used = Local(code, used, 0x22, length);
+            }
+            else used = Local(code, SpanWasm.Length(code, used, view), 0x22, length);
             used = Const(code, used, 1);
             code[used++] = 0x6a; // one extra unit, zero because StackAllocationWasm.Allocate memory.fills the block
             used = Const(code, used, 1);
