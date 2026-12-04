@@ -93,9 +93,12 @@ that returns to zero after opposite offsets.
 Both `Int32` cases have CLR answers. The compiler now binds the original
 `Number.TryFormatInt32<char>` generic method. Until the formatting pipeline
 lowers, the verifier accepts only the located diagnostic in
-`Number.TryNegativeInt32ToDecStr<char>` at IL 0x37, where `ldloc.1; conv.u` takes
+`Number.TryNegativeInt32ToDecStr<char>` at IL 0x38, where `ldloc.1; conv.u` takes
 the native address of its pinned `char&` local. That stop was at the local
-signature until lane C2's Stage 661 bound the pin.
+signature until lane C2's Stage 661 bound the pin. It was then at IL 0x37, the store
+of the pinned local, until lane C3b's Stage 807 lowered pins over a writable
+`Span<char>` as copy pins. The copy pin's alias proof cannot yet clear this method's
+live range, so it stops at the first read of the pinned address.
 Once the pipeline compiles, the verifier requires the CLR answer.
 
 See decision 0084 and issue #272.

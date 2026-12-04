@@ -10,18 +10,14 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 // The copy of a managed view, and stackalloc, live in the instance's linear memory.
+// WritesThrough writes through a writable Span<char> pin: Stage 807's copy-pin with write-back.
 Func<int>[] checks = [Probe.StringView, Probe.StringSlice, Probe.StackView, Probe.TwoBlocks,
-    Probe.DefaultSpan, Probe.EmptyString];
+    Probe.DefaultSpan, Probe.EmptyString, Probe.WritesThrough];
 var cases = checks.Select(run => (object)new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(), memory = true
 }).ToList();
-Func<int> negative = Probe.WritesThrough;
-cases.Add(new
-{
-    name = negative.Method.Name, row = negative.Method.MetadataToken & 0xffffff, expected = negative(),
-    rejection = new { status = -2, location = new[] { 0, negative.Method.MetadataToken & 0xffffff, PinStore(negative) } }
-});
+
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
 {

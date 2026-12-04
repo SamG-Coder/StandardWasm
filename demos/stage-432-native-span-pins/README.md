@@ -32,6 +32,6 @@ must return its value for every kernel:
 - a `ReadOnlySpan<char>` view over native memory
 - a pinned empty span, whose pointer is null
 
-`RejectArrayBackedPin` and `RejectMixedPin` (an array-backed span, and a span that may be
-array-backed) must be diagnosed (-2). Pinning managed character arrays needs a copy-pin with
-write-back, which this stage doesn't provide.
+`ArrayBackedPin`, `MixedPin` and `MixedArrayPin` were diagnosed (-2) here until Stage 807 added the copy-pin with write-back for a writable `Span<char>`. They now compare with the CLR:
+- an array-backed span's writes are copied back at the unpin;
+- a native (stackalloc) span is pinned in place.

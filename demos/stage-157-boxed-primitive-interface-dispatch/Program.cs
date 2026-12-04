@@ -16,8 +16,10 @@ internal static class Program
             local.IsPinned && local.LocalType == typeof(char).MakeByRefType()))
             throw new InvalidOperationException("The CoreLib formatting baseline changed.");
         // Since lane C2's Stage 661 the pinned `char&` local binds as a read-only span pin, so the stop
-        // moved from the local signature (-1) to IL 0x37, `ldloc.1; conv.u` taking its native address.
-        int[] intDiagnostic = [2, digits.MetadataToken & 0xffffff, 0x37];
+        // moved from the local signature (-1) to IL 0x37. Since lane C3b's Stage 807 the pin over the
+        // writable `destination` span lowers as a copy pin, whose alias proof stops at IL 0x38, the
+        // `ldloc.1; conv.u` that takes the pinned address.
+        int[] intDiagnostic = [2, digits.MetadataToken & 0xffffff, 0x38];
         int[] oddOffset = OffsetDiagnostic(nameof(OddOffset));
         int[] unknownOffset = OffsetDiagnostic(nameof(UnknownOffset));
 
