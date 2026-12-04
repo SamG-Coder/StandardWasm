@@ -330,12 +330,22 @@ namespace PortableCompiler
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
-                        DelegateAsClass(argument, parameter, objects) || EventArgsSubclass(argument, parameter, objects) ? -2 : -1;
+                        DelegateAsClass(argument, parameter, objects) || EventArgsSubclass(argument, parameter, objects) ||
+                        VariantInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
+
+        // A class or interface reference passed where a closed generic interface it does not implement exactly is
+        // expected, as WinForms' ToolStripItemCollection passes its List<IArrangedElement> to
+        // Enumerable.Contains<object>(IEnumerable<object>, object). Valid IL through generic variance (ECMA-335
+        // II.9.11), which the layouts do not represent: unsupported (-2), not malformed (-1).
+        private static bool VariantInterface(int argument, int parameter, int[] objects) =>
+            argument >= FirstClass && argument - FirstClass < objects[0] && !IsValueType(objects, argument) &&
+            parameter >= FirstClass && parameter - FirstClass < objects[0] && IsInterface(objects, parameter) &&
+            PeLibrary.ObjectLayouts.Argument(objects, parameter, 0) >= 0;
 
         // #329 (swarm G4): an instance of a class deriving from System.EventArgs where EventArgs is expected, as
         // WinForms' Form.WmClose passes a FormClosedEventArgs to OnClosed(EventArgs). The IL is valid, but EventArgs
