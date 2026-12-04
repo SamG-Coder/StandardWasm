@@ -48,3 +48,4 @@ The same rules as the compile milestone:
 | 8eb85098 | G1 | Stage 659: Buffer.Memmove<char> outside fresh strings lowered (CharacterMove), clearing SpanHelpers.Memmove [CoreLib 7869 @59] for char copies (first JIT 55) |
 | 4fbfccc6 | C3b | Build time: the plain WinForms trapping build took 30+ min, all in decision 0188's relation table (negative interface proof per pair). Cached per source, it now takes 511 s. |
 | 295d3f54 | C3b | Build time: interfaces each relation-table source implements are collected once, and interface-map checks are cached. The plain WinForms trapping build is 237 s with a byte-identical module. |
+| c8dcf980 | G1 | Stage 652: MemoryExtensions.IndexOfAny<char> with three needles [CoreLib 6602 @73] and with a span of needles [6604 @269], lowered at the call site |
