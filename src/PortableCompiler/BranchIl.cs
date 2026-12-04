@@ -217,6 +217,10 @@ namespace PortableCompiler
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
         internal const int BorrowConstructorField = 790;
+        // Lane C3b (Stage 694): `ldarg.0` in a value constructor, lent to one direct call (the constructor calling its
+        // own property setter: CsWin32's RegionScope `Region = ...`). operand: the consuming call's pc + 1; extra: the
+        // constructor's value type. The call's cell becomes the constructor's value when it returns.
+        internal const int BorrowConstructorThis = 791;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;
