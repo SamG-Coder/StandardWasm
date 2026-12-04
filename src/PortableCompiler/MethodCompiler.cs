@@ -3447,6 +3447,10 @@ namespace PortableCompiler
                     // Keep it on the evaluation stack for ordinary field operations and calls.
                     if (IsValueLocation(callerReceiver))
                     {
+                        // #232 (G1b, Stage 699): `this._union.PackedColor.Extract()`, a field chain with no projection, read as values.
+                        int chain = records[slot + 2] * BranchIl.Width;
+                        if (chain < records.Length && records[chain] == BranchIl.FieldAddress &&
+                            ValueOperands.FieldChainCall(image, layout, heaps, records, chain, clauses, owner, objects)) continue;
                         int reset = ValueOperands.BindReceiverInitialization(bundle, image, layout, heaps, owner,
                             records, slot, callerReceiver, objects, clauses, context, methodArguments);
                         if (reset < 0) return reset;
@@ -3982,6 +3986,12 @@ namespace PortableCompiler
                         {
                             records[slot] = BranchIl.ReadStaticUInt16;
                             records[slot + 3] = 4; // byte width
+                            continue;
+                        }
+                        if (intrinsic == StaticByteIntrinsics.WriteUInt16 || intrinsic == StaticByteIntrinsics.WriteUInt32)
+                        {
+                            records[slot] = BranchIl.WriteUnalignedBytes;
+                            records[slot + 3] = intrinsic == StaticByteIntrinsics.WriteUInt16 ? 2 : 4; // byte width
                             continue;
                         }
                         if (intrinsic == StaticByteIntrinsics.AddCharacterElements)
@@ -4990,9 +5000,21 @@ namespace PortableCompiler
                         if (span == BranchIl.LocationAsSpan && opcode == 0x73)
                         {
                             // #232: newobj Span<T>(ref T, int); the verifier checks the location against the span type.
-                            records[slot] = span;
-                            records[slot + 1] = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
+                            int locationSpan = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
                                 owner, member, context, methodArguments, objects);
+                            var nativeView = new int[1];
+                            int nativeSpan = NativeLocationSpans.Kind(records, clauses, frame, slot, locationSpan, nativeView);
+                            if (nativeSpan != 0)
+                            {
+                                // An unmanaged pointer passed as the ref T: Span<T>(void*, int)'s native view.
+                                records[slot] = nativeSpan;
+                                records[slot + 1] = nativeView[0];
+                                records[slot + 3] = 0;
+                                hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                                continue;
+                            }
+                            records[slot] = span;
+                            records[slot + 1] = locationSpan;
                             records[slot + 3] = 0;
                             continue;
                         }
@@ -5807,6 +5829,8 @@ namespace PortableCompiler
                     if (functions < 0) return functions;
                     index = functions - 1;
                 }
+                if (kind == BranchIl.Call)
+                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse);
                 if (fieldReceiver < 0)
                 {
                     if (!BindLocationCall(records, slot, index, -fieldReceiver, arities, offsets, signatures)) return -2;
@@ -5968,6 +5992,15 @@ namespace PortableCompiler
                 // [arguments] -> newobj -> [S] on a fresh unaliased value.
                 if (!valueConstructor || local >= 0) return -2;
                 records[slot] = BranchIl.NewObject;
+                records[slot + 1] = function;
+                records[slot + 3] = 0;
+                return 0;
+            }
+            if (local == ValueOperands.TemporaryValueReceiver - 1)
+            {
+                // [S value] -> call S::M -> [result]: M only reads its snapshot receiver (decision 0049; ValueOperands.FieldChainCall).
+                if (!valueMethod || arities[function] != 1) return -2;
+                records[slot] = BranchIl.Call;
                 records[slot + 1] = function;
                 records[slot + 3] = 0;
                 return 0;

@@ -262,6 +262,9 @@ namespace PortableCompiler
         // #232 (lane A): unbox.any Nullable<T> for a primitive or enum T (NullableBoxing): [object] -> [Nullable<T>].
         // The operand is T's element or enum tag; the auxiliary field is the Nullable<T> layout.
         internal const int UnboxNullableValue = 797;
+        // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, T): [WritableByteLocation, I32] -> []. Extra: the byte
+        // width (2 or 4). A native location stores to linear memory; a managed one writes the owner's bytes little-endian.
+        internal const int WriteUnalignedBytes = 833;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;
