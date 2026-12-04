@@ -10,9 +10,6 @@ await runGdiPlusStage({
         { file: "gdiplus-fonts.mjs", export: "createGdiplusFonts" },
         { file: "gdiplus-text.mjs", export: "createGdiplusText" }
     ],
-    browserExpected: {
-        DrawText: "threw Error: StandardWasm gdiplus!GdipDrawString: text rendering hint 0 is not implemented (only SingleBitPerPixelGridFit, decision 0230)"
-    },
     assets: ["gdiplus-font-families.json", "gdiplus-advances.json", "gdiplus-glyphs.mjs", "gdiplus-glyphs.json"],
     summary: "string formats (created, generic, cloned, their settings), GenericTypographic and default-format " +
         "MeasureString over six faces in four styles at several sizes and every hint, font units, layout rectangles and alignment, " +
