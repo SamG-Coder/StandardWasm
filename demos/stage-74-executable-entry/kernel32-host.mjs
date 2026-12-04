@@ -13,6 +13,7 @@
 //   entering one that was never initialized) throws rather than guessing.
 import { nativeBytes } from "../../scripts/native-imports.mjs";
 import { currentProcess, currentThread, kernelHandleTable } from "./thread-handle-host.mjs";
+import { nlsLocaleData } from "./nls-locale-data.mjs";
 import { systemMessageRanges, systemMessages } from "./system-messages.mjs";
 
 const errorInvalidHandle = 6, errorNotEnoughMemory = 8, errorInvalidParameter = 87, errorTimeout = 1460;
@@ -62,7 +63,7 @@ function elapse(milliseconds) {
     while (now() < end) { /* synchronous import: nothing else may run */ }
 }
 
-const localeSName = 0x5c, muiLanguageName = 0x8, errorInsufficientBuffer = 122;
+const localeSName = 0x5c, muiLanguageName = 0x8, errorInsufficientBuffer = 122, localeReturnNumber = 0x20000000;
 // FORMAT_MESSAGE_FROM_SYSTEM; ALLOCATE_BUFFER | FROM_STRING | FROM_HMODULE | MAX_WIDTH_MASK are not modelled.
 const formatFromSystem = 0x1000, formatUnmodelled = 0x100 | 0x400 | 0x800 | 0xff, errorMessageNotFound = 317;
 
@@ -361,14 +362,38 @@ export function createKernel32Registry({ windows, initialErrorMode = 0, culture 
         // Lane C3b (#232): CoreLib on Windows in ICU mode ends CultureData.InitCultureDataCore with
         // `GetLocaleInfoEx(_sRealName, LOCALE_SNAME, buffer, 85) > 0`, checking that Windows also knows the culture.
         // For the launch culture's own name (matched without case, as Windows does) the answer is that culture's name,
-        // as for the user default. Any other named locale is not known here and stays diagnosed.
+        // as for the user default.
+        // Stage 809: for the user default culture CoreLib reads number, currency, sign and separator data from NLS
+        // even in ICU mode (CultureData.ShouldUseUserOverrideNlsData). A named locale's other LCTypes are answered only
+        // from the Windows recording in nls-locale-data.mjs, exactly as recorded (text, value, count or Win32 error).
+        // A locale or LCType (with its flags) that was not recorded is diagnosed; no locale answers for another.
         "kernel32!GetLocaleInfoEx": (state, locale, type, data, length) => {
             const named = (locale >>> 0) !== 0;
-            if (type !== localeSName || named && readUnits(state, locale).toLowerCase() !== culture.locale.toLowerCase())
+            const name = named ? readUnits(state, locale) : undefined;
+            const lcType = type >>> 0;
+            if (lcType === localeSName && (!named || name.toLowerCase() === culture.locale.toLowerCase()))
+                return writeUnits(state, culture.locale + "\0", data, length);
+            if (!named)
                 throw new Error("StandardWasm: kernel32 GetLocaleInfoEx is modelled only for LOCALE_NAME_USER_DEFAULT and " +
-                    "LOCALE_SNAME (and the launch culture's own name); other locale data comes from ICU (LCType 0x" +
-                    (type >>> 0).toString(16) + (named ? ", a named locale" : ", the user default") + ").");
-            return writeUnits(state, culture.locale + "\0", data, length);
+                    "LOCALE_SNAME; other user default data is not recorded (LCType 0x" + lcType.toString(16) + ").");
+            const recorded = Object.keys(nlsLocaleData).find(key => key.toLowerCase() === name.toLowerCase());
+            if (recorded === undefined)
+                throw new Error("StandardWasm: kernel32 GetLocaleInfoEx has no recorded Windows NLS data for locale \"" + name +
+                    "\" (LCType 0x" + lcType.toString(16) + "); recorded: " + Object.keys(nlsLocaleData).join(", ") + " (Stage 809).");
+            const number = (lcType & localeReturnNumber) !== 0;
+            const key = "0x" + (number ? lcType & ~localeReturnNumber : lcType).toString(16);
+            const table = number ? nlsLocaleData[recorded].numbers : nlsLocaleData[recorded].strings;
+            if (!Object.hasOwn(table, key))
+                throw new Error("StandardWasm: kernel32 GetLocaleInfoEx has no recorded " + recorded + " answer for LCType 0x" +
+                    lcType.toString(16) + "; record it with STANDARDWASM_RECORD_NLS=1 (Stage 809).");
+            const entry = table[key];
+            if (entry.error !== undefined) { state.system = entry.error; return 0; }
+            if (!number) return writeUnits(state, entry.text + "\0", data, length);
+            // LOCALE_RETURN_NUMBER: a 32-bit value; cchData and the result count UTF-16 units (Windows answers 2).
+            if (length === 0) return entry.written;
+            if (length < entry.written) { state.system = errorInsufficientBuffer; return 0; }
+            new DataView(nativeBytes(state, data, 4).buffer).setInt32(data >>> 0, entry.value, true);
+            return entry.written;
         },
         // GetUserPreferredUILanguages(dwFlags, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer):
         // a double-NUL-terminated list. Without a buffer it reports the size; a short buffer fails with
