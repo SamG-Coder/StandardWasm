@@ -3970,10 +3970,14 @@ namespace PortableCompiler
                         // managed cell, including the numeric zero of initobj.
                         bool int32Access = locationType == Int32Location;
                         bool int64Access = locationType == Int64Location;
+                        // #232: a closed nint/nuint ldobj, stobj or initobj (Dictionary<TKey, IntPtr>.TryGetValue's
+                        // `value = valRef` through FindValue's returned ref) uses the native-int cell, as ldind.i does.
+                        bool nativeAccess = locationType == NativeIntLocation;
                         if (!IsValueLocation(locationType) && locationType != BooleanLocation &&
-                            !IsReferenceLocation(locationType) && !int32Access && !int64Access) return -2;
+                            !IsReferenceLocation(locationType) && !int32Access && !int64Access && !nativeAccess) return -2;
                         int vector = IsValueLocation(locationType) ? 0 :
                             locationType == BooleanLocation ? Bytes : int32Access ? Ints : int64Access ? Longs :
+                            nativeAccess ? NativeVector :
                             ObjectLayouts.RegisterArray(objects, ObjectReference);
                         if (vector < 0) return vector;
                         records[slot] = kind == BranchIl.LoadObject ? BranchIl.LoadManagedCell :
