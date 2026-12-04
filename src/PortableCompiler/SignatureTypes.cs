@@ -104,6 +104,12 @@ namespace PortableCompiler
         internal static int ElementShift(int type) =>
             type == WritableByteSpan || type == ReadOnlyByteSpan ? 0 : type == WritableInt32Span || type == ReadOnlyInt32Span ? 2 : 1;
 
+        // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
+        internal static int ReferenceLocationType(int type) =>
+            type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :
+            type == ReadOnlyByteSpan || type == WritableByteSpan ? WritableByteLocation :
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Int32Location : 0;
+
         // The managed location that a writable span's element address gives.
         internal static int ElementLocationType(int type) =>
             type == WritableByteSpan ? WritableByteLocation : type == WritableInt32Span ? Int32Location : CharacterLocation;

@@ -208,11 +208,21 @@ namespace PortableCompiler
             int[] records, int slot, int local, int[] clauses, bool readOnly = false, int fieldReceiver = 0, bool locationAvailable = false)
         {
             int next = records[slot + 2] * Width;
-            int depth = 0;
+            int depth = 0, merge = -1;
             while (next < records.Length)
             {
-                if (Entry(records, next / Width, clauses)) return -2;
+                if (next != merge && Entry(records, next / Width, clauses)) return -2;
                 int kind = records[next];
+                // Lane C2 (#329): `c ? x : y` as one argument of the pending call (DeviceContextHdcScope's
+                // `: this(context, apply ? All : None, save)`). The condition is replaced by one value.
+                if (kind == Conditional && depth > 0 && (records[next + 3] == 0 || records[next + 3] == 0x45))
+                {
+                    int join = ConditionalValue(records, next, clauses);
+                    if (join < 0) return -2;
+                    merge = join;
+                    next = join;
+                    continue;
+                }
                 if (kind == SetField && depth == 1)
                 {
                     if (readOnly || fieldReceiver != 0) return -2;
@@ -277,6 +287,16 @@ namespace PortableCompiler
                     // own address would let the argument code observe or write
                     // it before the call takes its snapshot, so it stays diagnosed.
                     if (records[next + 1] == local && fieldReceiver == 0) return -2;
+                    // Lane C2 (#329): `ldloca t; initobj T` zero-initializes another slot for a `default`
+                    // argument (`new CreateDcScope(default)` in ContainerControl.GetFontAutoScaleDimensions);
+                    // it consumes its own address and leaves the stack as it was.
+                    int following = records[next + 2] * Width;
+                    if (following < records.Length && records[following] == InitializeValue &&
+                        !Entry(records, following / Width, clauses))
+                    {
+                        next = records[following + 2] * Width;
+                        continue;
+                    }
                     depth++;
                 }
                 // A field read of an operand above the address (for example
@@ -286,6 +306,48 @@ namespace PortableCompiler
                 next = records[next + 2] * Width;
             }
             return -2;
+        }
+
+        // `brtrue/brfalse T; X; br M; T: Y; M:` where X and Y each push one value with no other effect,
+        // and only these two branches reach T and M. Returns M's record slot, or -1.
+        private static int ConditionalValue(int[] records, int conditional, int[] clauses)
+        {
+            int first = records[conditional + 2] * Width, second = records[conditional + 1] * Width;
+            if (first >= records.Length || !SinglePush(records[first]) || Entry(records, first / Width, clauses)) return -1;
+            int jump = records[first + 2] * Width;
+            if (jump >= records.Length || records[jump] != Branch || Entry(records, jump / Width, clauses)) return -1;
+            if (records[jump + 2] * Width != second || second >= records.Length || !SinglePush(records[second])) return -1;
+            int join = records[jump + 1] * Width;
+            if (records[second + 2] * Width != join || join >= records.Length) return -1;
+            if (BranchesTo(records, second / Width) != 1 || BranchesTo(records, join / Width) != 1) return -1;
+            // Neither arm start nor the join may also be an exception-region boundary.
+            for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
+            {
+                int tryStart = clauses[clause + 1], handler = clauses[clause + 3];
+                for (int i = 0; i < 2; i++)
+                {
+                    int target = (i == 0 ? second : join) / Width;
+                    if (target == tryStart || target == tryStart + clauses[clause + 2] ||
+                        target == handler || target == handler + clauses[clause + 4]) return -1;
+                }
+            }
+            return join;
+        }
+
+        private static bool SinglePush(int kind) =>
+            kind == Load || kind == Constant || kind == WideConstant || kind == SingleConstant || kind == DoubleConstant ||
+            kind == NullLiteral || kind == LoadString;
+
+        private static int BranchesTo(int[] records, int target)
+        {
+            int count = 0;
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                int kind = records[slot];
+                if ((kind == Branch || kind == Conditional || kind == Leave) && records[slot + 1] == target) count++;
+                if (kind == Switch) return -1;
+            }
+            return count;
         }
 
         private static bool IsConstructorCall(byte[] image, int[] layout, int[] heaps, int kind, int row)

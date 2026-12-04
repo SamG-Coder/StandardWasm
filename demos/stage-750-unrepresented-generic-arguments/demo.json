@@ -1,0 +1,1 @@
+{"runner":"demos/stage-750-unrepresented-generic-arguments/verify.mjs","index":{"expected":"A generic over System.Reflection.Assembly no longer fails the whole module: GetGenericArguments traps only where that descriptor is read, and the other descriptors match the x86 CLR in Node and Edge"}}

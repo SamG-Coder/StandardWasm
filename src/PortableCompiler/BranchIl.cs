@@ -201,6 +201,9 @@ namespace PortableCompiler
         // #232: String.JoinCore(ReadOnlySpan<char>, ReadOnlySpan<string>), [separator, values] -> [String];
         // operand 1 is the String.Empty literal global (StringSpanJoinWasm).
         internal const int JoinStringSpans = 706;
+        // #232: `ref span._reference` (MemoryMarshal.GetReference's body) on a primitive span, [view] -> [location of
+        // element 0, or null for the default span]; operand 3 is the span type.
+        internal const int SpanReference = 707;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
