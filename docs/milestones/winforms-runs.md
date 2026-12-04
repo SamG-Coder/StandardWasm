@@ -6,6 +6,12 @@ Follows `winforms-compiles.md`, merged in #614. Tracking: #329 (lanes) and #232 
 
 The reference form (Stage 72) starts in headless Edge from the native trapping build (`npm run winforms:traps --collect-stops`, `?prebuilt` with ICU). It reaches `Application.Run` with the message loop idle and the form painted, with no trap or unhandled exception on that path. Verify, the self-compile and the key stages still pass.
 
+## Status (2026-12-05)
+
+- **Edge:** the last run that reached Edge (042fea7f) stopped 1 s in, at `AppContext.GetBaseDirectoryCore`. That is fixed by decision 0232 (Stage 806), but its host export pulled System.Text.Json into reach, and the bcacd393 build stops at -4 [System.Text.Encodings.Web, MethodDef 31, IL 0x08]. G1 is narrowing the root and making a located -4 a method trap in trapping builds.
+- **Startup rows:** 84 trap sites on the first-JIT trace (#232 issuecomment-7409524659); about 21 cleared, about 63 left, across A, G, G1, G1b, G4, D and compiler-structure. Known next stops: InvokeMarshaledCallbacks (DynamicInvoke), GetUserDefaultUICulture, NumberFormatInfo (recorded NLS data), byref-argument pins.
+- **Paint path:** GDI, GDI+ (DrawString, Stage 529), the CsWin32 wrappers (Stages 709 and 807) and child painting are built in stages, but none has run inside the app yet.
+
 ## How lanes work
 
 The same rules as the compile milestone:
@@ -181,3 +187,7 @@ The same rules as the compile milestone:
 | 3e3411a5 | G1b | Stage 676: `System.Value.TryGetValue<Point>` @0x25b (`Unsafe.As<Union, T>(ref AsRef(in _union))`; ldobj T) reads a packed struct from the union's first eight bytes. |
 | 0f212f39 | G1b | Stage 721: `String.CompareOrdinalHelper` @0x18: decision 0112 read-only string pins accept a second pin's setup before the first pointer's store, and plain pointer copies. |
 | 81ff909d | G1b | Stage 722: `FormattingHelpers.CountDigits(ulong)` @0x1f: ulong RVA tables, and `Unsafe.Add(ref GetReference(table), i)` read as `table[i]`. |
+| 91a35ca9 | G1b | Stage 809 (was 807): `LayoutTextAndImage` @0xc6 / `PaintTableCellBorder` @0x14f: `x = new Size(x.Width + 1, ...)` in place, whose getters read the pending location as a snapshot. |
+| cfe1436f | compiler-structure (Claude) | Stage 807: CsWin32 wrappers instantiated with `HandleRef<HWND>` (`InvalidateRect<HandleRef<HWND>>`): a byref-like type argument is admitted where the parameter declares `allows ref struct` (`GenericParameters`). |
+| 1cb265f1 | G1b | Stage 808: `Control.WmWindowPosChanging` @0x8b: a native address passed as `ref int` is the null-owner Int32Location. |
+| 561e6a1c | Claude (lane A) | Stage 810, decision 0227: `Delegate.DynamicInvoke(object[])` over invocation lists (SystemEvents.InvokeMarshaledCallbacks @0x5B, SystemEventInvokeInfo.InvokeCallback @0xC, Control.InvokeMarshaledCallbackDo @0xEB): count and type checks, every entry, TargetInvocationException. Value-type parameters and conversions trap by name. Stage 757 now finishes: the x86 CLR and Edge both exit 1101. |

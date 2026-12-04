@@ -25,4 +25,4 @@ An ordinary .NET library (`Fixture/Kernels.cs`) with a CsWin32-shaped `IHandle<T
 
 Before this stage, the first three kernels and `BoxedDefault` were -2 at compile time, and `InterfaceTyped` and `BoxIdentity` trapped at run time in the dispatcher.
 
-Not covered: passing a `ref struct` (CsWin32's `HandleRef<HWND>`) as a generic argument, which is a separate limit.
+Passing a `ref struct` (CsWin32's `HandleRef<HWND>`) as a generic argument is Stage 807.

@@ -156,12 +156,12 @@ namespace PortableCompiler
             return used;
         }
 
-        // #232 (G1b): a native pointer as a `ref byte`: (null owner, byte address).
-        internal static int NativeByteLocation(byte[] code, int used, int pointer)
+        // #232 (G1b): a native pointer as a `ref byte` or `ref int` (`type`): (null owner, byte address).
+        internal static int NativeByteLocation(byte[] code, int used, int pointer, int type = WritableByteLocation)
         {
             used = NullOwner(code, used);
             used = Local(code, used, 0x20, pointer);
-            return Gc(code, used, 0, WritableByteLocation); // struct.new
+            return Gc(code, used, 0, type); // struct.new
         }
 
         // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, value), `width` bytes little-endian. A native location
