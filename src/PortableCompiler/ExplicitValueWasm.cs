@@ -14,12 +14,15 @@ namespace PortableCompiler
             used = ReadField(code, used, type, slot, physical);
             if (physical == ObjectReference)
                 return ManagedLocationWasm.CastCellValue(code, used, Representation(objects, storage));
-            if (physical == I64 && storage != I64)
+            // A single-scalar member struct (#232 G1b) reads its scalar, then becomes the struct holding it.
+            int single = ExplicitValueLayouts.SingleScalar(objects, storage);
+            int scalar = single != 0 ? single : storage;
+            if (physical == I64 && scalar != I64)
             {
                 used = MoveBits(code, used, projection % ExplicitSlotWidth, 0x88);
-                return DecodeScalar(code, used, storage);
+                used = DecodeScalar(code, used, scalar);
             }
-            return used;
+            return single != 0 ? Gc(code, used, 0, storage) : used; // struct.new
         }
 
         internal static int UpdateSlot(byte[] code, int used, int[] objects, int type, int local,
@@ -27,6 +30,9 @@ namespace PortableCompiler
         {
             int target = projection / ExplicitSlotWidth, offset = projection % ExplicitSlotWidth;
             int fields = LayoutFieldCount(objects, type);
+            // A single-scalar member struct (#232 G1b) stores its one field's scalar.
+            int single = ExplicitValueLayouts.SingleScalar(objects, storage);
+            int scalar = single != 0 ? single : storage;
             used = ValueFieldsWasm.Materialize(code, used, type, local);
             used = Local(code, used, 0x21, temporary);
             for (int slot = 0; slot < fields; slot++)
@@ -37,9 +43,9 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, temporary);
                     used = ReadField(code, used, type, slot, physical);
                 }
-                else if (physical == I64 && storage != I64)
+                else if (physical == I64 && scalar != I64)
                 {
-                    int width = ExplicitValueLayouts.Width(storage);
+                    int width = ExplicitValueLayouts.Width(scalar);
                     if (width != ExplicitSlotWidth)
                     {
                         used = Local(code, used, 0x20, temporary);
@@ -47,17 +53,27 @@ namespace PortableCompiler
                         used = KeepOtherBytes(code, used, offset, width);
                         code[used++] = 0x83; // i64.and
                     }
-                    used = LoadOperand(code, used, replacement, replacementType, storage);
-                    used = EncodeScalar(code, used, storage);
+                    used = Replacement(code, used, objects, replacement, replacementType, storage, single);
+                    used = EncodeScalar(code, used, scalar);
                     used = MoveBits(code, used, offset, 0x86);
                     if (width != ExplicitSlotWidth) code[used++] = 0x84; // i64.or
                 }
                 else
-                    used = LoadOperand(code, used, replacement, replacementType, storage);
+                    used = Replacement(code, used, objects, replacement, replacementType, storage, single);
             }
             // Copies retain the prior scalar bits and traced reference slots.
             used = Gc(code, used, 0, type);
             return Local(code, used, 0x21, local);
+        }
+
+        // The stored value: the replacement itself, or a single-scalar struct's one field (a default struct is
+        // materialized first, so its field reads zero).
+        private static int Replacement(byte[] code, int used, int[] objects, int replacement, int replacementType,
+            int storage, int single)
+        {
+            if (single == 0) return LoadOperand(code, used, replacement, replacementType, storage);
+            used = ValueFieldsWasm.Materialize(code, used, storage, replacement);
+            return ReadField(code, used, storage, 0, single);
         }
 
         // The receiver is already materialized, including for default values.
