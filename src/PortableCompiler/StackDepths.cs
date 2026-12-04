@@ -376,11 +376,10 @@ namespace PortableCompiler
             argument == NullValue || RuntimeTypeGenericKind.IsDescriptorReceiver(argument) ||
             PeLibrary.ObjectLayouts.IsDescriptorReference(objects, argument);
 
-        // #329 swarm G4: a String passed where an interface is expected, as in CoreLib's
-        // GenericEqualityComparer<string>.Equals: `constrained. !T callvirt IEquatable<T>::Equals` with T = string
-        // becomes an interface call on the String receiver (ConstrainedReferenceCalls). That is valid IL, but String
-        // is a dedicated representation, not a class layout with InterfaceImpl rows, and interface dispatch has no
-        // String arm. So the call is unsupported, not malformed: a located -2, never a silent approximation.
+        // #329 swarm G4: a String passed where an interface is expected. Assignable accepts the interfaces String
+        // implements (Stage 784: their layouts are marked, and interface dispatch has a String arm). Any other interface
+        // is unverifiable IL, but String is a dedicated representation rather than a class layout with InterfaceImpl
+        // rows, so this stays a located -2 (unsupported), never a silent approximation.
         private static bool StringAsInterface(int argument, int parameter, int[] objects) =>
             argument == String && PeLibrary.ObjectLayouts.IsInterface(objects, parameter);
 
