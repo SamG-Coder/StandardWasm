@@ -1089,6 +1089,9 @@ namespace PortableCompiler
                         // fixed (char* p = span) over a Span<char>(void*, int): the span's native address.
                         NativeSpanPins.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                             records, pinned, frame, parameters, locals, catchRegion);
+                        // Lane C2 (#329): BufferScope<char>'s pin (PInvokeCore.GetWindowText), native views only.
+                        NativeSpanPins.LowerScopedBuffers(bundle, image, layout, heaps, owner, source, context, methodArguments,
+                            objects, records, pinned, frame, parameters, locals, catchRegion);
                         status = PinnedArrays.Lower(bundle, image, layout, heaps, owner, records, pinned, frame,
                             parameters, locals, catchRegion, globals, location);
                         if (status < 0)

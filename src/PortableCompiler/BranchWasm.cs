@@ -783,24 +783,40 @@ namespace PortableCompiler
                     code[used++] = 0x04; code[used++] = 0x7f; // if (result i32)
                     used = Const(code, used, 0);
                     code[used++] = 0x05;
-                    used = SpanWasm.LoadField(code, used, view, 2);
-                    code[used++] = 0x04; code[used++] = 0x7f; // if (result i32): nonempty
-                    if (operand == NativeSpanPins.CheckedOwner)
+                    if (operand == NativeSpanPins.CheckedReference)
                     {
-                        // A span parameter's owner is the caller's: a nonempty managed view (an array's Chars)
-                        // has no linear-memory address for the native code to write through, so it traps.
+                        // MemoryMarshal.GetReference (BufferScope<char>.GetPinnableReference): a native view's own address,
+                        // even when empty; any managed view (an array's Chars) traps, as CheckedOwner does.
                         used = SpanWasm.LoadField(code, used, view, 0);
                         code[used++] = 0xd1; // ref.is_null
                         code[used++] = 0x45; // i32.eqz: a managed owner
                         code[used++] = 0x04; code[used++] = 0x40;
                         code[used++] = 0x00; // unreachable
                         code[used++] = 0x0b;
+                        used = SpanWasm.LoadField(code, used, view, 1);
+                        code[used++] = 0x0b;
                     }
-                    used = SpanWasm.LoadField(code, used, view, 1);
-                    code[used++] = 0x05;
-                    used = Const(code, used, 0);
-                    code[used++] = 0x0b;
-                    code[used++] = 0x0b;
+                    else
+                    {
+                        used = SpanWasm.LoadField(code, used, view, 2);
+                        code[used++] = 0x04; code[used++] = 0x7f; // if (result i32): nonempty
+                        if (operand == NativeSpanPins.CheckedOwner)
+                        {
+                            // A span parameter's owner is the caller's: a nonempty managed view (an array's Chars)
+                            // has no linear-memory address for the native code to write through, so it traps.
+                            used = SpanWasm.LoadField(code, used, view, 0);
+                            code[used++] = 0xd1; // ref.is_null
+                            code[used++] = 0x45; // i32.eqz: a managed owner
+                            code[used++] = 0x04; code[used++] = 0x40;
+                            code[used++] = 0x00; // unreachable
+                            code[used++] = 0x0b;
+                        }
+                        used = SpanWasm.LoadField(code, used, view, 1);
+                        code[used++] = 0x05;
+                        used = Const(code, used, 0);
+                        code[used++] = 0x0b;
+                        code[used++] = 0x0b;
+                    }
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
                 }
                 else if (kind == TakeFreshCharacterLocation)
