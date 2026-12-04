@@ -2627,8 +2627,9 @@ namespace PortableCompiler
             // Stage 900: the enum formatters the dispatcher's arms call.
             var formatterPosition = new[] { length };
             functions = reflection.EnumFormatters.WriteBodies(moduleCode, formatterPosition, objects, literals, offsets, signatures,
-                sizes, bodyOffsets, arities, functions, hostImports);
+                sizes, bodyOffsets, arities, functions, hostImports, (hostFeatures & WasmImports.NativeCharacterViews) != 0, projections);
             if (functions < 0) return functions;
+            if (reflection.EnumFormatters.ThrowsManagedObject) exceptionTags |= ExceptionTypes.Supported | ExceptionTypes.Object;
             length = formatterPosition[0];
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
