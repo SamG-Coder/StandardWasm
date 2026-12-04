@@ -68,6 +68,34 @@ namespace TransientPointers
             return total + msg.WParam;
         }
 
+        // CsWin32's `TranslateMessage(in MSG)`: pins its argument and calls one P/Invoke, so no managed code runs
+        // while the caller's `in msg` borrow lasts.
+        private static void ReadNative(in Msg msg, Msg* destination, nuint size)
+        {
+            fixed (Msg* source = &msg) Copy(destination, source, size);
+        }
+
+        // ComponentManager.FPushMessageLoop's shape: &msg also reaches a callee that keeps it (as the COM
+        // FPreTranslateMessage call does), so not every pointer is transient, but the `in msg` borrow only reaches
+        // a native forwarder.
+        public static int PumpNativeTranslate(int[] queue)
+        {
+            Msg msg = default;
+            Msg dispatched;
+            int total = 0;
+            fixed (int* words = queue)
+            {
+                for (int next = 0; next < queue.Length; next += 4)
+                {
+                    Copy(&msg, words + next, (nuint)sizeof(Msg));
+                    if (!KeepPointer(&msg)) break;
+                    ReadNative(in msg, &dispatched, (nuint)sizeof(Msg));
+                    total = total * 31 + dispatched.Message + dispatched.WParam * 3 + dispatched.Hwnd;
+                }
+            }
+            return total;
+        }
+
         public static int PumpKeepingPointer(int[] queue)
         {
             Msg msg = default;
@@ -86,6 +114,44 @@ namespace TransientPointers
         }
     }
 
+    // CsWin32's ComScope<T>: a ref struct over one pointer word, with `T**` for out-parameters.
+    public unsafe ref struct Scope<T> where T : unmanaged
+    {
+        private readonly nint _value;
+        public Scope(T* value) => _value = (nint)value;
+        public T* Value => (T*)_value;
+        public static implicit operator T**(in Scope<T> scope) =>
+            (T**)System.Runtime.CompilerServices.Unsafe.AsPointer(ref System.Runtime.CompilerServices.Unsafe.AsRef(in scope._value));
+        public void Dispose() { }
+    }
+
+    public unsafe class Manager
+    {
+        internal static Msg Active = new Msg { Hwnd = 7, Message = 0x0113, WParam = 3 };
+
+        // A managed out-parameter through a native pointer, as IMsoComponentManager.FGetActiveComponent fills ppic.
+        public virtual bool GetActive(int which, Msg** active)
+        {
+            if (which != 0) return false;
+            fixed (Msg* current = &Active) *active = current;
+            return true;
+        }
+    }
+
+    // ComponentThreadContext.GetMessageLoopInternal's shape: `using ComScope<IMsoComponent> component = new(null);
+    // if (manager.FGetActiveComponent(..., component, ...)) return Wraps(component.Value);`
+    public static unsafe class Components
+    {
+        public static int ActiveMessage(Manager manager, int which)
+        {
+            using (Scope<Msg> component = new Scope<Msg>(null))
+            {
+                if (manager.GetActive(which, component)) return component.Value->Message + component.Value->Hwnd;
+            }
+            return -1;
+        }
+    }
+
     public static class Kernels
     {
         private static int[] Queue() => new[] {
@@ -99,5 +165,9 @@ namespace TransientPointers
         public static int EmptyQueue() => Loop.Pump(new int[0]) + 17;
 
         public static int RejectKeptPointer() => Loop.PumpKeepingPointer(Queue());
+
+        public static int NativeForwarderBorrow() => Loop.PumpNativeTranslate(Queue());
+
+        public static int ScopeOutParameter() => Components.ActiveMessage(new Manager(), 0) * 10 + Components.ActiveMessage(new Manager(), 1);
     }
 }
