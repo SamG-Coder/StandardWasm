@@ -330,19 +330,30 @@ namespace PortableCompiler
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
-                        DelegateAsClass(argument, parameter, objects) || EventArgsSubclass(argument, parameter, objects) ? -2 : -1;
+                        DelegateAsClass(argument, parameter, objects) || VariantInterface(argument, parameter, objects) ||
+                        BoxedAsInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
 
-        // #329 (swarm G4): an instance of a class deriving from System.EventArgs where EventArgs is expected, as
-        // WinForms' Form.WmClose passes a FormClosedEventArgs to OnClosed(EventArgs). The IL is valid, but EventArgs
-        // values use the compiler-owned EventArgsReference (decision 0092), a final Wasm heap that no class layout
-        // extends, so the subclass cannot be passed: unsupported (-2), not malformed (-1).
-        private static bool EventArgsSubclass(int argument, int parameter, int[] objects) =>
-            parameter == EventArgsReference && DerivesFromEventArgs(objects, argument);
+        // A boxed value type (its static type erased to ObjectReference by `box`) passed where an interface it implements
+        // is expected, as WinForms' ToolStripPanelRowControlCollection.GetEnumerator passes `box List<T>.Enumerator` to
+        // an IEnumerator parameter. Valid IL, but interface dispatch on a boxed struct is not represented: unsupported
+        // (-2), not malformed (-1).
+        private static bool BoxedAsInterface(int argument, int parameter, int[] objects) =>
+            argument == ObjectReference && parameter >= FirstClass && parameter - FirstClass < objects[0] &&
+            IsInterface(objects, parameter);
+
+        // A class or interface reference passed where a closed generic interface it does not implement exactly is
+        // expected, as WinForms' ToolStripItemCollection passes its List<IArrangedElement> to
+        // Enumerable.Contains<object>(IEnumerable<object>, object). Valid IL through generic variance (ECMA-335
+        // II.9.11), which the layouts do not represent: unsupported (-2), not malformed (-1).
+        private static bool VariantInterface(int argument, int parameter, int[] objects) =>
+            argument >= FirstClass && argument - FirstClass < objects[0] && !IsValueType(objects, argument) &&
+            parameter >= FirstClass && parameter - FirstClass < objects[0] && IsInterface(objects, parameter) &&
+            PeLibrary.ObjectLayouts.Argument(objects, parameter, 0) >= 0;
 
         // #401: a value-type constructor's own receiver (`ldarg.0`, ConstructorAddress) passed to an
         // instance method of its type after a branch join, as WinForms' CsWin32 HandleRef<T>::.ctor does
@@ -565,8 +576,9 @@ namespace PortableCompiler
             if (kind == ValueArrayRangeSpan)
             {
                 // [T[] or null, I32 start, I32 length] -> [span]; a null array admits only (0, 0) (SpanWasm.Slice).
-                if (!IsVectorSpan(operand) || depth < 3 || !Match(stack, depth, I32) || !Match(stack, depth - 1, I32)) return -2;
-                int vector = FindArray(objects, SpanElement(operand));
+                if (!IsVectorSpan(operand) && PrimitiveArrayVector(operand) == 0 || depth < 3 || !Match(stack, depth, I32) ||
+                    !Match(stack, depth - 1, I32)) return -2;
+                int vector = IsVectorSpan(operand) ? FindArray(objects, SpanElement(operand)) : PrimitiveArrayVector(operand);
                 if (vector == 0 || stack[depth - 3] != vector && stack[depth - 3] != NullValue) return -2;
                 // Operand 3, when set, is the span local the constructor initializes in place.
                 return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
@@ -596,6 +608,9 @@ namespace PortableCompiler
             if (kind == SpanAddress)
                 return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
+            if (kind == SpanReference)
+                return ReferenceLocationType(extra) != 0 && Match(stack, depth, extra)
+                    ? Push(stack, allocated, depth - 1, operand == BooleanLocation ? BooleanLocation : ReferenceLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == SpanFill)
@@ -620,6 +635,9 @@ namespace PortableCompiler
                     return stack[start] == Bytes && stack[start + 2] == Bytes ? start : -2;
                 int vector = ArrayCopyWasm.Vector(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)],
                     (extra & ArrayCopyElements.Exact) != 0);
+                // Decision 0218: a reference-element vector into an Array-typed destination (ArrayCopyInto).
+                if (vector == 0 && ArrayCopyInto.IsDynamic(objects, stack[start], stack[start + (operand == 3 ? 1 : 2)]))
+                    return start;
                 return vector == 0 ? -2 : start;
             }
             if (kind == SpanSlice)
@@ -695,6 +713,8 @@ namespace PortableCompiler
                     if (!Match(stack, depth - i, String)) return -1;
                 return Push(stack, allocated, depth - extra, String);
             }
+            if (kind == JoinStringSpans && extra == CoreStringJoin.NoSeparator)
+                return Match(stack, depth, ReferenceSpan(String)) ? Push(stack, allocated, depth - 1, String) : -2;
             if (kind == JoinStringSpans)
                 return (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan)) &&
                     Match(stack, depth, ReferenceSpan(String)) ? Push(stack, allocated, depth - 2, String) : -2;
@@ -982,9 +1002,10 @@ namespace PortableCompiler
                         Match(stack, depth - 1, WritableCharacterSpan) && Match(stack, depth - 2, CharacterSpanCallback)
                         ? depth - 3 : -2;
                 if (operand == EventHandlerReference)
-                    return Match(stack, depth, EventArgsReference) && depth >= 3 &&
+                    // Decision 0217: the arguments may be an EventArgs subclass, which passes unchanged as eqref.
+                    return depth >= 3 && Assignable(stack[depth - 1], EventArgsReference, objects) &&
                         Assignable(stack[depth - 2], ObjectReference, objects) && Match(stack, depth - 2, EventHandlerReference)
-                        ? depth - 3 : depth >= 1 && EventArgsSubclass(stack[depth - 1], EventArgsReference, objects) ? -2 : -1;
+                        ? depth - 3 : -1;
                 if (!Match(stack, depth, Delegate)) return -1;
                 return Push(stack, allocated, depth - 1, I32);
             }
@@ -1005,6 +1026,10 @@ namespace PortableCompiler
                 // `fixed (T* p = &byrefParameter)` stores a managed byref into a pinned local; pinning
                 // a general managed location needs native-backed byrefs, like the call case.
                 if (Assignable(source, frame[operand], objects)) return depth - 1;
+                // A value constructor's own receiver (ldarg.0, ConstructorAddress) stored to a byref local, as
+                // CoreLib's TIME_ZONE_INFORMATION..ctor pins it (`fixed (TIME_ZONE_INFORMATION* to = &this)`): valid
+                // IL, but the receiver has no addressable representation, so it is a located -2, not malformed.
+                if (source == ConstructorAddress) return -2;
                 return PointerByrefMix(source, frame[operand]) ? -2 : -1;
             }
             if (kind == CheckedConversion)
@@ -1364,9 +1389,11 @@ namespace PortableCompiler
             }
             else if (kind == ArrayLength)
             {
+                // Decision 0218: Array.Length / Array.Rank also read a System.Array-typed value.
+                bool member = ArrayValues.IsMember(operand);
                 if (depth < 1 || (stack[depth - 1] != NullValue && !IsArray(stack[depth - 1]) &&
-                    ArrayElement(objects, stack[depth - 1]) == 0)) return -1;
-                stack[depth - 1] = operand == I32 ? I32 : Native;
+                    ArrayElement(objects, stack[depth - 1]) == 0 && !(member && IsArrayBase(objects, stack[depth - 1])))) return -1;
+                stack[depth - 1] = operand == I32 || member ? I32 : Native;
             }
             else if (kind == ArrayGet)
             {

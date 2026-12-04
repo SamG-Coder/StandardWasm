@@ -48,7 +48,8 @@ namespace PortableCompiler
                 {
                     output[cursor++] = 0xfb;
                     output[cursor++] = 1; // struct.new_default
-                    cursor = WasmBinary.Unsigned(output, cursor, WasmBinary.HeapType(type));
+                    // EventArgs.Empty is the compiler-owned EventArgs struct; the global itself is eqref (decision 0217).
+                    cursor = WasmBinary.Unsigned(output, cursor, WasmBinary.HeapType(ObjectLayouts.EventArgsReference));
                 }
                 else if (IsValueLocation(storage))
                     cursor = ManagedValueLocationWasm.CreateDefaultCell(output, cursor, tracksRoots);

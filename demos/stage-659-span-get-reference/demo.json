@@ -1,0 +1,1 @@
+{"runner": "demos/stage-659-span-get-reference/verify.mjs", "index": {"expected": "`MemoryMarshal.GetReference` on char, byte and int spans (array, string, slice and stackalloc views) and `Unsafe.Add` from native locations by element size match the x86 CLR in Edge"}}

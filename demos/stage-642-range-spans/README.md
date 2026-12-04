@@ -34,8 +34,7 @@ The other cases still stop at a located -2 that isn't about value spans, and the
   [Stage 647](../stage-647-string-spans/README.md), and past the separator `ProbabilisticMap` with
   [Stage 655](../stage-655-split-separator-sets/README.md), and past the span substring search with
   [Stage 665](../stage-665-span-substring-search/README.md). It stops returning its pooled buffer, in
-  `SharedArrayPool<int>.Return` [CoreLib, MethodDef 14890, IL_0062], the value-type `newobj` of
-  `SharedArrayPoolThreadLocalArray`.
+  `SharedArrayPool<int>.Return` [CoreLib, MethodDef 14890, IL_00a2], `array.GetHashCode()`.
 - **FrameworkNameParse, FrameworkNameProfile:** `FrameworkName..ctor` now compiles its whole body:
   its `Span<Range>` (IL_0029), the element reads and, with Stage 644, `span[ranges[i]]` (IL_006c).
   It gets past `MemoryExtensions.Contains` with [Stage 652](../stage-652-span-contains/README.md) and

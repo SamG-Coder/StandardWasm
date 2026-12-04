@@ -1,0 +1,1 @@
+{"runner":"demos/stage-692-direct-value-virtual-calls/verify.mjs","index":{"expected":"call (not callvirt) to a value type virtual method on a managed address: IEquatable<T>.Equals, overridden ToString and GetHashCode, System.Drawing Size.Equals and Color.Equals as WinForms setters use them, matching the x86 CLR in Node and Edge"}}

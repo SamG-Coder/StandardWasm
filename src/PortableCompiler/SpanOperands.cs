@@ -79,6 +79,14 @@ namespace PortableCompiler
                     // frame span itself. The destination's Slice is lowered when its own address is visited.
                     if (slice < 0 && !ints) slice = SliceWithIndex(bundle, image, layout, heaps, owner, context, methodArguments,
                         records, index, objects, clauses);
+                    // Lane C2 (#329): destination.Slice(s, destination.Length - k), C#'s `destination[s..^k]` through
+                    // a ref temporary (Font.ToLogFont's `faceName.CopyTo(faceName[1..])`, ByrefSpanLocals).
+                    if (slice < 0 && !ints)
+                    {
+                        slice = SliceWithOwnLength(bundle, image, layout, heaps, owner, context, methodArguments,
+                            records, index, records[call + 1], objects, clauses);
+                        if (slice >= 0) LowerOwnLengthSlice(records, call, index, slice, clauses);
+                    }
                     if (slice >= 0) copy = RecordWalk.Following(records, slice, clauses);
                     else if (!ints && index >= 0 && IsDirectMemberCall(records, index)) copy = index;
                 }
@@ -152,7 +160,8 @@ namespace PortableCompiler
             }
             // #593: ldloca span; ldloc array; start; length; call .ctor(!0[], int, int) on a value or string span
             // local initializes it in place. The argument reads cannot reach the span's address.
-            if (!field && SignatureTypes.IsVectorSpan(spanType) && records[call] == Load)
+            if (!field && (SignatureTypes.IsVectorSpan(spanType) || SignatureTypes.PrimitiveArrayVector(spanType) != 0) &&
+                records[call] == Load)
             {
                 int start = RecordWalk.Following(records, call, clauses);
                 int length = start >= 0 && (records[start] == Load || records[start] == Constant)
@@ -171,6 +180,21 @@ namespace PortableCompiler
                     records[constructor + 3] = records[address + 1] + 1;
                     return 1;
                 }
+            }
+            // #232: MemoryMarshal.GetReference's `ldarga span; ldfld _reference` reads the descriptor only.
+            if (records[call] == GetField && records[call + 3] != 0 && SignatureTypes.ReferenceLocationType(spanType) != 0 &&
+                SpanMetadata.IsReferenceField(bundle, image, layout, heaps, owner, records[call + 1], context, methodArguments,
+                    spanType, objects))
+            {
+                records[address] = field ? GetField : Load;
+                records[call] = SpanReference;
+                // Span<bool> shares the byte span type; its `ref bool` is a BooleanLocation over the same Bytes cell
+                // (MemoryMarshal.GetReference<bool>, a startup trap on #232). Operand 1 holds that location type.
+                bool booleans = SignatureTypes.ReferenceLocationType(spanType) == SignatureTypes.WritableByteLocation &&
+                    methodArguments != null && methodArguments.Length == 1 && methodArguments[0] == GenericScalar.Key(2);
+                records[call + 1] = booleans ? SignatureTypes.BooleanLocation : 0;
+                records[call + 3] = spanType;
+                return 1;
             }
             // #593: span[range] (C#'s Range indexer lowering), as in FrameworkName..ctor.
             if (!field && HeldRangeSlice(bundle, image, layout, heaps, owner, context, methodArguments, records, address,
@@ -488,6 +512,42 @@ namespace PortableCompiler
             return slice >= 0 && IsDirectMemberCall(records, slice) &&
                 SpanMetadata.IsSlice(bundle, image, layout, heaps, owner, records[slice + 1],
                     context, methodArguments, SignatureTypes.WritableCharacterSpan, objects, 1) ? slice : -1;
+        }
+
+        // Lane C2 (#329): `ldloca D; s; ldloca D; call get_Length; k; sub; call Slice(int, int)` on the writable
+        // character span local D. Both addresses only name D's descriptor, which nothing in between can store.
+        private static int SliceWithOwnLength(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] records, int index, int local, int[] objects, int[] clauses)
+        {
+            if (index < 0 || records[index] != Load && records[index] != Constant) return -1;
+            int again = RecordWalk.Following(records, index, clauses);
+            if (again < 0 || records[again] != FrameAddress || records[again + 1] != local) return -1;
+            int size = RecordWalk.Following(records, again, clauses);
+            if (size < 0 || !IsDirectMemberCall(records, size) ||
+                SpanMetadata.Accessor(bundle, image, layout, heaps, owner, records[size + 1],
+                    context, methodArguments, SignatureTypes.WritableCharacterSpan, objects) != SpanLength) return -1;
+            int offset = RecordWalk.Following(records, size, clauses);
+            if (offset < 0 || records[offset] != Load && records[offset] != Constant) return -1;
+            int subtract = RecordWalk.Following(records, offset, clauses);
+            if (subtract < 0 || records[subtract] != Binary || records[subtract + 1] != 0x6b) return -1; // i32.sub
+            int slice = RecordWalk.Following(records, subtract, clauses);
+            return slice >= 0 && IsDirectMemberCall(records, slice) &&
+                SpanMetadata.IsSlice(bundle, image, layout, heaps, owner, records[slice + 1],
+                    context, methodArguments, SignatureTypes.WritableCharacterSpan, objects, 2) ? slice : -1;
+        }
+
+        // The destination's descriptor and its length are read as values; the Slice takes two arguments.
+        private static void LowerOwnLengthSlice(int[] records, int destination, int index, int slice, int[] clauses)
+        {
+            int again = RecordWalk.Following(records, index, clauses);
+            int size = RecordWalk.Following(records, again, clauses);
+            records[destination] = Load;
+            records[again] = Load;
+            records[size] = SpanLength;
+            records[size + 3] = SignatureTypes.WritableCharacterSpan;
+            records[slice] = SpanSlice;
+            records[slice + 1] = 2;
+            records[slice + 3] = SignatureTypes.WritableCharacterSpan;
         }
 
         private static int SliceWithSpanLength(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,

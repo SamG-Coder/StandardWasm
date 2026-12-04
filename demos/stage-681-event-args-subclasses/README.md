@@ -16,12 +16,12 @@ The protected calls themselves already compiled. The -1 came from the argument:
 - A subclass of `System.EventArgs` is an ordinary class layout, so it can't be passed where `EventArgs` is
   expected.
 
-The IL is valid, so the compiler now reports the argument as unsupported: -2, located at the call. Both a
-method call and an `EventHandler` invocation are covered. In a trapping build that becomes a trap instead of
-the end of the build. Passing the subclass as an `EventArgs` value needs the `EventArgs` ABI to admit class
-layouts, which this stage doesn't do.
+The IL is valid, so the compiler first reported the argument as unsupported: -2, located at the call, which a
+trapping build turns into a trap instead of the end of the build. [Decision 0217](../../docs/decisions/0217-event-args-subclasses.md)
+then made `EventArgs` values `eqref`, so the subclass instance now passes unchanged. `SubclassArgument` (a
+method call) and `SubclassHandler` (an `EventHandler` invocation) compile and must match the CLR.
+[Stage 685](../stage-685-event-args-subclass-events/README.md) covers handlers that downcast.
 
 The fixture mirrors `WmClose`: a form, its children (an override in a sealed subclass, one in a derived form,
 and a closed child) and nested children. The x86 CLR runs the same DLL as the oracle. Edge must match its
-3 results. The 2 `Reject*` kernels must be diagnosed -2 at the IL offset the oracle reads from their own call
-instruction.
+5 results.

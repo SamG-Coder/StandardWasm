@@ -599,13 +599,31 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, accumulator);
                     }
                 }
+                else if (kind == SpanReference)
+                {
+                    // #232: MemoryMarshal.GetReference. A default (null) view gives a null reference, as the CLR's
+                    // null `_reference` of a default span.
+                    int type = records[slot + 3], location = operand == BooleanLocation ? BooleanLocation : ReferenceLocationType(type);
+                    int view = Spill(spills, maximum, spillFlags, type, top);
+                    used = Local(code, used, 0x20, view);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04;
+                    used = WasmBinary.ValueType(code, used, location);
+                    code[used++] = 0xd0; // ref.null
+                    used = WasmBinary.Signed(code, used, WasmBinary.HeapType(location));
+                    code[used++] = 0x05;
+                    used = NativeCharacterViewWasm.FirstLocation(code, used, view, ElementShift(type));
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, location, top));
+                }
                 else if (kind == JoinStringSpans)
                 {
                     int vector = PeLibrary.ObjectLayouts.FindArray(objects, String);
-                    int separator = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    bool concat = records[slot + 3] == CoreStringJoin.NoSeparator;
+                    int separator = concat ? -1 : Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
                     used = StringSpanJoinWasm.Emit(code, used, vector, Spill(spills, maximum, spillFlags, states[state + top], top),
                         separator, operand, scratch, scratch + 1, scratch + 3, scratch + 4, enumLocals, enumLocals + 1, frameShape[25] != 0);
-                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, String, top - 1));
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, String, concat ? top : top - 1));
                 }
                 else if (kind == JoinStringArray)
                 {
@@ -1207,6 +1225,16 @@ namespace PortableCompiler
                         used = LoadOperand(code, used, sourceLocal, source, type);
                         used = Local(code, used, 0x21, targetLocal);
                     }
+                    else if (shape == ReferenceCastWasm.Reinterpret)
+                    {
+                        used = Local(code, used, 0x20, sourceLocal);
+                        if (Representation(objects, type) != ObjectReference)
+                        {
+                            code[used++] = 0xfb; code[used++] = 23; // ref.cast (ref null T)
+                            used = WasmBinary.Signed(code, used, WasmBinary.HeapType(type));
+                        }
+                        used = Local(code, used, 0x21, targetLocal);
+                    }
                     else if (type == PeLibrary.RuntimeTypeMetadata.Assembly)
                         used = RuntimeReflectionWasm.TestAssembly(code, used, frameShape[7], sourceLocal, targetLocal, reflection);
                     else if (type == PeLibrary.RuntimeTypeMetadata.Type)
@@ -1723,9 +1751,23 @@ namespace PortableCompiler
                 else if (kind == OffsetLocation)
                 {
                     int location = Spill(spills, maximum, spillFlags, UnsafeCalls.ElementLocation(operand), top - 1);
+                    int count = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = ManagedLocationWasm.LoadField(code, used, location, 0);
                     used = ManagedLocationWasm.LoadField(code, used, location, 1);
-                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top], top));
+                    if (frameShape[25] != 0 && (operand == Ints || operand == Chars))
+                    {
+                        // #232: a null owner is a native view's byte address (stackalloc'd Int32 or char spans), moved
+                        // by the element size, as the CLR's pointer arithmetic is; a managed owner moves by elements.
+                        used = ManagedLocationWasm.LoadField(code, used, location, 0);
+                        code[used++] = 0xd1; // ref.is_null
+                        code[used++] = 0x04; code[used++] = 0x7f;
+                        used = Const(code, Local(code, used, 0x20, count), operand == Ints ? 2 : 1);
+                        code[used++] = 0x74; // i32.shl
+                        code[used++] = 0x05;
+                        used = Local(code, used, 0x20, count);
+                        code[used++] = 0x0b;
+                    }
+                    else used = Local(code, used, 0x20, count);
                     code[used++] = (byte)(records[slot + 3] == 1 ? 0x6b : 0x6a); // i32.sub (Subtract) or i32.add
                     used = Gc(code, used, 0, ObjectLocation);
                     used = Local(code, used, 0x21, location);
@@ -2352,6 +2394,22 @@ namespace PortableCompiler
                     int sourceIndex = operand == 3 ? -1 : Spill(spills, maximum, spillFlags, I32, first + 1);
                     int destinationIndex = operand == 3 ? -1 : Spill(spills, maximum, spillFlags, I32, target + 1);
                     bool blockCopy = (records[slot + 3] & ArrayCopyMetadata.BlockCopy) != 0;
+                    if (!blockCopy && ArrayCopyWasm.Vector(objects, sourceType, targetType, (records[slot + 3] & ArrayCopyElements.Exact) != 0) == 0 &&
+                        ArrayCopyInto.IsDynamic(objects, sourceType, targetType))
+                    {
+                        // Decision 0218: call the source vector's helper; the 3-argument form copies from index 0 to 0.
+                        int chain = reflection.ArrayCopies.Chain(sourceType);
+                        if (chain < 0) return chain;
+                        used = Local(code, used, 0x20, source);
+                        used = sourceIndex < 0 ? Const(code, used, 0) : Local(code, used, 0x20, sourceIndex);
+                        used = Local(code, used, 0x20, destination);
+                        used = destinationIndex < 0 ? Const(code, used, 0) : Local(code, used, 0x20, destinationIndex);
+                        used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top));
+                        code[used++] = 0x10;
+                        used = WasmIndexFixups.WriteAt(code, used, frameShape[7], reflection.ArrayCopies.Heads, chain);
+                    }
+                    else
+                    {
                     int vector = blockCopy ? Bytes :
                         ArrayCopyWasm.Vector(objects, sourceType, targetType, (records[slot + 3] & ArrayCopyElements.Exact) != 0);
                     // The array operands do not use their i32 positions, and the length
@@ -2361,6 +2419,7 @@ namespace PortableCompiler
                         (records[slot + 3] & 1) != 0, rootLayout, Spill(spills, maximum, spillFlags, I32, first),
                         Spill(spills, maximum, spillFlags, I32, target), Spill(spills, maximum, spillFlags, ObjectReference, top),
                         argumentsFirst: blockCopy);
+                    }
                 }
                 else if (kind == SpanRead)
                 {
@@ -2876,6 +2935,11 @@ namespace PortableCompiler
                         primitiveArrays.WriteHeap(code, used, frameShape[7], element);
                     if (kind == InitializedArray) code[used++] = 0; // shared data segment index
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, operand, top));
+                }
+                else if (kind == ArrayLength && ArrayValues.IsMember(operand))
+                {
+                    int reference = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    used = ArrayValues.Emit(code, used, operand, reference, Spill(spills, maximum, spillFlags, I32, top));
                 }
                 else if (kind == ArrayLength)
                 {
