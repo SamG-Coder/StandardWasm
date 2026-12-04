@@ -1904,7 +1904,6 @@ namespace PortableCompiler
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue ||
-                            kind == BranchIl.LendScalarBegin ||
                             kind == BranchIl.LendScalarBegin || kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
@@ -2403,7 +2402,7 @@ namespace PortableCompiler
                             kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
                             kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue ||
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue || kind == BranchIl.LendScalarBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive || kind == BranchIl.FormatDecimalIntoSpan ||
                             kind == BranchIl.FormatHexIntoSpan ||

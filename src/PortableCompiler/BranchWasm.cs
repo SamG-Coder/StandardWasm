@@ -1623,7 +1623,7 @@ namespace PortableCompiler
                                 var lend = new int[ScopedScalarPinWasm.ExtraLocalsPerPin];
                                 ScopedScalarPinWasm.PinLocals(scopedPinLocals, 0, lend);
                                 used = ScopedScalarPinWasm.Finish(code, used, scalarLent, scalarCell,
-                                    Spill(spills, maximum, spillFlags, CellValue(scalarCell), depths[at / Width]), lend[0], lend[1], lend[2],
+                                    Spill(spills, maximum, spillFlags, CellValue(scalarCell), depths[at / Width] - 1), lend[0], lend[1], lend[2],
                                     scopedPinLocals + 4,
                                     lend[3], stackPointer, stackLimit, frameShape[7], projections);
                                 continue;
