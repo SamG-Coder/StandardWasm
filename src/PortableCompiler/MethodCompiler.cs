@@ -3487,7 +3487,7 @@ namespace PortableCompiler
                         : PlatformTypeReferences.IsString(image, heaps, layout, coded) ? String :
                             BundleLayouts.RegisterReference(bundle, image, layout, heaps, owner, coded, objects);
                     if (type < 0) return type;
-                    // #232 (Stage 786): castclass/isinst to object, as `isinst !0` with T = object in
+                    // #232 (Stage 787): castclass/isinst to object, as `isinst !0` with T = object in
                     // EqualityComparer<object>'s IEqualityComparer.Equals: every reference is an object, so the result is
                     // the operand itself (null stays null).
                     if (type == ObjectReference)
