@@ -113,6 +113,15 @@ namespace PortableCompiler
         internal static int WritableArrayVector(int type) =>
             type == WritableCharacterSpan ? Chars : type == WritableByteSpan ? Bytes : type == WritableInt32Span ? Ints : 0;
 
+        // #232: whether a location of type `location` addresses the cells a span of type `span` views, for
+        // Span<T>(ref T, int): the same packed char, byte or Int32 cells; string data only for a read-only char span.
+        internal static bool LocationViews(int span, int location) =>
+            (span == CharacterSpan || span == WritableCharacterSpan) && location == CharacterLocation ||
+            span == CharacterSpan && location == ReadOnlyCharacterLocation ||
+            (span == ReadOnlyByteSpan || span == WritableByteSpan) && (location == WritableByteLocation || location == BooleanLocation) ||
+            span == ReadOnlyByteSpan && location == StaticByteLocation ||
+            (span == ReadOnlyInt32Span || span == WritableInt32Span) && location == Int32Location;
+
         // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
         internal static int ReferenceLocationType(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :

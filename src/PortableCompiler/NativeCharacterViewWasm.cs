@@ -118,6 +118,28 @@ namespace PortableCompiler
             return used;
         }
 
+        // ReadUnaligned<uint>(ref As<char, byte>(ref c)): the unit at the location and the next one, low unit first
+        // (little-endian), as the CLR reads them from memory. A native view is one 4-byte load at its address; a
+        // managed location reads its Chars owner at index and index + 1, which must both lie in the array (the CLR
+        // callers, such as Ordinal.EqualsIgnoreCase_Scalar, read pairs only while two units remain).
+        internal static int ReadPair(byte[] code, int used, int location)
+        {
+            used = OpenLocation(code, used, location, I32);
+            used = LinearMemoryWasm.Load(code, used, 0x4b); // ldind.u4
+            code[used++] = 0x05;
+            used = ManagedLocationWasm.AccessElement(code, used, location, Chars);
+            used = Gc(code, used, 0x0d, Chars); // array.get_u: the first unit
+            used = ManagedLocationWasm.AccessElement(code, used, location, Chars);
+            used = Const(code, used, 1);
+            code[used++] = 0x6a; // i32.add
+            used = Gc(code, used, 0x0d, Chars); // the second unit
+            used = Const(code, used, 16);
+            code[used++] = 0x74; // i32.shl
+            code[used++] = 0x72; // i32.or
+            code[used++] = 0x0b;
+            return used;
+        }
+
         // A byte or Int32 location read or write: linear memory for a null owner, otherwise the existing
         // array-backed access, which the caller emits between Open/Else and End.
         internal static int OpenByteLocation(byte[] code, int used, int location, int type) =>

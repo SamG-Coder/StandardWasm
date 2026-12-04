@@ -25,6 +25,22 @@ namespace PortableCompiler
                     "Unsafe", "AsRef", new byte[] { 0x10, 1, 1, 0x10, 0x1e, 0, 0x10, 0x1e, 0 }, true);
         }
 
+        // CoreLib's Unsafe.As<char, byte>(ref char) whose result feeds ReadUnaligned<uint>(ref byte) directly, with
+        // nothing entering between them: the pair reads two UTF-16 units from the character location (#232 G1b).
+        internal static bool IsCharacterPairCast(byte[] image, int[] layout, int[] heaps, int[] counts, int[] spec,
+            int[] records, int slot, int[] clauses, int[] methodArguments)
+        {
+            int target = spec[MethodSpecifications.Target], at = spec[MethodSpecifications.Arguments];
+            if (spec[MethodSpecifications.Arity] != 2 || (target & 1) != 0 || spec[MethodSpecifications.End] - at != 2 ||
+                image[at] != 0x03 || image[at + 1] != 0x05 || !IsCoreAsLocation(image, layout, heaps, counts, target >> 1))
+                return false;
+            int next = RecordWalk.Forward(records, slot, clauses);
+            if (next < 0 || records[next] != MethodSpecCall || records[next + 3] != 0) return false;
+            var read = new int[MethodSpecifications.Width];
+            return MethodSpecifications.Read(image, heaps, layout, counts, records[next + 1], read) >= 0 &&
+                StaticByteIntrinsics.Identify(image, layout, heaps, counts, read, methodArguments) == StaticByteIntrinsics.ReadUInt32;
+        }
+
         // `static ref TTo As<TFrom, TTo>(ref TFrom)` declared by CoreLib's Unsafe.
         internal static bool IsCoreAsLocation(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
         {
@@ -110,7 +126,9 @@ namespace PortableCompiler
             if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
                 context.Type, context.Objects, context.MethodArguments, spec, types) < 0) return false;
             int element = ScalarElement(types[0]);
-            if (element == 0x03 && kind == OffsetLocation)
+            // #232: ushort and short elements share char's packed 16-bit cells (CharacterLocation and Int16Location),
+            // as String.Replace's and IndexOf(char)'s value-type searches move over them.
+            if ((element == 0x03 || element == 0x06 || element == 0x07) && kind == OffsetLocation)
             {
                 // Character locations keep their own bounds-checked element offset (decision 0145).
                 records[slot] = OffsetCharacterLocation;
@@ -119,7 +137,7 @@ namespace PortableCompiler
                     : StaticByteIntrinsics.CharacterElementOffset;
                 return true;
             }
-            int vector = element == 0x03 ? Chars : ElementVector(element);
+            int vector = element == 0x03 || element == 0x07 ? Chars : ElementVector(element);
             if (vector == 0) return false;
             records[slot] = kind;
             records[slot + 1] = vector;

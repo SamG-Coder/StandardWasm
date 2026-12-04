@@ -2723,7 +2723,7 @@ namespace PortableCompiler
                     else if (entry == FinalizerQueueWasm.RunNext)
                         length = FinalizerDispatchWasm.Write(moduleCode, length, objects, finalizers, rootWalker, hostImports, rootCount);
                     else if (entry < FinalizerQueueWasm.End)
-                        length = FinalizerQueueWasm.Write(moduleCode, length, entry, rootWalker, registeredCount, pendingCount);
+                        length = FinalizerQueueWasm.Write(moduleCode, length, entry, rootWalker, registeredCount, pendingCount, handleSlots);
                     else length = FinalizerSuppressionWasm.Write(moduleCode, length, entry, registeredCount, pendingCount, suppressedCount);
                     if (length < 0) return length;
                     sizes[functions] = length - bodyOffsets[functions];
@@ -3782,6 +3782,16 @@ namespace PortableCompiler
                             records[slot + 3] = ReadOnlyInt16Span;
                             continue;
                         }
+                        // CoreLib's Unsafe.As<char, byte>(ref c) feeding ReadUnaligned<uint> directly
+                        // (Ordinal.EqualsIgnoreCase_Scalar's two-unit reads): the cast passes the character location
+                        // through unchanged, and the read takes two units from it (#232 G1b).
+                        if (UnsafeCalls.IsCharacterPairCast(image, layout, heaps, counts, spec, records, slot, clauses, methodArguments))
+                        {
+                            records[slot] = BranchIl.Nop;
+                            records[slot + 1] = 0;
+                            records[slot + 3] = 0;
+                            continue;
+                        }
                         int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
                         if (intrinsic == StaticByteIntrinsics.ReadUInt32)
                         {
@@ -4778,6 +4788,15 @@ namespace PortableCompiler
                             records[slot + 1] = readOnlyView ? 1 : 0;
                             records[slot + 3] = 0;
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                            continue;
+                        }
+                        if (span == BranchIl.LocationAsSpan && opcode == 0x73)
+                        {
+                            // #232: newobj Span<T>(ref T, int); the verifier checks the location against the span type.
+                            records[slot] = span;
+                            records[slot + 1] = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
+                                owner, member, context, methodArguments, objects);
+                            records[slot + 3] = 0;
                             continue;
                         }
                         if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan ||
