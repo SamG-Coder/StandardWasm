@@ -109,6 +109,10 @@ namespace PortableCompiler
                 for (int i = 0; i < arguments + locals && i < frame.Length; i++) AddClassBank(spillFlags, frame[i], flags, classBase, classes);
                 for (int at = 0; at < records.Length; at += Width)
                 {
+                    // Field records name their owner and storage in operand 3 (value temporaries use the
+                    // owner); a non-field record's operand only adds a bank it does not need.
+                    AddClassBank(spillFlags, FieldAccess.Owner(records[at + 3]), flags, classBase, classes);
+                    AddClassBank(spillFlags, FieldAccess.Storage(records[at + 3]), flags, classBase, classes);
                     int kind = records[at], target = records[at + 1];
                     if (kind != Call && kind != NewObject && kind != VirtualCall && kind != ConstructValue) continue;
                     if (target < 0 || target >= offsets.Length || target >= arities.Length) continue;
@@ -117,6 +121,8 @@ namespace PortableCompiler
                 }
             }
             int spillKinds = classBase + (spillFlags.ClassBanks != null ? spillFlags.ClassCount : classes);
+            // One value temporary per class the body names (the same dense map), or per class.
+            int temporaryCount = spillFlags.ClassBanks != null ? spillFlags.ClassCount : classes;
             // V8 counts parameters together with function locals. Reject
             // before emitting a body that Node and Edge cannot instantiate.
             const int MaxLocals = 50000;
@@ -129,12 +135,12 @@ namespace PortableCompiler
                 cellCount++;
             }
             int spills = arguments + locals + (hasNull ? 1 : 0);
-            int fixedLocals = spills + classes + (stringScratch ? 5 : 0) + (enumScratch ? 2 : 0) +
+            int fixedLocals = spills + temporaryCount + (stringScratch ? 5 : 0) + (enumScratch ? 2 : 0) +
                 (eventScratch ? 6 : 0) + scopedPinWidth + (resourceFunction >= 0 ? 7 : 0) + 1 + 2 * exceptionLocals + continuations +
                 (stackPointer >= 0 ? 1 : 0) + (pins >= 0 ? 1 : 0) + (staticRegion >= 0 ? 1 : 0) + cellCount + (tracksRoots ? 1 : 0) + (failure != null ? 1 : 0);
             if (fixedLocals > MaxLocals || maximum > (MaxLocals - fixedLocals) / spillKinds) return -2;
             int temporaries = spills + spillKinds * maximum;
-            int scratch = temporaries + classes;
+            int scratch = temporaries + temporaryCount;
             int enumLocals = scratch + (stringScratch ? 5 : 0);
             int eventLocals = enumLocals + (enumScratch ? 2 : 0);
             int scopedPinLocals = eventLocals + (eventScratch ? 6 : 0);
@@ -150,7 +156,7 @@ namespace PortableCompiler
             // Thrown managed objects (decision 0054) mirror the exnref locals: a scratch
             // eqref followed by one saved object per clause.
             int objectBase = continuationBase + continuations;
-            int used = WasmBinary.Unsigned(code, 0, locals + classes + (hasNull ? 1 : 0) + (maximum == 0 ? 1 : 1 + spillKinds) +
+            int used = WasmBinary.Unsigned(code, 0, locals + temporaryCount + (hasNull ? 1 : 0) + (maximum == 0 ? 1 : 1 + spillKinds) +
                 (stringScratch ? 2 : 0) + (enumScratch ? 1 : 0) + (eventScratch ? 2 : 0) + (scopedPinScratch ? 2 : 0) + (resourceFunction >= 0 ? 3 : 0) + (exceptionLocals != 0 ? 1 : 0) +
                 (continuations != 0 ? 1 : 0) + (exceptionLocals != 0 ? 1 : 0) + (stackPointer >= 0 ? 1 : 0) +
                 (staticRegion >= 0 ? 1 : 0) + cellCount + (tracksRoots ? 1 : 0) + (failure != null ? 1 : 0) +
@@ -188,10 +194,11 @@ namespace PortableCompiler
                     used = WasmBinary.ValueType(code, used, Representation(objects, type));
                 }
             }
-            for (int i = 0; i < classes; i++)
+            for (int i = 0; i < temporaryCount; i++)
             {
                 code[used++] = 1;
-                used = WasmBinary.ValueType(code, used, Representation(objects, FirstClass + i));
+                used = WasmBinary.ValueType(code, used, Representation(objects,
+                    spillFlags.ClassBanks != null ? spillFlags.BankClasses[i] : FirstClass + i));
             }
             if (stringScratch)
             {
@@ -1366,7 +1373,7 @@ namespace PortableCompiler
                     else if (kind == NewObject)
                     {
                         int type = StackType(signatures[shape + 1]);
-                        temp = temporaries + type - FirstClass;
+                        temp = Temporary(temporaries, type, spillFlags);
                         used = Gc(code, used, 1, type); // struct.new_default
                         used = Local(code, used, 0x22, temp);
                         // The new object's root slot exists only when this call entered a root frame.
@@ -1427,7 +1434,7 @@ namespace PortableCompiler
                                 int lentCopy = Spill(spills, maximum, spillFlags, lent, lentAt);
                                 used = ManagedValueLocationWasm.ReadLocation(code, used, lentCell, lent);
                                 used = Local(code, used, 0x21, lentCopy);
-                                used = ValueFieldsWasm.Update(code, used, objects, frame[0], 0, temporaries + frame[0] - FirstClass,
+                                used = ValueFieldsWasm.Update(code, used, objects, frame[0], 0, Temporary(temporaries, frame[0], spillFlags),
                                     records[at + 1], lentCopy, lent);
                                 continue;
                             }
@@ -1703,7 +1710,7 @@ namespace PortableCompiler
                     }
                     code[used++] = 0x10;
                     used = WasmBinary.Unsigned(code, used, hostImports + operand);
-                    int temporary = backing == 0 && !cellBacked ? target : temporaries + type - FirstClass;
+                    int temporary = backing == 0 && !cellBacked ? target : Temporary(temporaries, type, spillFlags);
                     used = Local(code, used, 0x21, temporary);
                     if (cellBacked)
                     {
@@ -2054,7 +2061,7 @@ namespace PortableCompiler
                 {
                     int location = records[slot + 3];
                     int type = CellValue(location);
-                    int target = temporaries + type - FirstClass;
+                    int target = Temporary(temporaries, type, spillFlags);
                     used = CurrentThreadWasm.Load(code, used, type, target, records[slot + Width + 1],
                         records[slot + Width + 2], records[slot + Width + 3], records[slot + 2 * Width + 1]);
                     int address = Spill(spills, maximum, spillFlags, location, top);
@@ -2774,7 +2781,8 @@ namespace PortableCompiler
                 }
                 else if (kind == ClearInteriorField)
                     used = ValueFieldsWasm.ClearAtLocation(code, used, objects, operand, FieldAccess.Owner(records[slot + 3]),
-                        Spill(spills, maximum, spillFlags, states[state + top], top), temporaries,
+                        Spill(spills, maximum, spillFlags, states[state + top], top),
+                        Temporary(temporaries, FieldAccess.Owner(records[slot + 3]), spillFlags),
                         states[state + top] == ConstructorAddress, projections, frameShape[7]);
                 else if ((kind == GetField || kind == SetField) &&
                     FlatInlineArrays.IsLocation(states[state + (kind == GetField ? top : top - 1)]))
@@ -2803,7 +2811,7 @@ namespace PortableCompiler
                     {
                         used = GuardNull(code, used, reference);
                         used = ValueFieldsWasm.Update(code, used, objects, type, reference,
-                            temporaries + type - FirstClass, operand,
+                            Temporary(temporaries, type, spillFlags), operand,
                             Spill(spills, maximum, spillFlags, states[state + top], top), states[state + top], true,
                             projections: projections, start: frameShape[7]);
                     }
@@ -2828,7 +2836,7 @@ namespace PortableCompiler
                         {
                             used = GuardNull(code, used, reference);
                             used = ManagedValueLocationWasm.ReadLocation(code, used, reference, type, projections, frameShape[7]);
-                            reference = temporaries + type - FirstClass;
+                            reference = Temporary(temporaries, type, spillFlags);
                             used = Local(code, used, 0x21, reference);
                         }
                         if (IsValueType(objects, type))
@@ -2887,7 +2895,7 @@ namespace PortableCompiler
                     int source = states[state + top], descriptor = records[slot + 3];
                     used = NestedConstructorFields.Emit(code, used, objects, frame[0], records[slot + Width + 1],
                         FieldAccess.Owner(descriptor), operand, FieldAccess.Storage(descriptor),
-                        Spill(spills, maximum, spillFlags, source, top), source, temporaries);
+                        Spill(spills, maximum, spillFlags, source, top), source, temporaries, spillFlags);
                 }
                 else if (kind == UpdateValue || kind == UpdateConstructorField)
                 {
@@ -2901,13 +2909,13 @@ namespace PortableCompiler
                     else if (UsesPackedExplicitValue(objects, type))
                         used = ExplicitValueWasm.Update(code, used, objects, type, local, operand, FieldAccess.Storage(descriptor), replacement, source);
                     else if (HasExplicitSlots(objects, type))
-                        used = ExplicitValueWasm.UpdateSlot(code, used, objects, type, local, temporaries + type - FirstClass,
+                        used = ExplicitValueWasm.UpdateSlot(code, used, objects, type, local, Temporary(temporaries, type, spillFlags),
                             operand, FieldAccess.Storage(descriptor), replacement, source);
                     else
                     {
                         bool frameCell = IsValueLocation(frameCells[local]);
                         used = ValueFieldsWasm.Update(code, used, objects, type, frameCell ? cellLocals[local] : local,
-                            temporaries + type - FirstClass, operand, replacement, source,
+                            Temporary(temporaries, type, spillFlags), operand, replacement, source,
                             frameCell || IsValueLocation(frame[local]), projections: projections, start: frameShape[7]);
                     }
                 }

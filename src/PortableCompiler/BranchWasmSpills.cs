@@ -24,6 +24,10 @@ namespace PortableCompiler
         internal static int Spill(int first, int maximum, SpillLayout spillFlags, int type, int depth) =>
             type == NullValue ? first - 1 : first + SpillBank(type, spillFlags) * maximum + depth;
 
+        // A class's value temporary (one per class the body names, or per class with no dense map),
+        // through the same map as its spill bank; a class outside it marks the layout Missed.
+        internal static int Temporary(int temporaries, int type, SpillLayout layout) => temporaries + ClassBank(type, layout);
+
         // Adds a class type's dense bank to a layout being built (Emit), once.
         // A type in the class range that does not take a class bank is cached as -1, so the bank
         // predicates run once per type, not once per verified stack slot.

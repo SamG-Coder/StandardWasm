@@ -16,7 +16,7 @@ namespace PortableCompiler
             code[used++] = 0x04; code[used++] = 0x40;
             used = Local(code, Const(code, used, NativeAggregates.Size(plans, plan)), 0x21, address);
             used = StackAllocationWasm.Allocate(code, used, sp, stackBase, limit, address, address, scratch);
-            int snapshot = temporaries + type - FirstClass;
+            int snapshot = BranchWasm.Temporary(temporaries, type, spillFlags);
             used = ManagedValueLocationWasm.ReadLocation(code, used, 0, type, projections, start);
             used = Local(code, used, 0x21, snapshot);
             used = NativeFrameWasm.StoreAggregate(code, used, plans, objects, plan, address,
@@ -41,7 +41,7 @@ namespace PortableCompiler
             used = StackAllocationWasm.Begin(code, used, sp, saved);
             used = Local(code, Const(code, used, NativeAggregates.Size(plans, plan)), 0x21, address);
             used = StackAllocationWasm.Allocate(code, used, sp, stackBase, limit, address, address, scratch);
-            int snapshot = temporaries + type - FirstClass;
+            int snapshot = BranchWasm.Temporary(temporaries, type, spillFlags);
             used = ManagedValueLocationWasm.ReadLocation(code, used, location, type, projections, start);
             used = Local(code, used, 0x21, snapshot);
             used = NativeFrameWasm.StoreAggregate(code, used, plans, objects, plan, address,
