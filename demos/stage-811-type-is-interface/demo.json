@@ -1,0 +1,1 @@
+{"runner":"demos/stage-811-type-is-interface/verify.mjs","index":{"expected":"Type.IsInterface on typeof, GetType() and Type-parameter descriptors (classes, interfaces, open and closed generics, arrays, primitives) matches the x86 CLR in Node and Edge"}}

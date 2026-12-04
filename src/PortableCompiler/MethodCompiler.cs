@@ -2349,7 +2349,7 @@ namespace PortableCompiler
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition || kind == BranchIl.RuntimeTypeMemberType ||
                                 kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeEnumUnderlying ||
                                 kind == BranchIl.RuntimeTypeAssignableFrom || kind == BranchIl.RuntimeTypeSubclassOf ||
-                                kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
+                                kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.RuntimeTypeIsInterface || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
                                 kind == BranchIl.SetField || kind == BranchIl.ClearInteriorField || kind == BranchIl.TakeProjectedFieldAddress ||
                                 kind == BranchIl.NativeFieldPointer ||
                                 nativeField || kind == BranchIl.StringLength || kind == BranchIl.StringFirstCodeUnit ||
@@ -2739,7 +2739,7 @@ namespace PortableCompiler
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
-            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue,
+            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue, BranchIl.RuntimeTypeIsInterface,
                 BranchIl.RuntimeTypeIsGenericDefinition, BranchIl.RuntimeTypeCode, BranchIl.RuntimeTypeMemberType };
             for (int index = 0; index < predicates.Length; index++)
             {
@@ -5707,7 +5707,8 @@ namespace PortableCompiler
                             if (CompressedTables.FindWithHeaps(targetImage, targetLayout, targetHeaps) < 0) return -1;
                             int candidate = valueKindCandidate ?
                                 RuntimeTypeMetadata.CoreTypeDescriptorOperation(targetImage, targetHeaps, targetLayout, targetRow) : 0;
-                            if (deferred || candidate == RuntimeTypeMetadata.ValueKind || candidate == RuntimeTypeMetadata.TypeCodeKind)
+                            if (deferred || candidate == RuntimeTypeMetadata.ValueKind || candidate == RuntimeTypeMetadata.InterfaceKind ||
+                                candidate == RuntimeTypeMetadata.TypeCodeKind)
                             {
                                 int staged = StageVirtualCall(bundle, targetImage, targetLayout, targetHeaps,
                                     targetOwner, targetRow, objects, records, slot, virtualTypes, virtualUsed, typeCalls, targetContext);
@@ -5984,7 +5985,8 @@ namespace PortableCompiler
                 if (virtualMethodLocal && kind == BranchIl.LoadFunction) return -2;
                 if (kind == BranchIl.Call && (virtualMethodLocal && records[slot + 3] != 0 ||
                     RuntimeTypeMetadata.IsValueKindCandidate(targetFlags) &&
-                    RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, target) == RuntimeTypeMetadata.ValueKind))
+                    (RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, target) == RuntimeTypeMetadata.ValueKind ||
+                    RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, target) == RuntimeTypeMetadata.InterfaceKind)))
                 {
                     int staged = StageVirtualCall(bundle, image, layout, heaps, owner, target,
                         objects, records, slot, virtualTypes, virtualUsed, typeCalls);
@@ -6352,6 +6354,8 @@ namespace PortableCompiler
             else if (staticMethod) return -2;
             if (operation == RuntimeTypeMetadata.ValueKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsValue;
+            if (operation == RuntimeTypeMetadata.InterfaceKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsInterface;
             if (operation == RuntimeTypeMetadata.GenericArguments)
             {
                 int vector = RegisterArray(objects, RuntimeTypeMetadata.Type);
@@ -6394,6 +6398,7 @@ namespace PortableCompiler
                     operation == BranchIl.RuntimeTypeEnumUnderlying || operation == BranchIl.RuntimeTypeAssignableFrom ||
                     operation == BranchIl.RuntimeTypeSubclassOf ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
+                    operation == BranchIl.RuntimeTypeIsInterface ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode ||
                     operation == BranchIl.RuntimeTypeMemberType) &&
                     (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
@@ -6473,7 +6478,7 @@ namespace PortableCompiler
                     if (arities[function] != arity || signatures[offsets[function]] != types[shape] ||
                         signatures[offsets[function] + 1] != RuntimeTypeMetadata.Assembly) return -2;
                 }
-                else if (operation == BranchIl.RuntimeTypeIsValue)
+                else if (operation == BranchIl.RuntimeTypeIsValue || operation == BranchIl.RuntimeTypeIsInterface)
                 {
                     // A nominal receiver still executes the original wrapper.
                     // Its protected virtual call selects a user-defined override.
