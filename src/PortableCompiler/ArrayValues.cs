@@ -18,9 +18,13 @@ namespace PortableCompiler
     internal static class ArrayValues
     {
         // ArrayLength operands, distinct from ldlen's 0 and the SZ-array enumerator's I32.
-        internal const int Length = 0x10001, Rank = 0x10002;
+        // MultiDimensionalRank (lane A, Stage 793, #232 row #2654): CoreLib's
+        // `static int32 RuntimeHelpers::GetMultiDimensionalArrayRank(Array)` reads the MethodTable's rank, which is 0 for
+        // every CLI vector (Array.GetLowerBound/GetUpperBound/GetLength take their SZ-array path on 0). Behind
+        // ArrayValueGuard every such value is a vector, so the result is 0.
+        internal const int Length = 0x10001, Rank = 0x10002, MultiDimensionalRank = 0x10003;
 
-        internal static bool IsMember(int operand) => operand == Length || operand == Rank;
+        internal static bool IsMember(int operand) => operand == Length || operand == Rank || operand == MultiDimensionalRank;
 
         // CoreLibCallLowering rule: the match and rewrite at one slot.
         internal static void Visit(CoreLibCallScan scan, int slot)
@@ -41,9 +45,13 @@ namespace PortableCompiler
             {
                 int row = records[slot + 1];
                 int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
-                if (owner < 1 || !IsCoreArray(image, layout, heaps, owner)) return;
-                member = Identify(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3),
-                    MethodDefinitions.ReadColumn(image, layout, row, 4));
+                if (owner < 1) return;
+                if (IsCoreType(image, layout, heaps, owner, "System.Runtime.CompilerServices", "RuntimeHelpers"))
+                    member = IdentifyRank(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3),
+                        MethodDefinitions.ReadColumn(image, layout, row, 4), owner, layout);
+                else if (IsCoreArray(image, layout, heaps, owner))
+                    member = Identify(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3),
+                        MethodDefinitions.ReadColumn(image, layout, row, 4));
             }
             if (member == 0) return;
             records[slot] = ArrayLength;
@@ -61,20 +69,38 @@ namespace PortableCompiler
             return image[at] == 3 && image[at + 1] == 0x20 && image[at + 2] == 0 && image[at + 3] == 0x08 ? member : 0;
         }
 
-        private static bool IsCoreArray(byte[] image, int[] layout, int[] heaps, int row)
+        private static bool IsCoreArray(byte[] image, int[] layout, int[] heaps, int row) =>
+            IsCoreType(image, layout, heaps, row, "System", "Array");
+
+        private static bool IsCoreType(byte[] image, int[] layout, int[] heaps, int row, string space, string name)
         {
             var counts = new int[45];
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
             return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
-                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, "System", "Array");
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, row, space, name);
+        }
+
+        // MultiDimensionalRank for `static int32 GetMultiDimensionalArrayRank(class System.Array)`, else 0.
+        private static int IdentifyRank(byte[] image, int[] heaps, uint name, int blob, int owner, int[] layout)
+        {
+            if (!MatchesAscii(image, heaps, name, "GetMultiDimensionalArrayRank")) return 0;
+            var cursor = new int[1];
+            int end = SignatureReader.ReadStatic(image, heaps, blob, 1, cursor);
+            if (end < 0 || !SignatureReader.TakeElement(image, cursor, end, SignatureReader.Int32)) return 0;
+            int type = SignatureReader.ReadClass(image, cursor, end);
+            if (cursor[0] != end || type <= 0 || (type & 3) != 0) return 0;
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            return first >= 0 && ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, type >> 2, "System", "Array")
+                ? MultiDimensionalRank : 0;
         }
 
         // [array] -> [int32]. `reference` holds the receiver (any representation), `result` the int32 spill.
         internal static int Emit(byte[] code, int used, int operand, int reference, int result)
         {
             used = GuardNull(code, used, reference);
-            if (operand == Rank)
-                used = Const(code, used, 1);
+            if (operand == Rank || operand == MultiDimensionalRank)
+                used = Const(code, used, operand == Rank ? 1 : 0);
             else
             {
                 used = Local(code, used, 0x20, reference);

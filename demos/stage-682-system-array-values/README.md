@@ -18,12 +18,15 @@ The fixture mirrors that path with its own `IElement`/`Control` types. It also c
 - an overlapping copy within one array;
 - the range checks (ArgumentException, ArgumentOutOfRangeException, ArgumentNullException).
 
-The x86 CLR runs the same DLL as the oracle, and Edge must match its 10 results, including `Array` locals and `SharedArrayPool<T>`'s store into an `Array` struct field and `Unsafe.As<T[]>` load (CoreLib 14890 IL 0x62).
+The x86 CLR runs the same DLL as the oracle, and Edge must match its 11 results, including `Array` locals and `SharedArrayPool<T>`'s store into an `Array` struct field and `Unsafe.As<T[]>` load (CoreLib 14890 IL 0x62).
 
-Two `Reject*` kernels must be diagnosed -2 at the IL offset the oracle reads from their own call instruction:
-- a primitive source vector, because packed heaps erase element distinctions such as bool/byte and int/uint;
-- `Array.Length` in a module that also builds a rank-2 array, because decision 0105 stores `T[,]` in its
-  element's vector.
+A `Reject*` kernel must be diagnosed -2 at the IL offset the oracle reads from its own call instruction: a
+primitive source vector, because packed heaps erase element distinctions such as bool/byte and int/uint.
+
+`WithRankTwoArray` reads `Array.Length` of a `Control[]` in a module that also builds a rank-2 `int[,]`. Decision
+0105 stores `T[,]` in its element's vector, so this was diagnosed -2 module-wide. Since the decision 0218 amendment
+(Stage 792), only an `Array` value of the Int32 or Int64 vector is ambiguous, and it traps at run time. This value
+matches the CLR.
 
 Not covered yet: interface downcasts, boxing, unboxing and primitive widening in `Array.Copy`. Each of these
 traps instead of copying. `isinst`/`castclass System.Array`, and the other `Array` members, keep their
