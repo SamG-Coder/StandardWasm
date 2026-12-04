@@ -25,7 +25,7 @@ namespace PortableCompiler
             for (int slot = 0; slot < records.Length; slot += Width)
             {
                 int kind = records[slot];
-                if (kind != MethodSpecCall && kind != FrameAddress) continue;
+                if (kind != MethodSpecCall && kind != FrameAddress && kind != MemberCall) continue;
                 if (counts == null)
                 {
                     counts = new int[45];
@@ -34,6 +34,8 @@ namespace PortableCompiler
                 if (kind == MethodSpecCall)
                     LowerProducer(bundle, image, layout, heaps, counts, owner, context, methodArguments, objects, records, clauses, slot,
                         nativePlans);
+                else if (kind == MemberCall)
+                    LowerCellView(bundle, image, layout, heaps, owner, context, methodArguments, objects, records, slot, nativePlans);
                 else if (frame[records[slot + 1]] == StructByteSpan)
                     LowerUse(bundle, image, layout, heaps, owner, context, methodArguments, objects, records, clauses, slot, nativePlans);
             }
@@ -124,6 +126,91 @@ namespace PortableCompiler
             records[call + 1] = plan;
             records[call + 3] = type;
             if (records[use] == LoadObject) Clear(records, use);
+        }
+
+        // Decision 0222 amendment (#232, swarm G1, Graphics.DrawLines/FillRectangles' array overloads): `call Span<T>::op_Implicit(Span<T>)`
+        // returning ReadOnlySpan<T> of a blittable struct T. Span<T> is decision 0211's value span over T[]'s struct cells; the result
+        // keeps that cell vector as a third StructByteSpan owner kind, so it aliases the array as the CLR's view does.
+        private static void LowerCellView(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int context,
+            int[] methodArguments, int[] objects, int[] records, int slot, NativeAggregatePlans nativePlans)
+        {
+            if (records[slot + 3] != 0x28) return;
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, records[slot + 1], reference, allowClosedParent: true) < 0) return;
+            int parent = reference[AssemblyReferences.GenericParent];
+            if (parent == 0 || !MatchesAscii(image, heaps, (uint)reference[4], "op_Implicit")) return;
+            int spanType = ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps, owner, parent, objects, context,
+                methodArguments);
+            if (!IsValueSpan(spanType)) return;
+            // static ReadOnlySpan<!0> op_Implicit(Span<!0>): the return type is the read-only definition, the parameter the writable one.
+            int blob = reference[5];
+            if (blob < 1 || blob >= heaps[1]) return;
+            var next = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            int start = next[0], end = start + size;
+            if (size < 3 || size > limit - start || image[start] != 0 || image[start + 1] != 1) return;
+            int parameter = SpanMetadata.OpenSpan(image, layout, heaps, start + 2, end, next, false);
+            if (parameter < 0 || SpanMetadata.OpenSpan(image, layout, heaps, parameter, end, next, true) != end) return;
+            int type = SpanElement(spanType);
+            int bytes = StructSize(bundle, objects, type, nativePlans);
+            if (bytes <= 0) return;
+            records[slot] = CellStructByteSpan;
+            records[slot + 1] = bytes;
+            records[slot + 3] = type;
+        }
+
+        // Decision 0222 amendment: `ldarga/ldloca S; call ReadOnlySpan<T>::GetPinnableReference(); stloc P` over a StructByteSpan S, with
+        // P a pinned `T&` whose pointer ReadOnlyStringPins.ProveReadOnly proves is only read: read through, or passed to an allowlisted
+        // native input (NativeInputPins: GDI+'s GdipDrawLinesI/GdipFillRectangles point and rect arrays). The address becomes
+        // `ldarg/ldloc S` and the call PinStructByteSpan: a native view pins at its address, and a byte or struct-cell owner is copied to
+        // a shadow-stack block, exact because nothing writes through the pointer and the copy is made where the CLR pins. A writable
+        // pin (Span<T>, or any write through the pointer) keeps its located -2.
+        internal static void LowerPins(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int context,
+            int[] methodArguments, int[] objects, int[] frame, int[] records, int[] pinned, int parameters, int locals, int[] clauses,
+            NativeAggregatePlans nativePlans, PointerWordWraps.Scope scope)
+        {
+            if (clauses.Length != 0) return;
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return;
+            for (int i = 0; i < locals; i++)
+            {
+                if (pinned[i] != PinnedLocals.Value) continue;
+                int local = parameters + i;
+                var pins = new int[records.Length / Width];
+                var types = new int[records.Length / Width];
+                int count = 0;
+                for (int address = 0; address < records.Length; address += Width)
+                {
+                    if (records[address] != FrameAddress || frame[records[address + 1]] != StructByteSpan) continue;
+                    int call = RecordWalk.Successor(records, address);
+                    if (call < 0 || records[call] != MemberCall || records[call + 3] != 0x28) continue;
+                    var reference = new int[AssemblyReferences.SymbolWidth];
+                    if (AssemblyReferences.ReadMember(image, heaps, layout, records[call + 1], reference, allowClosedParent: true) < 0 ||
+                        reference[AssemblyReferences.GenericParent] == 0 ||
+                        !MatchesAscii(image, heaps, (uint)reference[4], "GetPinnableReference")) continue;
+                    int store = RecordWalk.Successor(records, call);
+                    if (store < 0 || records[store] != Store || records[store + 1] != local) continue;
+                    int type = SpanElementOf(bundle, image, layout, heaps, owner, context, methodArguments, objects,
+                        reference[AssemblyReferences.GenericParent]);
+                    if (StructSize(bundle, objects, type, nativePlans) <= 0) continue;
+                    types[count] = type;
+                    pins[count++] = call;
+                }
+                if (count == 0) continue;
+                if (scope != null) scope.Guard = 0;
+                if (!ReadOnlyStringPins.ProveReadOnly(image, heaps, layout, counts, records, local, pins, count, scope) ||
+                    scope != null && scope.Guard != 0) continue;
+                for (int k = 0; k < count; k++)
+                {
+                    int call = pins[k];
+                    records[RecordWalk.Predecessor(records, call)] = Load;
+                    records[call] = PinStructByteSpan;
+                    records[call + 1] = NativeAggregates.Plan(bundle, objects, types[k], nativePlans);
+                    records[call + 3] = types[k];
+                }
+                pinned[i] = 0;
+            }
         }
 
         // T of a ReadOnlySpan<T> TypeSpec (GENERICINST valuetype ReadOnlySpan`1 <T>), or 0.

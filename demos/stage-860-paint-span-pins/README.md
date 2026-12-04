@@ -19,17 +19,13 @@ indices.
   `SingleSlot` (`out object`). Both are used, so the call site dispatches to either. The miss, the hit and the cached
   array match the x86 CLR in Edge. Without the fix the build stops at `SingleSlotUse` IL 0x1C.
 
-## Graphics.DrawLines / FillRectangles: still located -2
+## Graphics.DrawLines / FillRectangles
 
-`FillRectangles(Brush, Rectangle[])` passes `rects.AsSpan()`, a `Span<Rectangle>`, as a `ReadOnlySpan<Rectangle>`.
-The callee pins it (`fixed (Rectangle* p = rects)`) for a native reader. The two span types have different
-representations:
-- `Span<T>` of a value type is decision 0211's view over `T[]`'s struct cells;
-- `ReadOnlySpan<T>` of a blittable struct is decision 0222's read-only byte view (`StructByteSpan`).
-
-A conversion would need a byte snapshot, which is exact only if the array isn't written while the view lives, and
-nothing proves that. Both cases are therefore a located -2 at the `op_Implicit` (IL 0x06 of the array overload),
-pending a shared representation agreed with decision 0222's owner.
+Stage 861 (decision 0222's amendment) handles these. `Span<T>` to `ReadOnlySpan<T>` keeps T[]'s struct cells as the view's
+owner, and a pin is read-only when its pointer is only read in place or handed to an allowlisted native input, such as GDI+'s
+point and rectangle arrays. Here the pointer goes to a managed method, `ReadPoints`/`ReadBoxes`, that nothing proves
+read-only. So **PinnedPoints** and **PinnedBoxes** stay a located -2 at the span overload's first instruction, never a copy
+whose writes could be lost.
 
 ## Run
 

@@ -1,0 +1,1 @@
+{"runner": "demos/stage-861-struct-span-pins/verify.mjs", "index": {"expected": "Span<T> of a blittable struct passed as ReadOnlySpan<T> keeps T[]'s struct cells as its owner, and a read-only fixed pin copies the elements to a shadow-stack block (Graphics.DrawLines/FillRectangles' array overloads, a partial view, a byte-owned view, element reads); all match the x86 CLR in Edge"}}
