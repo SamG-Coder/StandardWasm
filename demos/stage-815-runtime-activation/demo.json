@@ -1,0 +1,1 @@
+{"runner":"demos/stage-815-runtime-activation/verify.mjs","index":{"expected":"Activator.CreateInstance(Type) on public, non-public, generic and GetType() descriptors (TargetInvocationException around the constructor) matches the x86 CLR in Node and Edge; MissingMethodException cases and value types trap by name"}}
