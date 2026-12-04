@@ -57,6 +57,17 @@ namespace SpanReferences
             return MemoryMarshal.GetReference(span) * 10 + Unsafe.Add(ref MemoryMarshal.GetReference(span), 1);
         }
 
+        // GetReference<bool>: Span<bool> shares the byte span representation; `ref bool` reads and writes the array.
+        public static int Bools()
+        {
+            bool[] flags = { false, true };
+            ref bool first = ref MemoryMarshal.GetReference(new Span<bool>(flags));
+            bool before = first;
+            first = true;
+            ref bool second = ref MemoryMarshal.GetReference(new ReadOnlySpan<bool>(flags).Slice(1));
+            return (before ? 1 : 0) + (flags[0] ? 10 : 0) + (second ? 100 : 0);
+        }
+
         // Span<char>(char[], int, int) through MemoryExtensions.AsSpan(T[], int, int), and directly; writes reach the array.
         public static int CharArrayRanges()
         {

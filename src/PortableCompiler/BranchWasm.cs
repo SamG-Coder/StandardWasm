@@ -555,7 +555,7 @@ namespace PortableCompiler
                 {
                     // #232: MemoryMarshal.GetReference. A default (null) view gives a null reference, as the CLR's
                     // null `_reference` of a default span.
-                    int type = records[slot + 3], location = ReferenceLocationType(type);
+                    int type = records[slot + 3], location = operand == BooleanLocation ? BooleanLocation : ReferenceLocationType(type);
                     int view = Spill(spills, maximum, spillFlags, type, top);
                     used = Local(code, used, 0x20, view);
                     code[used++] = 0xd1; // ref.is_null

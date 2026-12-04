@@ -610,7 +610,7 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
             if (kind == SpanReference)
                 return ReferenceLocationType(extra) != 0 && Match(stack, depth, extra)
-                    ? Push(stack, allocated, depth - 1, ReferenceLocationType(extra)) : -2;
+                    ? Push(stack, allocated, depth - 1, operand == BooleanLocation ? BooleanLocation : ReferenceLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == SpanFill)

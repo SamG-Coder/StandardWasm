@@ -34,4 +34,8 @@ The fixture is an ordinary net10.0 library that reads and writes through `GetRef
   the ranged array constructor of decisions 0211 and 0213 (`ValueArrayRangeSpan`), now also for `char` and
   `Int32` spans: the whole-array view, sliced with the CLR's range checks.
 
-All nine match the x86 CLR in Edge.
+- **Bools:** `GetReference<bool>`, a startup trap at its `ret` (G4's list). `Span<bool>` shares the byte span
+  representation, but `ref bool` is a `BooleanLocation` over the same byte cell. The lowering gives that type
+  when the method's type argument is `bool`.
+
+All ten match the x86 CLR in Edge.

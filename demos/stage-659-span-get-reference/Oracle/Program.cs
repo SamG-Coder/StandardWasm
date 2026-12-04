@@ -10,7 +10,7 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.CharArray, Probe.StringChars, Probe.StackChars, Probe.Bytes, Probe.Ints, Probe.ReadOnlyInts, Probe.EmptySlice,
-    Probe.CharArrayRanges, Probe.IntArrayRanges];
+    Probe.CharArrayRanges, Probe.IntArrayRanges, Probe.Bools];
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
 };
