@@ -53,6 +53,15 @@ namespace PortableCompiler
                 {
                     int converted = RecordWalk.Following(records, copy, clauses);
                     if (converted >= 0 && IsDirectMemberCall(records, converted)) copy = converted;
+                    // #232 (G1b): m_ChunkChars.AsSpan(m_ChunkLength), as StringBuilder.AppendWithExpansion copies into the
+                    // chunk's tail. The start is a local, a constant or a field of a loaded object: none can replace the
+                    // source span. The AsSpan call is lowered to ArrayTailSpan when it is visited.
+                    else
+                    {
+                        int tail = ArrayTailStart(records, converted, clauses);
+                        if (tail >= 0 && IsCharacterArrayTail(image, layout, heaps, records, tail))
+                            copy = RecordWalk.Following(records, tail, clauses);
+                    }
                 }
                 if (copy >= 0 && records[copy] == FieldAddress && !ints)
                 {
@@ -89,6 +98,17 @@ namespace PortableCompiler
                     }
                     if (slice >= 0) copy = RecordWalk.Following(records, slice, clauses);
                     else if (!ints && index >= 0 && IsDirectMemberCall(records, index)) copy = index;
+                }
+                // #232 (G1b, Stage 873): source.CopyTo(s.Member), the destination an argument-free member of another struct
+                // local (System.Drawing's `name.CopyTo(logFont.lfFaceName)`). The member receives only s's address, never
+                // this span local's, so it cannot replace the source descriptor; its own address is lowered when visited.
+                if (copy < 0 && !ints && !field && (records[call] == FrameAddress || records[call] == LoadFrameLocation) &&
+                    records[call + 1] != records[address + 1] && records[call + 1] >= 0 && records[call + 1] < frame.Length &&
+                    ObjectLayouts.IsValueType(objects, frame[records[call + 1]]))
+                {
+                    int member = RecordWalk.Following(records, call, clauses);
+                    if (member >= 0 && (records[member] == Call || IsDirectMemberCall(records, member)))
+                        copy = RecordWalk.Following(records, member, clauses);
                 }
                 if (copy >= 0 && IsDirectMemberCall(records, copy) &&
                     SpanMetadata.IsCharacterCopyTo(bundle, image, layout, heaps, owner, records[copy + 1],
@@ -218,6 +238,17 @@ namespace PortableCompiler
                 if (call < 0) return 0;
                 indexed = true;
             }
+            else if (!field && records[call] == FrameAddress && records[call + 1] != records[address + 1] &&
+                records[call + 1] >= 0 && records[call + 1] < frame.Length)
+            {
+                // Lane D (#232, Stage 892): the index is another span's Length (`destination[source.Length] = ' '` in
+                // CsWin32's SpanHelpers.CopyAndTerminate). As in #593's slice scan, that call only reads the other
+                // descriptor, so it cannot replace this one; its own address is lowered when it is visited.
+                call = AfterLengthRead(bundle, image, layout, heaps, owner, context, methodArguments, records, call,
+                    frame[records[call + 1]], objects, clauses);
+                if (call < 0) return 0;
+                indexed = true;
+            }
             else if (indexed)
             {
                 // Argument reads cannot replace the original span before the call.
@@ -260,7 +291,7 @@ namespace PortableCompiler
             int element = SignatureTypes.IsWritableSpan(spanType) || SignatureTypes.IsValueSpan(spanType) ? SpanAddress : SpanRead;
             // Swarm G1 (#329): Fill(value) takes its one argument where an indexed accessor takes the index.
             if (indexed ? accessor != element && accessor != SpanFill :
-                accessor != SpanLength && accessor != SpanIsEmpty && accessor != SpanClear) return 0;
+                accessor != SpanLength && accessor != SpanIsEmpty && accessor != SpanClear && accessor != SpanToArray) return 0;
 
             if (accessor == SpanRead)
             {
@@ -660,7 +691,11 @@ namespace PortableCompiler
             else if (next >= 0 && (records[read] == Load || records[read] == Constant) &&
                 (records[next] == Call && records[next + 3] == 0 && IsStaticValueCall(image, layout, heaps, records[next + 1]) ||
                     IsDirectMemberCall(records, next) && IsStaticValueMember(image, layout, heaps, records[next + 1])))
+            {
                 next = RecordWalk.Following(records, next, clauses);
+                // #232: an integer conversion of that result is value-only too (CountDigits' (int)UInt64.Log2(value)).
+                if (next >= 0 && records[next] == ConvertInteger) next = RecordWalk.Following(records, next, clauses);
+            }
             // Swarm G1 (#329): an index read through a `ref int` (span[i] with `ref int i` in CoreLib's
             // ParseNumbers.GrabInts). ldind.i4/u4 reads an Int32 cell and yields a value; the cell is not the
             // span's own local or argument, so the read cannot replace the span before the call.
@@ -701,6 +736,30 @@ namespace PortableCompiler
         }
 
         private static bool IsPrimitive(byte element) => element >= 0x02 && element <= 0x0d || element == 0x18 || element == 0x19;
+
+        // The record after an AsSpan start value (`ldloc i`, `ldc i`, or `ldarg o; ldfld f`) that begins at `start`, or -1.
+        private static int ArrayTailStart(int[] records, int start, int[] clauses)
+        {
+            if (start < 0 || records[start] != Load && records[start] != Constant) return -1;
+            int next = RecordWalk.Following(records, start, clauses);
+            if (next >= 0 && records[start] == Load && records[next] == GetField)
+                next = RecordWalk.Following(records, next, clauses);
+            return next;
+        }
+
+        // MemoryExtensions.AsSpan<char>(char[], int), unlowered.
+        private static bool IsCharacterArrayTail(byte[] image, int[] layout, int[] heaps, int[] records, int slot)
+        {
+            if (records[slot] != MethodSpecCall || records[slot + 3] != 0) return false;
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return false;
+            var spec = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0 ||
+                spec[MethodSpecifications.Arity] != 1 ||
+                spec[MethodSpecifications.End] - spec[MethodSpecifications.Arguments] != 1 ||
+                image[spec[MethodSpecifications.Arguments]] != 3) return false;
+            return SpanMetadata.IsArrayTailAsSpan(image, layout, heaps, counts, spec[MethodSpecifications.Target]);
+        }
 
         private static bool IsDirectMemberCall(int[] records, int slot) =>
             records[slot] == MemberCall && records[slot + 3] == 0x28;

@@ -30,6 +30,9 @@ namespace PortableCompiler
         // Decision 0196: a trap on a virtual call site (its dispatcher), not on a method. Find skips
         // it, so it never stubs the caller; it shares the ordinal space and the warnings report.
         internal bool[] SiteTraps = new bool[8];
+        // Decision 0221: a site trap on one instruction of a compiled method (Instructions[i]). Its method still
+        // compiles; the record at the trapped IL offset becomes the trap, so only paths that reach it fail.
+        internal bool[] Instructions = new bool[8];
         internal int[] Sites = new int[24];
         // The missing assembly's display name per stub, as UTF-16 code units in one pool.
         internal int[] NameStart = new int[8], NameLength = new int[8];
@@ -130,7 +133,10 @@ namespace PortableCompiler
         // Decision 0196: records a trap for the virtual call at (callerOwner, callerRow, offset) to
         // (declaredOwner, declaredRow), whose dispatch failed with a located -2. Returns the trap's
         // ordinal (index + 1), the existing one for the same call site, or 0 when not trapping.
-        internal int AddSiteTrap(BundleImages bundle, int callerOwner, int callerRow, int offset, int declaredOwner, int declaredRow)
+        // Lane A (#232): `receiverOwner`/`receiverTypeRow` name the first receiver type whose case failed, when the failure
+        // is per receiver, so a later run's report says which class to fix ("…, first 'NS.Type' (Assembly, TypeDef …)").
+        internal int AddSiteTrap(BundleImages bundle, int callerOwner, int callerRow, int offset, int declaredOwner, int declaredRow,
+            int receiverOwner = -1, int receiverTypeRow = 0, int category = 0)
         {
             if (!Trapping) return 0;
             for (int i = 0; i < Count; i++)
@@ -143,7 +149,15 @@ namespace PortableCompiler
             Text(offset >= 0 ? " at IL_" : " in ");
             if (offset >= 0) { Hex(offset, 4); Text(" of "); }
             if (!MethodName(bundle, callerOwner, callerRow)) { UnitCount = start; return 0; }
-            Text(" for some receiver types (StandardWasm status -2). The call fails when it reaches one.");
+            Text(" for some receiver types");
+            if (category != 0) { Text(": "); Text(SiteTrapKinds.Text(category)); }
+            if (receiverOwner >= 0 && receiverTypeRow > 0)
+            {
+                int beforeReceiver = UnitCount;
+                Text(", first ");
+                if (!TypeName(bundle, receiverOwner, receiverTypeRow)) UnitCount = beforeReceiver;
+            }
+            Text(" (StandardWasm status -2). The call fails when it reaches one.");
             Owners[Count] = callerOwner;
             Rows[Count] = callerRow;
             NameStart[Count] = start;
@@ -156,6 +170,155 @@ namespace PortableCompiler
             Count++;
             return Count;
         }
+
+        // Decision 0221 amendment (C3b's measurement, #232): instruction traps let trapped methods compile their other paths,
+        // which made the WinForms trapping build reach about 741 more methods (2,974 s instead of 237 s). They are opt-in:
+        // only methods on this list take them; every other method keeps decision 0180's whole-method trap, so reach is as
+        // before. Layout: [count, then (bundle index, MethodDef row) pairs]; count -1 allows every method; null allows none.
+        internal int[] InstructionMethods;
+
+        internal bool AllowsInstructionTraps(int owner, int row)
+        {
+            int[] list = InstructionMethods;
+            if (list == null || list.Length == 0) return false;
+            if (list[0] == -1) return true;
+            for (int i = 0; i < list[0] && 2 + 2 * i < list.Length; i++)
+                if (list[1 + 2 * i] == owner && list[2 + 2 * i] == row) return true;
+            return false;
+        }
+
+        // Decision 0221: the most instruction traps one method takes before it falls back to a method trap.
+        internal const int MaxInstructionTraps = 16;
+
+        // Decision 0221: records an instruction trap at IL offset of (owner, row), whose compile failed with a located
+        // -2 there. Returns the trap's ordinal (index + 1), or 0 when not trapping, already trapped at that offset,
+        // over the method's limit, or when the name cannot be read: the caller then traps the whole method.
+        internal int AddInstructionTrap(BundleImages bundle, int owner, int row, int offset)
+        {
+            if (!Trapping || offset < 0) return 0;
+            int existing = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                if (!Instructions[i] || Owners[i] != owner || Rows[i] != row) continue;
+                if (Sites[3 * i + 2] == offset) return 0;
+                existing++;
+            }
+            if (existing >= MaxInstructionTraps) return 0;
+            Reserve();
+            int start = UnitCount;
+            Text(InstructionTrapPrefix);
+            Hex(offset, 4);
+            Text(" of ");
+            if (!MethodName(bundle, owner, row)) { UnitCount = start; return 0; }
+            Text(", an unsupported operation (StandardWasm status -2). The method runs until it reaches that instruction.");
+            Owners[Count] = owner;
+            Rows[Count] = row;
+            NameStart[Count] = start;
+            NameLength[Count] = UnitCount - start;
+            Traps[Count] = true;
+            SiteTraps[Count] = true;
+            Instructions[Count] = true;
+            Sites[3 * Count] = owner;
+            Sites[3 * Count + 1] = row;
+            Sites[3 * Count + 2] = offset;
+            Count++;
+            return Count;
+        }
+
+        // Lane C2 (#329): a located run-time check inside a compiled instruction, such as BufferScope<char>'s pin trapping on an
+        // array-backed buffer (NativeSpanPins.CheckedReference). The instruction stays compiled; only the failing case traps,
+        // naming this ordinal in "\0trapMethod". Reported like an instruction trap (same prefix, kind "instruction"), but
+        // never rewritten into the records. Returns the ordinal, the existing one for the same site, or 0 when not trapping.
+        internal int AddCheckTrap(BundleImages bundle, int owner, int row, int offset, string detail)
+        {
+            if (!Trapping || offset < 0) return 0;
+            for (int i = 0; i < Count; i++)
+                if (SiteTraps[i] && !Instructions[i] && Owners[i] == owner && Rows[i] == row && Sites[3 * i + 2] == offset &&
+                    Sites[3 * i] == owner && Sites[3 * i + 1] == row) return i + 1;
+            Reserve();
+            int start = UnitCount;
+            Text(InstructionTrapPrefix);
+            Hex(offset, 4);
+            Text(" of ");
+            if (!MethodName(bundle, owner, row)) { UnitCount = start; return 0; }
+            Text(": ");
+            Text(detail);
+            Text(" (StandardWasm status -2).");
+            Owners[Count] = owner;
+            Rows[Count] = row;
+            NameStart[Count] = start;
+            NameLength[Count] = UnitCount - start;
+            Traps[Count] = true;
+            SiteTraps[Count] = true;
+            Sites[3 * Count] = owner;
+            Sites[3 * Count + 1] = row;
+            Sites[3 * Count + 2] = offset;
+            Count++;
+            return Count;
+        }
+
+        // Every instruction trap message starts with this; the census reports such traps as kind "instruction".
+        internal const string InstructionTrapPrefix = "StandardWasm traps at IL_";
+
+        // Decision 0221: the first IL offset of (owner, row)'s instruction traps, or -1.
+        internal int FirstInstructionTrap(int owner, int row)
+        {
+            for (int i = 0; i < Count; i++)
+                if (Instructions[i] && Owners[i] == owner && Rows[i] == row) return Sites[3 * i + 2];
+            return -1;
+        }
+
+        // Decision 0221: rewrites each instruction trap of (owner, row) into its record. False when one has no
+        // instruction record there; the caller then traps the whole method.
+        internal bool ApplyInstructionTraps(int owner, int row, int[] records, int trapGlobal, int[] clauses)
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                if (!Instructions[i] || Owners[i] != owner || Rows[i] != row) continue;
+                int slot = Sites[3 * i + 2] * BranchIl.Width;
+                if (slot < 0 || slot >= records.Length || records[slot] == 0) return false;
+                PlatformExceptionThrows.InstructionTrap(records, slot, i + 1, trapGlobal);
+            }
+            // After every trap is placed: a later trap's record may lie in an earlier trap's dead range.
+            for (int i = 0; i < Count; i++)
+                if (Instructions[i] && Owners[i] == owner && Rows[i] == row)
+                    PlatformExceptionThrows.ClearUnreachableAfter(records, Sites[3 * i + 2] * BranchIl.Width, clauses);
+            return true;
+        }
+
+        // Decision 0221: withdraws (owner, row)'s instruction traps before the method falls back to a method trap.
+        // Entries recorded while retrying that method are the newest and are removed. Older ones (an earlier pass, or
+        // another instantiation of the same generic MethodDef) keep their ordinals, which are positional, but stop
+        // applying, and their message says so; their method's own trap then fires instead.
+        internal void RemoveInstructionTraps(BundleImages bundle, int owner, int row)
+        {
+            while (Count > 0 && Instructions[Count - 1] && Owners[Count - 1] == owner && Rows[Count - 1] == row)
+            {
+                Count--;
+                UnitCount = NameStart[Count];
+                Traps[Count] = false;
+                SiteTraps[Count] = false;
+                Instructions[Count] = false;
+            }
+            for (int i = 0; i < Count; i++)
+            {
+                if (!Instructions[i] || Owners[i] != owner || Rows[i] != row) continue;
+                Instructions[i] = false;
+                int start = UnitCount;
+                Text(WithdrawnTrapPrefix);
+                Hex(Sites[3 * i + 2], 4);
+                Text(" of ");
+                if (!MethodName(bundle, owner, row)) { UnitCount = start; Text(WithdrawnTrapPrefix); Hex(Sites[3 * i + 2], 4); }
+                Text(": the whole method traps instead.");
+                NameStart[i] = start;
+                NameLength[i] = UnitCount - start;
+            }
+        }
+
+        // A withdrawn instruction trap's message; the census reports such entries as kind "withdrawn".
+        internal const string WithdrawnTrapPrefix = "StandardWasm withdrew the instruction trap at IL_";
+
+        internal bool HasInstructionTraps(int owner, int row) => FirstInstructionTrap(owner, row) >= 0;
 
         // Decision 0196: records a trap for a class layout (owner, typeRow) that the module's GetType() table
         // cannot give a runtime type identity. Returns the trap's ordinal, the existing one for the same
@@ -185,7 +348,20 @@ namespace PortableCompiler
                 }
                 Append(')');
             }
-            else if (!TypeName(bundle, owner, typeRow)) { UnitCount = start; return 0; }
+            else if (!TypeName(bundle, owner, typeRow))
+            {
+                // #232 (swarm G1): a definition whose name the formatter can't write (the combined run at bcacd393) still
+                // gets its trap, named by its assembly, TypeDef row and compiler layout. Returning 0 here left the build
+                // with an unlocated -2 from the GetType() table.
+                UnitCount = start;
+                Text("StandardWasm cannot give the type at TypeDef row ");
+                Number(typeRow);
+                Text(" of assembly ");
+                Number(owner);
+                Text(" (compiler layout ");
+                Number(layout);
+                Append(')');
+            }
             Text(" a runtime type identity (StandardWasm status -2). GetType() on such an object fails.");
             Owners[Count] = owner;
             Rows[Count] = 0;
@@ -258,7 +434,23 @@ namespace PortableCompiler
             return true;
         }
 
-        // Appends `'Namespace.Type::Method' (Assembly, MethodDef 0x06xxxxxx)`.
+        // Stage 903 (coordinator: a trap on GenericEqualityComparer`1::Equals was really GenericEqualityComparer<nuint>):
+        // the method being compiled, with its closed declaring type and method arguments, so a trap that names it names
+        // the instantiation. MethodCompiler sets it before recording the method's own trap.
+        private int[] nameObjects, nameArguments;
+        private int nameOwner = -1, nameRow, nameContext;
+
+        internal void NameInstantiation(int[] objects, int owner, int row, int context, int[] methodArguments)
+        {
+            nameObjects = objects;
+            nameOwner = owner;
+            nameRow = row;
+            nameContext = context;
+            nameArguments = methodArguments;
+        }
+
+        // Appends `'Namespace.Type::Method' (Assembly, MethodDef 0x06xxxxxx)`. For the instantiation being compiled
+        // (NameInstantiation), the type and method carry their arguments: `'NS.Type`1<System.UIntPtr>::M<System.Int32>'`.
         private bool MethodName(BundleImages bundle, int owner, int row)
         {
             byte[] image = bundle.Get(owner);
@@ -275,8 +467,15 @@ namespace PortableCompiler
             if (!AppendName(image, heaps, names[1])) return false;
             if (UnitCount != before) Append('.');
             if (!AppendName(image, heaps, names[0])) return false;
+            bool instance = owner == nameOwner && row == nameRow && nameObjects != null;
+            int context = nameContext < 0 ? ~nameContext : nameContext;
+            if (instance && context >= ObjectLayouts.FirstClass && context - ObjectLayouts.FirstClass < nameObjects[0] &&
+                ObjectLayouts.HasArguments(nameObjects, context))
+                AppendArguments(bundle, nameObjects, context, null, 0);
             Text("::");
             if (!AppendName(image, heaps, MethodDefinitions.ReadColumn(image, layout, row, 3))) return false;
+            if (instance && nameArguments != null && nameArguments.Length != 0)
+                AppendArguments(bundle, nameObjects, 0, nameArguments, 0);
             Text("' (");
             int assembly = AssemblyDefinitionRecord.Find(image, heaps, layout, new int[45]);
             if (assembly < 0 || !AppendName(image, heaps, AssemblyDefinitionRecord.NameIndex(image, layout, (uint)assembly)))
@@ -285,6 +484,88 @@ namespace PortableCompiler
             Hex(0x06000000 | row, 8);
             Append(')');
             return true;
+        }
+
+        // `<A, B>`: the type arguments of closed layout `type`, or `arguments` when it is not null.
+        private void AppendArguments(BundleImages bundle, int[] objects, int type, int[] arguments, int depth)
+        {
+            int count = arguments != null ? arguments.Length : ObjectLayouts.ArgumentCount(objects, type);
+            Append('<');
+            for (int i = 0; i < count; i++)
+            {
+                if (i != 0) Text(", ");
+                AppendTypeKey(bundle, objects, arguments != null ? arguments[i] : ObjectLayouts.Argument(objects, type, i), depth + 1);
+            }
+            Append('>');
+        }
+
+        // A compiler type key as its CLR name: primitives, String and Object, enums, class and value layouts (with their
+        // own arguments), and arrays; anything else is `?`.
+        private void AppendTypeKey(BundleImages bundle, int[] objects, int key, int depth)
+        {
+            if (depth > 4) { Text("..."); return; }
+            if (GenericScalar.IsScalar(key))
+            {
+                Text(ScalarName(GenericScalar.Element(key)));
+                return;
+            }
+            if (key == SignatureTypes.String) { Text("System.String"); return; }
+            if (key == ObjectLayouts.ObjectReference) { Text("System.Object"); return; }
+            var identity = new int[2];
+            if (ObjectLayouts.IsEnumKey(key))
+            {
+                ObjectLayouts.EnumIdentity(objects, key, identity);
+                if (!TypeDefinitionText(bundle, identity[0], identity[1])) Text("?");
+                return;
+            }
+            if (key < ObjectLayouts.FirstClass || key - ObjectLayouts.FirstClass >= objects[0]) { Text("?"); return; }
+            int element = ObjectLayouts.ArrayElementKey(objects, key);
+            if (element != 0)
+            {
+                AppendTypeKey(bundle, objects, element, depth + 1);
+                Text("[]");
+                return;
+            }
+            if (!TypeDefinitionText(bundle, ObjectLayouts.AssemblyOf(objects, key), ObjectLayouts.TypeDef(objects, key))) { Text("?"); return; }
+            if (ObjectLayouts.HasArguments(objects, key)) AppendArguments(bundle, objects, key, null, depth);
+        }
+
+        // `Namespace.Name` of a TypeDef, or false when it cannot be read.
+        private bool TypeDefinitionText(BundleImages bundle, int owner, int typeRow)
+        {
+            if (owner < 0 || owner >= bundle.Count || typeRow < 1) return false;
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            var names = new int[2];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0 ||
+                ObjectLayouts.TypeDefinitionNames(image, heaps, layout, typeRow, names) < 0) return false;
+            int before = UnitCount;
+            if (!AppendName(image, heaps, names[1])) return false;
+            if (UnitCount != before) Append('.');
+            return AppendName(image, heaps, names[0]);
+        }
+
+        private static string ScalarName(int element)
+        {
+            switch (element)
+            {
+                case 0x02: return "System.Boolean";
+                case 0x03: return "System.Char";
+                case 0x04: return "System.SByte";
+                case 0x05: return "System.Byte";
+                case 0x06: return "System.Int16";
+                case 0x07: return "System.UInt16";
+                case 0x08: return "System.Int32";
+                case 0x09: return "System.UInt32";
+                case 0x0a: return "System.Int64";
+                case 0x0b: return "System.UInt64";
+                case 0x0c: return "System.Single";
+                case 0x0d: return "System.Double";
+                case 0x18: return "System.IntPtr";
+                case 0x19: return "System.UIntPtr";
+                default: return "?";
+            }
         }
 
         // Stage 620: when the site is a ldfld, ldflda or stfld of the field reference that ResolveField
@@ -362,9 +643,11 @@ namespace PortableCompiler
             Owners = Grow(Owners); Rows = Grow(Rows); NameStart = Grow(NameStart); NameLength = Grow(NameLength);
             var traps = new bool[Traps.Length * 2];
             var siteTraps = new bool[Traps.Length * 2];
-            for (int i = 0; i < Traps.Length; i++) { traps[i] = Traps[i]; siteTraps[i] = SiteTraps[i]; }
+            var instructions = new bool[Traps.Length * 2];
+            for (int i = 0; i < Traps.Length; i++) { traps[i] = Traps[i]; siteTraps[i] = SiteTraps[i]; instructions[i] = Instructions[i]; }
             Traps = traps;
             SiteTraps = siteTraps;
+            Instructions = instructions;
             Sites = Grow(Sites);
         }
 

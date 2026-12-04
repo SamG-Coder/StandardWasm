@@ -57,10 +57,9 @@ namespace ConstrainedEquatable
 
         private static string Suffix() => "pha";
 
-        // T = string: the constrained call becomes an interface call on a String receiver, which has no
-        // representation yet. It must be a located diagnostic (-2), not a malformed-IL verdict (-1).
-
-        public static int RejectStrings()
+        // T = string: the constrained call becomes an interface call on a String receiver, which dispatches on
+        // String's own Equals(string) through the interface's String arm (Stage 784; before it, a located -2).
+        public static int Strings()
         {
             var comparer = new Comparer<string>();
             string a = "alpha", b = "al" + Suffix();

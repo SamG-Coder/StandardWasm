@@ -1,0 +1,1 @@
+{"runner":"demos/stage-842-memory-marshal-read-widths/verify.mjs","index":{"expected":"MemoryMarshal.Read<T> for short, ushort, int, uint, long, ulong, float and double over a byte[] at unaligned offsets matches the x86 CLR in Node and Edge"}}

@@ -70,14 +70,15 @@ namespace PortableCompiler
             return LoadField(code, used, location, 1);
         }
 
-        internal static int OffsetStaticByte(byte[] code, int used, int location, int offset)
+        // type: StaticByteLocation, or (#232 G1b) WritableByteLocation, which keeps its type.
+        internal static int OffsetStaticByte(byte[] code, int used, int location, int offset, int type = StaticByteLocation)
         {
-            used = SpanWasm.OpenLocation(code, used, location, StaticByteLocation);
+            used = SpanWasm.OpenLocation(code, used, location, type);
             used = LoadField(code, used, location, 0);
             used = LoadField(code, used, location, 1);
             used = Local(code, used, 0x20, offset);
             code[used++] = 0x6a; // native-width byte offset
-            used = Gc(code, used, 0, StaticByteLocation);
+            used = Gc(code, used, 0, type);
             code[used++] = 0x0b;
             return used;
         }
@@ -213,6 +214,29 @@ namespace PortableCompiler
                     used = Const(code, used, 8 * i);
                     code[used++] = 0x74; // i32.shl
                     code[used++] = 0x72; // i32.or
+                }
+            }
+            return used;
+        }
+
+        // Lane A (Stage 840): eight little-endian bytes of a byte location as an i64, at any alignment.
+        internal static int ReadStaticUInt64(byte[] code, int used, int location)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                used = AccessElement(code, used, location, Bytes);
+                if (i != 0)
+                {
+                    used = Const(code, used, i);
+                    code[used++] = 0x6a;
+                }
+                used = Gc(code, used, 0x0d, Bytes); // array.get_u
+                code[used++] = 0xad; // i64.extend_i32_u
+                if (i != 0)
+                {
+                    code[used++] = 0x42; code[used++] = (byte)(8 * i); // i64.const 8i (below 64: one LEB byte)
+                    code[used++] = 0x86; // i64.shl
+                    code[used++] = 0x84; // i64.or
                 }
             }
             return used;

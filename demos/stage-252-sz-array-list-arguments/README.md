@@ -7,5 +7,6 @@ observe the original array object. A null list remains null.
 
 The compiler recognizes the authenticated CoreLib interfaces and exact
 element identity of supported array layouts. Calling `Count` through the
-array's interface remains a located unsupported operation. Other slot
-implementations and covariance need separate verification.
+array's interface was a located unsupported operation. Since Stage 822 it
+runs SZArrayHelper's member for the struct array and matches the CLR.
+Covariance still needs separate verification.

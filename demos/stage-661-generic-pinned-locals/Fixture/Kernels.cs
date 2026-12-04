@@ -55,8 +55,8 @@ namespace GenericPins
 
         public static int EmptyCharSpan() => Pins.CountDigits<char>(ReadOnlySpan<char>.Empty) + 7;
 
-        // A pinned byte& of a span is not lowered: it stays a located -2 at the pin.
-        public static int RejectByteDigits()
+        // The same scan with TChar = byte: Stage 850 lowers GetReference<TChar> closed to byte as a byte-span pin.
+        public static int ByteDigits()
         {
             byte[] text = { (byte)'4', (byte)'x', (byte)'2', (byte)'9' };
             return Pins.CountDigits<byte>(text);
@@ -87,7 +87,7 @@ namespace GenericPins
         }
 
         // The read-only character pin must not apply to a write through the pointer.
-        public static int RejectWriteThroughCharPin()
+        public static int WriteThroughCharPin()
         {
             char[] buffer = { 'a', 'b', 'c' };
             int length = Pins.Overwrite<char>(buffer);

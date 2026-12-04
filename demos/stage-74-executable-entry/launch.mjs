@@ -1,4 +1,6 @@
-import { packEntry, readManagedCompanions } from "./companions.mjs";
+import { appBaseDirectory, packEntry, readManagedCompanions, setHostAppContextData, unpackBundleImages } from "./companions.mjs";
+import { registerDesktopKernel32 } from "./desktop-kernel32.mjs";
+import { registerDesktopSystemModules } from "./desktop-system-modules.mjs";
 import { frameworkInventory, frameworkMissingExitCode, frameworkMissingMessage, resolveFrameworks } from "./frameworks.mjs";
 import { validName } from "./long-path-host.mjs";
 import { instantiateManagedModule } from "./resource-host.mjs";
@@ -14,14 +16,25 @@ export const virtualExecutableDirectory = "C:\\StandardWasm\\App";
 // disk beside a Windows apphost, so they are left out. The virtual volume has no
 // 8.3 names, as on a volume with short-name creation disabled. The running
 // executable and entry assembly are mapped images, so deleting them is refused.
+//
+// #232: the mount is rooted at the executable directory's parent (C:\StandardWasm), holding the executable
+// directory (App) and an empty, writable Temp beside it, which GetTempPath names (desktop-kernel32.mjs). Windows'
+// %TEMP% is likewise outside the application's directory; EnableVisualStyles writes its theming manifest there.
 export function launchFileSystem(selection, directory = virtualExecutableDirectory) {
-    const entries = [], kinds = new Map();
+    const split = directory.lastIndexOf("\\");
+    const root = directory.slice(0, split), leaf = directory.slice(split + 1);
+    const entries = [{ path: leaf, kind: "directory" }], kinds = new Map([[foldWin32Name(leaf), "directory"]]);
+    if (foldWin32Name(leaf) !== foldWin32Name("Temp")) {
+        entries.push({ path: "Temp", kind: "directory" });
+        kinds.set(foldWin32Name("Temp"), "directory");
+    }
     const inUse = new Set([selection.executablePath, selection.entry?.path].filter(Boolean));
     for (const asset of selection.assets?.values?.() ?? []) {
         if (asset.loadedFromBytes || typeof asset.path !== "string") continue;
-        const names = asset.path.replaceAll("\\", "/").split("/");
+        const relative = asset.path.replaceAll("\\", "/").split("/");
         // Windows cannot hold a name the mount rejects, so it is not on the volume.
-        if (!names.every(validName)) continue;
+        if (!relative.every(validName)) continue;
+        const names = [leaf, ...relative];
         const keys = names.map((_, depth) => names.slice(0, depth + 1).map(foldWin32Name).join("/"));
         // A file and a folder cannot share one name in a directory; the first dropped one wins.
         if (kinds.has(keys.at(-1)) || keys.slice(0, -1).some(key => kinds.get(key) === "file")) continue;
@@ -33,7 +46,7 @@ export function launchFileSystem(selection, directory = virtualExecutableDirecto
                 ...(kind === "file" && inUse.has(asset.path) ? { readOnly: true } : {}) });
         });
     }
-    return { currentDirectory: directory, longPathMount: { root: directory, entries } };
+    return { currentDirectory: directory, longPathMount: { root, entries }, tempDirectory: root + "\\Temp\\" };
 }
 
 function readManifest(asset) {
@@ -94,7 +107,7 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         const source = upload(selection.entry.bytes);
         compile = output => compiler.Compile(source, row, output);
     } else {
-        const [bundle, entries] = packEntry(selection.entry, companions, row, origins);
+        const [bundle, entries] = packEntry(selection.entry, companions, row, origins, true);
         const source = upload(bundle), manifest = upload(entries);
         if (platform?.traps && typeof compiler.CompileBundleTrapping === "function") {
             // Decision 0180 (opt in): a method whose compile is a located -2 becomes a run-time trap.
@@ -147,16 +160,58 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     // resolve in the instance's registry. The launcher adds no libraries beyond the built-in desktop
     // ones, so an unregistered target fails at its call ("unregistered dynamic export token"), not at
     // instantiation. A platform's own provider replaces this one.
-    const desktopLibraries = win32Desktop ? { configureNativeLibraries() {} } : {};
-    const services = { win32FileSystem: launchFileSystem(selection), win32Desktop, ...desktopLibraries, ...platform };
-    const { exports } = await instantiateManagedModule(module, compiler, [selection.entry, ...companions],
+    // #232: desktop launches register the kernel32 exports .NET resolves by name (desktop-kernel32.mjs).
+    // Stage 891: and the System32 modules WinForms loads by name, comctl32 and uxtheme (desktop-system-modules.mjs).
+    const win32FileSystem = launchFileSystem(selection);
+    const desktopLibraries = win32Desktop
+        ? { configureNativeLibraries: registry => {
+            registerDesktopKernel32(registry, win32FileSystem.tempDirectory);
+            registerDesktopSystemModules(registry);
+        } } : {};
+    const services = { win32FileSystem, win32Desktop, ...desktopLibraries, ...platform };
+    // #232 (lane C3b): a prebuilt module's bundle owners follow the bundle it was compiled from (Census order: the
+    // entry assembly, then the census pack), not this launch's asset order. Its embedded-resource lookups
+    // (standardwasm:resources, by owner index) must read those images; otherwise a framework assembly's
+    // GetManifestResourceStream searches another assembly and returns null.
+    if (prebuilt?.bundle) services.resourceImages = unpackBundleImages(prebuilt.bundle);
+    // #232 (lane C3b): platform.stopAtIdle (winforms:traps' "ran" check) ends the launch at the message loop's first
+    // idle with a visible top-level window: the guest is about to suspend in GetMessageW or WaitMessage with nothing
+    // queued, so every pending paint has been delivered. The result is state "ran" and that window's client pixels.
+    let idleFrame, reachedIdle;
+    const idle = new Promise(resolve => { reachedIdle = resolve; });
+    if (platform?.stopAtIdle) services.onMessageLoopIdle = adapter => {
+        if (idleFrame) return;
+        const hwnd = adapter.topLevelWindows().find(candidate => adapter.windowInfo(candidate)?.visible);
+        progress("message loop idle; top-level windows " + JSON.stringify(adapter.topLevelWindows().map(candidate =>
+            [candidate, adapter.windowInfo(candidate)?.visible ?? null])));
+        if (hwnd === undefined) return;
+        idleFrame = captureClientArea(adapter, hwnd);
+        reachedIdle();
+    };
+    const instance = await instantiateManagedModule(module, compiler, [selection.entry, ...companions],
         {}, selection.executablePath, undefined, undefined, services);
+    const { exports } = instance;
     progress("instantiated; running the entry point");
     if (typeof exports.run !== "function" || exports.run.length !== 0)
         throw Error("This entry host supports a parameterless managed entry point.");
+    // Decision 0232: hostfxr's AppContext properties, before any managed code runs.
+    setHostAppContextData(exports, {
+        APP_CONTEXT_BASE_DIRECTORY: appBaseDirectory(services.win32FileSystem?.currentDirectory ?? virtualExecutableDirectory,
+            selection.entry?.path)
+    });
     let exitCode;
     try {
-        exitCode = exports.run();
+        if (platform?.stopAtIdle) {
+            // The message loop suspends the guest (JSPI), so the entry runs through WebAssembly.promising.
+            const run = typeof instance.promising === "function" ? instance.promising("run") : WebAssembly.promising(exports.run);
+            const outcome = await Promise.race([run().then(value => ({ value })), idle.then(() => ({ idle: true }))]);
+            if (outcome.idle) {
+                const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
+                return { ...result, state: "ran", frame: idleFrame, moduleBytes: length,
+                    moduleSha256: Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") };
+            }
+            exitCode = outcome.value;
+        } else exitCode = exports.run();
     } catch (error) {
         // Decision 0180: "\0trapMethod" holds the ordinal + 1 of the trap that fired last.
         const fired = trapWarnings || prebuilt?.traps ? exports["\0trapMethod"]?.value ?? 0 : 0;
@@ -165,12 +220,32 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         // message, so report it as its own state instead of rethrowing it to the worker.
         if (!fired && error instanceof WebAssembly.Exception) {
             const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
-            return { ...result, state: "exception", message: "An unhandled managed exception escaped the entry point.",
+            // Which exception tag it travels on: a framework tag names its type (nullReference, ...);
+            // "object" carries any other managed exception object.
+            const tag = WebAssembly.Module.exports(module).filter(item => item.kind === "tag")
+                .find(item => error.is(exports[item.name]))?.name.slice(1) ?? null;
+            // A trapping build names the object's type (ExceptionTypes: "\0exceptionType" and the
+            // standardwasm.exceptionTypes section of Namespace.Name strings).
+            let type = null;
+            const typeOf = exports["\0exceptionType"];
+            const [section] = WebAssembly.Module.customSections(module, "standardwasm.exceptionTypes");
+            if (tag === "object" && typeof typeOf === "function" && section) {
+                const index = typeOf(error.getArg(exports["\0object"], 0));
+                const bytes = new Uint8Array(section);
+                let at = 0;
+                const leb = () => { let value = 0, shift = 0, byte; do { byte = bytes[at++]; value |= (byte & 0x7f) << shift; shift += 7; } while (byte & 0x80); return value; };
+                const names = Array.from({ length: leb() }, () => { const length = leb(); at += length; return new TextDecoder().decode(bytes.subarray(at - length, at)); });
+                type = names[index] ?? null;
+            }
+            return { ...result, state: "exception", tag, type, message: "An unhandled managed exception escaped the entry point.",
                 moduleBytes: length, moduleSha256: Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") };
         }
         if (!fired) throw error;
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
-        return { ...result, state: "trapped", trap: result.traps[fired - 1] ?? { ordinal: fired },
+        // Lane C3b (#232): the trap's call stack (function names when the build has a name section, as
+        // winforms:traps --names gives it), so a trap reached from startup shows who reached it.
+        const stack = typeof error?.stack === "string" ? error.stack.split("\n").slice(0, 60).join("\n") : null;
+        return { ...result, state: "trapped", trap: result.traps[fired - 1] ?? { ordinal: fired }, stack,
             moduleBytes: length, moduleSha256: Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") };
     }
     if (!Number.isInteger(exitCode)) throw Error("This entry host expects a scalar integer exit result.");
@@ -193,4 +268,18 @@ function readTraps(compiler, warnings, messages) {
         traps.push({ ordinal: i + 1, assembly: field(0), methodDef: field(1), site: [field(2), field(3), field(4)], message });
     }
     return traps;
+}
+
+// #232 (lane C3b): a top-level window's client area at the message loop's idle: its text, rectangles and pixels (the
+// window surface's 32-bpp DIB values, 0x00RRGGBB with GDI's alpha byte, rows top-down), base64 little-endian.
+function captureClientArea(adapter, hwnd) {
+    const { outer, client } = adapter.windowInfo(hwnd);
+    const width = client[2] - client[0], height = client[3] - client[1];
+    const surface = adapter.windowSurface(hwnd);
+    const pixels = surface && width > 0 && height > 0
+        ? surface.read(client[0] - outer[0], client[1] - outer[1], width, height) : new Uint32Array(0);
+    let binary = "";
+    const bytes = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { hwnd: hwnd >>> 0, outer: [...outer], client: [...client], width, height, surface: !!surface, pixels: btoa(binary) };
 }

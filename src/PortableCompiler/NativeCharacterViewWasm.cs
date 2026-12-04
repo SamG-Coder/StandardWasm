@@ -118,6 +118,28 @@ namespace PortableCompiler
             return used;
         }
 
+        // ReadUnaligned<uint>(ref As<char, byte>(ref c)): the unit at the location and the next one, low unit first
+        // (little-endian), as the CLR reads them from memory. A native view is one 4-byte load at its address; a
+        // managed location reads its Chars owner at index and index + 1, which must both lie in the array (the CLR
+        // callers, such as Ordinal.EqualsIgnoreCase_Scalar, read pairs only while two units remain).
+        internal static int ReadPair(byte[] code, int used, int location)
+        {
+            used = OpenLocation(code, used, location, I32);
+            used = LinearMemoryWasm.Load(code, used, 0x4b); // ldind.u4
+            code[used++] = 0x05;
+            used = ManagedLocationWasm.AccessElement(code, used, location, Chars);
+            used = Gc(code, used, 0x0d, Chars); // array.get_u: the first unit
+            used = ManagedLocationWasm.AccessElement(code, used, location, Chars);
+            used = Const(code, used, 1);
+            code[used++] = 0x6a; // i32.add
+            used = Gc(code, used, 0x0d, Chars); // the second unit
+            used = Const(code, used, 16);
+            code[used++] = 0x74; // i32.shl
+            code[used++] = 0x72; // i32.or
+            code[used++] = 0x0b;
+            return used;
+        }
+
         // A byte or Int32 location read or write: linear memory for a null owner, otherwise the existing
         // array-backed access, which the caller emits between Open/Else and End.
         internal static int OpenByteLocation(byte[] code, int used, int location, int type) =>
@@ -131,6 +153,45 @@ namespace PortableCompiler
             used = ManagedLocationWasm.AccessElement(code, used, location, Chars);
             used = Gc(code, Local(code, used, 0x20, value), 0x0e, Chars);
             code[used++] = 0x0b;
+            return used;
+        }
+
+        // #232 (G1b): a native pointer as a `ref byte` or `ref int` (`type`): (null owner, byte address).
+        internal static int NativeByteLocation(byte[] code, int used, int pointer, int type = WritableByteLocation)
+        {
+            used = NullOwner(code, used);
+            used = Local(code, used, 0x20, pointer);
+            return Gc(code, used, 0, type); // struct.new
+        }
+
+        // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, value), `width` bytes little-endian. A native location
+        // stores to linear memory (address 0 throws NullReferenceException); a managed one writes the owner's bytes, and
+        // a write past the owner traps (the CLR's would corrupt memory). Without native views every location is managed.
+        internal static int WriteUnalignedBytes(byte[] code, int used, bool nativeViews, int location, int value, int width)
+        {
+            if (nativeViews)
+            {
+                used = OpenLocation(code, used, location, Void);
+                used = LinearMemoryWasm.Store(code, Local(code, used, 0x20, value), width == 2 ? 0x53 : 0x54);
+                code[used++] = 0x05;
+            }
+            for (int index = 0; index < width; index++)
+            {
+                used = ManagedLocationWasm.AccessElement(code, used, location, Bytes);
+                if (index != 0)
+                {
+                    used = Const(code, used, index);
+                    code[used++] = 0x6a; // i32.add
+                }
+                used = Local(code, used, 0x20, value);
+                if (index != 0)
+                {
+                    used = Const(code, used, index * 8);
+                    code[used++] = 0x76; // i32.shr_u
+                }
+                used = Gc(code, used, 0x0e, Bytes); // array.set keeps the low byte
+            }
+            if (nativeViews) code[used++] = 0x0b;
             return used;
         }
 

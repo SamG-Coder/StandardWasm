@@ -22,6 +22,22 @@ namespace PortableCompiler
             ReadNamedModifier(bundle, image, layout, heaps, owner, cursor, end, 0x01, false,
                 "IsExternalInit", "System.Runtime.CompilerServices");
 
+        // Whether MethodDef `method` is an init-only setter: an instance method whose return is
+        // `void modreq(IsExternalInit)`. Like a constructor, it is where C# writes its type's init-only fields
+        // (CsWin32's generic `readonly ref struct HandleRef<THandle>` with `{ get; init; }` properties, #232).
+        internal static bool IsInitAccessor(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int method)
+        {
+            int signature = MethodDefinitions.ReadColumn(image, layout, method, 4);
+            if (signature < 1 || signature >= heaps[1]) return false;
+            int limit = heaps[0] + heaps[1];
+            var cursor = new int[1];
+            int size = ImageBytes.CompressedUnsigned(image, heaps[0] + signature, limit, cursor);
+            int end = cursor[0] + size;
+            if (size < 3 || end > limit || (image[cursor[0]] & 0x30) != 0x20) return false; // HASTHIS, not generic
+            if (ImageBytes.CompressedUnsigned(image, cursor[0] + 1, end, cursor) < 0) return false;
+            return ReadInitOnly(bundle, image, layout, heaps, owner, cursor, end);
+        }
+
         // CMOD_REQD <TypeDefOrRef> followed by `next`, where the modifier names `name` in `space`.
         private static bool ReadNamedModifier(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int[] cursor, int end, int next, bool coreLibOnly, string name, string space)

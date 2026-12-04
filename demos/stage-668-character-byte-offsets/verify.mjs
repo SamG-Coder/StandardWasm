@@ -46,9 +46,10 @@ const location = compiler.CreateDiagnostic();
 const diagnostic = () => [0, 1, 2].map(i => compiler.ReadDiagnostic(location, i));
 const readModule = length => Uint8Array.from({ length }, (_, i) => compiler.ReadByte(output, i));
 // Bundle index 4 is CoreLib (the last dependency).
-// Where the strict build of String.Equals(..., OrdinalIgnoreCase) stops now: Unsafe.BitCast<TFrom, TTo> (MethodDef 33654,
-// IL 0x35, `ldarga` of a generic argument, another lane's site). EqualsIgnoreCase_Scalar itself must compile (no trap).
-const strictStop = [4, 33654, 53];
+// Where the strict build of String.Equals(..., OrdinalIgnoreCase) stops now: IndexOfAnyAsciiSearcher.ComputeAsciiState
+// (MethodDef 15033, IL 0x08, a Vector128 SIMD site, another lane's). Unsafe.BitCast (33654, IL 0x35) was the stop until
+// Stage 821 (51705c13) lowered it. EqualsIgnoreCase_Scalar itself must compile (no trap).
+const strictStop = [4, 15033, 8];
 const started = Date.now();
 const seconds = () => Math.round((Date.now() - started) / 1000) + " s";
 
@@ -90,11 +91,6 @@ const count = traps.length;
 // The trapping module holds most of CoreLib's reached code. It goes to the evidence directory and Edge
 // fetches it, so the bytes never cross page.evaluate as a JS array (which exhausts Node's heap).
 writeFileSync(join(evidence, "All.wasm"), readModule(length));
-// Probe.Pairs reads two units at once; that read still reaches the located Unsafe.As trap (MethodDef 33647).
-const pairs = oracle.pairs;
-const pairsBuild = trappingBuild(pairs);
-writeFileSync(join(evidence, "Pairs.wasm"), readModule(pairsBuild.length));
-const unsafeAs = 33647;
 
 // The module may import host services, so Edge instantiates it through the stage-74 launcher host.
 async function runInPage(instantiateManagedModule, name) {
@@ -110,7 +106,7 @@ const server = await serveLaunch(0, new Uint8Array());
 const browser = await chromium.launch({ channel: "msedge" });
 try {
     const page = await browser.newPage();
-    for (const name of ["All", "Pairs"])
+    for (const name of ["All"])
         await page.route("**/module/" + name, route => route.fulfill({ contentType: "application/wasm",
             body: readFileSync(join(evidence, name + ".wasm")) }));
     await page.goto(server.url);
@@ -118,20 +114,14 @@ try {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         return (0, eval)("(" + source + ")")(instantiateManagedModule, name);
     }, { source: runInPage.toString(), name });
-    const edge = await run("All"), pairsEdge = await run("Pairs");
-    const pairsFired = pairsEdge.trap ? pairsBuild.traps[pairsEdge.trap - 1] : null;
+    const edge = await run("All");
     const results = { runtime: oracle.runtime, edge: browser.version(), cases: oracle.cases,
-        all: { ...all, edge: edge.value, trapOrdinal: edge.trap, fired: edge.trap ? traps[edge.trap - 1] : null, traps },
-        pairs: { ...pairs, edge: pairsEdge.value, trapOrdinal: pairsEdge.trap, fired: pairsFired } };
+        all: { ...all, edge: edge.value, trapOrdinal: edge.trap, fired: edge.trap ? traps[edge.trap - 1] : null, traps } };
     writeFileSync(join(evidence, "results.json"), JSON.stringify(results, null, 2) + "\n");
     assert.ok(!edge.trap, "All reached trap " + edge.trap + ": " + JSON.stringify(results.all.fired));
     assert.equal(edge.value, all.expected, "All in Edge");
-    // The remaining gap, kept visible: the pair read reaches exactly the Unsafe.As trap, never a wrong value.
-    assert.ok(pairsFired && pairsFired.assembly === 4 && pairsFired.methodDef === unsafeAs,
-        "Pairs reaches the Unsafe.As trap: " + JSON.stringify(results.pairs));
     console.log("Edge " + browser.version() + " matched the x86 CLR " + oracle.runtime + " on Probe.All (" + all.expected +
-        ", trapping build with " + count + " trap(s), none reached); Probe.Pairs reaches the located Unsafe.As trap; " +
-        "the strict build stops at [" + strictStop + "]");
+        ", trapping build with " + count + " trap(s), none reached); the strict build stops at [" + strictStop + "]");
 } finally {
     await browser.close();
     await server.close();

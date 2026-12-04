@@ -1,0 +1,4 @@
+{
+  "note": "the Control constructor's PropertyStore read in AdjustWindowRectExForControlDpi: System.Value.GetValue<T> @IL_0003, its Value.TryGetValue<T>(out T) instantiation, ahead of any paint",
+  "reached": { "trap": { "method": "System.Value::GetValue", "offset": 3 } }
+}

@@ -163,6 +163,8 @@ namespace PortableCompiler
         // FreshStringMoves: `ldflda String::_firstChar` of a fresh string ([String] -> [CharacterLocation]) and
         // Buffer.Memmove<char> between character locations ([destination, source, count] -> []).
         internal const int TakeFreshCharacterLocation = 456, MoveCharacters = 457;
+        // TakeFreshCharacterLocation's operand for any string (#502): null-check it first, as ldflda does.
+        internal const int CheckedStringCharacters = 1;
         // NativeSpanPins: GetPinnableReference of a Span<char> over linear memory ([span] -> [native address or 0]).
         internal const int NativeSpanPointer = 466;
         // Lane B records take ids 470-479 (#273).
@@ -208,6 +210,24 @@ namespace PortableCompiler
         // [span]: the whole-array view sliced from start (ArgumentOutOfRangeException past the end; null admits only 0).
         // Operand 1 is the span type.
         internal const int ArrayTailSpan = 708;
+        // #232: Span<T>/ReadOnlySpan<T>(ref T, int length) for char, byte/bool and Int32 spans, [location, I32] -> [span]:
+        // the location's owner and index (or a native view's address) with that length. Operand 1 is the span type.
+        // MemoryMarshal.CreateReadOnlySpan, StringBuilder.AppendWithExpansion and get_RemainingCurrentChunk.
+        internal const int LocationAsSpan = 709;
+        // #232: Span<T>/ReadOnlySpan<T>.ToArray() for char, byte/bool and Int32 spans, [view] -> [array]: a fresh array of
+        // the span's length holding a copy of its elements (managed or native owner). Operand 3 is the span type.
+        // UTF8EncodingSealed.GetBytesForSmallInput copies its stackalloc'd buffer this way.
+        internal const int SpanToArray = 710;
+        // #232: Buffer.Memmove<char>(ref char, ref char, nuint) outside FreshStringMoves, [destination, source, count] -> []
+        // (CharacterMoveWasm).
+        internal const int CharacterMove = 711;
+        // Swarm G4 records are 870-879 (#232). SpanHelpers.Memmove(ref byte, ref byte, nuint) and Buffer.Memmove<byte> in
+        // CoreLib, [destination, source, length] -> []: each operand a byte location or a native address (ByteMoveWasm).
+        internal const int ByteMove = 870;
+        // A VirtualCall operation (records[slot + Width + 2]): an instance virtual declared by CoreLib's System.Reflection.Assembly.
+        // On the Assembly descriptor (the sealed RuntimeAssembly) it runs RuntimeAssembly's override, or Assembly's own body
+        // (ManifestBasedResourceGroveler: GetManifestResourceStream(string), GetName()).
+        internal const int AssemblyDescriptorSlot = 871;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
@@ -221,6 +241,35 @@ namespace PortableCompiler
         // cell; records[slot + 3]: its native aggregate plan. Lends a shadow-stack copy until the managed call two
         // records later returns and publishes it (ManagedValueLends).
         internal const int LendValueBegin = 781;
+        // Decision 0186, joined struct pins (lane D, #329, Stage 814): [] -> [], in place of a second pinned value's conv.u.
+        // A P/Invoke may take several pinned blittable structs (PInvoke.GetThemeBackgroundContentRect pins `in RECT` and
+        // `out RECT`). The first pin rewrites the call to CallPinnedValueNative; each further pin of the same call records
+        // here the call (operand: the call's record index) and its argument (records[slot + 3]: position | plan << 5).
+        // The call lends every joined cell, with its own scratch locals, before its own lend and publishes them after it.
+        internal const int JoinPinnedValue = 785;
+        // Decision 0186 managed-lend amendment, scalar form (lane D, #329, Stage 813): [] -> [Native]. As LendValueBegin for a
+        // pinned Int32, Int64 or native int cell (SendMessage<TextBoxBase, int>(…, ref int lParam)). Operand: the local holding
+        // the pinned scalar cell. Lends a shadow-stack copy (ScopedScalarPinWasm) until the managed call two records later
+        // returns and publishes it.
+        internal const int LendScalarBegin = 786;
+        // Decision 0222: [ReadOnlySpan<byte>] -> [T], Unsafe.ReadUnaligned<T>(ref As<byte, byte>(ref GetReference(span))) for a
+        // blittable struct T (operand: T's native aggregate plan; records[slot + 3]: T). Decoded from the byte owner, or from linear
+        // memory for a native view.
+        internal const int ReadByteValue = 782;
+        // Decision 0222: [ReadOnlySpan<byte>, count] -> [StructByteSpan], MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, T>(ref
+        // GetReference(span)), count): the same owner and start, length count * sizeof(T) bytes (operand: sizeof(T)).
+        internal const int CreateStructByteSpan = 783;
+        // Decision 0222: [StructByteSpan, index] -> [T], ROS<T>.get_Item(index) + ldobj T: a bounds-checked native-layout decode at
+        // start + index * sizeof(T) (operand: T's plan; records[slot + 3]: T).
+        internal const int ReadByteElement = 784;
+        // Decision 0222 amendment (#232, swarm G1): [Span<T> value span] -> [StructByteSpan], Span<T>.op_Implicit to ReadOnlySpan<T>
+        // of a blittable struct T. The view keeps T[]'s struct-cell vector as its owner (a third owner kind), with start and length
+        // scaled to bytes (operand: sizeof(T); records[slot + 3]: T).
+        internal const int CellStructByteSpan = 815;
+        // Decision 0222 amendment: [StructByteSpan] -> [native address], `fixed (T* p = span)` proved read-only. A native view pins at
+        // its address; a byte or struct-cell owner is copied to a shadow-stack block; an empty view gives 0 (operand: T's native
+        // aggregate plan; records[slot + 3]: T).
+        internal const int PinStructByteSpan = 816;
         // Lane C3b (Stage 640): `ldarg.0; ldflda F` in a value constructor, lent to one direct call: [struct F's value in a
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
@@ -229,10 +278,49 @@ namespace PortableCompiler
         // own property setter: CsWin32's RegionScope `Region = ...`). operand: the consuming call's pc + 1; extra: the
         // constructor's value type. The call's cell becomes the constructor's value when it returns.
         internal const int BorrowConstructorThis = 791;
+        // Lane C3b (#232, System.Drawing.Color.GetHashCode's `state.GetHashCode()`): `ldflda F` of a value receiver's own
+        // 16-bit field, consumed by an instance call on a primitive (a readonly struct, so the call only reads `this`). Typed
+        // and emitted as `ldfld F`, then the value is wrapped in a fresh one-element packed cell whose location is pushed:
+        // [owner] -> [Int16Location | CharacterLocation]. Nothing between the address and the call can change F.
+        internal const int FieldValueCell = 792;
+        internal static int FieldCellLocation(int storage) =>
+            storage == SignatureTypes.Signed16 ? SignatureTypes.Int16Location :
+            storage == SignatureTypes.Unsigned16 || storage == SignatureTypes.Character ? SignatureTypes.CharacterLocation : 0;
         // #232 (int formatting): Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> lowered to their contract
-        // (DecimalSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
-        // operand: DecimalSpanFormatting.Narrow or Wide.
+        // (IntegerSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
+        // operand: IntegerSpanFormatting.Narrow or Wide.
         internal const int FormatDecimalIntoSpan = 795;
+        // #232: Number.TryInt32ToHexStr<char> / TryInt64ToHexStr<char> lowered to their contract (IntegerSpanFormatting):
+        // [I32 or I64 value, I32 hexBase, I32 digits, writable char span, Int32Location charsWritten] -> [Boolean].
+        internal const int FormatHexIntoSpan = 796;
+        // #232 (lane A): unbox.any Nullable<T> for a primitive or enum T (NullableBoxing): [object] -> [Nullable<T>].
+        // The operand is T's element or enum tag; the auxiliary field is the Nullable<T> layout.
+        internal const int UnboxNullableValue = 797;
+        // Lane A (Stage 797): `ldelema T; ...; Interlocked.CompareExchange<T>(ref array[i], value, comparand)` for a reference
+        // T (ElementCompareExchange): [array, index, value, comparand] -> [T]. Operand: the T[] vector; auxiliary: T.
+        internal const int CompareExchangeElement = 798;
+        // Lane A (Stage 810, decision 0227): `callvirt object Delegate::DynamicInvoke(object[])` (DelegateDynamicInvoke):
+        // [delegate, object[]] -> [object]. Operand: the object[] vector; auxiliary: the call site's check trap ordinal (0 when
+        // not trapping).
+        internal const int DynamicInvokeDelegate = 810;
+        // Lane A (Stage 841, decision 0229): CoreLib's `callvirt Assembly::GetCustomAttributes(Type, bool)` (AssemblyAttributes):
+        // [Assembly, Type, bool] -> [Attribute[]]. Operand: the Attribute[] vector.
+        internal const int AssemblyAttributesCall = 841;
+        // Lane A (Stage 841, decision 0229): CoreLib's `callvirt Assembly::IsDefined(Type, bool)`: [Assembly, Type, bool] ->
+        // [Boolean], counting matches without constructing them (as the CLR's IsDefined).
+        internal const int AssemblyAttributeDefined = 842;
+        // Lane A (Stage 811, #232 row #520): Type.IsInterface on a canonical Type descriptor (RuntimeTypePredicates):
+        // [canonical Type] -> [Boolean].
+        internal const int RuntimeTypeIsInterface = 811;
+        // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, T): [WritableByteLocation, I32] -> []. Extra: the byte
+        // width (2 or 4). A native location stores to linear memory; a managed one writes the owner's bytes little-endian.
+        internal const int WriteUnalignedBytes = 833;
+        // #232 (G1b): an Int32 word of a blittable struct argument read through a `ref int` alias (StructWordReads):
+        // [] -> [I32]. Operand: the argument (the struct, or a `ref S` location); extra: native plan << 8 | byte offset.
+        internal const int LoadStructWord = 834;
+        // #232 (G1b): an element address of a fixed buffer in `this` (FixedBufferElements): [byte offset] ->
+        // [FixedElementLocation]; extra: the location tag.
+        internal const int FixedElementAddress = 835;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;
@@ -260,6 +348,10 @@ namespace PortableCompiler
         internal const int SortPrimitiveArray = 430; // [T[]] -> [] for Array.Sort<T>; the operand is T's element type
         // MemoryMarshal.GetArrayDataReference<T>: [T[]] -> [location of element 0]; the operand is the vector.
         internal const int ArrayDataReference = 431;
+        // #232 (swarm G1): Unsafe.As<TFrom, TTo>(ref TFrom) read at once by ldobj TTo, over an explicit-layout TFrom value
+        // (GuidResult.ToGuid): [TFrom] -> [TTo], each TTo field decoded from TFrom's raw slot bytes at its offset. The
+        // operand is TTo, operand 3 TFrom (UnsafeCalls.OverlayRead).
+        internal const int OverlayValue = 812;
         // Unsafe.Add<T>(ref T, int): [location, offset] -> [location]; the operand is the vector.
         // Operand 3 is 1 for Unsafe.Subtract, which moves the index back by the offset.
         internal const int OffsetLocation = 432;
@@ -662,6 +754,23 @@ namespace PortableCompiler
                         operand = unchecked((int)ImageBytes.U32(image, (uint)(start + pc)));
                         pc += 4;
                         kind = SizeOf;
+                    }
+                    else if (extended == 0x1e)
+                    {
+                        // `readonly. ldelema T` (lane A, Stage 795, #232 row #2672: ObjectEqualityComparer<T>.IndexOf's
+                        // `array[i].Equals(value)`). The prefix skips ldelema's covariance type check and promises the
+                        // address is not written. Vectors here are exact (decision 0218: a Wasm array is never a
+                        // covariant view), so that check can never fail and the prefixed form is the same ldelema record.
+                        if (length - pc < 5) return -1;
+                        if (image[start + pc++] != 0x8f) return -2;
+                        uint token = ImageBytes.U32(image, (uint)(start + pc));
+                        pc += 4;
+                        uint table = token >> 24;
+                        if (table != 1 && table != 2 && table != 0x1b) return -2;
+                        int row = (int)(token & 0xffffff);
+                        if (row == 0) return -1;
+                        operand = row << 2 | (table == 1 ? 1 : table == 2 ? 0 : 2);
+                        kind = ObjectElementAddress;
                     }
                     else if (extended == 0x1a)
                     {

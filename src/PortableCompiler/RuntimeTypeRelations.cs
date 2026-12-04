@@ -84,7 +84,7 @@ namespace PortableCompiler
             return used + 1;
         }
 
-        private static int Nominal(BundleImages bundle, int[] objects, int[] globals, int descriptor, bool register)
+        internal static int Nominal(BundleImages bundle, int[] objects, int[] globals, int descriptor, bool register)
         {
             if (descriptor < 0 || descriptor >= globals[0]) return -2;
             int owner = StaticFields.Owner(globals, descriptor), row = StaticFields.Row(globals, descriptor);
@@ -114,26 +114,65 @@ namespace PortableCompiler
                 ArrayElementKey(objects, type) == 0 && !IsValueType(objects, type) ? type : -2;
         }
 
-        private static int Compare(BundleImages bundle, int[] objects, int source, int target)
+        private static int Compare(BundleImages bundle, int[] objects, int source, int target, int[] proofs = null)
         {
             if (source == target || target == ObjectReference || Inherits(objects, source, target) ||
                 Implements(objects, source, target)) return 1;
             if (!IsInterface(objects, target) || source == ObjectReference) return 0;
-            // Positive paths already prove the edges they need. A missing
-            // InterfaceImpl edge could invalidate a negative result.
+            return NegativeProof(bundle, objects, source, proofs);
+        }
+
+        // Positive paths already prove the edges they need. A missing InterfaceImpl edge on the source's bases or on
+        // an interface it implements could invalidate a negative result (-2); otherwise the negative stands (0).
+        // The proof depends only on the source, so a table over many pairs caches it per source, and each layout's
+        // CheckInterfaceMap result, in `proofs` (NewProofs: [0, n) per source, [n, 2n) per map; 0 unknown, 1 proven
+        // or complete, 2 not). The implemented interfaces come from one walk (ReachableInterfaces), not an
+        // Implements query per interface layout. Without these the relation table cost rows x columns x layouts
+        // (#232: the plain WinForms build ran for over 30 minutes).
+        private static int NegativeProof(BundleImages bundle, int[] objects, int source, int[] proofs)
+        {
+            int slot = source - FirstClass;
+            bool cached = proofs != null && slot >= 0 && slot < objects[0] && proofs.Length >= 2 * objects[0];
+            if (cached && proofs[slot] != 0) return proofs[slot] == 1 ? 0 : -2;
+            int proof = 0;
             var layout = new int[4];
             var heaps = new int[8];
-            for (int type = source; type >= FirstClass; type = Parent(objects, type))
-                if (InterfaceSlots.CheckInterfaceMap(bundle, objects, type, layout, heaps) != 0) return -2;
-            for (int type = FirstClass; type - FirstClass < objects[0]; type++)
-                if (IsInterface(objects, type) && Implements(objects, source, type) &&
-                    InterfaceSlots.CheckInterfaceMap(bundle, objects, type, layout, heaps) != 0) return -2;
-            return 0;
+            for (int type = source; type >= FirstClass && proof == 0; type = Parent(objects, type))
+                if (MapIncomplete(bundle, objects, type, layout, heaps, cached ? proofs : null)) proof = -2;
+            if (proof == 0 && ArrayElementKey(objects, source) == 0 && slot >= 0)
+            {
+                var implemented = new int[objects[0]];
+                int count = ReachableInterfaces(objects, source, implemented);
+                for (int i = 0; i < count && proof == 0; i++)
+                    if (IsInterface(objects, implemented[i]) &&
+                        MapIncomplete(bundle, objects, implemented[i], layout, heaps, cached ? proofs : null)) proof = -2;
+            }
+            else if (proof == 0)
+            {
+                for (int type = FirstClass; type - FirstClass < objects[0] && proof == 0; type++)
+                    if (IsInterface(objects, type) && Implements(objects, source, type) &&
+                        InterfaceSlots.CheckInterfaceMap(bundle, objects, type, layout, heaps) != 0) proof = -2;
+            }
+            if (cached) proofs[slot] = proof == 0 ? 1 : 2;
+            return proof;
         }
+
+        private static bool MapIncomplete(BundleImages bundle, int[] objects, int type, int[] layout, int[] heaps, int[] proofs)
+        {
+            int slot = objects[0] + type - FirstClass;
+            if (proofs != null && proofs[slot] != 0) return proofs[slot] == 2;
+            bool incomplete = InterfaceSlots.CheckInterfaceMap(bundle, objects, type, layout, heaps) != 0;
+            if (proofs != null) proofs[slot] = incomplete ? 2 : 1;
+            return incomplete;
+        }
+
+        // A per-source and per-layout cache for NegativeProof over one table or one write pass.
+        internal static int[] NewProofs(int[] objects) => new int[2 * objects[0]];
 
         internal int Write(BundleImages bundle, byte[] code, int used, int[] objects, int[] globals,
             int[] offsets, int[] sizes)
         {
+            int[] proofs = NewProofs(objects);
             for (int i = 0; i < count; i++)
             {
                 int function = functions[i], target = targets[i];
@@ -149,7 +188,7 @@ namespace PortableCompiler
                 {
                     int source = Nominal(bundle, objects, globals, global, false);
                     if (source < 0) continue;
-                    int assignable = Compare(bundle, objects, source, target);
+                    int assignable = Compare(bundle, objects, source, target, proofs);
                     if (assignable < 0) continue;
                     if (code.Length - used < 16) return -3;
                     used = Local(code, used, 0x20, 1);

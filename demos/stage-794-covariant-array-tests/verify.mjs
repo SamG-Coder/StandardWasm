@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { root, run } from "../../scripts/toolchain.mjs";
+import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
+
+// Stage 794 (#329 lane A, #232 startup row #2671): isinst and castclass E[] for an unsealed reference element E, as
+// Array.IndexOf's `array as object[]` (reached from ArrayList.IndexOf). The exact E[] vector passes; a non-array gives
+// null or InvalidCastException. A covariant array (string[] as object[]) traps instead, so no kernel uses one. The x86
+// CLR runs the same DLL; Node and Edge must match, compiled as a trapping build that must not fire a trap.
+const stage = join(root, "demos", "stage-794-covariant-array-tests");
+const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
+if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
+const output = join(root, "artifacts", "covariant-array-tests");
+mkdirSync(output, { recursive: true });
+const evidence = mkdtempSync(join(output, "run-"));
+
+run("dotnet", ["build", "-c", "Release", join(stage, "Fixture")]);
+const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "CovariantArrayTests.dll");
+runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
+    [evidence, fixture]);
+const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
+assert.equal(oracle.process, "X86");
+const files = [compiler, ...oracle.files].map(path => readFileSync(path));
+
+async function runCases(compiler, images, cases) {
+    const { instance: { exports: build } } = await WebAssembly.instantiate(compiler);
+    const capacity = 1 << 22;
+    const output = build.CreateBytes(capacity);
+    const location = build.CreateDiagnostic();
+    function upload(bytes) {
+        const array = build.CreateBytes(bytes.length);
+        for (let i = 0; i < bytes.length; i++) build.SetByte(array, i, bytes[i]);
+        return array;
+    }
+    const parts = images.map(image => new Uint8Array(image));
+    const packed = new Uint8Array(parts.reduce((size, part) => size + 4 + part.length, 0));
+    let offset = 0;
+    for (const part of parts) {
+        new DataView(packed.buffer).setUint32(offset, part.length, true);
+        packed.set(part, offset + 4);
+        offset += 4 + part.length;
+    }
+    const bundle = upload(packed);
+    const results = [];
+    for (const test of cases) {
+        const bytes = new Uint8Array(11);
+        new DataView(bytes.buffer).setUint32(0, test.row, true);
+        bytes[4] = 3;
+        bytes.set([0x72, 0x75, 0x6e], 8);
+        // A trapping build (decision 0180), as WinForms is built: Array.GetLowerBound's rank-2 branch calls
+        // RuntimeHelpers.GetMultiDimensionalArrayBounds, which compiles as a method trap. The rank is 0 for every
+        // vector, so that trap must never fire.
+        const status = build.CompileBundleTrapping(bundle, upload(bytes), output, location,
+            build.CreateTrapWarnings(4096), build.CreateBytes(1 << 20));
+        if (test.rejected) {
+            if (status !== -2) throw Error(test.name + " must be diagnosed (-2) but returned " + status);
+            results.push({ name: test.name, value: "diagnosed" });
+            continue;
+        }
+        if (status < 1 || status > capacity)
+            throw Error(test.name + " returned " + status + " at " + [0, 1, 2].map(i => build.ReadDiagnostic(location, i)));
+        const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
+        const module = await WebAssembly.compile(code);
+        // A module that needs linear memory imports it; nothing else may be imported.
+        const imports = {};
+        for (const entry of WebAssembly.Module.imports(module)) {
+            // Array.IndexOf's primitive paths reach CoreLib QCalls (native:QCall!Buffer_MemMove); the object[] path
+            // never calls them, so calling one fails the stage.
+            if (entry.kind === "function" && (entry.module.startsWith("native:") || entry.module === "standardwasm:native")) {
+                (imports[entry.module] ??= {})[entry.name] = () => { throw Error(test.name + " called " + entry.module + "!" + entry.name); };
+                continue;
+            }
+            if (entry.kind !== "memory") throw Error(test.name + " imports " + entry.module + "!" + entry.name);
+            (imports[entry.module] ??= {})[entry.name] = new WebAssembly.Memory({ initial: 1 });
+        }
+        const instance = await WebAssembly.instantiate(module, imports);
+        let value;
+        try { value = String(instance.exports.run()); }
+        catch (error) { throw Error(test.name + " trapped: " + error.message + " (trap " + (instance.exports["\0trapMethod"]?.value ?? 0) + ")"); }
+        if ((instance.exports["\0trapMethod"]?.value ?? 0) !== 0) throw Error(test.name + " fired a trap");
+        if (value !== test.expected) throw Error(test.name + " returned " + value + ", the CLR " + test.expected);
+        results.push({ name: test.name, value });
+    }
+    return results;
+}
+
+const node = await runCases(files[0], files.slice(1), oracle.cases);
+const browser = await chromium.launch({ channel: "msedge" });
+try {
+    const page = await browser.newPage();
+    await page.route("http://127.0.0.1/**", route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
+        return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
+    });
+    await page.goto("http://127.0.0.1/");
+    const edge = await page.evaluate(async ({ cases, count, source }) => {
+        const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
+        return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases);
+    }, { cases: oracle.cases, count: files.length, source: runCases.toString() });
+    assert.deepEqual(edge, node);
+    writeFileSync(join(evidence, "results.json"), JSON.stringify({
+        runtime: oracle.runtime, clrProcess: oracle.process, node: process.version, edge: browser.version(), results: node
+    }, null, 2) + "\n");
+    console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
+        " array type-test results from the x86 CLR " + oracle.runtime +
+        " (isinst and castclass E[] for unsealed reference E).");
+} finally { await browser.close(); }

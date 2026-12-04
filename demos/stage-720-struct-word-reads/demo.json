@@ -1,0 +1,1 @@
+{"runner": "demos/stage-720-struct-word-reads/verify.mjs", "index": {"expected": "`Guid.GetHashCode`, `==`, `!=` and `Equals` (including `Guid.Empty`), and a library struct read as Int32 words through `Unsafe.AsRef`/`Unsafe.Add` on its receiver, two `ref` parameters and a class field's address, match the x86 CLR in Edge in a trapping build without reaching a trap"}}

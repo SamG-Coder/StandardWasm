@@ -11,6 +11,8 @@ namespace PortableCompiler
         internal const int AssemblyRow = -2;
         private const string UnknownName = "<Unknown>";
 
+        // Stage 900: synthesized enum formatters, shared by every dispatch entry that formats an enum box.
+        internal readonly EnumFormatters EnumFormatters = new EnumFormatters();
         internal readonly int[] TypeNameFixups = new int[1];
         internal readonly int[] TypeSimpleNameFixups = new int[1];
         internal readonly int[] TypeNamespaceFixups = new int[1];
@@ -22,13 +24,22 @@ namespace PortableCompiler
         // Decision 0110: the first FullName read, located if a generic descriptor needs its text.
         internal readonly int[] FullNameRead = { -1, 0, 0 };
         // Decision 0218: the first Array.Length/Rank read through ArrayValues or copy into an Array-typed
-        // destination; in a bundle that uses rank-2 arrays (decision 0105) it is a located -2.
+        // destination (kept for diagnostics; the amended decision guards each value with ArrayValueGuard).
         internal readonly int[] ArrayValueRead = { -1, 0, 0 };
+        // Decision 0218 (amended, Stage 792): calls to the module's one ArrayValueGuard helper.
+        internal readonly int[] ArrayValueGuardFixups = new int[1];
+        // Decision 0227 (Stage 810): the module's one Delegate.DynamicInvoke helper.
+        internal readonly DelegateDynamicInvoke.Plan DynamicInvokes = new DelegateDynamicInvoke.Plan();
+        // Decision 0228 (Stage 815): Activator.CreateInstance(Type) over the published descriptors.
+        internal readonly RuntimeDefaultActivation DefaultActivations = new RuntimeDefaultActivation();
+        // Decision 0229 (Stage 841): assembly-level custom attributes.
+        internal readonly AssemblyAttributes.Plan Attributes = new AssemblyAttributes.Plan();
         // Decision 0218: the per-source helpers of Array.Copy into an Array-typed destination.
         internal readonly ArrayCopyInto ArrayCopies = new ArrayCopyInto();
         internal readonly int[] TypeGenericKindFixups = new int[1];
         internal readonly int[] TypeEnumKindFixups = new int[1];
         internal readonly int[] TypeValueKindFixups = new int[1];
+        internal readonly int[] TypeInterfaceKindFixups = new int[1];
         internal readonly int[] TypeGenericDefinitionKindFixups = new int[1];
         internal readonly int[] TypeCodeFixups = new int[1];
         internal readonly int[] TypeMemberKindFixups = new int[1];
@@ -37,7 +48,8 @@ namespace PortableCompiler
             operation == BranchIl.RuntimeTypeIsEnum ? TypeEnumKindFixups :
             operation == BranchIl.RuntimeTypeIsGenericDefinition ? TypeGenericDefinitionKindFixups :
             operation == BranchIl.RuntimeTypeCode ? TypeCodeFixups :
-            operation == BranchIl.RuntimeTypeMemberType ? TypeMemberKindFixups : TypeValueKindFixups;
+            operation == BranchIl.RuntimeTypeMemberType ? TypeMemberKindFixups :
+            operation == BranchIl.RuntimeTypeIsInterface ? TypeInterfaceKindFixups : TypeValueKindFixups;
         internal readonly RuntimeGenericArguments GenericArguments = new RuntimeGenericArguments();
         internal readonly RuntimeGenericDefinitions GenericDefinitions = new RuntimeGenericDefinitions();
         internal readonly RuntimeEnumUnderlyingTypes EnumUnderlyingTypes = new RuntimeEnumUnderlyingTypes();

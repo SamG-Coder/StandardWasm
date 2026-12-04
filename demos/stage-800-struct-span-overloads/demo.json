@@ -1,0 +1,1 @@
+{"runner":"demos/stage-800-struct-span-overloads/verify.mjs","index":{"expected":"Overloads that differ only in ReadOnlySpan<Point> vs ReadOnlySpan<PointF> (Graphics.DrawLines' shape) bind through MemberRefs to the right one, matching the x86 CLR in Node and Edge"}}

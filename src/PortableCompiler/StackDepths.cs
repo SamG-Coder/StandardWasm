@@ -50,6 +50,9 @@ namespace PortableCompiler
                 if (location.Length != 0) location[2] = pc;
                 int slot = pc * BranchIl.Width;
                 int kind = records[slot];
+                // FieldValueCell types as ldfld, then its value becomes the cell's location (see BranchIl).
+                bool fieldCell = kind == FieldValueCell;
+                if (fieldCell) kind = GetField;
                 int depth = depths[pc] - 1;
                 if (depth != 0 && ExceptionClauses.StartsTry(catchRegion, pc)) return -1;
                 int operand = records[slot + 1];
@@ -73,6 +76,14 @@ namespace PortableCompiler
                     // Overlapped.GCHandleRef does) is valid unverifiable IL: unsupported, not malformed.
                     if (result != Void && depth == 1 && !Assignable(stack[0], result, objects) &&
                         PointerByrefMix(stack[0], result)) return -2;
+                    // Swarm G4 (#232): a boxed value (`box` erases it to Object on this stack) returned as an interface
+                    // it implements, as SortedList<TKey,TValue>.GetEnumerator returns its boxed struct enumerator
+                    // (System.Collections 495 IL 0x0C). Valid IL; interface dispatch on a boxed struct is not represented
+                    // yet (Stage 755 for arguments), so it is unsupported, not malformed. A type descriptor returned as
+                    // the System.Type class, or the converse (decision 0110), is the same.
+                    if (result != Void && depth == 1 && !Assignable(stack[0], result, objects) &&
+                        (BoxedAsInterface(stack[0], result, objects) || DescriptorAsClass(stack[0], result, objects) ||
+                        ClassAsDescriptor(stack[0], result, objects))) return -2;
                     if (result == Void ? depth != 0 : depth != 1 || !Assignable(stack[0], result, objects))
                         return -1;
                     continue;
@@ -93,7 +104,7 @@ namespace PortableCompiler
                 {
                     // A lowered `newobj <platform exception>; throw` leaves the constructor's
                     // arguments, which the throw discards (decision 0104).
-                    if (records[slot + 3] != PlatformExceptionThrows.DiscardsArguments && !Match(stack, depth, I32)) return -1;
+                    if ((records[slot + 3] & PlatformExceptionThrows.DiscardsArguments) == 0 && !Match(stack, depth, I32)) return -1;
                     continue;
                 }
                 if (kind == Rethrow || kind == EndFinally) continue; // Unwinding drops the evaluation stack.
@@ -151,17 +162,27 @@ namespace PortableCompiler
                         RelationArgument(objects, stack[depth - 1], operation))
                         next = Push(stack, allocated, depth - 2, I32);
                     else if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
-                        operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
+                        operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue || operation == RuntimeTypeIsInterface ||
                         operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ||
                         operation == RuntimeTypeMemberType) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
                             MethodCompiler.TypeClassDescriptor(objects, stack[depth - 1], operation) ||
                             operation == RuntimeTypeCode && stack[depth - 1] == NullValue))
                         next = Push(stack, allocated, depth - 1,
-                            operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
+                            operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue || operation == RuntimeTypeIsInterface ||
                             operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ||
                             operation == RuntimeTypeMemberType ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
+                    else if (operation == AssemblyDescriptorSlot && depth >= arity &&
+                        stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
+                    {
+                        // Swarm G4 (#232): the RuntimeAssembly descriptor as the receiver of a CoreLib Assembly virtual;
+                        // LinkVirtualCalls binds the sealed RuntimeAssembly's own body. The other arguments verify as usual.
+                        int held = stack[depth - arity];
+                        stack[depth - arity] = virtualTypes[operand + 1];
+                        next = CallShape(stack, allocated, depth, virtualTypes, operand, arity, 0, objects);
+                        if (next < 0) stack[depth - arity] = held;
+                    }
                     else if (operation == PeLibrary.MonoAssemblyNameMetadata.GetNameSlot && depth >= arity &&
                         stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
                         next = arity == 1 || arity == 2 && Assignable(stack[depth - 1], I32, objects)
@@ -207,8 +228,21 @@ namespace PortableCompiler
                     stack[depth - arities[operand]] = signatures[offsets[operand] + 1];
                     next = CallShape(stack, allocated, depth, signatures, offsets[operand], arities[operand], 0, objects);
                 }
-                else next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
-                    signatures, offsets, arities, objects);
+                else if (kind == JoinPinnedValue) next = depth;
+                else
+                {
+                    // Stage 814: a call's joined struct pins (JoinPinnedValue) pass their value cells as native
+                    // addresses too; the call's own pinned argument is checked by Transition.
+                    next = kind == CallPinnedValueNative ? JoinedArguments(records, slot, stack, depth, arities[operand]) : 0;
+                    if (next >= 0) next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
+                        signatures, offsets, arities, objects);
+                }
+                if (fieldCell && next > 0)
+                {
+                    int cellLocation = FieldCellLocation(FieldAccess.Storage(records[slot + 3]));
+                    if (cellLocation == 0) return -2;
+                    stack[next - 1] = cellLocation;
+                }
                 if (next < 0)
                 {
                     int field = records[slot + 3];
@@ -326,12 +360,18 @@ namespace PortableCompiler
                 // covers a byref to a pointer parameter and a byref of another element type.
                 int parameter = types[offset + 1 + i];
                 if (DescriptorAsClass(argument, parameter, objects)) return -2;
+                // #232 (G1b, Stage 678): an unmanaged pointer passed as a writable `ref byte` (Utf8Utility.TranscodeToUtf8's
+                // byte* output into its writers, Ascii.NarrowUtf16ToAscii's `pAsciiBuffer + i`). The call passes the byte
+                // location with a null owner, which is that native address (NativeByteArguments).
+                // The same for a `ref int` (#232 G1b: Control.WmWindowPosChanging passes `&pos->x` of a native WINDOWPOS*).
+                if (IsNativeInteger(argument) && (parameter == WritableByteLocation || parameter == Int32Location)) continue;
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
                         DelegateAsClass(argument, parameter, objects) || VariantInterface(argument, parameter, objects) ||
-                        BoxedAsInterface(argument, parameter, objects) ? -2 : -1;
+                        BoxedAsInterface(argument, parameter, objects) || ClassAsDescriptor(argument, parameter, objects) ||
+                        TypeClassAsDescriptor(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
@@ -368,11 +408,10 @@ namespace PortableCompiler
             argument == NullValue || RuntimeTypeGenericKind.IsDescriptorReceiver(argument) ||
             PeLibrary.ObjectLayouts.IsDescriptorReference(objects, argument);
 
-        // #329 swarm G4: a String passed where an interface is expected, as in CoreLib's
-        // GenericEqualityComparer<string>.Equals: `constrained. !T callvirt IEquatable<T>::Equals` with T = string
-        // becomes an interface call on the String receiver (ConstrainedReferenceCalls). That is valid IL, but String
-        // is a dedicated representation, not a class layout with InterfaceImpl rows, and interface dispatch has no
-        // String arm. So the call is unsupported, not malformed: a located -2, never a silent approximation.
+        // #329 swarm G4: a String passed where an interface is expected. Assignable accepts the interfaces String
+        // implements (Stage 784: their layouts are marked, and interface dispatch has a String arm). Any other interface
+        // is unverifiable IL, but String is a dedicated representation rather than a class layout with InterfaceImpl
+        // rows, so this stays a located -2 (unsupported), never a silent approximation.
         private static bool StringAsInterface(int argument, int parameter, int[] objects) =>
             argument == String && PeLibrary.ObjectLayouts.IsInterface(objects, parameter);
 
@@ -432,10 +471,40 @@ namespace PortableCompiler
         // MemberInfo for a Type descriptor, Module for a Module descriptor), as in a private helper taking
         // `MemberInfo member` called with typeof(T). That call is a -1 here, so the widening retry verifies it
         // with the descriptor assignable to the class, as for a store to a MemberInfo[] element.
+        // Swarm G4 (#232): the converse, a value of a class that holds this descriptor kind (the linked System.Type or
+        // MemberInfo layout) where the descriptor representation is expected. WinForms' TypeDescriptor
+        // DefaultTypeDescriptor.GetProperties (System.ComponentModel.TypeConverter 1147 IL 0x32) passes its Type field to
+        // TypeDescriptionProvider.GetTypeDescriptor, whose dispatcher another call site bound to descriptor parameters.
+        // The value may be a user Type subclass rather than a descriptor, so this valid IL is unsupported, not malformed.
+        private static bool ClassAsDescriptor(int argument, int parameter, int[] objects) =>
+            PeLibrary.RuntimeTypeMetadata.IsStorage(parameter) && argument >= FirstClass && !IsValueType(objects, argument) &&
+            DescriptorKind(objects, argument) == parameter;
+
+        // #232: a value held as a class derived from CoreLib's Type (RuntimeType.GetMethodBase's RuntimeType local and
+        // parameter) passed where a Type descriptor is expected (Type.op_Inequality). Valid IL whose representations
+        // differ (decision 0110), so unsupported (-2), not malformed.
+        private static bool TypeClassAsDescriptor(int argument, int parameter, int[] objects) =>
+            PeLibrary.RuntimeTypeMetadata.IsStorage(parameter) && argument >= FirstClass && !IsValueType(objects, argument) &&
+            PeLibrary.ObjectLayouts.DerivesFromKind(objects, argument, parameter);
+
         private static bool DescriptorAsClass(int argument, int parameter, int[] objects) =>
             PeLibrary.RuntimeTypeMetadata.IsStorage(argument) && parameter >= FirstClass && !IsValueType(objects, parameter) &&
             !Assignable(argument, parameter, objects) &&
             !(DescriptorKind(objects, parameter) == argument && PeLibrary.ObjectLayouts.IsDescriptorReference(objects, parameter));
+
+        // Retypes each argument a JoinPinnedValue names for the CallPinnedValueNative at `call` from its value cell to
+        // Native. Returns 0, or -2 when a joined argument is not a value cell.
+        private static int JoinedArguments(int[] records, int call, int[] stack, int depth, int count)
+        {
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (records[slot] != JoinPinnedValue || records[slot + 1] != call / Width) continue;
+                int position = depth - count + (records[slot + 3] & 31);
+                if ((records[slot + 3] & 31) >= count || position < 0 || !IsValueLocation(stack[position])) return -2;
+                stack[position] = Native;
+            }
+            return 0;
+        }
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
             int[] signatures, int[] offsets, int[] arities, int[] objects)
@@ -474,9 +543,11 @@ namespace PortableCompiler
                 int source = stack[depth - 2];
                 if (kind == OffsetCharacterLocation && (extra == StaticByteIntrinsics.CharacterElementOffset ||
                     extra == StaticByteIntrinsics.CharacterElementBack))
-                    return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && ArrayIndex(stack, depth)
-                        ? depth - 1 : -2;
+                    return (source == CharacterLocation || source == ReadOnlyCharacterLocation || source == Int16Location) &&
+                        ArrayIndex(stack, depth) ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
+                // #232 (G1b): Add<byte> on a writable byte location (Utf8Utility's `ref byte` writers) stays writable.
+                if (kind == OffsetStaticByteLocation && source == WritableByteLocation) location = WritableByteLocation;
                 // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32. A byte offset keeps a
                 // read-only character location read-only (Ordinal.EqualsIgnoreCase_Scalar over string data), as the
                 // element forms above do: the carrier is the same, and the result stays the source's type.
@@ -484,8 +555,29 @@ namespace PortableCompiler
                     (IsNativeInteger(stack[depth - 1]) ||
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
+            if (kind == FixedElementAddress)
+                return depth > 0 && (stack[depth - 1] == I32 || IsNativeInteger(stack[depth - 1]))
+                    ? Push(stack, allocated, depth - 1, extra) : -2;
+            if (kind == LoadStructWord)
+            {
+                int argument = operand >= 0 && operand < frame.Length ? frame[operand] : 0;
+                return PeLibrary.ObjectLayouts.IsValueType(objects, IsValueLocation(argument) ? argument - ValueLocation(0) : argument)
+                    ? Push(stack, allocated, depth, I32) : -2;
+            }
+            if (kind == WriteUnalignedBytes)
+                return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
+            // Width 5 (lane C3b): ReadUnaligned<nint|nuint>(byte&), four bytes as a native word.
+            // Lane A (Stage 840): widths 6 (short), 8 (long), 12 (float), 13 (double).
+            if (kind == ReadStaticUInt16 && (extra == 6 || extra == 8 || extra == 12 || extra == 13))
+                return Match(stack, depth, StaticByteLocation)
+                    ? Push(stack, allocated, depth - 1, extra == 6 ? I32 : extra == 8 ? I64 : extra == 12 ? F32 : F64) : -2;
+            if (kind == ReadStaticUInt16 && extra == 5)
+                return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == ReadStaticUInt16)
-                return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, I32) : -2;
+                return Match(stack, depth, StaticByteLocation) ||
+                    // ReadUnaligned<uint>(ref As<char, byte>(ref c)): two UTF-16 units (Ordinal.EqualsIgnoreCase_Scalar).
+                    extra == 4 && (Match(stack, depth, CharacterLocation) || Match(stack, depth, ReadOnlyCharacterLocation))
+                    ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == StringByteView)
                 return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
             if (kind == LoadString || kind == LoadNativeMessage) return Push(stack, allocated, depth, String);
@@ -586,6 +678,13 @@ namespace PortableCompiler
                 // Operand 3, when set, is the span local the constructor initializes in place.
                 return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
             }
+            if (kind == LocationAsSpan)
+                // #232: [location, I32 length] -> [span] over the same cells. Lane D (Stage 892): an unmanaged address
+                // in the location's place (a fixed buffer through a linear-memory receiver) gives the native view
+                // Span<T>(void*, int) builds, for the span types that have one.
+                return depth >= 2 && (LocationViews(operand, stack[depth - 2]) ||
+                    IsNativeInteger(stack[depth - 2]) && FactorySpans.HasNativeView(operand)) && Match(stack, depth, I32)
+                    ? Push(stack, allocated, depth - 2, operand) : -2;
             if (kind == ArrayTailSpan)
             {
                 // #232: [char[]/byte[]/int[] or null, I32 start] -> [Span<T>].
@@ -618,6 +717,26 @@ namespace PortableCompiler
             if (kind == SpanAddress)
                 return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
+            if (kind == ByteMove)
+            {
+                // Swarm G4 (#232): [destination, source, nuint length] -> []. Each operand is a byte location or a native
+                // address; at least one is a location (two native addresses stay unsupported). A `ref byte` returned by a
+                // call (`MemoryMarshal.GetReference<byte>(Span<byte>)` in UnmanagedMemoryStream.ReadCore) is typed
+                // StaticByteLocation; both kinds share the location layout, with a byte[] owner or a null (native) one.
+                if (depth < 3 || !IsNativeInteger(stack[depth - 1]) && stack[depth - 1] != I32) return -2;
+                int destination = stack[depth - 3], source = stack[depth - 2];
+                bool destinationLocation = destination == WritableByteLocation || destination == StaticByteLocation;
+                bool sourceLocation = source == WritableByteLocation || source == StaticByteLocation;
+                return (destinationLocation || IsNativeInteger(destination)) && (sourceLocation || IsNativeInteger(source)) &&
+                    (destinationLocation || sourceLocation) ? depth - 3 : -2;
+            }
+            if (kind == CharacterMove)
+                // #232: [CharacterLocation destination, character source, nuint count] -> [].
+                return depth >= 3 && stack[depth - 3] == CharacterLocation &&
+                    (stack[depth - 2] == CharacterLocation || stack[depth - 2] == ReadOnlyCharacterLocation) &&
+                    (IsNativeInteger(stack[depth - 1]) || stack[depth - 1] == I32) ? depth - 3 : -2;
+            if (kind == SpanToArray)
+                return ToArrayVector(extra) != 0 && Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, ToArrayVector(extra)) : -2;
             if (kind == SpanReference)
                 return ReferenceLocationType(extra) != 0 && Match(stack, depth, extra)
                     ? Push(stack, allocated, depth - 1, operand == BooleanLocation ? BooleanLocation : ReferenceLocationType(extra)) : -2;
@@ -655,7 +774,8 @@ namespace PortableCompiler
                     (operand == 1 || Match(stack, depth - 1, I32))
                     ? Push(stack, allocated, depth - operand - 1, extra) : -2;
             if (kind == SpanRead)
-                return Match(stack, depth - 1, extra) && Match(stack, depth, I32)
+                // #232 (G1b): a native-integer index reads the same way (StaticPrimitiveSpans' Unsafe.Add(ref table, nint)).
+                return Match(stack, depth - 1, extra) && (Match(stack, depth, I32) || depth > 0 && IsNativeInteger(stack[depth - 1]))
                     ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : IsReferenceSpan(extra) ? SpanElement(extra) :
                         extra == ReadOnlyInt64Span ? I64 : I32) : -2;
             if (kind == ObjectElementAddress)
@@ -663,7 +783,8 @@ namespace PortableCompiler
                 if (depth < 2 || !ArrayIndex(stack, depth)) return -1;
                 int array = stack[depth - 2];
                 if (array != operand && array != NullValue) return -2;
-                int location = extra >= FirstClass ? ValueLocation(extra) : operand == Ints ? Int32Location :
+                int classElement = extra >= FirstClass ? 0 : ClassElementLocations.Location(objects, operand);
+                int location = extra >= FirstClass ? ValueLocation(extra) : classElement != 0 ? classElement : operand == Ints ? Int32Location :
                     operand == Longs ? Int64Location : operand == NativeVector ? NativeIntLocation : operand == Bytes ? WritableByteLocation :
                     operand == Chars ? CharacterLocation : ObjectLocation;
                 return Push(stack, allocated, depth - 2, location);
@@ -683,6 +804,9 @@ namespace PortableCompiler
             {
                 if (depth < 1) return -2;
                 int address = stack[depth - 1];
+                if (FixedBufferElements.IsLocation(address))
+                    return FixedBufferElements.OpcodeWidth(operand) == FixedBufferElements.Width(address)
+                        ? Push(stack, allocated, depth - 1, IndirectType(operand)) : -2;
                 if (!IsNativeInteger(address) && (address != CharacterLocation && address != ReadOnlyCharacterLocation || operand != 0x49) &&
                     (address != Int16Location || operand != 0x48) &&
                     (address != BooleanLocation && address != StaticByteLocation && address != WritableByteLocation || operand != 0x47) &&
@@ -696,6 +820,11 @@ namespace PortableCompiler
             {
                 if (depth < 2 || !IndirectValue(operand, stack[depth - 1])) return -2;
                 int address = stack[depth - 2];
+                // #232 (G1b): a fixed-buffer element of `this`, written only through a real managed location (a snapshot
+                // receiver's writes stay diagnosed, decision 0049).
+                if (FixedBufferElements.IsLocation(address))
+                    return FixedBufferElements.OpcodeWidth(operand) == FixedBufferElements.Width(address) &&
+                        frame.Length > 0 && IsValueLocation(frame[0]) ? depth - 2 : -2;
                 if (!IsNativeInteger(address) && (!IsPacked16Location(address) || operand != 0x53) &&
                     (address != BooleanLocation && address != WritableByteLocation || operand != 0x52) &&
                     (address != Int32Location || operand != 0x54) &&
@@ -809,6 +938,25 @@ namespace PortableCompiler
                     kind == UnboxAggregate ? operand : ObjectReference;
                 return Push(stack, allocated, depth - 1, result);
             }
+            if (kind == CompareExchangeElement)
+            {
+                // [T[], int32, T, T] -> [T] (ElementCompareExchange).
+                if (depth < 4) return -1;
+                int array = stack[depth - 4];
+                if (array != NullValue && array != operand || stack[depth - 3] != I32) return -1;
+                int value = stack[depth - 2], comparand = stack[depth - 1];
+                if (value != NullValue && !Assignable(value, extra, objects) ||
+                    comparand != NullValue && !Assignable(comparand, extra, objects)) return -2;
+                return Push(stack, allocated, depth - 4, extra);
+            }
+            if (kind == UnboxNullableValue)
+            {
+                // [object] -> [Nullable<T>]; the auxiliary field is the Nullable<T> layout.
+                if (depth < 1) return -1;
+                int source = stack[depth - 1];
+                if (source != NullValue && !IsReference(source) || IsValueType(objects, source)) return -1;
+                return Push(stack, allocated, depth - 1, extra);
+            }
             if (kind == BoxValue || kind == UnboxValue || kind == TestBox)
             {
                 if (depth < 1) return -1;
@@ -825,9 +973,18 @@ namespace PortableCompiler
                 int source = stack[depth - 1];
                 if (source != NullValue && (!IsReference(source) || IsValueType(objects, source))) return -1;
                 // Decision 0110: a descriptor is not an instance of a Type subclass or interface layout.
+                // #232: a checked interface test is exact for a descriptor too. RuntimeInterfaceTests.Bind binds it only
+                // when no descriptor type (RuntimeType, RuntimeAssembly, RuntimeModule) implements the interface, and
+                // the membership function matches no descriptor heap, so a descriptor gives null (isinst) or
+                // InvalidCastException (castclass), as on the CLR (DefaultInterpolatedStringHandler's `is IFormattable`).
                 if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, source) && operand != ObjectReference &&
                     operand != PeLibrary.RuntimeTypeMetadata.Type && operand != PeLibrary.RuntimeTypeMetadata.Module &&
-                    !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand)) return -2;
+                    !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand) &&
+                    !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand)) &&
+                    // Decision 0217: the EventArgs test matches only EventArgs heaps, never a descriptor's.
+                    extra != ReferenceCastWasm.EventArgsTest &&
+                    // A descriptor is not an array: the covariant vector test gives null or InvalidCastException.
+                    extra != ReferenceCastWasm.CovariantVector) return -2;
                 // Closed interface casts without a runtime test require
                 // existing nominal assignability in the CLI stack state.
                 if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;
@@ -848,18 +1005,30 @@ namespace PortableCompiler
             if (kind == TryCopyCharacterSpan)
                 return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra)
                     ? Push(stack, allocated, depth - 2, I32) : -2;
-            // #232: Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> (DecimalSpanFormatting).
+            // #232: Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> (IntegerSpanFormatting).
+            // #232 (G1b): the padded form takes `int digits` between the value and the destination.
+            if (kind == FormatDecimalIntoSpan && extra == IntegerSpanFormatting.Padded)
+                return depth >= 4 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
+                    Match(stack, depth - 2, I32) && Match(stack, depth - 3, operand == IntegerSpanFormatting.Wide ? I64 : I32)
+                    ? Push(stack, allocated, depth - 4, I32) : -2;
             if (kind == FormatDecimalIntoSpan)
                 return depth >= 3 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
-                    Match(stack, depth - 2, operand == DecimalSpanFormatting.Wide ? I64 : I32)
+                    Match(stack, depth - 2, operand == IntegerSpanFormatting.Wide ? I64 : I32)
                     ? Push(stack, allocated, depth - 3, I32) : -2;
+            // #232: Number.TryInt32ToHexStr<char> / TryInt64ToHexStr<char>; hexBase is a char, an int32 on the stack.
+            if (kind == FormatHexIntoSpan)
+                return depth >= 5 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
+                    Match(stack, depth - 2, I32) && StackType(stack[depth - 4]) == I32 &&
+                    Match(stack, depth - 4, operand == IntegerSpanFormatting.Wide ? I64 : I32)
+                    ? Push(stack, allocated, depth - 5, I32) : -2;
             if (kind == CompareCharacterSpans)
                 return depth >= 2 && (Match(stack, depth, CharacterSpan) || Match(stack, depth, WritableCharacterSpan)) &&
                     (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan))
                     ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == FindCharacterInSpan)
                 return Match(stack, depth - operand + 1, CharacterSpan) && Match(stack, depth, I32) &&
-                    (operand == 2 || operand == 3 && Match(stack, depth - 1, I32))
+                    (operand == 2 || operand == 3 && Match(stack, depth - 1, I32) ||
+                        operand == 4 && Match(stack, depth - 1, I32) && Match(stack, depth - 2, I32))
                     ? Push(stack, allocated, depth - operand, I32) : -2;
             if (kind == EqualCharacterSpans)
                 return Match(stack, depth, extra) && Match(stack, depth - 1, extra)
@@ -887,6 +1056,22 @@ namespace PortableCompiler
             }
             if (kind == StaticDataCopy)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32 ? depth - 2 : -2;
+            // Decision 0222: [ReadOnlySpan<byte>, count] -> [StructByteSpan]; [StructByteSpan, index] -> [T], T in extra.
+            if (kind == CreateStructByteSpan)
+                return Match(stack, depth - 1, ReadOnlyByteSpan) && Match(stack, depth, I32) && operand > 0
+                    ? Push(stack, allocated, depth - 2, StructByteSpan) : -2;
+            // Decision 0222 amendment: [Span<T>] -> [StructByteSpan] over T[]'s cells, and the read-only pin's address.
+            if (kind == CellStructByteSpan)
+                return Match(stack, depth, ValueSpan(extra)) && operand > 0 ? Push(stack, allocated, depth - 1, StructByteSpan) : -2;
+            if (kind == PinStructByteSpan)
+                return Match(stack, depth, StructByteSpan) && operand > 0 ? Push(stack, allocated, depth - 1, Native) : -2;
+            if (kind == ReadByteElement)
+                return Match(stack, depth - 1, StructByteSpan) && Match(stack, depth, I32) && extra >= PeLibrary.ObjectLayouts.FirstClass
+                    ? Push(stack, allocated, depth - 2, extra) : -2;
+            // Decision 0222: [ReadOnlySpan<byte>] -> [T], T in extra.
+            if (kind == ReadByteValue)
+                return Match(stack, depth, ReadOnlyByteSpan) && extra >= PeLibrary.ObjectLayouts.FirstClass
+                    ? Push(stack, allocated, depth - 1, extra) : -2;
             if (kind == PinCharacterSpan)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == AllocateString)
@@ -966,6 +1151,8 @@ namespace PortableCompiler
             }
             if (kind == LendValueBegin)
                 return IsValueLocation(frame[operand]) ? Push(stack, allocated, depth, Native) : -2;
+            if (kind == LendScalarBegin)
+                return ScopedCharacterPins.IsScalarCell(frame[operand]) ? Push(stack, allocated, depth, Native) : -2;
             if (kind == CallPinnedValueNative)
             {
                 // Decision 0186 (struct amendment): argument extra & 31 is a pinned value cell; the
@@ -1012,6 +1199,26 @@ namespace PortableCompiler
                     return -1;
                 return Push(stack, allocated, depth - 2, operand);
             }
+            if (kind == AssemblyAttributesCall)
+            {
+                // Decision 0229: [Assembly, Type, bool] -> [Attribute[]].
+                if (depth < 3 || stack[depth - 3] != NullValue && !Assignable(stack[depth - 3], PeLibrary.RuntimeTypeMetadata.Assembly, objects) ||
+                    stack[depth - 2] != NullValue && !Assignable(stack[depth - 2], PeLibrary.RuntimeTypeMetadata.Type, objects)) return -1;
+                return Push(stack, allocated, depth - 3, operand);
+            }
+            if (kind == AssemblyAttributeDefined)
+            {
+                if (depth < 3 || stack[depth - 3] != NullValue && !Assignable(stack[depth - 3], PeLibrary.RuntimeTypeMetadata.Assembly, objects) ||
+                    stack[depth - 2] != NullValue && !Assignable(stack[depth - 2], PeLibrary.RuntimeTypeMetadata.Type, objects)) return -1;
+                return Push(stack, allocated, depth - 3, I32);
+            }
+            if (kind == DynamicInvokeDelegate)
+            {
+                // Decision 0227: [delegate, object[] or null] -> [object].
+                if (depth < 2 || !Assignable(stack[depth - 2], DelegateReference, objects) ||
+                    stack[depth - 1] != NullValue && !Assignable(stack[depth - 1], operand, objects)) return -1;
+                return Push(stack, allocated, depth - 2, ObjectReference);
+            }
             if (kind == InvokeDelegate)
             {
                 if (operand == CharacterSpanCallback)
@@ -1047,7 +1254,15 @@ namespace PortableCompiler
                 // CoreLib's TIME_ZONE_INFORMATION..ctor pins it (`fixed (TIME_ZONE_INFORMATION* to = &this)`): valid
                 // IL, but the receiver has no addressable representation, so it is a located -2, not malformed.
                 if (source == ConstructorAddress) return -2;
-                return PointerByrefMix(source, frame[operand]) ? -2 : -1;
+                // Lane C2 (#329): a native address stored to a pointer local whose pointee has no native layout (the
+                // null-only PointerStorage.NullPointer, such as CoreLib's NlsEnumCalendarsData*, which holds a List<T>, in
+                // CalendarData.EnumCalendarsCallback) is valid IL that StandardWasm cannot represent: unsupported, not malformed.
+                if (frame[operand] == NullPointer && (source == Native || source == NativeZero)) return -2;
+                // Swarm G4 (#232): a Type descriptor stored to a System.Type-class local, or the converse, as WinForms'
+                // Formatter.FormatObject (System.Windows.Forms 18401 IL 0x12) keeps its descriptor-bound Type parameter in
+                // a Type local: valid IL whose representations differ (decision 0110), so unsupported, not malformed.
+                return PointerByrefMix(source, frame[operand]) || DescriptorAsClass(source, frame[operand], objects) ||
+                    ClassAsDescriptor(source, frame[operand], objects) ? -2 : -1;
             }
             if (kind == CheckedConversion)
             {
@@ -1172,11 +1387,20 @@ namespace PortableCompiler
             if (kind == MultiplyHighUInt64)
                 return Match(stack, depth, Int64Location) && Match(stack, depth - 1, I64) && Match(stack, depth - 2, I64)
                     ? Push(stack, allocated, depth - 3, I64) : -2;
+            if (kind == OverlayValue)
+                return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, operand) : -2;
             if (kind == ArrayDataReference)
                 return Match(stack, depth, operand) ? Push(stack, allocated, depth - 1, UnsafeCalls.ElementLocation(operand)) : -2;
             if (kind == OffsetLocation)
                 return depth >= 2 && ArrayIndex(stack, depth) && Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
                     ? Push(stack, allocated, depth - 2, UnsafeCalls.ElementLocation(operand)) : -2;
+            // AreSame (extra 2) and ByteOffset (extra 3, a native int): both arguments must be T's location (operand), or
+            // narrow to it. A read-only character location names the same storage as a writable one (#232 G1b:
+            // BitmapCharSearchValues.IndexOfAny walks GetReference(ReadOnlySpan<char>) through ref locals).
+            if (kind == LocationCompare && extra >= 2)
+                return depth >= 2 && SameStorageKind(stack[depth - 1], operand, objects) &&
+                    SameStorageKind(stack[depth - 2], operand, objects)
+                    ? Push(stack, allocated, depth - 2, extra == 3 ? Native : I32) : -2;
             if (kind == LocationCompare)
                 return depth >= 2 && Match(stack, depth, UnsafeCalls.ElementLocation(operand)) &&
                     Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
@@ -1290,7 +1514,9 @@ namespace PortableCompiler
                     Push(stack, allocated, depth, StaticInt32Wasm.StackType(extra));
             if (kind == LoadStaticField || kind == LoadNativeStatic) return Push(stack, allocated, depth, StackType(extra));
             if (kind == StoreStaticField || kind == StoreNativeStatic)
-                return depth > 0 && Assignable(stack[depth - 1], extra, objects) ? depth - 1 : -1;
+                return depth > 0 && Assignable(stack[depth - 1], extra, objects) ? depth - 1 :
+                    // Swarm G4 (#232): a box that reaches an interface static only after a join (unverified): unsupported.
+                    depth > 0 && BoxedAsInterface(stack[depth - 1], extra, objects) ? -2 : -1;
             if (kind == TakeProjectedFieldAddress)
             {
                 int owner = FieldAccess.Owner(extra);
@@ -1387,10 +1613,9 @@ namespace PortableCompiler
                 // location. A value on the stack is only a copy.
                 if (!IsValueType(objects, owner)) return Assignable(receiver, owner, objects) ? depth - 2 : -1;
                 if (receiver != ValueLocation(owner)) return -1;
-                // Valid IL, but a store into an explicit-layout value through a managed location is
-                // not lowered: it would have to rewrite the overlapping slot inside the location's
-                // snapshot (ExplicitValueWasm.UpdateSlot works on frame locals only). Stage 645.
-                return IsExplicitValue(objects, owner) ? -2 : depth - 2;
+                // An explicit-layout value's store rewrites the overlapping slot inside the location's snapshot
+                // (ExplicitValueWasm.UpdateAtLocation, Stage 862; Stage 645 diagnosed it before).
+                return depth - 2;
             }
             if (kind == UpdateConstructorField)
                 return depth >= 2 && stack[depth - 2] == ConstructorAddress &&
@@ -1464,6 +1689,11 @@ namespace PortableCompiler
             opcode == 0x56 || opcode == 0x57 ? value == F32 || value == F64 :
             opcode == 0xdf ? IsNativeInteger(value) || value == I32 :
             value == I32;
+
+        // A location argument of Unsafe.AreSame/ByteOffset over `operand`: assignable to it, or the read-only form of a
+        // character location (the same (owner, index) carrier).
+        private static bool SameStorageKind(int argument, int operand, int[] objects) =>
+            Assignable(argument, operand, objects) || operand == CharacterLocation && argument == ReadOnlyCharacterLocation;
 
         private static bool Match(int[] stack, int depth, int type) =>
             depth > 0 && (stack[depth - 1] == type || stack[depth - 1] == NullValue && IsReference(type));

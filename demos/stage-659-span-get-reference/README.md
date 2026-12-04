@@ -44,4 +44,36 @@ The fixture is an ordinary net10.0 library that reads and writes through `GetRef
   are lowered (`ArrayTailSpan`) to the whole-array view sliced from `start`. That matches the body: a null
   array admits only `start == 0`, and a `start` past the end throws `ArgumentOutOfRangeException`.
 
-All eleven match the x86 CLR in Edge.
+- **SpansFromReferences:** `Span<T>(ref T, int)` through `MemoryMarshal.CreateSpan` and `CreateReadOnlySpan`
+  (CoreLib 31681/31682; also `StringBuilder.AppendWithExpansion` and `get_RemainingCurrentChunk`, startup traps
+  on G4's list). A location is (owner, element index) or, for a native view, (null, byte address); the span
+  takes the same pair with the length (`LocationAsSpan`). The verifier admits only a location over the span's
+  own cells: char, byte/bool or Int32, and string data only for a read-only char span. The case covers
+  `char` and `int` array elements, string data, and an element of a `stackalloc` (native) view, and writes
+  through the new spans reach the storage. Byte spans from a `ref byte` argument are left out, because a
+  `ref byte` parameter is typed as read-only static data here, a separate gap.
+
+All twelve match the x86 CLR in Edge.
+
+**CountedDigits** reaches `FormattingHelpers.CountDigits(ulong)` [CoreLib 15651, a startup trap at IL_000e]
+through `ulong.TryFormat`. Two things now compile there. First, its byte table is indexed with
+`(int)UInt64.Log2(value)`; a conversion after a static value call can't replace the span, so it's accepted as
+an index argument. Second, `GetReference` over its static `ReadOnlySpan<ulong>` gives an `Int64Location` that
+`Unsafe.Add` and `ldind.i8` read. The case then passes `Number.TryUInt64ToDecStr` [6969, IL_0022], whose `char*` pin of
+the span's reference Stage 850 lowers, and stops in `Number.FormatFixed` [7028, IL_0098], part of the `Number` formatting work.
+
+**SpansToArrays:** `Span<T>.ToArray()` on char, byte/bool and Int32 spans (`SpanToArray`) makes a fresh array of
+the span's length and copies each element the way `span[i]` reads it. That works for a native (stackalloc)
+owner and for a managed one, and a default span gives an empty array.
+`UTF8EncodingSealed.GetBytesForSmallInput` [CoreLib 19464, IL_003a] copies its stackalloc'd byte buffer this
+way; it's `Encoding.UTF8.GetBytes(string)`'s next stop (G1b's Stage 678). The case copies a `stackalloc`
+byte slice, a string's characters, an `int[]` slice and a default span, and it matches the x86 CLR in Edge.
+
+**CharacterMoves:** a `Buffer.Memmove<char>` that `FreshStringMoves` doesn't take (its destination isn't a string
+the method allocated) used to reach `SpanHelpers.Memmove(ref byte, ref byte, nuint)`, whose Block64 copies
+have no representation. That's the first startup trap on G4's list [CoreLib 7869]. It now becomes
+`CharacterMove`, which copies unit by unit through the native-or-managed character location read and write.
+It copies backward when the destination lies after the source in the same storage, as memmove does. The
+case covers `string.ToCharArray()`, `ToCharArray(6, 5)` and `string.CopyTo` into a `char[]`. A strict build
+stops at `string.CopyTo`'s argument check [13365, IL_0001]; a trapping build matches the x86 CLR in Edge
+without reaching a trap.

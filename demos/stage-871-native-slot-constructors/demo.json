@@ -1,0 +1,1 @@
+{"runner": "demos/stage-871-native-slot-constructors/verify.mjs", "index": {"expected": "Struct locals built in place by constructors with arguments, whose address is also passed as a native pointer (TextExtensions.MeasureText's RECT), match the x86 CLR in Edge in a trapping build without reaching a trap"}}

@@ -41,6 +41,8 @@ namespace PortableCompiler
         internal static int ElementLocation(int[] objects, int type)
         {
             int location = LocationFromIdentity(objects, type);
+            // Lane C3b (#232): `out ReadOnlySpan<T>` / `ref Span<T>` of a char, byte or int span.
+            if (location == 0) location = SpanLocationType(type);
             int storage = ObjectLayouts.IsEnumKey(type) ? ObjectLayouts.SignatureStorage(objects, type) : type;
             if (location == 0 && ObjectLayouts.IsEnumKey(type))
                 location = storage == I32 ? Int32Location : storage == I64 ? Int64Location : 0;
@@ -48,6 +50,62 @@ namespace PortableCompiler
             // 16-bit cells: CharacterLocation zero-extends like ldind.u2, Int16Location sign-extends.
             if (location == 0) location = Packed16Location(storage);
             return location;
+        }
+
+        // Whether frame slot `slot` of method `row` (argument 0 is `this` for an instance method) is a bool parameter:
+        // a Boolean element, or a VAR/MVAR that the closed context or method arguments resolve to bool. A bool and a
+        // byte parameter share the 8-bit frame storage; their addresses differ only in location type.
+        internal static bool IsBooleanParameter(byte[] image, int[] layout, int[] heaps, int row, int slot,
+            int context, int[] objects, int[] methodArguments)
+        {
+            int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            if (blob < 1 || blob >= heaps[1]) return false;
+            var next = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            int at = next[0];
+            if (size < 3 || size > limit - at) return false;
+            int end = at + size, flags = image[at++];
+            if ((flags & 0x10) != 0) { if (CompressedUnsigned(image, at, end, next) < 0) return false; at = next[0]; }
+            int count = CompressedUnsigned(image, at, end, next);
+            if (count < 0) return false;
+            at = next[0];
+            int index = slot - ((flags & 0x20) != 0 ? 1 : 0);
+            if (index < 0 || index >= count) return false;
+            at = SignatureExtents.Type(image, at, end); // the return type
+            for (int i = 0; i < index && at >= 0; i++) at = SignatureExtents.Type(image, at, end);
+            if (at < 0 || at >= end) return false;
+            int element = image[at];
+            if (element == Boolean) return true;
+            if ((element != 0x13 && element != 0x1e) || at + 1 >= end) return false;
+            int number = CompressedUnsigned(image, at + 1, end, next);
+            int resolved = element == 0x1e
+                ? methodArguments != null && number >= 0 && number < methodArguments.Length ? methodArguments[number] : 0
+                : context > 0 ? ObjectLayouts.Argument(objects, context, number) : 0;
+            return resolved == GenericScalar.Key(Boolean);
+        }
+
+        // Decision 0110 amendment (#232, Stage 882): whether frame slot `slot` of method `row` (argument 0 is `this` for an
+        // instance method) is declared as a generic parameter (VAR or MVAR) rather than a closed type.
+        internal static bool IsGenericParameter(byte[] image, int[] layout, int[] heaps, int row, int slot)
+        {
+            int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            if (blob < 1 || blob >= heaps[1]) return false;
+            var next = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            int at = next[0];
+            if (size < 3 || size > limit - at) return false;
+            int end = at + size, flags = image[at++];
+            if ((flags & 0x10) != 0) { if (CompressedUnsigned(image, at, end, next) < 0) return false; at = next[0]; }
+            int count = CompressedUnsigned(image, at, end, next);
+            if (count < 0) return false;
+            at = next[0];
+            int index = slot - ((flags & 0x20) != 0 ? 1 : 0);
+            if (index < 0 || index >= count) return false;
+            at = SignatureExtents.Type(image, at, end); // the return type
+            for (int i = 0; i < index && at >= 0; i++) at = SignatureExtents.Type(image, at, end);
+            return at >= 0 && at < end && (image[at] == 0x13 || image[at] == 0x1e);
         }
 
         internal static int Packed16Location(int storage) =>
@@ -92,6 +150,28 @@ namespace PortableCompiler
             int end = start + size;
             int type = Read(bundle, image, layout, heaps, owner, next, end, context, objects, 0, methodArguments: methodArguments);
             return type < 0 || next[0] == end ? type : -1;
+        }
+
+        // Decision 0222: the resolved generic arguments of a GENERICINST TypeSpec blob (ReadOnlySpan<T>'s T), written to
+        // `arguments`; their count, or a negative status.
+        internal static int ReadInstantiationArguments(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int blob, int[] objects, int context, int[] methodArguments, int[] arguments)
+        {
+            int limit = heaps[0] + heaps[1];
+            var next = new int[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            int start = next[0];
+            if (size < 1 || size > limit - start || image[start] != 0x15) return -1;
+            int end = start + size;
+            next[0] = start + 1;
+            var head = new int[2];
+            int count = ReadGenericHeader(image, next, end, head);
+            if (count < 1 || count > arguments.Length) return count < 0 ? count : -1;
+            var read = new int[count];
+            int status = ReadArguments(bundle, image, layout, heaps, owner, next, end, context, objects, 1, null, read, methodArguments);
+            if (status < 0) return status;
+            for (int i = 0; i < count; i++) arguments[i] = read[i];
+            return count;
         }
 
         internal static int Read(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
@@ -176,7 +256,9 @@ namespace PortableCompiler
                     // ldind.i4 (identical int32 stack bits). Valid IL cannot pass one where the
                     // other is expected without MemoryMarshal.Cast.
                     arguments[0] == GenericScalar.Key(8) || arguments[0] == GenericScalar.Key(9) ? ReadOnlyInt32Span :
-                    arguments[0] == GenericScalar.Key(0x0a) ? ReadOnlyInt64Span : 0;
+                    // #232 (G1b, Stage 875): ReadOnlySpan<ulong> (Grisu3's CachedPowersSignificand) shares the int64
+                    // representation in the same way, read with ldind.i8.
+                    arguments[0] == GenericScalar.Key(0x0a) || arguments[0] == GenericScalar.Key(0x0b) ? ReadOnlyInt64Span : 0;
                 if (type != 0 && SpanMetadata.IsDefinition(image, layout, heaps, head[0])) return type;
                 // Decision 0213: ReadOnlySpan<string>, over string[]'s vector (MemoryExtensions.Split's separators).
                 if (arguments[0] == String && SpanMetadata.IsDefinition(image, layout, heaps, head[0]))
@@ -192,6 +274,14 @@ namespace PortableCompiler
                 // #273: Span<int>, for example NumberToStringFormat's stackalloc int[4].
                 if (type == ReadOnlyInt32Span && SpanMetadata.IsDefinition(image, layout, heaps, head[0], writable: true))
                     return WritableInt32Span;
+                // Decision 0222: ReadOnlySpan<T> of a blittable struct T is a read-only byte view (StructByteSpan); only
+                // StructByteSpans' shapes use it, and every other member of it stays unsupported.
+                if (type == 0 && ObjectLayouts.IsValueType(objects, arguments[0]) &&
+                    !ObjectLayouts.IsExplicitValue(objects, arguments[0]) && !ObjectLayouts.IsByRefLikeValue(objects, arguments[0]) &&
+                    SpanMetadata.IsDefinition(image, layout, heaps, head[0]) &&
+                    NativeValueLayouts.Measure(bundle, ObjectLayouts.AssemblyOf(objects, arguments[0]),
+                        ObjectLayouts.TypeDef(objects, arguments[0]), new int[2]) == 0)
+                    return StructByteSpan;
                 // Decision 0211: Span<T> of a managed-layout value type T (FrameworkName's Span<Range>). The
                 // owner is T[]'s cell vector, registered here so every span of T can name it.
                 if (type == 0 && ObjectLayouts.IsValueType(objects, arguments[0]) &&

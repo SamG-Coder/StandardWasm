@@ -1,0 +1,1 @@
+{"runner": "demos/stage-778-array-pin-provenance/verify.mjs", "index": {"expected": "Array pins with fresh arrays in callees, interface calls and CoreLib's GetArrayDataReference pin form (null and empty arrays included; decision 0105 amendment) match the x86 CLR in Edge; passing the pinned array to a callee stays diagnosed"}}

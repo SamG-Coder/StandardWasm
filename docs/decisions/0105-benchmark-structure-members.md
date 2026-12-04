@@ -153,6 +153,79 @@ Wasm SIMD.
     benchmarks, where Release IL can keep the query's value on the stack across a join.
   - **Constant locals:** a local that is only ever assigned that constant 0 folds at every load.
 
+### Amendment: virtual calls in pins (#232, Claude lane G)
+
+CoreLib pins arrays across virtual calls. `DecoderNLS.GetChars` calls `Decoder.GetChars(byte*, …)`, and
+`Encoding.GetChars` reaches the decoder fallbacks through `GetCharsCommon`. The proof now follows such calls instead of
+failing at them. [Stage 777](../../demos/stage-777-virtual-calls-in-pins/README.md) covers the change.
+
+- **Closed-world targets (`VirtualTargets`).** A Wasm module loads no further code, so every possible receiver class
+  is a TypeDef of a bundle image. A `callvirt` of a MethodDef can run:
+  - for a non-virtual method, that method;
+  - for a virtual slot declared by class D:
+    - each virtual method with the slot's name and exactly its signature, in every class of D's image that derives
+      from D (through TypeDef or generic-instance bases);
+    - every `MethodImpl` body of such a class that names the slot;
+    - D's own body.
+
+  Extra candidates, such as a `new virtual` method with the same signature, only make the set larger. The targets are
+  unknown, and the proof fails, in three cases:
+  - another bundle image has a class whose base names any class in the set;
+  - the slot is an interface's;
+  - the metadata is malformed.
+
+  The same resolution handles a `callvirt` through a MemberRef on CoreLib's own generic types.
+- **Spans and placeholders.** Scanning CoreLib's spans, vectors and fallbacks needed these refinements:
+  - **Generic MemberRefs:** a MemberRef on a generic instance of a CoreLib TypeDef (`ReadOnlySpan<byte>.Slice`,
+    `Vector128<byte>.Count`) is resolved to its MethodDef, and that IL is scanned instead of judging the member by its
+    signature.
+  - **Span guard (`SpansStayOut`):** inside the pin, no span or by-ref-like value of the compiled method may reach a
+    call whose IL is scanned. A span that scanned code sees was then made there:
+    - from a pointer, which is the pin's own copy; or
+    - from an array or element ref, which fails the proof where it is made.
+  - **Intrinsic placeholders:** a CoreLib `[Intrinsic]` body whose IL is a placeholder (`IntrinsicPlaceholders`) is
+    judged by its signature. It fails when handed an array, object or class, as `MemoryMarshal.GetArrayDataReference`
+    is. Refs, pointers and values it receives come from scanned code.
+  - **Runtime calls:** CoreLib InternalCalls follow the same rule, but only static ones and ones on a struct receiver.
+- **Type arguments.** Method and type instantiations may now take these arguments:
+  - **Strict arguments:** primitives, SIMD vectors of primitives, and the scanned body's own type parameters.
+  - **Classes and objects:** these make the callee non-strict.
+
+  Only a strict scan trusts a `constrained.` call on a type parameter (CoreLib's own `ISimdVector` value code). A
+  MemberRef target still needs strict arguments.
+- **Members not scanned:** CoreLib's `System.Threading.Monitor` (locks) and `System.SR` (resource messages).
+- **Reflection queries:** `System.Type` queries whose signatures carry only primitives, structs and `Type` count as
+  alias-free when no other bundle image derives from `Type`.
+- **Allowed operations:** an element access of reference arrays (`ldelem.ref`/`stelem.ref`) and
+  `newarr; dup; ldtoken; RuntimeHelpers.InitializeArray` (a fresh array) no longer fail the proof.
+- **The GetArrayDataReference pin form** ([Stage 778](../../demos/stage-778-array-pin-provenance/README.md)).
+  `fixed (T* p = &MemoryMarshal.GetArrayDataReference(array))`, as `DecoderNLS.GetChars` writes it, retypes the pinned
+  `T&` to the array. The pin is then copied in and back like a pinned array local. As with the call itself, a null
+  array raises `NullReferenceException` and an empty array gets a non-null one-byte block.
+- **Array provenance in scanned callees.** Element accesses there are no longer refused. An array in scanned code is
+  fresh (`newarr`, `InitializeArray`) or arrived another way, and the proof refuses every way the pinned array could
+  arrive:
+  - a field load (`ldfld`/`ldsfld`/address forms) of an array whose elements have the pinned storage or a type
+    parameter's;
+  - a cast to such an array, to `System.Array`, or (non-strict) to a type parameter;
+  - the compiled method passing such an array, or a `System.Array`, to any call while the pin is live
+    (`ArgumentsMayCarryPinned`).
+
+  `Array.Empty<T>()`'s field is always empty and is allowed. With provenance in place, more calls become acceptable:
+  - platform members, runtime calls, P/Invokes and placeholders may take arrays and refs, but not objects or classes;
+  - runtime-provided constructors are allowed;
+  - method instantiations may take any type, which makes the callee non-strict;
+  - `callvirt` of a `System.String` member (a sealed class) is judged by its signature.
+- **Interface slots.** VirtualTargets covers interface slots, with a hierarchy check across images:
+  - the targets are the interface's implementers in its image (directly, through extending interfaces or generic
+    instances) and their subclasses;
+  - another image implementing the interface leaves the targets unknown.
+- **Still diagnosed: UTF-8 decoding.** With these changes, the proofs for `DecoderNLS.GetChars` and
+  `UTF8Encoding.GetChars` reach the exception fallback's message formatting. It formats through culture data and
+  dictionaries with generic comparers, where `constrained. !0 callvirt Object.GetHashCode` can only be resolved by
+  carrying the actual instantiation (`!0 = string`) through the scan. That instantiation tracking is the next step.
+  Cross-assembly `callvirt`s other than `System.String`'s also remain unknown.
+
 ## UInt128 and its tuples
 
 - **Representation:** `UInt128`, and a `ValueTuple<UInt128, int>`, is one immutable struct
@@ -172,5 +245,6 @@ Wasm SIMD.
   arrays beyond the Wasm array limit trap where the CLR raises `OutOfMemoryException`.
 - **Formatting through pointers:** a primitive `ToString()` whose receiver is a raw pointer (for
   example `p[i].ToString()`) stays diagnosed; reading the element into a local works.
-- **Pin restrictions:** the pin proof is conservative. Code inside a `fixed` block must not make
-  virtual calls, and a frame with a span pin must have no other byte pin.
+- **Pin restrictions:** the pin proof is conservative. A virtual call inside a `fixed` block is
+  proved only through its closed-world targets (amendment above), and a frame with a span pin must have
+  no other byte pin.

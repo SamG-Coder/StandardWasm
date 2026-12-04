@@ -27,12 +27,14 @@ Now only enum receivers trap:
 
 Strict builds are unchanged: each site is still a located -2. The trap list still names these sites, until enum `IConvertible` and `IFormattable` bodies exist.
 
+[Stage 818](../stage-818-boxed-enum-conversions/README.md) then gave enum boxes the `IConvertible` members that `System.Enum` implements as its underlying value's (`ToInt32` among them). `ConvertibleReceiver`'s site no longer traps, and its enum receiver matches the CLR. [Stage 900](../stage-900-boxed-enum-text/README.md) then sent `ObjectText`'s enum box at the root `ToString` to a synthesized formatter that prints the CLR's name, so that site no longer traps either.
+
 | Site | Receivers (`which` 0–3) | Strict | Trapping build in Edge |
 | --- | --- | --- | --- |
 | `Receivers.ConvertibleReceiver` | boxed `int`, boxed `double` 12.5, boxed `short`, `DayOfWeek.Friday` | -2 at the `IConvertible.ToInt32` call | 0–2 match the CLR, and 3 stops at trap 1 |
 | `Receivers.ObjectText` | `Bird`, `"text"`, boxed `true`, `DayOfWeek.Monday` | -2 at the `Object.ToString` call | 0–2 match the CLR, and 3 stops at trap 1 |
 
-Before this change, all four receivers stopped at the trap. A `String` receiver at an interface site still has no `IConvertible` arm, on main as well (G4's String-as-interface follow-up), so the fixture doesn't use one.
+Before this change, all four receivers stopped at the trap. Since Stage 784 a `String` receiver at an interface site has its own arm; the fixture keeps its four receivers. That arm brings String's `ToInt32` closure into the trapping build: 141 more method traps elsewhere in CoreLib, none of them reached here.
 
 ## Not covered here
 

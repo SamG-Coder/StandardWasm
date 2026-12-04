@@ -24,6 +24,31 @@ namespace PortableCompiler
         // float& and double& (lane C3b, #329): System.Drawing's `ref Matrix3x2` updates and `out float` locals.
         // A cell holds the exact IEEE value, so ldind.r4/stind.r4 through it neither widen nor round.
         internal const int SingleLocation = 0x98, DoubleLocation = 0x99;
+        // Decision 0222 (lane C2): ReadOnlySpan<T> of a blittable struct T, as a read-only byte view (owner byte[] or a native
+        // address, byte start, byte length). One key for every such T; each rewrite site reads T from its own TypeSpec.
+        internal const int StructByteSpan = 0x9A;
+        // Span& (lane C3b, #232: Icon.Initialize's SpanReader<byte>.TryRead(int, out ReadOnlySpan<T>)). A span local whose
+        // address goes to an `out`/`ref` span parameter lives in a one-element cell of the shared object vector holding
+        // its descriptor, as a class-typed local does, and every load, store and address of it uses that cell. The
+        // location keeps the span kind, so only the same span type is assignable through it.
+        // Codes 0xB0-0xB6 (decision 0231), clear of lane B's 0xA0-0xA7 and lane C2's 0x9A (StructByteSpan).
+        internal const int CharacterSpanLocation = 0xB0, WritableCharacterSpanLocation = 0xB1, ReadOnlyByteSpanLocation = 0xB2,
+            WritableByteSpanLocation = 0xB3, ReadOnlyInt32SpanLocation = 0xB4, WritableInt32SpanLocation = 0xB5,
+            StructByteSpanLocation = 0xB6;
+
+        internal static bool IsSpanLocation(int type) => type >= CharacterSpanLocation && type <= StructByteSpanLocation;
+
+        internal static int SpanLocationType(int span) =>
+            span == CharacterSpan ? CharacterSpanLocation : span == WritableCharacterSpan ? WritableCharacterSpanLocation :
+            span == ReadOnlyByteSpan ? ReadOnlyByteSpanLocation : span == WritableByteSpan ? WritableByteSpanLocation :
+            span == ReadOnlyInt32Span ? ReadOnlyInt32SpanLocation : span == WritableInt32Span ? WritableInt32SpanLocation :
+            span == StructByteSpan ? StructByteSpanLocation : 0;
+
+        private static int LocatedSpan(int location) =>
+            location == CharacterSpanLocation ? CharacterSpan : location == WritableCharacterSpanLocation ? WritableCharacterSpan :
+            location == ReadOnlyByteSpanLocation ? ReadOnlyByteSpan : location == WritableByteSpanLocation ? WritableByteSpan :
+            location == ReadOnlyInt32SpanLocation ? ReadOnlyInt32Span : location == WritableInt32SpanLocation ? WritableInt32Span :
+            StructByteSpan;
         // Lane B type codes 0xA0-0xA7 (#273, #329).
         internal const int WritableInt32Span = 0xA0;
         internal const int Vector128Word = SimdValueStorage.Vector128Word; // Nominal Vector128<UInt16>, Wasm v128 (Stage 323).
@@ -31,7 +56,7 @@ namespace PortableCompiler
         // even when their Wasm representation is the shared object cell.
         private const int ReferenceLocationBase = 32768;
         internal static bool IsManagedLocation(int type) =>
-            IsReferenceLocation(type) || IsPacked16ReadLocation(type) || type == BooleanLocation ||
+            IsReferenceLocation(type) || IsSpanLocation(type) || IsPacked16ReadLocation(type) || type == BooleanLocation ||
             type == StaticByteLocation || type == WritableByteLocation ||
             type == Int32Location || type == Int64Location || type == NativeIntLocation ||
             type == SingleLocation || type == DoubleLocation;
@@ -63,7 +88,7 @@ namespace PortableCompiler
             ObjectLayouts.IsValueType(objects, type) ? ValueLocation(type) :
             type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] ? ReferenceLocationBase + type : 0;
         internal static int CellValue(int location) =>
-            IsValueLocation(location) ? LocatedValue(location) :
+            IsValueLocation(location) ? LocatedValue(location) : IsSpanLocation(location) ? LocatedSpan(location) :
             location == BooleanLocation || location == Int32Location ? I32 : location == Int64Location ? I64 :
             location == SingleLocation ? F32 : location == DoubleLocation ? F64 :
             location == NativeIntLocation ? Native : location == StringLocation ? String :
@@ -75,7 +100,7 @@ namespace PortableCompiler
             type == ReadOnlyByteSpan || type == WritableByteSpan || type == ReadOnlyInt32Span || type == WritableInt32Span ||
             type == ReadOnlyInt16Span ||
             type == ReadOnlyInt64Span || // #273: CoreLib's static long tables (FormattingHelpers.CountDigits)
-            IsValueSpan(type) || IsReferenceSpan(type);
+            IsValueSpan(type) || IsReferenceSpan(type) || type == StructByteSpan;
 
         // Decision 0211: Span<T> of a value type T keeps T's layout id in the verifier. The range sits
         // between class layouts (FirstClass + MaxClasses) and reference locations (32768). Its Wasm
@@ -113,11 +138,28 @@ namespace PortableCompiler
         internal static int WritableArrayVector(int type) =>
             type == WritableCharacterSpan ? Chars : type == WritableByteSpan ? Bytes : type == WritableInt32Span ? Ints : 0;
 
+        // #232: whether a location of type `location` addresses the cells a span of type `span` views, for
+        // Span<T>(ref T, int): the same packed char, byte or Int32 cells; string data only for a read-only char span.
+        internal static bool LocationViews(int span, int location) =>
+            (span == CharacterSpan || span == WritableCharacterSpan) && location == CharacterLocation ||
+            span == CharacterSpan && location == ReadOnlyCharacterLocation ||
+            (span == ReadOnlyByteSpan || span == WritableByteSpan) && (location == WritableByteLocation || location == BooleanLocation) ||
+            span == ReadOnlyByteSpan && location == StaticByteLocation ||
+            (span == ReadOnlyInt32Span || span == WritableInt32Span) && location == Int32Location;
+
+        // #232: the array vector Span<T>.ToArray() creates for a char, byte/bool or Int32 span, or 0.
+        internal static int ToArrayVector(int type) =>
+            type == CharacterSpan || type == WritableCharacterSpan ? Chars :
+            type == ReadOnlyByteSpan || type == WritableByteSpan ? Bytes :
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Ints : 0;
+
         // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
         internal static int ReferenceLocationType(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :
             type == ReadOnlyByteSpan || type == WritableByteSpan ? WritableByteLocation :
-            type == ReadOnlyInt32Span || type == WritableInt32Span ? Int32Location : 0;
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Int32Location :
+            // CountDigits' static ulong table (RuntimeHelpers.CreateSpan<ulong>): always a managed Longs owner.
+            type == ReadOnlyInt64Span ? Int64Location : 0;
 
         // The managed location that a writable span's element address gives.
         internal static int ElementLocationType(int type) =>
@@ -177,6 +219,11 @@ namespace PortableCompiler
             int expected = StackType(target);
             if (source == expected) return true;
             if (source == CharacterLocation && expected == ReadOnlyCharacterLocation) return true;
+            // Lane C3b (#232, the current culture's MemoryExtensions.SequenceCompareTo<byte>): a writable byte location
+            // where `ref byte` (a StaticByteLocation) is expected, as in GetReference<byte>(ReadOnlySpan<byte>)'s return.
+            // Both read the same Bytes carrier, and the verifier admits no store through a StaticByteLocation, so the
+            // narrowing only drops write access, as CharacterLocation -> ReadOnlyCharacterLocation does above.
+            if (source == WritableByteLocation && expected == StaticByteLocation) return true;
             if (IsManagedLocation(source) || IsManagedLocation(expected)) return false;
             if (source >= ConstructorAddress || expected >= ConstructorAddress) return false;
             // Decision 0110 probe: a RuntimeTypeHandle descriptor where the CoreLib struct is expected.
@@ -187,6 +234,12 @@ namespace PortableCompiler
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||
                 target == ObjectLayouts.ObjectReference && IsObjectReference(source) ||
+                // Swarm G4 (#232): an SZ array where a generic collection interface it implements with its own element is
+                // expected (C# converts T[] to IList<T> without a cast).
+                SzArrayEnumeration.IsArrayInterface(objects, source, expected) ||
+                // Swarm G4 (#232): a string where an interface String implements is expected. Interface dispatch has a
+                // String arm for it (VirtualDispatch.ExpandString).
+                source == String && ObjectLayouts.IsStringInterface(objects, expected) ||
                 // Decision 0217: an EventArgs subclass where EventArgs is expected (Form.WmClose passes a
                 // FormClosedEventArgs to OnClosed(EventArgs)); both are eqref, so the instance passes unchanged.
                 target == ObjectLayouts.EventArgsReference && ObjectLayouts.DerivesFromEventArgs(objects, source) ||
@@ -456,7 +509,9 @@ namespace PortableCompiler
                     next[0] = cursor;
                     int location = ManagedReferenceSignatures.ReadLocation(bundle, image, methods, heap,
                         assembly, next, end, context, objects, methodArguments);
-                    if (location < 0 && locals && unresolvedLocals != null)
+                    // A `ref Span<T>` local keeps decision 0104's placeholder even though span parameters now have a
+                    // location type (lane C3b): ByrefSpanLocals folds it away, and nothing creates its cell.
+                    if ((location < 0 || IsSpanLocation(location)) && locals && unresolvedLocals != null)
                     {
                         // Lane C2 (#329): a `ref Span<T>` local, Roslyn's temporary for `span = span[1..]`
                         // (Font.Initialize). It gets decision 0104's placeholder; ByrefSpanLocals then

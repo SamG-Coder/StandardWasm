@@ -12,12 +12,14 @@ string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELI
 Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, Probe.ReadElement, Probe.SplitArray, Probe.SplitStack,
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
 // Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647), the separator
-// ProbabilisticMap (Stage 655, decision 0216) and the span substring search (Stage 665), and stops when it returns
-// its pooled buffer, in SharedArrayPool<int>.Return (CoreLib MethodDef 14890) at IL 0xa2, `array.GetHashCode()`. FrameworkName..ctor (MethodDef
+// ProbabilisticMap (Stage 655, decision 0216), the span substring search (Stage 665) and SharedArrayPool<int>.Return,
+// and stops at the MemoryMarshal.GetArrayDataReference body (CoreLib MethodDef 31670, IL 1), a span-internals body
+// (#232, G1's row). It stopped at the Unsafe.As<TFrom, TTo> placeholder (MethodDef 33647, IL 0) until Stage 801
+// (2cfa26e0) compiled SharedArrayPool's Interlocked.Exchange<bool>, which lets the strict build go further first. FrameworkName..ctor (MethodDef
 // 19845) compiles its own body and, past MemoryExtensions.Contains (Stage 652) and the ProbabilisticMap, stops
 // at CompareInfo.NlsCompareStringOrdinalIgnoreCase (MethodDef 13365, IL 0x01), the non-ASCII fallback past
 // Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333, IL 0x0E until Stage 668).
-int[] probabilisticMap = [4, 14890, 162], frameworkName = [4, 13365, 1];
+int[] probabilisticMap = [4, 31670, 1], frameworkName = [4, 13365, 1];
 var rejections = new Dictionary<string, int[]>
 {
     ["SplitArray"] = probabilisticMap, ["SplitStack"] = probabilisticMap, ["SplitOverflow"] = probabilisticMap,

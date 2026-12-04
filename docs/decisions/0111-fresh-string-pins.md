@@ -75,3 +75,19 @@ No CoreLib formatter runs end to end yet, because the integer formatters' closur
 - `NumberBuffer`, which needs a native `Span<byte>`
 
 Stage 362 records those stops.
+
+## Amendment: shape C, the first character's field address (lane A, Stage 843)
+
+`String.CreateStringFromEncoding` decodes into a new string through the field address of its first character:
+
+    call FastAllocateString; dup; ldflda String::_firstChar; stloc P; ldloc P; conv.u; stloc p;
+    ... callvirt Encoding.GetChars(byte*, int, char*, int) ...; ldc.i4.0; conv.u; stloc P; ret
+
+FastAllocateString never returns null, so there is no null test. As in shape B:
+- the `dup` becomes `StringChars` and the field address a Nop;
+- `ldloc P; conv.u` becomes `PinArray`, a native copy;
+- the single unpin copies the block back and rewraps the same array as the string left on the stack.
+
+The proof is shape B's: a fresh allocation, one unpin, and no return while pinned. `GetChars` writes only through the pointer,
+into the copy that the unpin copies back, and nothing else can reach the fresh string.
+[Stage 843](../../demos/stage-843-encoding-span-decode/README.md) covers it through `Encoding.GetString(ReadOnlySpan<byte>)`.

@@ -20,6 +20,9 @@ namespace PeLibrary
         private const int DescriptorKindSlot = 14;
         private const int ValueShape = 0x40000000, NullableShape = 0x20000000, InlineArrayShape = 0x10000000, ByRefLikeShape = 0x08000000;
         private const int ArrayEnumerableShape = 0x04000000;
+        // Swarm G4 (#232): an interface System.String implements (IComparable, IConvertible, IEnumerable<char>, ...).
+        // TypeAttributes leaves bit 23 unused.
+        private const int StringInterfaceShape = 0x00800000;
         private const int ArrayListShape = 0x02000000;
         // CoreLib's System.EventArgs class layout (#329, swarm G4). ECMA-335 reserves this TypeDef flag bit.
         private const int EventArgsBaseShape = 0x01000000;
@@ -813,6 +816,22 @@ namespace PeLibrary
         internal static void MarkArrayList(int[] registry, int type) =>
             registry[Slot(type) + ShapeFlags] |= ArrayListShape;
 
+        internal static void MarkStringInterface(int[] registry, int type) =>
+            registry[Slot(type) + ShapeFlags] |= StringInterfaceShape;
+
+        // Whether System.String implements the interface layout `type` (marked when the layout completed).
+        internal static bool IsStringInterface(int[] registry, int type) =>
+            IsInterface(registry, type) && (registry[Slot(type) + ShapeFlags] & StringInterfaceShape) != 0;
+
+        // Swarm G4 (#232): an interface an SZ array implements through SZArrayHelper (IList<T>, ICollection<T>,
+        // IReadOnlyList<T>, IReadOnlyCollection<T>) or the enumerator factory (IEnumerable<T>).
+        internal static bool IsArrayCollectionInterface(int[] registry, int target) =>
+            IsInterface(registry, target) &&
+            (registry[Slot(target) + ShapeFlags] & (ArrayListShape | ArrayEnumerableShape)) != 0;
+
+        internal static bool IsArrayEnumerableInterface(int[] registry, int target) =>
+            IsInterface(registry, target) && (registry[Slot(target) + ShapeFlags] & ArrayEnumerableShape) != 0;
+
         internal static bool IsExactArrayList(int[] registry, int source, int target)
         {
             if (!IsInterface(registry, target) || (registry[Slot(target) + ShapeFlags] & ArrayListShape) == 0)
@@ -838,25 +857,83 @@ namespace PeLibrary
         {
             if (source < FirstClass || !IsInterface(registry, target)) return false;
             return IsExactArrayEnumerable(registry, source, target) || IsExactArrayList(registry, source, target) ||
-                FindInterface(registry, source, target, new byte[registry[0]]);
+                FindInterface(registry, source, target);
         }
 
-        private static bool FindInterface(int[] registry, int source, int target, byte[] seen)
+        // Every interface Implements(source, T) finds through InterfaceImpl edges, each listed once in `output`
+        // (sized to the registry), for a caller that would otherwise ask Implements for each T. It is the same walk
+        // as FindInterface without a target: the source's base chain, then each reached type's own chain and edges.
+        // Array sources (IsExactArrayEnumerable/IsExactArrayList) are not covered. Returns the count.
+        internal static int ReachableInterfaces(int[] registry, int source, int[] output)
         {
-            // Interface inheritance can form diamonds. Visit each type once,
-            // including every class base whose InterfaceImpl rows apply.
+            if (source < FirstClass) return 0;
+            return CollectInterfaces(registry, source, output, 0, new byte[registry[0]]);
+        }
+
+        // seen: bit 0 = this type's chain was walked, bit 1 = listed in output.
+        private static int CollectInterfaces(int[] registry, int source, int[] output, int count, byte[] seen)
+        {
             for (int type = source; type != 0; type = Parent(registry, type))
             {
                 int index = type - FirstClass;
-                if (seen[index] != 0) break;
-                seen[index] = 1;
+                if ((seen[index] & 1) != 0) break;
+                seen[index] |= 1;
                 for (int edge = registry[Slot(type) + Interfaces]; edge != 0; edge = registry[edge + 1])
                 {
                     int next = registry[edge];
-                    if (next == target || FindInterface(registry, next, target, seen)) return true;
+                    if ((seen[next - FirstClass] & 2) == 0)
+                    {
+                        seen[next - FirstClass] |= 2;
+                        output[count++] = next;
+                    }
+                    count = CollectInterfaces(registry, next, output, count, seen);
+                }
+            }
+            return count;
+        }
+
+        // Interface inheritance can form diamonds. Visit each type once, including every class base whose
+        // InterfaceImpl rows apply: true when an edge from any visited type reaches `target`. Visited types are a
+        // short list, not a registry-sized array (#232: allocating 15,000 bytes per query made Implements a
+        // build-time hot spot), since a type's base chain and interface closure are small. The answer is the same
+        // reachability as the former recursive walk.
+        private static bool FindInterface(int[] registry, int source, int target)
+        {
+            int[] visited = new int[16], pending = new int[16];
+            int count = 0, top = 0;
+            pending[top++] = source;
+            while (top > 0)
+            {
+                int start = pending[--top];
+                for (int type = start; type != 0; type = Parent(registry, type))
+                {
+                    if (Listed(visited, count, type)) break;
+                    if (count == visited.Length) visited = Grown(visited);
+                    visited[count++] = type;
+                    for (int edge = registry[Slot(type) + Interfaces]; edge != 0; edge = registry[edge + 1])
+                    {
+                        int next = registry[edge];
+                        if (next == target) return true;
+                        if (top == pending.Length) pending = Grown(pending);
+                        pending[top++] = next;
+                    }
                 }
             }
             return false;
+        }
+
+        private static bool Listed(int[] values, int count, int value)
+        {
+            for (int i = 0; i < count; i++)
+                if (values[i] == value) return true;
+            return false;
+        }
+
+        private static int[] Grown(int[] values)
+        {
+            var grown = new int[values.Length * 2];
+            for (int i = 0; i < values.Length; i++) grown[i] = values[i];
+            return grown;
         }
 
         internal static int LayoutFieldCount(int[] registry, int type)
@@ -1118,8 +1195,14 @@ namespace PeLibrary
             {
                 uint at = (uint)(table + i * width);
                 if (ReadIndex(image, at + 6, typeIndex) != (uint)row) continue;
-                if (U16(image, at) != 0) return -2;
                 uint size = U32(image, at + 2);
+                uint packing = U16(image, at);
+                // Lane C2 (#329): Pack = n changes nothing when every instance field is a primitive no wider
+                // than n. Each field's alignment is then min(size, n) = size, so the offsets, the extent and the
+                // value's own alignment are those of the default layout. CsWin32's ICONDIR (three ushorts, Pack = 2)
+                // is one; System.Drawing's Icon.Initialize declares it as a local.
+                if (packing != 0 && (fields == 0 || size != 0 || !NaturalPacking(image, heaps, methods, fields, first, end, packing)))
+                    return -2;
                 if (size == 0) continue;
                 if (fields != 0 && size == allowedSize) continue;
                 // A managed empty sequential value may declare one byte of
@@ -1130,6 +1213,36 @@ namespace PeLibrary
                     if ((U16(image, (uint)fields + (field - 1) * (uint)fieldWidth) & 0x10) == 0) return -2;
             }
             return 0;
+        }
+
+        // True when Pack = packing (a power of two) leaves the sequential layout of fields [first, end) unchanged:
+        // at least one instance field, and every instance field a primitive (bool, char, integers, floats, native
+        // integers) of size at most packing, without custom modifiers.
+        private static bool NaturalPacking(byte[] image, int[] heaps, int[] methods, int fields, uint first, uint end, uint packing)
+        {
+            if (packing > 128 || (packing & (packing - 1)) != 0) return false;
+            int strings = methods[2], blobs = methods[3];
+            int width = 2 + strings + blobs;
+            bool any = false;
+            for (uint field = first; field < end; field++)
+            {
+                uint at = (uint)fields + (field - 1) * (uint)width;
+                if ((U16(image, at) & 0x10) != 0) continue; // static
+                uint sig = ReadIndex(image, at + (uint)(2 + strings), blobs);
+                if (sig == 0 || sig + 3 > (uint)heaps[1]) return false;
+                uint blob = (uint)heaps[0] + sig;
+                // FieldSig: length 2, FIELD (06), one primitive element.
+                if (image[blob] != 2 || image[blob + 1] != 0x06) return false;
+                int element = image[blob + 2];
+                // Native integers are 4 bytes on wasm32, as on the x86 CLR.
+                uint bytes = element == 0x02 || element == 0x04 || element == 0x05 ? 1u :
+                    element == 0x03 || element == 0x06 || element == 0x07 ? 2u :
+                    element == 0x08 || element == 0x09 || element == 0x0c || element == 0x18 || element == 0x19 ? 4u :
+                    element == 0x0a || element == 0x0b || element == 0x0d ? 8u : 0u;
+                if (bytes == 0 || bytes > packing) return false;
+                any = true;
+            }
+            return any;
         }
 
         // Zero for an ordinary value type, the element count for a valid [InlineArray(n)],

@@ -23,9 +23,17 @@ namespace PortableCompiler
         // and Field row. A trap message names the field only when its site is exactly that access.
         internal int ByRefFieldCaller = -1, ByRefFieldMember, ByRefFieldOwner, ByRefFieldType, ByRefFieldRow;
         internal int ArrayCopyProfile; // Lazily bound to the linked CoreLib.
-        // Decision 0218: set once any compiled body creates or reads a rank-2 array (decision 0105), whose
-        // vector an Array-typed operation could not tell from a one-dimensional array's.
-        internal bool RankTwoArrays;
+        // Decision 0218 (amended, Stage 792): the element vectors that compiled bodies create or read rank-2
+        // arrays (decision 0105) in. A rank-2 array shares Ints (int, uint) or Longs (long, ulong) with the
+        // one-dimensional arrays of that element, so an Array-typed value of exactly that vector is ambiguous.
+        // Every other vector is a CLI vector. ArrayValueGuard traps on an ambiguous value instead of guessing.
+        internal bool RankTwoInts, RankTwoLongs;
+
+        internal void MarkRankTwo(int vector)
+        {
+            if (vector == SignatureTypes.Longs) RankTwoLongs = true;
+            else RankTwoInts = true;
+        }
         // CoreLib's TypeDef row for each CLI primitive element (ArrayTypeRefs.CoreDefinition), per image:
         // the answer depends only on the image, and finding it scans every TypeDef. Indexed by element,
         // int.MinValue when not yet looked up. One cache per compile, so parallel compiles share nothing.
@@ -194,6 +202,7 @@ namespace PortableCompiler
                 int nameSize = origins ? (int)U32(packed, (uint)cursor + 4) : 0;
                 cursor += header;
                 byte[] image = Copy(packed, cursor, size);
+                FrameworkBodies.Apply(image); // decision 0219: exact framework body replacements
                 cursor += size;
                 byte[] name = nameSize == 0 ? null : Copy(packed, cursor, nameSize);
                 images[owner] = new BundleImage(image, name);

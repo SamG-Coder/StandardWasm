@@ -1,0 +1,1 @@
+{"runner": "demos/stage-875-float-formatting/verify.mjs", "index": {"expected": "float and double ToString (shortest round-trip, G/F/E/N/R formats, negative zero, NaN, infinities) and RectangleF.ToString match the x86 CLR in Edge in a trapping build without reaching a trap"}}

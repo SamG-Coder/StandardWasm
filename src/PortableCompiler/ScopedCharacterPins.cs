@@ -19,7 +19,8 @@ namespace PortableCompiler
     //
     // Decision 0186's struct amendment (lane C2, #329): a pinned valuetype& of a blittable struct
     // (`fixed (MSG* p = &msg)` in a LibraryImport or CsWin32 stub for `ref MSG msg`) takes the same
-    // path when it is stored from a managed value cell. ScopedValuePinWasm lends exactly one T.
+    // path when it is stored from a managed value cell. ScopedValuePinWasm lends exactly one T per pin;
+    // further pins of the same call join it (JoinPinnedValue, Stage 814).
     internal static class ScopedCharacterPins
     {
         // The linked functions a thunk-mode call can name.
@@ -75,6 +76,8 @@ namespace PortableCompiler
             // value cell of the location it is stored from.
             int cell = mode == CharacterMode ? CharacterLocation : 0;
             if (frameCells[local] != 0) return false;
+            var ternaries = new int[4];
+            int ternaryCount = 0;
             int start = -1, load = -1, clear = -1, zero = -1, clearConvert = -1;
             int previous = -1, beforePrevious = -1;
             for (int slot = 0; slot < records.Length; slot = Next(records, slot))
@@ -136,13 +139,45 @@ namespace PortableCompiler
                 for (int at = token; at < records.Length; at = Next(records, at))
                 {
                     int kind = records[at];
+                    // Stage 814: CsWin32's optional pointer argument (`clip.HasValue ? &clipValue : null` in
+                    // PInvoke.DrawThemeBackground) is one push: a condition, then two arms of simple pushes.
+                    if (kind == Conditional && pushes > 0)
+                    {
+                        int armEnd = TernaryEnd(records, at);
+                        if (armEnd < 0 || ternaryCount == ternaries.Length) return false;
+                        ternaries[ternaryCount++] = at;
+                        at = armEnd;
+                        continue;
+                    }
                     // Lane C2 (#329): another frame slot's address (`&gpFont` beside Font.FromLogFont's pinned
                     // LOGFONT) is a distinct cell, so it cannot alias the lent location.
                     if (kind == Load || kind == Constant || kind == WideConstant || kind == FrameAddress ||
                         kind == LoadFrameLocation) pushes++;
                     // Decision 0186: a scalar pin may join a call that an earlier scalar pin of
                     // the same stub already rewrote (GetProcessTimes passes four).
-                    else if (kind == Call || scalar && kind == CallPinnedScalarNative)
+                    else if (kind == Call && records[at + 3] == 0 && records[at + 1] >= 0 &&
+                        records[at + 1] < thunks.Arities.Length && thunks.Arities[records[at + 1]] <= pushes)
+                    {
+                        // Lane C2 (#329): a call that consumes only temporaries above the pointer, such as the
+                        // `Marshal.SetLastSystemError(0)` LibraryImport puts between `&wndClass` and __PInvoke
+                        // (SystemEvents' User32.RegisterClassW). It runs before the lend begins at the P/Invoke,
+                        // so it sees the location as the CLR does; its result, if any, is one more push.
+                        int temporaryCall = records[at + 1];
+                        pushes -= thunks.Arities[temporaryCall];
+                        if (thunks.Signatures[thunks.Offsets[temporaryCall]] != Void) pushes++;
+                    }
+                    // Lane C2 (#329): Marshal.SetLastSystemError(0) (lowered to Win32Error) between the pointer and
+                    // LibraryImport's __PInvoke touches only the thread's last error, never the pinned location.
+                    else if (kind == Win32Error)
+                    {
+                        if (PeLibrary.MarshalErrorMetadata.IsSetter(records[at + 1]))
+                        {
+                            if (pushes == 0) return false;
+                            pushes--;
+                        }
+                        else pushes++;
+                    }
+                    else if (kind == Call || scalar && kind == CallPinnedScalarNative || value && kind == CallPinnedValueNative)
                     {
                         call = at;
                         break;
@@ -150,8 +185,6 @@ namespace PortableCompiler
                     else if (kind != ConvertInteger && kind != Nop) return false;
                 }
                 if (call < 0 || records[call] == Call && records[call + 3] != 0) return false;
-                // One value pin per call: it never joins a call that another pin already rewrote.
-                if (value && records[call] != Call) return false;
                 int function = records[call + 1];
                 if (function < 0 || function >= thunks.Arities.Length) return false;
                 position = thunks.Arities[function] - 1 - pushes;
@@ -172,13 +205,24 @@ namespace PortableCompiler
             for (int slot = start; slot <= last; slot = Next(records, slot))
             {
                 int kind = records[slot];
+                if (InTernary(records, ternaries, ternaryCount, slot)) continue;
                 if (kind == Branch || kind == Conditional || kind == Switch || kind == Leave || kind == Return ||
                     ValueOperands.Entry(records, slot / Width, clauses)) return false;
             }
 
+            // Stage 814: a value pin of a call another value pin already rewrote joins it, at its own argument.
+            bool join = value && records[call] == CallPinnedValueNative;
+            if (join && (position == (records[call + 3] & 31) || JoinedAt(records, call, position))) return false;
             frame[local] = cell;
             records[start + 3] = 0;
             if (pointer >= 0) frame[pointer] = cell;
+            if (join)
+            {
+                records[conversion] = JoinPinnedValue;
+                records[conversion + 1] = call / Width;
+                records[conversion + 3] = position | plan << 5;
+                return true;
+            }
             records[conversion] = Nop;
             records[call] = scalar ? CallPinnedScalarNative : value ? CallPinnedValueNative : CallPinnedCharacterNative;
             // Thunk mode keeps the function operand. A scalar call records the set of pinned
@@ -196,6 +240,59 @@ namespace PortableCompiler
                 records[clearConvert + 3] = cell;
             }
             return true;
+        }
+
+        // Stage 814: for the Conditional at `conditional`, the last record of its second arm when the two arms are
+        //   <arm A: simple pushes>; br J;  T: <arm B: simple pushes>;  J: ...
+        // with the conditional jumping to T and each arm pushing exactly one value. Else -1.
+        private static int TernaryEnd(int[] records, int conditional)
+        {
+            int target = records[conditional + 1];
+            int armA = 0, slot = Next(records, conditional);
+            for (; slot < records.Length && records[slot] != Branch; slot = Next(records, slot))
+            {
+                int delta = SimplePush(records[slot]);
+                if (delta < 0) return -1;
+                armA += delta;
+            }
+            if (slot >= records.Length || armA != 1 || Next(records, slot) != target * Width) return -1;
+            int join = records[slot + 1], armB = 0, end = -1;
+            if (join <= target) return -1;
+            for (slot = target * Width; slot < join * Width; slot = Next(records, slot))
+            {
+                int delta = SimplePush(records[slot]);
+                if (delta < 0) return -1;
+                armB += delta;
+                end = slot;
+            }
+            return armB == 1 && slot == join * Width ? end : -1;
+        }
+
+        // A record an optional-pointer arm may hold: 1 for a simple push, 0 for a conversion, else -1.
+        private static int SimplePush(int kind) =>
+            kind == Load || kind == Constant || kind == WideConstant || kind == FrameAddress || kind == LoadFrameLocation || kind == NullLiteral ? 1 :
+            kind == ConvertInteger || kind == Nop ? 0 : -1;
+
+        // Whether `slot` is a recognized ternary's conditional, its first arm's branch, or either arm's entry.
+        private static bool InTernary(int[] records, int[] ternaries, int count, int slot)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                int conditional = ternaries[i], target = records[conditional + 1] * Width;
+                if (slot == conditional || slot == target) return true;
+                int branch = Next(records, conditional);
+                while (branch < records.Length && records[branch] != Branch) branch = Next(records, branch);
+                if (slot == branch || slot == records[branch + 1] * Width) return true;
+            }
+            return false;
+        }
+
+        // Whether a JoinPinnedValue already names `call`'s argument `position`.
+        private static bool JoinedAt(int[] records, int call, int position)
+        {
+            for (int slot = 0; slot < records.Length; slot += Width)
+                if (records[slot] == JoinPinnedValue && records[slot + 1] == call / Width && (records[slot + 3] & 31) == position) return true;
+            return false;
         }
 
         // A static PinvokeImpl method: its thunk passes the pointer straight to the host import.

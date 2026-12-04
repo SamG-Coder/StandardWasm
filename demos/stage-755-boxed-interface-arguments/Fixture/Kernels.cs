@@ -32,7 +32,7 @@ namespace BoxedInterfaceArguments
         private static Walker Wrap() => new Walker(Inner.GetEnumerator());
 
         public static int ClassEnumerator() => new Walker(new CountingEnumerator(4)).Count();
-        public static int RejectBoxedEnumerator() => Wrap().Count();
-        public static int RejectEmptyWalk() => Wrap() == null ? 1 : 0;
+        public static int BoxedEnumerator() => Wrap().Count();
+        public static int EmptyWalk() => Wrap() == null ? 1 : 0;
     }
 }

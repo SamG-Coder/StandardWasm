@@ -15,7 +15,12 @@ namespace PortableCompiler
             {
                 if (records[address] != FieldAddress) continue;
                 int asRef = records[address + 2] * Width;
-                if (!DirectSpec(records, asRef, clauses)) continue;
+                // UnsafeCalls (#616) may already have lowered a MemberRef AsRef<T>(ref readonly T) to a pass-through Nop
+                // (Stage 299's fixture calls Unsafe through its own MemberRefs). It kept the field's own location, so
+                // the field-type check below proves T as the AsRef instantiation check does.
+                bool passedAsRef = asRef < records.Length && records[asRef] == Nop &&
+                    !ValueOperands.Entry(records, asRef / Width, clauses);
+                if (!passedAsRef && !DirectSpec(records, asRef, clauses)) continue;
                 int asView = records[asRef + 2] * Width;
                 if (!DirectSpec(records, asView, clauses)) continue;
                 int load = records[asView + 2] * Width;
@@ -33,21 +38,26 @@ namespace PortableCompiler
                     !IsPlatformAs(image, heaps, layout, counts, spec[MethodSpecifications.Target])) continue;
                 var arguments = new int[2];
                 if (MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner, context, objects,
-                    methodArguments, spec, arguments) < 0 || !ObjectLayouts.UsesPackedExplicitValue(objects, arguments[0]) ||
-                    !GenericScalar.IsScalar(arguments[1])) continue;
-                int source = arguments[0], target = arguments[1], storage = GenericScalar.Storage(target);
-                if (ExplicitValueLayouts.Width(storage) == 0 || !MatchesScalarLoad(bundle, image, layout, heaps,
+                    methodArguments, spec, arguments) < 0) continue;
+                int source = arguments[0], target = arguments[1];
+                // #232 (G1b): System.Value.TryGetValue<Point> @0x25b reads its slot-based Union as a packed struct
+                // (`Unsafe.As<Union, T>(ref Unsafe.AsRef(in _union))`, then ldobj T). Such a T is the union's first
+                // ViewWidth bytes: slot 0, which an 8-byte member at offset 0 makes exactly those bytes.
+                bool packedTarget = PackedView(objects, source, target);
+                if (!packedTarget && (!ObjectLayouts.UsesPackedExplicitValue(objects, source) || !GenericScalar.IsScalar(target))) continue;
+                int storage = packedTarget ? target : GenericScalar.Storage(target);
+                if (!packedTarget && ExplicitValueLayouts.Width(storage) == 0 || !MatchesScalarLoad(bundle, image, layout, heaps,
                     owner, context, methodArguments, objects, records[load], records[load + 1], target, storage)) continue;
 
-                if (MethodSpecifications.Read(image, heaps, layout, counts, records[asRef + 1], spec) < 0 ||
+                if (!passedAsRef && (MethodSpecifications.Read(image, heaps, layout, counts, records[asRef + 1], spec) < 0 ||
                     spec[MethodSpecifications.Arity] != 1 ||
-                    !IsPlatformUnsafe(image, heaps, layout, counts, spec[MethodSpecifications.Target], false)) continue;
-                var sourceArgument = new int[1];
-                if (MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner, context, objects,
+                    !IsPlatformUnsafe(image, heaps, layout, counts, spec[MethodSpecifications.Target], false))) continue;
+                var sourceArgument = new int[] { source };
+                if (!passedAsRef && MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner, context, objects,
                     methodArguments, spec, sourceArgument) < 0 || sourceArgument[0] != source ||
                     FieldType(bundle, image, layout, heaps, owner, caller, context, methodArguments, objects, globals,
                         counts[4], records[address + 1], records[address + 3] != 0) != source ||
-                    !HasFirstScalarView(objects, source, storage)) continue;
+                    !packedTarget && !HasFirstScalarView(objects, source, storage)) continue;
 
                 // The two authenticated calls only reinterpret the same address.
                 // The one load consumes it. Read the exact offset-zero field view
@@ -104,6 +114,18 @@ namespace PortableCompiler
             int type = ManagedReferenceSignatures.Read(bundle, image, layout, heaps, owner, next, start + size,
                 context, objects, 0);
             return next[0] == start + size ? type : 0;
+        }
+
+        // A packed struct `target` (contiguous scalars, at most eight bytes) read from the first bytes of the explicit
+        // `source`: a packed explicit value, or a slot-based one whose slot 0 is an I64 at offset 0 that an 8-byte
+        // member fills (ExplicitValueWasm.LoadSlot then decodes it).
+        private static bool PackedView(int[] objects, int source, int target)
+        {
+            if (!ObjectLayouts.IsValueType(objects, target) || ObjectLayouts.IsExplicitValue(objects, target) ||
+                ExplicitValueLayouts.ViewWidth(objects, target) == 0 || !ObjectLayouts.IsExplicitValue(objects, source)) return false;
+            if (ObjectLayouts.UsesPackedExplicitValue(objects, source)) return true;
+            return ObjectLayouts.HasExplicitSlots(objects, source) && ObjectLayouts.LayoutFieldType(objects, source, 0) == I64 &&
+                (HasFirstScalarView(objects, source, I64) || HasFirstScalarView(objects, source, F64));
         }
 
         private static bool HasFirstScalarView(int[] objects, int source, int storage)

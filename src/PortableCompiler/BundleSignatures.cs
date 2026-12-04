@@ -314,9 +314,20 @@ namespace PortableCompiler
                 }
                 else if (element == 0x10 && !field)
                 {
-                    if (left >= leftEnd || right >= rightEnd || caller[left] != target[right]) return 0;
+                    if (left >= leftEnd || right >= rightEnd) return 0;
                     int byRefElement = caller[left];
-                    if (byRefElement == 0x13 || byRefElement == 0x1e)
+                    bool leftVariable = byRefElement == 0x13 || byRefElement == 0x1e;
+                    bool rightVariable = target[right] == 0x13 || target[right] == 0x1e;
+                    // #232 (swarm G1, SystemPens.FromSystemColor): an interface slot's `out !1` is implemented by a class's
+                    // `out object` when !1 is object in the implemented instantiation (IDictionary<object, object>.TryGetValue).
+                    // The element bytes differ, so a variable and a concrete type compare their resolved location types below,
+                    // but only when matching an implementation (implementationContext >= 0: interface slots, overrides), as
+                    // the CLR substitutes there. A member reference keeps its declared form, so C<int>'s M(ref T) and
+                    // M(ref int) stay distinct; two variables also compare bytes and indices (overload identity).
+                    if (leftVariable != rightVariable && implementationContext < 0) return 0;
+                    if (!leftVariable && !rightVariable && implementationContext < 0 && caller[left] != target[right]) return 0;
+                    if (leftVariable && rightVariable && caller[left] != target[right]) return 0;
+                    if (leftVariable && rightVariable)
                     {
                         // Preserve overload identity even when two variables substitute the same type.
                         int leftIndex = CompressedUnsigned(caller, left + 1, leftEnd, next);
@@ -377,6 +388,17 @@ namespace PortableCompiler
             return left == leftEnd && right == rightEnd ? 1 : 0;
         }
 
+        // The element type of a one-argument GENERICINST at `at` (ReadOnlySpan<T>'s T), or a negative status.
+        private static int SpanElement(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int at, int end,
+            int context, int[] objects)
+        {
+            if (at + 2 >= end || image[at] != 0x15) return -1;
+            var next = new int[1];
+            if (CompressedUnsigned(image, at + 2, end, next) <= 0 || next[0] >= end || image[next[0]] != 1) return -1;
+            next[0]++;
+            return ManagedReferenceSignatures.Read(bundle, image, layout, heaps, owner, next, end, context, objects, 1);
+        }
+
         private static int MatchReference(BundleImages bundle, byte[] caller, int[] callerLayout,
             int[] callerHeaps, int callerOwner, byte[] target, int[] targetLayout, int[] targetHeaps, int targetOwner,
             int left, int leftEnd, int right, int rightEnd, int[] objects, int[] next, int context, int targetContext)
@@ -393,6 +415,12 @@ namespace PortableCompiler
             right = next[0];
             next[0] = left;
             if (leftType != rightType) return 0;
+            // Decision 0222: every ReadOnlySpan<T> of a blittable struct shares the StructByteSpan key, so overloads such as
+            // Graphics.DrawLines(Pen, ReadOnlySpan<Point>) and (Pen, ReadOnlySpan<PointF>) also compare their element types.
+            if (leftType == SignatureTypes.StructByteSpan &&
+                SpanElement(bundle, caller, callerLayout, callerHeaps, callerOwner, leftStart, leftEnd, context, objects) !=
+                SpanElement(bundle, target, targetLayout, targetHeaps, targetOwner, rightStart, rightEnd, targetContext, objects))
+                return 0;
 
             // Layout canonicalizes named primitives. Member linkage still
             // requires the primitive spelling used by the definition.
@@ -406,12 +434,51 @@ namespace PortableCompiler
             while (l < leftEnd && r < rightEnd)
             {
                 int a = left[l++], b = right[r++];
+                // Swarm G4 (#232): a generic parameter (VAR or MVAR) stands for a whole type on the other side, as when an
+                // override names Base<string, ValueTuple<string,int>>.Entry where the declaration says Entry<!0,!1>
+                // (WinForms' RefCountedCache<,,>.IsMatch in FontCache). The resolved types already compared equal, so the
+                // substituted subtree has no spelling of its own to check: skip it whole instead of node by node.
+                if (IsGenericParameter(a) != IsGenericParameter(b))
+                {
+                    l = IsGenericParameter(a) ? NextTypeNode(left, l, leftEnd, a, cursor) : SkipType(left, l - 1, leftEnd, cursor, 16);
+                    r = IsGenericParameter(b) ? NextTypeNode(right, r, rightEnd, b, cursor) : SkipType(right, r - 1, rightEnd, cursor, 16);
+                    if (l < 0 || r < 0) return false;
+                    continue;
+                }
                 if ((a == 0x11 && GenericScalar.Key(b) != 0) || (b == 0x11 && GenericScalar.Key(a) != 0))
                     return false;
                 l = NextTypeNode(left, l, leftEnd, a, cursor);
                 r = NextTypeNode(right, r, rightEnd, b, cursor);
             }
             return l == leftEnd && r == rightEnd;
+        }
+
+        private static bool IsGenericParameter(int kind) => kind == 0x13 || kind == 0x1e;
+
+        // The end of the complete type encoded at `at`, or -1 for an encoding this walk does not model (which then keeps
+        // the comparison strict). The signature reader already validated tokens and counts.
+        private static int SkipType(byte[] image, int at, int end, int[] cursor, int depth)
+        {
+            if (depth == 0 || at >= end) return -1;
+            int kind = image[at++];
+            if (kind >= 0x01 && kind <= 0x0e || kind == 0x16 || kind == 0x18 || kind == 0x19 || kind == 0x1c) return at;
+            if (kind == 0x11 || kind == 0x12 || kind == 0x13 || kind == 0x1e)
+            {
+                if (CompressedUnsigned(image, at, end, cursor) < 0) return -1;
+                return cursor[0];
+            }
+            if (kind == 0x1d || kind == 0x0f || kind == 0x10 || kind == 0x45) return SkipType(image, at, end, cursor, depth - 1);
+            if (kind == 0x15)
+            {
+                at = SkipType(image, at, end, cursor, depth - 1); // CLASS or VALUETYPE and its TypeDefOrRef
+                if (at < 0) return -1;
+                int count = CompressedUnsigned(image, at, end, cursor);
+                if (count < 0) return -1;
+                at = cursor[0];
+                for (int i = 0; i < count && at >= 0; i++) at = SkipType(image, at, end, cursor, depth - 1);
+                return at;
+            }
+            return -1;
         }
 
         private static int NextTypeNode(byte[] image, int at, int end, int kind, int[] cursor)

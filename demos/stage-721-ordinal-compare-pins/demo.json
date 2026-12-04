@@ -1,0 +1,1 @@
+{"runner": "demos/stage-721-ordinal-compare-pins/verify.mjs", "index": {"expected": "`string.CompareOrdinal` of 36-character strings differing early, late and at the end, prefixes and equal copies, plus a library method with two fixed strings and copied pointers, match the x86 CLR in Edge in a trapping build without reaching a trap"}}

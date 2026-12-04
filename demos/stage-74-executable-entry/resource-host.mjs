@@ -20,6 +20,7 @@ import { createGdiPalettes } from "./gdi-palettes.mjs";
 import { createGdiplusHost } from "./gdiplus-host.mjs";
 import { createGdiplusCodecs } from "./gdiplus-codecs.mjs";
 import { createGdiplusFonts } from "./gdiplus-fonts.mjs";
+import { createGdiplusText } from "./gdiplus-text.mjs";
 import { createMemoryStreams } from "./memory-streams.mjs";
 import { createIconHost } from "./icon-host.mjs";
 import { useIconImages } from "./window-cursor.mjs";
@@ -148,6 +149,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     let wantsMonitor = false;
     let wantsDebugger = false;
     let wantsIdentityHash = false;
+    let wantsIdentityHashPeek = false;
     let wantsStringHashSeed = false;
     let wantsWindowsVersion = false;
     let wantsNative = false;
@@ -180,6 +182,11 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             // Decision 0162: identityHash backs RuntimeHelpers.GetHashCode(object).
             if (kind === "function" && name === "identityHash" && !wantsIdentityHash) {
                 wantsIdentityHash = true;
+                continue;
+            }
+            // Lane A (Stage 799): RuntimeHelpers.TryGetHashCode reads the identity table without assigning.
+            if (kind === "function" && name === "identityHashPeek" && !wantsIdentityHashPeek) {
+                wantsIdentityHashPeek = true;
                 continue;
             }
             // Decision 0163: String.GetHashCode's Marvin seed.
@@ -273,7 +280,8 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         if (requestedResources.size !== resourceImportKinds.size || typeof compiler.FindEmbeddedResource !== "function")
             throw Error("The generated module requires the complete StandardWasm resource contract.");
         // The bundle owner indices use this same image order, starting at zero.
-        const resource = createResourceHost(compiler, assets.map(asset => asset.bytes));
+        // platform.resourceImages (a prebuilt module): the images of the bundle it was compiled from, in owner order.
+        const resource = createResourceHost(compiler, platform.resourceImages ?? assets.map(asset => asset.bytes));
         memory = resource.memory;
         imports = { ...imports, ...resource.imports };
     }
@@ -312,7 +320,11 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // host the launch holds no module handle, so every handle is ERROR_MOD_NOT_FOUND.
         registry["kernel32!FreeLibrary"] = dynamicLibraries ? (state, module) => dynamicLibraries.freeLibrary(module)
             : state => { state.system = 126; return 0; };
-        Object.assign(registry, createUser32Registry(windows ??= createWindowState()));
+        // #232 (lane C3b): platform.onMessageLoopIdle(adapter) hears when the message loop goes idle (winforms:traps).
+        windows ??= createWindowState();
+        const onIdle = typeof platform?.onMessageLoopIdle === "function"
+            ? () => platform.onMessageLoopIdle(createWindowManagerAdapter(windows)) : undefined;
+        Object.assign(registry, createUser32Registry(windows, { onIdle }));
         // Lane D2, decision 0170: GetClassNameW and GetClassLongW over win32-host's class state.
         Object.assign(registry, createWindowClassQueries(windows));
         // Stage 441: activation writes WINDOWPOS into memory 0.
@@ -342,7 +354,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // families over the captured design metrics (decision 0149).
         Object.assign(registry, createMemoryStreams().registry);
         Object.assign(registry, createStreamHelpers(guestCallbacks));
-        Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, callbacks: guestCallbacks, extensions: [createGdiplusCodecs, createGdiplusFonts] }).registry);
+        Object.assign(registry, createGdiplusHost({ gdi, iconImage: icons.iconImage, callbacks: guestCallbacks, extensions: [createGdiplusCodecs, createGdiplusFonts, createGdiplusText] }).registry);
         // Lane D, decision 0125: uxtheme draws through the same GDI host.
         Object.assign(registry, createUxThemeHost({ gdi, appThemed: platform?.visualStyles !== false,
             dpi: platform?.displayCapabilities?.[88] ?? 96, windows }).registry);
@@ -390,7 +402,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     };
     if (wantsWindowsVersion) imports[windowsVersionModule] = createWindowsVersionHost(memory, platform?.windowsVersion);
     if (wantsMonitor) imports[threadingModule] = createMonitorHost();
-    if (wantsDebugger || wantsIdentityHash || wantsStringHashSeed) {
+    if (wantsDebugger || wantsIdentityHash || wantsIdentityHashPeek || wantsStringHashSeed) {
         const runtime = imports[runtimeModule] = {};
         if (wantsDebugger) {
             const debuggerHost = Object.hasOwn(runtimeImports, runtimeModule) ? runtimeImports[runtimeModule] : undefined;
@@ -402,6 +414,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // string hashes for the process, as on the CLR.
         const hashes = createRuntimeHashHost();
         if (wantsIdentityHash) runtime.identityHash = hashes.identityHash;
+        if (wantsIdentityHashPeek) runtime.identityHashPeek = hashes.identityHashPeek;
         if (wantsStringHashSeed) runtime.stringHashSeed = hashes.stringHashSeed;
     }
     if (requestedFatal.size) {

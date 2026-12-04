@@ -1,0 +1,1 @@
+{"runner": "demos/stage-803-span-range-temporaries/verify.mjs", "index": {"expected": "Roslyn's `ref Span<T>` temporary for a range on a span local (`familyName = familyName[1..]` in Font.Initialize) reads the span local's own slot, matching the x86 CLR in Edge; a ref span local read across a branch stays diagnosed"}}

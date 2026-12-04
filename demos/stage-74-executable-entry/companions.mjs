@@ -42,7 +42,56 @@ function validateManaged(asset, label) {
         throw Error(label + " is not a managed .NET assembly: " + asset.path);
 }
 
-export function packEntry(owner, companions, entryRow, includeModuleOrigins = false) {
+// The images of a packed bundle in owner order: the legacy format (repeated uint32 length and image) or decision 0059's
+// module-origin format (a zero length, "SMO1", then length, basename byte length, image and UTF-16 basename).
+export function unpackBundleImages(packed) {
+    const view = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
+    const origins = packed.length >= 8 && view.getUint32(0, true) === 0 && view.getUint32(4, true) === 0x314f4d53;
+    const images = [];
+    let cursor = origins ? 8 : 0;
+    while (cursor < packed.length) {
+        if (cursor + (origins ? 8 : 4) > packed.length) throw Error("StandardWasm: a truncated bundle header.");
+        const size = view.getUint32(cursor, true), nameSize = origins ? view.getUint32(cursor + 4, true) : 0;
+        cursor += origins ? 8 : 4;
+        if (size === 0 || size > packed.length - cursor || nameSize > packed.length - cursor - size)
+            throw Error("StandardWasm: a malformed bundle image range.");
+        images.push(packed.subarray(cursor, cursor + size));
+        cursor += size + nameSize;
+    }
+    return images;
+}
+
+export const hostAppContextDataExport ="\0setAppContextData";
+
+// Decision 0232: the hostfxr AppContext properties of a launch, set through the module's "\0setAppContextData"
+// before its entry point runs. The pair is built with the Main-argument builders that the export's String[]
+// parameter makes the module export. A module built without the request has no export; nothing is set then, and
+// AppContext.BaseDirectory keeps its own (located) fallback.
+export function setHostAppContextData(exports, properties) {
+    const set = exports[hostAppContextDataExport];
+    if (typeof set !== "function") return false;
+    const text = value => {
+        const chars = exports["\0newString"](value.length);
+        for (let i = 0; i < value.length; i++) exports["\0setStringCodeUnit"](chars, i, value.charCodeAt(i));
+        return chars;
+    };
+    for (const [name, value] of Object.entries(properties)) {
+        const pair = exports["\0newArguments"](2);
+        exports["\0setArgument"](pair, 0, text(name));
+        exports["\0setArgument"](pair, 1, text(value));
+        set(pair);
+    }
+    return true;
+}
+
+// hostfxr's APP_CONTEXT_BASE_DIRECTORY: the entry assembly's folder with a trailing separator, under the launch
+// directory (decision 0097's mount root).
+export function appBaseDirectory(root, entryPath) {
+    const folders = (entryPath ?? "").split(/[\\/]/).slice(0, -1).filter(Boolean);
+    return [root, ...folders].join("\\") + "\\";
+}
+
+export function packEntry(owner, companions, entryRow, includeModuleOrigins = false, hostAppContextData = false) {
     const images = [owner, ...companions];
     const prefix = includeModuleOrigins ? 8 : 0;
     const header = includeModuleOrigins ? 8 : 4;
@@ -72,10 +121,16 @@ export function packEntry(owner, companions, entryRow, includeModuleOrigins = fa
         }
     }
     const name = new TextEncoder().encode("run");
-    const entries = new Uint8Array(8 + name.length);
+    // Decision 0232: a launch also asks for "\0setAppContextData" (row 0), the hostfxr AppContext properties.
+    const request = hostAppContextData ? new TextEncoder().encode(hostAppContextDataExport) : new Uint8Array(0);
+    const entries = new Uint8Array(8 + name.length + (request.length ? 8 + request.length : 0));
     const manifest = new DataView(entries.buffer);
     manifest.setUint32(0, entryRow, true);
     manifest.setUint32(4, name.length, true);
     entries.set(name, 8);
+    if (request.length) {
+        manifest.setUint32(8 + name.length + 4, request.length, true);
+        entries.set(request, 8 + name.length + 8);
+    }
     return [bytes, entries];
 }

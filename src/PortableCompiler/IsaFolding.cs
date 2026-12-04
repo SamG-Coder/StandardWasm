@@ -4,7 +4,8 @@ using static PortableCompiler.BranchIl;
 
 namespace PortableCompiler
 {
-    // Decision 0104: hardware intrinsic feature queries are constant false on this target.
+    // Decision 0104: hardware intrinsic feature queries are constant false on this target. Decision 0226 adds the
+    // runtime feature switches .NET's browser-wasm target disables (FeatureSwitches).
     //
     //   System.Runtime.Intrinsics.{X86,Arm,Wasm}.*::get_IsSupported()   (including nested X64/Arm64)
     //   System.Runtime.Intrinsics.Vector64/128/256/512::get_IsHardwareAccelerated()
@@ -26,7 +27,9 @@ namespace PortableCompiler
             int kind = records[slot];
             bool direct = kind == Call && records[slot + 3] == 0 || kind == MemberCall && records[slot + 3] == 0x28;
             if (direct && kind == MemberCall && UnsupportedMember(image, layout, heaps, records[slot + 1], records, slot)) return;
-            if (!direct || !IsFeatureQuery(image, layout, heaps, records[slot + 1], kind == MemberCall)) return;
+            // Decision 0226: a browser-disabled runtime feature switch getter folds the same way.
+            if (!direct || !IsFeatureQuery(image, layout, heaps, records[slot + 1], kind == MemberCall) &&
+                !(kind == Call && FeatureSwitches.IsDisabledGetter(image, layout, heaps, records[slot + 1]))) return;
             records[slot] = Constant;
             records[slot + 1] = 0;
             records[slot + 3] = 0;
@@ -52,8 +55,36 @@ namespace PortableCompiler
                 // folded false into a local. A local whose every store is of that constant 0 and that is
                 // never addressed reads as 0 everywhere (CLI locals start zero-initialized too), so its
                 // loads fold, and the branches on them resolve in turn.
-                while (FoldZeroLocals(records, clauses, scan.Parameters)) RuntimeTypeBranches.RemoveUnreachable(records);
+                // Lane C3b (#232, Guid.TryFormatCore): C# compiles `if (Ssse3.IsSupported || AdvSimd.Arm64.IsSupported)` as
+                // `call Ssse3.get_IsSupported; brtrue L; ldc.i4.0; brfalse Scalar` once the second query is a compile-time
+                // false. The first query folds above; the remaining constant branch folds here, so the accelerated path
+                // (Vector128.Widen over bytes) becomes unreachable as well.
+                while (FoldZeroLocals(records, clauses, scan.Parameters) | FoldConstantBranches(records, clauses))
+                    RuntimeTypeBranches.RemoveUnreachable(records);
             }
+        }
+
+        // `ldc.i4 c; brtrue|brfalse T` where nothing else reaches the branch: the branch always goes one way, so it becomes
+        // an unconditional branch or a fall-through, and the constant goes away.
+        private static bool FoldConstantBranches(int[] records, int[] clauses)
+        {
+            bool changed = false;
+            for (int constant = 0; constant < records.Length; constant += Width)
+            {
+                if (records[constant] != Constant) continue;
+                int branch = records[constant + 2] * Width;
+                if (branch >= records.Length || records[branch] != Conditional ||
+                    ValueOperands.Entry(records, branch / Width, clauses)) continue;
+                int comparison = records[branch + 3];
+                if (comparison != 0 && comparison != 0x45) continue;
+                bool taken = comparison == 0x45 ? records[constant + 1] == 0 : records[constant + 1] != 0;
+                records[constant] = Nop;
+                records[constant + 1] = 0;
+                records[branch] = taken ? Branch : Nop;
+                records[branch + 3] = 0;
+                changed = true;
+            }
+            return changed;
         }
 
         private static bool FoldZeroLocals(int[] records, int[] clauses, int parameters)

@@ -76,3 +76,30 @@ type, such as `T[]` as `object[]` (ECMA-335 I.8.7.1). Wasm GC arrays with mutabl
 invariant, and each reference array has its own array type, so the view has no representation.
 A method that verifies only with that view is reported as -2 at its first failing instruction
 instead of -1. Stage 396 covers this case.
+
+## Generic slots keep the Type class (#232, Stage 882)
+
+Amended by lane G (Claude), 2026-12-05, after the coordinator chose option A on #232: descriptor-capable `Type` slots
+rather than canonical `RuntimeType` objects at the boundary. Canonical objects would leave two representations of one type
+that every reference comparison would have to normalize. A missed one gives a silent identity mismatch.
+
+`Dictionary<Type, …>` makes `ObjectEqualityComparer<Type>`. When a virtual call passed a descriptor to a linked `Type`
+parameter, the descriptor demand (`RuntimeTypeCalls.RequireVirtualArgument`) gave the declaration and every target the
+descriptor ABI. For a parameter declared as a generic parameter (`T`), that changes only the parameter. The body's `T`
+locals, `ldobj`/`stobj`/`initobj !0` cells and `T` fields still resolve `T` to the `Type` class.
+`ObjectEqualityComparer<T>.GetHashCode` then merges the parameter's address (a descriptor location) with its `T` local's
+address (a `Type`-class location) at one branch target. That has no single representation (-2).
+
+A virtual slot declared over a generic parameter (VAR or MVAR) therefore takes no descriptor demand. Its `T` slots all keep
+the linked `Type` class. The class is descriptor-capable: it is a descriptor reference with no instance fields, sharing the
+descriptor's `eqref`. The verifier's widening retry above admits the descriptor arguments and turns on the guards for
+widened descriptors, so `Object`'s root slots on such a value dispatch through the descriptor arm (decision 0163). A
+closed `Type` parameter keeps the descriptor ABI as before.
+
+Stage 830's `constrained. !0` receiver lowering now also accepts an address that linking has already made a frame cell
+(`LoadFrameLocation`). The value of that slot is read from the same cell.
+
+Operations that need a real `Type` subclass instance stay diagnosed. One example is `Type.op_Equality`'s call to the virtual
+`Type.Equals(Type)` for operands that are not `RuntimeType` (CoreLib MethodDef 2891, IL 0x20), a located -2. Stage 882 runs
+`ObjectEqualityComparer<Type>` `Equals`/`GetHashCode`, `Dictionary<Type, int>`, plain `Type` locals and a generic `T` local
+bound to `Type` against the x86 CLR in Edge.

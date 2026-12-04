@@ -52,16 +52,17 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
 }));
 
 // The linker's exact diagnostic in the first reachable comparer method it cannot compile.
-// - Strings: GenericEqualityComparer<string>.Equals IL 19 is `constrained. T callvirt IEquatable<T>.Equals` with
-//   T = String, a reference type, so the call dispatches on a String receiver through an interface slot. Since #548
-//   (Stage 578) that is a located -2 (StackDepths.StringAsInterface: no interface-dispatch String arm yet) rather than
-//   the earlier -1. It stays unsupported, now with the precise status.
+// - Strings compiles since Stage 784 (swarm G4): GenericEqualityComparer<string>.Equals IL 19, `constrained. T callvirt
+//   IEquatable<T>.Equals` with T = String, dispatches on String's own Equals(string) through the interface's String arm.
 object ExpectedDiagnostic(string fixture)
 {
     var target = fixture switch
     {
-        nameof(Probe.Strings) => ("GenericEqualityComparer", "Equals", -2, 19),
-        nameof(Probe.NullableValues) => ("ObjectEqualityComparer", "Equals", -2, 1),
+        // Stage 702 (compiler-structure, de192cc3) reads hasValue for IL 1's `box !T; brfalse` null test, so the stop
+        // moves to IL 19: `ldarga.s 1; ldarg.2; box !T` feeding `constrained. Nullable<Bucket> callvirt Equals(object)`,
+        // a Nullable<T> box used as an object argument. Boxing Nullable<T> as a value stays diagnosed (Stage 790 lowers
+        // only isinst and unbox.any Nullable<T>).
+        nameof(Probe.NullableValues) => ("ObjectEqualityComparer", "Equals", -2, 19),
         // Swarm G4 (Stage 683): Equals on one enum T is now exact (`x.Equals((object)y)` becomes ceq), so the stop moves
         // to the GetHashCode of this ushort enum, which narrow enums keep diagnosed.
         nameof(Probe.EnumValues) => ("EnumEqualityComparer", "GetHashCode", -2, 2),

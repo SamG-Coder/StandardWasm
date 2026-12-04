@@ -41,6 +41,13 @@ namespace PortableCompiler
         internal static int CompileBundle(byte[] bundle, byte[] entries, byte[] output) =>
             CompileBundleCore(bundle, entries, output, new int[0]);
 
+        // Whether callerRow is an instance constructor of `type`, a layout of the caller's own assembly: the method in
+        // which ECMA-335 II.16.1.2 lets an init-only instance field of that type be written or addressed.
+        private static bool IsOwnInstanceConstructor(byte[] image, int[] layout, int[] heaps, int[] objects, int owner,
+            int callerRow, int type) =>
+            ObjectLayouts.IsConstructor(image, heaps, layout, callerRow) && ObjectLayouts.AssemblyOf(objects, type) == owner &&
+            ObjectLayouts.TypeDef(objects, type) == ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
+
         internal static int CompileBundleDetailed(byte[] bundle, byte[] entries, byte[] output, int[] location)
         {
             if (location.Length < CompileLocation.Size) return -3;
@@ -102,8 +109,10 @@ namespace PortableCompiler
         // receives [count, then (bundle index, MethodDef row, site bundle index, site MethodDef
         // row, site IL offset, message length) per trapped method, while they fit]; messages
         // receives each trap's ASCII message, concatenated, while it fits.
+        // instructionMethods (decision 0221 amendment): the methods that take instruction traps, as
+        // MissingAssemblyStubs.InstructionMethods; null keeps whole-method traps everywhere.
         internal static int CompileBundleTrapping(byte[] bundle, byte[] entries, byte[] output, int[] location,
-            int[] warnings, byte[] messages, bool collectStops = false)
+            int[] warnings, byte[] messages, bool collectStops = false, int[] instructionMethods = null)
         {
             if (location.Length < CompileLocation.Size || warnings.Length < 1) return -3;
             CompileLocation.Clear(location);
@@ -112,6 +121,7 @@ namespace PortableCompiler
             var stubs = new MissingAssemblyStubs();
             stubs.Trapping = true;
             stubs.CollectStops = collectStops;
+            stubs.InstructionMethods = instructionMethods;
             int status = CompileProgram(images, entries, output, location, 0, stubs);
             int capacity = (warnings.Length - 1) / TrapWarningWidth;
             warnings[0] = stubs.Count;
@@ -357,6 +367,14 @@ namespace PortableCompiler
             int exportCount = EntryPoints.Read(entries, entryOffsets);
             if (exportCount < 0)
                 return exportCount;
+            // Decision 0232: the host-property record is skipped, so keep exactly one offset per export (appended
+            // exports extend this array and must line up with `exports`).
+            if (exportCount != entryOffsets.Length)
+            {
+                var trimmed = new int[exportCount];
+                for (int i = 0; i < exportCount; i++) trimmed[i] = entryOffsets[i];
+                entryOffsets = trimmed;
+            }
             var exports = new int[exportCount];
             var layout = new int[4];
             var heaps = new int[8];
@@ -446,7 +464,9 @@ namespace PortableCompiler
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
+            dispatch.EnumFormatters = reflection.EnumFormatters; // Stage 900
             if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
+            reflection.GenericTypes.Trapping = stubs.Trapping; // decision 0196: the generic type factories
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);
@@ -479,6 +499,31 @@ namespace PortableCompiler
                 if (result == NullPointer || result == Vector128Word || IsManagedLocation(result) || IsValueLocation(result) || IsSpan(result) ||
                     RuntimeTypeMetadata.IsStorage(result) || ObjectLayouts.IsValueType(objects, result)) return -2;
                 exports[export] = index;
+            }
+            // Decision 0232: the launcher's "\0setAppContextData" request compiles CoreLib's AppContext.SetData(string,
+            // object) and the String[] layout its export takes; the export body is appended after every function.
+            // A bundle without CoreLib's AppContext.SetData (the built-in framework only) has no data store to set: it gets
+            // no export, and the launcher sets nothing.
+            int appContextSetData = -1, appContextPair = 0;
+            var setData = new int[] { -1, 0 };
+            if (HostAppContextData.Requested(entries) && HostAppContextData.FindSetData(bundle, setData) < 0) return -1;
+            if (setData[0] >= 0)
+            {
+                byte[] setDataImage = bundle.Get(setData[0]);
+                var setDataLayout = new int[4];
+                var setDataHeaps = new int[8];
+                if (CompressedTables.FindWithHeaps(setDataImage, setDataLayout, setDataHeaps) < 0) return -1;
+                appContextSetData = Lookup(owners, rows, contexts, bases, indices, functions,
+                    setData[0], setData[1], 0);
+                if (appContextSetData < 0)
+                {
+                    functions = Register(bundle, setDataImage, setDataLayout, setDataHeaps, setData[0], setData[1], 0, owners, rows,
+                        contexts, bases, indices, arities, offsets, signatures, objects, functions);
+                    if (functions < 0) return functions;
+                    appContextSetData = functions - 1;
+                }
+                appContextPair = ObjectLayouts.RegisterArray(objects, SignatureTypes.String);
+                if (appContextPair < 0) return appContextPair;
             }
             var body = new int[6];
             var frameShape = new int[ExceptionDispatchWasm.FrameSlot + ExceptionDispatchWasm.FrameWidth];
@@ -534,6 +579,22 @@ namespace PortableCompiler
                             bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
                         if (expanded < 0) return expanded;
                     }
+                    expanded = reflection.DefaultActivations.Expand(bundle, objects, globals, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
+                    if (expanded < 0) return expanded;
+                    // Decisions 0227 and 0228: exceptions the synthesized helpers construct are allocations too, so virtual
+                    // dispatch (Message, ToString) includes their overrides.
+                    if (reflection.DynamicInvokes.Bound)
+                    {
+                        DelegateDynamicInvoke.Plan invokes = reflection.DynamicInvokes;
+                        if (invokes.WrapConstructor >= 0) dispatch.AddAllocation(invokes.WrapClass);
+                        if (invokes.CountConstructor >= 0) dispatch.AddAllocation(invokes.CountClass);
+                        for (int i = 0; i < invokes.Fixed.Length; i += 2)
+                            if (invokes.Fixed[i] >= 0) dispatch.AddAllocation(invokes.Fixed[i + 1]);
+                    }
+                    if (reflection.DefaultActivations.WrapConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.WrapClass);
+                    if (reflection.DefaultActivations.MissingConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.MissingClass);
+                    for (int i = 0; i < reflection.Attributes.ClassCount; i++) dispatch.AddAllocation(reflection.Attributes.Classes[i]);
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
                     if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
@@ -544,7 +605,7 @@ namespace PortableCompiler
                     // Newly selected overrides can allocate additional runtime
                     // classes. Compile them and revisit only the new allocations.
                     expanded = dispatch.Expand(bundle, objects, owners, rows, contexts, bases, indices,
-                        arities, offsets, signatures, expanded, location, instantiations);
+                        arities, offsets, signatures, expanded, location, instantiations, reflection.AggregateBoxes);
                     if (expanded < 0) return expanded;
                     dispatch.ObserveReceiverDemand(receiverDemand, contexts);
                     for (int i = 0; i < exports.Length; i++) receiverDemand.Require(exports[i], contexts);
@@ -580,6 +641,34 @@ namespace PortableCompiler
                 }
                 int compatibility = FrameworkPacks.CheckBodyOwner(image, layout, heaps, coreLibWidths, owner);
                 if (compatibility < 0) { methodFailure = compatibility; goto MethodFailed; }
+                // #616: CoreLib's Unsafe placeholder bodies (`throw new PlatformNotSupportedException()`, which the JIT
+                // replaces) never run on the CLR. A call no lowering took reaches one, so the body is a located -2 at
+                // IL 0 (a trap in a trapping build) instead of throwing. Its callers still compile; only a path that
+                // calls it fails, and the trap list and the trap-method export name it.
+                if (stub < 0 && UnsafeCalls.IsPlaceholder(image, layout, heaps, source))
+                {
+                    CompileLocation.Set(location, owner, source, 0);
+                    methodFailure = -2;
+                    goto MethodFailed;
+                }
+                // #232 audit: any other CoreLib [Intrinsic] body the JIT always replaces (it only throws, or calls itself
+                // with its own instantiation) is the same located -2, at IL 0 or at the self call (IntrinsicPlaceholders).
+                int estimate = stub < 0 ? IntrinsicEstimates.Identify(image, layout, heaps, source) : 0;
+                if (estimate != 0)
+                {
+                    if (moduleCode.Length - length < 32) return -3;
+                    bodyOffsets[current] = length;
+                    length = IntrinsicEstimates.WriteBody(moduleCode, length, estimate);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
+                int intrinsicPlaceholder = stub < 0 ? IntrinsicPlaceholders.Find(image, layout, heaps, source) : -1;
+                if (intrinsicPlaceholder >= 0)
+                {
+                    CompileLocation.Set(location, owner, source, intrinsicPlaceholder);
+                    methodFailure = -2;
+                    goto MethodFailed;
+                }
                 // Stage 129 (decision 0057): an initializer body runs behind its guard. A
                 // static method or constructor of a precise (non-BeforeFieldInit) type runs
                 // the type's initializer on entry, after the caller evaluated the arguments.
@@ -643,6 +732,9 @@ namespace PortableCompiler
                     if (status == length)
                         status = ReferenceExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                             objects, signatures, offsets[current], arities[current], projections);
+                    if (status == length)
+                        status = GenericScalarExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
+                            signatures, offsets[current], arities[current], projections);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (status != length)
                     {
@@ -652,6 +744,18 @@ namespace PortableCompiler
                         exceptionTags |= ExceptionTypes.NullReference;
                         continue;
                     }
+                }
+                if (stub < 0 && IdentityHashWasm.IsTryGetHashCode(image, layout, heaps, source))
+                {
+                    // Lane A (Stage 799): the assigned identity hash, or 0, without assigning one.
+                    if (arities[current] != 1 || signatures[offsets[current]] != I32) return -2;
+                    hostUse[0] = hostUse[0] | WasmImports.IdentityHashPeek;
+                    if (moduleCode.Length - length < IdentityHashWasm.BodyCapacity) return -3;
+                    bodyOffsets[current] = length;
+                    length = IdentityHashWasm.WriteBody(moduleCode, length, WasmImports.IdentityHashPeekSlot(hostFeatures),
+                        hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
                 }
                 if (stub < 0 && IdentityHashWasm.IsIdentityHash(image, layout, heaps, source))
                 {
@@ -674,6 +778,36 @@ namespace PortableCompiler
                     bodyOffsets[current] = length;
                     length = StringHashWasm.WriteBody(moduleCode, length, WasmImports.StringHashSeedSlot(hostFeatures),
                         hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
+                int dependentOperation = stub < 0 && initializerPrologue < 0 ? DependentHandles.Identify(image, layout, heaps, source) : 0;
+                if (dependentOperation != 0)
+                {
+                    // Decision 0220 amendment: dependent handles in the handle table, marked as ephemerons by a collection.
+                    if (!DependentHandles.Matches(dependentOperation, signatures, offsets[current], arities[current]))
+                        { methodFailure = -2; goto MethodFailed; }
+                    if (handleSlots < 0)
+                    {
+                        handleSlots = StaticFields.Register(globals, 0, GcHandleWasm.GlobalKey, I32);
+                        if (handleSlots < 0) { methodFailure = handleSlots; goto MethodFailed; }
+                    }
+                    int failureMethod = GcHandleBinding.FindFailure(image, layout, heaps, "ThrowInvalidOperationException_HandleIsNotInitialized");
+                    if (failureMethod == 0) { methodFailure = -2; goto MethodFailed; }
+                    int failureIndex = indices[bases[owner] + failureMethod] - 1;
+                    if (failureIndex < 0)
+                    {
+                        functions = Register(bundle, image, layout, heaps, owner, failureMethod, 0, owners, rows, contexts,
+                            bases, indices, arities, offsets, signatures, objects, functions);
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
+                        failureIndex = functions - 1;
+                    }
+                    int objectCells = ObjectLayouts.RegisterArray(objects, ObjectLayouts.ObjectReference);
+                    if (objectCells < 0) { methodFailure = objectCells; goto MethodFailed; }
+                    bodyOffsets[current] = length;
+                    length = DependentHandles.WriteBody(moduleCode, length, dependentOperation, handleSlots, hostImports + failureIndex,
+                        objectCells, arities[current] == 2 ? signatures[offsets[current] + 2] : 0, projections);
+                    if (length < 0) { methodFailure = length; goto MethodFailed; }
                     sizes[current] = length - bodyOffsets[current];
                     continue;
                 }
@@ -1025,7 +1159,8 @@ namespace PortableCompiler
                         if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     }
                     else if (resourceOpen) status = ResourceOpenIl.Decode(image, body, records, location, parameters);
-                    else if (CoreScalarBitCast.Lower(image, layout, heaps, source, methodArguments, body, records)) status = 0;
+                    else if (CoreScalarBitCast.Lower(image, layout, heaps, source, methodArguments, body, records,
+                        parameters == 1 ? frame[0] : 0, objects)) status = 0;
                     else if (parameters == 3 && locals == 1 && frame[parameters] == Native &&
                         CoreStringRange.Lower(image, layout, heaps, source, body, records)) status = 0;
                     else if (parameters == 2 && locals == 0 && frame[0] == String && frame[1] == String &&
@@ -1042,6 +1177,32 @@ namespace PortableCompiler
                     }
                     if (status < 0)
                         { methodFailure = status; goto MethodFailed; }
+                    // Decision 0221: an earlier attempt's instruction traps replace their records before any pass reads
+                    // them, so no lowering matches through a trapped instruction.
+                    if (stub < 0 && stubs.HasInstructionTraps(owner, source))
+                    {
+                        int trapGlobal = StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, I32);
+                        if (trapGlobal < 0) { methodFailure = trapGlobal; goto MethodFailed; }
+                        if (!stubs.ApplyInstructionTraps(owner, source, records, trapGlobal, catchRegion))
+                        {
+                            CompileLocation.Set(location, owner, source, stubs.FirstInstructionTrap(owner, source));
+                            methodFailure = -2;
+                            goto MethodFailed;
+                        }
+                    }
+                    // Decision 0222: SpanReader<T>'s private UnsafeAdvance is `_unread = _unread.Slice(count)`.
+                    if (status >= 0 && body[1] == 26) SpanReaderAdvance.Lower(image, layout, heaps, source, body, records, objects, context);
+                    // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
+                    if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
+                        records, catchRegion, nativePlans);
+                    // #232 (G1b): fixed-buffer elements of `this` (BitVector256.Set and Contains).
+                    if (status >= 0) FixedBufferElements.Lower(image, layout, heaps, objects, frame, records, catchRegion);
+                    // #232 (G1b): a blittable struct read as Int32 words through a `ref int` alias (Guid.GetHashCode, EqualsCore).
+                    if (status >= 0) StructWordReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
+                        records, catchRegion, nativePlans);
+                    // Decision 0222: ReadOnlySpan<T> of a blittable struct over bytes (StructByteSpan) and its element reads.
+                    if (status >= 0) StructByteSpans.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
+                        records, catchRegion, nativePlans);
                     // Lane C2 (#329): a `ref Span<T>` range temporary reads its span local's address instead.
                     ByrefSpanLocals.Lower(records, frame, unresolvedLocals, parameters, catchRegion);
                     // The CoreLib call and shape rewrites (CoreLibCallLowering), in table order. Decision 0104:
@@ -1066,8 +1227,12 @@ namespace PortableCompiler
                         // fixed (char* p = span) over a Span<char>(void*, int): the span's native address.
                         NativeSpanPins.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                             records, pinned, frame, parameters, locals, catchRegion);
+                        // Lane C2 (#329): BufferScope<char>'s pin (PInvokeCore.GetWindowText), native views only.
+                        status = NativeSpanPins.LowerScopedBuffers(bundle, image, layout, heaps, owner, source, context, methodArguments,
+                            objects, records, pinned, frame, parameters, locals, catchRegion, stubs, globals);
+                        if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = PinnedArrays.Lower(bundle, image, layout, heaps, owner, records, pinned, frame,
-                            parameters, locals, catchRegion, globals, location);
+                            parameters, locals, catchRegion, globals, location, objects, methodArguments);
                         if (status < 0)
                         {
                             if (location.Length != 0) { location[0] = owner; location[1] = source; }
@@ -1165,7 +1330,15 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, literals);
                         // #273: CoreLib read-only fixed strings, proved before decision 0077's copy applies.
                         if (pinned != null)
-                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments);
+                        {
+                            var pinScope = new PointerWordWraps.Scope(bundle, owner, context, ObjectLayouts.Owner(image, heaps, layout, source, false),
+                                objects, parameters);
+                            ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments,
+                                pinScope);
+                            // Decision 0222 amendment: read-only pins of struct spans (Graphics.DrawLines/FillRectangles).
+                            StructByteSpans.LowerPins(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame, records,
+                                pinned, parameters, locals, catchRegion, nativePlans, pinScope);
+                        }
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
@@ -1225,6 +1398,10 @@ namespace PortableCompiler
                     if (frameRoots != null) NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
                     if (stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0)
                     {
+                        functions = LowerDynamicInvokes(bundle, stubs, image, layout, heaps, owner, source, records, owners, rows,
+                            contexts, bases, indices, arities, offsets, signatures, objects, functions, globals, literals, literalSize,
+                            reflection);
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                         functions = LinkOperands(bundle, image, layout, heaps, count, owner, source, context,
                             parameters == 0 ? 0 : signatures[signature + 1], valueConstructor || valueMethod || locationReceiver, valueMethod, valueConstructor, records, owners, rows, contexts,
                             bases, indices, arities, offsets, signatures, objects, thunks, globals, literals, literalSize, functions, location, frame, catchRegion, hostUse, virtualTypes, virtualUsed,
@@ -1307,6 +1484,9 @@ namespace PortableCompiler
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (location.Length != 0) location[2] = -1;
                     int maximum = body[2];
+                    // ElementCompareExchange keeps an element address's array and index as two stack slots up to its call.
+                    for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
+                        if (records[slot] == BranchIl.CompareExchangeElement) { maximum++; break; }
                     if (maximum > 0 && body[1] > int.MaxValue / maximum)
                         { methodFailure = -2; goto MethodFailed; }
                     var depths = new int[body[1]];
@@ -1340,7 +1520,8 @@ namespace PortableCompiler
                     }
                     if (hasAggregateBox)
                     {
-                        status = AggregateBoxAssignments.Bind(bundle, objects, records, frame, result, catchRegion, location);
+                        status = AggregateBoxAssignments.Bind(bundle, objects, records, frame, result, catchRegion, location,
+                            arities, offsets, signatures, virtualTypes);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                     }
                     if (hasReferenceBox)
@@ -1506,6 +1687,14 @@ namespace PortableCompiler
                     ValueObjectOperands.LowerManaged(records, depths, states, maximum);
                     status = projections.BindReachable(records, depths, states, maximum, objects, location);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
+                    // Lane C3b (#232): a T& that may own a T[] vector must not leave this body.
+                    int escape = ClassElementLocations.Escape(records, depths, states, maximum, objects);
+                    if (escape >= 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = escape; }
+                        methodFailure = -2;
+                        goto MethodFailed;
+                    }
                     if (resourceOpen)
                     {
                         hostUse[0] = hostUse[0] | WasmImports.Resources;
@@ -1757,16 +1946,30 @@ namespace PortableCompiler
                         if (nativeField) linearMemory = true;
                         // Decision 0105: a pin copies into the native heap even when its address is only compared.
                         if (kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) linearMemory = true;
+                        // Decision 0222: a native view decodes from linear memory.
+                        if ((kind == BranchIl.ReadByteValue || kind == BranchIl.ReadByteElement) && depths[pc] != 0) linearMemory = true;
                         if (depths[pc] != 0 && (kind == BranchIl.NativeUtf16Length || kind == BranchIl.CopyNativeConstructionString))
                         {
                             linearMemory = true;
                             if (capacity > int.MaxValue - Utf16MemoryWasm.ConstructionCapacity) return -3;
                             capacity += Utf16MemoryWasm.ConstructionCapacity;
                         }
+                        // Lane C2 (#329): a guarded span pin reads its flag parameter as a plain Wasm local.
+                        if (kind == BranchIl.PinCharacterSpan && CharacterSpanPinWasm.GuardedLocal(records[slot + 1]) >= 0)
+                        {
+                            int guarded = CharacterSpanPinWasm.GuardedLocal(records[slot + 1]);
+                            if (guarded >= parameters + locals || frameCells[guarded] != 0 || inlineLocations[guarded] != 0 ||
+                                StackType(frame[guarded]) != I32)
+                            {
+                                if (location.Length != 0) location[2] = pc;
+                                { methodFailure = -2; goto MethodFailed; }
+                            }
+                        }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
-                            kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue ||
+                            kind == BranchIl.LendScalarBegin || kind == BranchIl.PinCharacterSpan ||
+                            kind == BranchIl.PinStructByteSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1792,12 +1995,17 @@ namespace PortableCompiler
                             int allocationBytes = kind == BranchIl.PinString ? Utf16MemoryWasm.PinCapacity :
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
                                 kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
+                                kind == BranchIl.LendScalarBegin ? ScopedScalarPinWasm.Capacity :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
-                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin)
+                            // Decision 0222 amendment: the struct span pin stores one element through T's plan in a loop.
+                            if (kind == BranchIl.PinStructByteSpan) allocationBytes = CharacterSpanPinWasm.Capacity + 
+                                NativeAggregates.Size(nativePlans.Plans, records[slot + 1]) * 32;
+                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                                kind == BranchIl.JoinPinnedValue)
                             {
                                 // Both directions walk the verified native aggregate.
                                 int size = NativeAggregates.Size(nativePlans.Plans,
-                                    kind == BranchIl.CallPinnedValueNative ? records[slot + 3] >> 5 : records[slot + 3]);
+                                    kind == BranchIl.CallPinnedValueNative || kind == BranchIl.JoinPinnedValue ? records[slot + 3] >> 5 : records[slot + 3]);
                                 if (size > (int.MaxValue - allocationBytes) / 32) return -3;
                                 allocationBytes += size * 32;
                             }
@@ -2023,9 +2231,13 @@ namespace PortableCompiler
                             if (kind == BranchIl.FormatEnum)
                             {
                                 int names = unchecked((int)PeLibrary.ImageBytes.U32(literals, (uint)operation));
+                                // #232: a [Flags] enum (EnumFormatting.FlagsBit) adds three unrolled passes per name.
+                                int perName = EnumFormattingWasm.NameCapacity +
+                                    ((names & EnumFormatting.FlagsBit) != 0 ? EnumFormattingWasm.FlagsNameCapacity : 0);
+                                names &= ~EnumFormatting.FlagsBit;
                                 if (capacity > int.MaxValue - EnumFormattingWasm.Capacity ||
-                                    names > (int.MaxValue - capacity - EnumFormattingWasm.Capacity) / EnumFormattingWasm.NameCapacity) return -3;
-                                capacity += EnumFormattingWasm.Capacity + names * EnumFormattingWasm.NameCapacity;
+                                    names > (int.MaxValue - capacity - EnumFormattingWasm.Capacity) / perName) return -3;
+                                capacity += EnumFormattingWasm.Capacity + names * perName;
                             }
                             int inlineLocal = kind == BranchIl.Load || kind == BranchIl.Store ? operation :
                                 kind == BranchIl.ConstructValue ? records[slot + 3] : -1;
@@ -2043,7 +2255,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.Argument;
                             else if (kind == BranchIl.LoadVirtualFunction)
                                 tags = ExceptionTypes.NullReference;
-                            else if (kind == BranchIl.UnboxValue || kind == BranchIl.UnboxAggregate || kind == BranchIl.UnboxAggregateAddress)
+                            else if (kind == BranchIl.UnboxValue || kind == BranchIl.UnboxAggregate || kind == BranchIl.UnboxAggregateAddress ||
+                                kind == BranchIl.UnboxNullableValue)
                                 tags = ExceptionTypes.InvalidCast | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.CastClass || kind == BranchIl.CastHandler)
                                 tags = ExceptionTypes.InvalidCast;
@@ -2062,12 +2275,13 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - CharacterSpanCopyWasm.Capacity) return -3;
                                 capacity += CharacterSpanCopyWasm.Capacity;
                             }
-                            else if (kind == BranchIl.FormatDecimalIntoSpan)
+                            else if (kind == BranchIl.FormatDecimalIntoSpan || kind == BranchIl.FormatHexIntoSpan)
                             {
                                 // #232: as TryCopyTo, a shortfall returns false; a native view with a null base throws.
                                 if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags = ExceptionTypes.NullReference;
-                                if (capacity > int.MaxValue - DecimalSpanFormatting.Capacity) return -3;
-                                capacity += DecimalSpanFormatting.Capacity;
+                                int bytes = kind == BranchIl.FormatHexIntoSpan ? IntegerSpanFormatting.HexCapacity : IntegerSpanFormatting.Capacity;
+                                if (capacity > int.MaxValue - bytes) return -3;
+                                capacity += bytes;
                             }
                             else if (kind == BranchIl.CopyCharacterSpan)
                             {
@@ -2132,6 +2346,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.CloneArray)
                                 tags = ExceptionTypes.NullReference;
+                            else if (kind == BranchIl.PinArray && (records[slot + 3] & PinnedArrays.ReferencePin) != 0)
+                                tags = ExceptionTypes.NullReference; // MemoryMarshal.GetArrayDataReference(null)
                             else if (kind == BranchIl.WideOp)
                                 tags = operation == WideTuples.SortRange
                                     ? ExceptionTypes.ArgumentNull | ExceptionTypes.ArgumentOutOfRange | ExceptionTypes.Argument
@@ -2147,24 +2363,26 @@ namespace PortableCompiler
                             else if (kind == BranchIl.ArrayDataReference)
                                 tags = ExceptionTypes.NullReference; // GetArrayDataReference(null)
                             else if (kind == BranchIl.ThrowFrameworkArgument)
-                                tags = operation == PlatformExceptionThrows.Trap ? 0 :
+                                tags = operation == PlatformExceptionThrows.Trap || PlatformExceptionThrows.IsInstructionTrap(operation) ? 0 :
                                     operation == ExceptionTagsWasm.ArgumentTag ? ExceptionTypes.Argument :
                                     operation == ExceptionTagsWasm.InvalidCastTag ? ExceptionTypes.InvalidCast :
                                     operation == ExceptionTagsWasm.ArgumentNullTag
                                     ? ExceptionTypes.ArgumentNull : ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.StringFromSpan)
                                 tags = (hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0;
-                            else if (kind == BranchIl.SpanRead || kind == BranchIl.SpanAddress)
+                            else if (kind == BranchIl.SpanRead || kind == BranchIl.SpanAddress || kind == BranchIl.SpanToArray ||
+                                kind == BranchIl.CharacterMove || kind == BranchIl.ReadByteElement)
                                 tags = ExceptionTypes.IndexOutOfRange |
                                     ((hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0);
                             else if (kind == BranchIl.ArrayGet || kind == BranchIl.ArraySet || kind == BranchIl.StringCharacter ||
-                                kind == BranchIl.ObjectElementAddress)
+                                kind == BranchIl.ObjectElementAddress || kind == BranchIl.ByteMove ||
+                                kind == BranchIl.CompareExchangeElement)
                                 tags = ExceptionTypes.IndexOutOfRange | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition || kind == BranchIl.RuntimeTypeMemberType ||
                                 kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeEnumUnderlying ||
                                 kind == BranchIl.RuntimeTypeAssignableFrom || kind == BranchIl.RuntimeTypeSubclassOf ||
-                                kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
+                                kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.RuntimeTypeIsInterface || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
                                 kind == BranchIl.SetField || kind == BranchIl.ClearInteriorField || kind == BranchIl.TakeProjectedFieldAddress ||
                                 kind == BranchIl.NativeFieldPointer ||
                                 nativeField || kind == BranchIl.StringLength || kind == BranchIl.StringFirstCodeUnit ||
@@ -2191,6 +2409,10 @@ namespace PortableCompiler
                             }
                             // A throw may raise a managed object on the object tag (decision 0054).
                             if (kind == BranchIl.ThrowNull) tags |= ExceptionTypes.Object;
+                            // Decision 0227: the DynamicInvoke helper catches every fixed tag and throws exception objects.
+                            if (kind == BranchIl.DynamicInvokeDelegate) tags |= ExceptionTypes.Supported | ExceptionTypes.Object;
+                            // Decision 0229: callvirt's null check before the attribute function.
+                            if (kind == BranchIl.AssemblyAttributesCall || kind == BranchIl.AssemblyAttributeDefined) tags |= ExceptionTypes.NullReference;
                             if (tags != 0)
                             {
                                 if (capacity > int.MaxValue - 64) return -3;
@@ -2247,12 +2469,15 @@ namespace PortableCompiler
                             kind == BranchIl.PinString || kind == BranchIl.ConsoleReadLine || kind == BranchIl.CopyCharacterSpan ||
                             kind == BranchIl.TryCopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
-                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
-                            kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
+                            kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans || kind == BranchIl.ReadByteValue ||
+                            kind == BranchIl.ReadByteElement || kind == BranchIl.PinStructByteSpan ||
+                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
+                            kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue || kind == BranchIl.LendScalarBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive || kind == BranchIl.FormatDecimalIntoSpan ||
+                            kind == BranchIl.FormatHexIntoSpan ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
                             kind == BranchIl.NativeMemoryCall || kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) frameShape[5] |= 5;
@@ -2301,8 +2526,42 @@ namespace PortableCompiler
                 // failure but workspace exhaustion as a trap, so one pass reports every stop. Never set for
                 // a real build, where -1 stays a build failure.
                 // A demand re-emit (Reemit) is never a stop: it restarts the pass in every mode.
-                bool trappable = methodFailure == -2 || stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
-                if (!trappable || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location, methodFailure)) return methodFailure;
+                // Decision 0221 amendment: in a trapping build a located -1 (a compiler gap on valid IL) or -6 (an
+                // unresolved member) also becomes the method's trap, so instruction traps exposing new callees never end
+                // the build. Its message keeps the status, and the census reports it distinctly. Strict builds still fail.
+                // Coordinator amendment: a located -5 (an ambiguous member binding) is the same kind of compiler gap, and so is
+                // a -4 (an unresolved assembly or generic instantiation) located in this method (#232, the combined run at
+                // bcacd393 stopped at -4 [System.Text.Encodings.Web 31, IL 0x08]).
+                // Stage 903: a trap that names this method names its instantiation.
+                stubs.NameInstantiation(objects, owner, source, context, methodArguments);
+                bool locatedHere = location.Length >= CompileLocation.Size && location[0] == owner && location[1] == source;
+                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -5 || methodFailure == -6 ||
+                    methodFailure == -4 && locatedHere) ||
+                    stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
+                // Decision 0221: a -2 located at an instruction of this method traps that instruction instead, and the
+                // method compiles again with the trap in place, so its other paths run as on the CLR. A retry that still
+                // fails (the same site, a whole-method -2, a site elsewhere, too many sites, or a -1 the rewrite caused)
+                // falls back to decision 0180's whole-method trap at the first trapped site.
+                // Only a trapping build reads the location; a strict single-image compile may pass none (Verify's Compile).
+                bool instructionTrap = stubs.Trapping && stub < 0 && methodFailure == -2 && location.Length >= CompileLocation.Size &&
+                    location[0] == owner && location[1] == source &&
+                    location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
+                    stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
+                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -5 || methodFailure == -6 ||
+                    methodFailure == -4 && locatedHere) &&
+                    stubs.HasInstructionTraps(owner, source))
+                {
+                    int firstSite = stubs.FirstInstructionTrap(owner, source);
+                    stubs.RemoveInstructionTraps(bundle, owner, source);
+                    CompileLocation.Set(location, owner, source, firstSite);
+                    methodFailure = -2;
+                    trappable = true;
+                }
+                bool recorded = instructionTrap || trappable && stub < 0 && stubs.AddTrap(owner, source, bundle, location, methodFailure);
+                // Only this method's own trap names its instantiation; a later site trap naming the same definition may
+                // come from another instantiation.
+                stubs.NameInstantiation(null, -1, 0, 0, null);
+                if (!recorded) return methodFailure;
                 // The attempt may have registered callees and then lost the count (`functions = Link...`
                 // returned the status). Registration appends and always writes a nonzero signature
                 // offset, and this pass's tables start zeroed, so the registered count is recovered
@@ -2323,12 +2582,80 @@ namespace PortableCompiler
             }
             length = receiverDemand.WriteCarriers(moduleCode, length, functions, contexts, sizes, bodyOffsets);
             if (length < 0) return length;
-            // Decision 0218: a rank-2 array shares its element vector's representation, so Array.Length
-            // and Rank on an Array value are exact only in a module that builds no rank-2 array.
-            if (reflection.ArrayValueRead[0] >= 0 && bundle.RankTwoArrays)
+            // Decision 0218 (amended, Stage 792): Array.Length, Rank and copies into an Array-typed destination test
+            // the value against the rank-2 vectors in use (ArrayValueGuard) and trap on a match, so a module that
+            // builds rank-2 arrays still compiles them exactly for every other vector.
+            if (reflection.ArrayValueGuardFixups[0] != 0)
             {
-                CompileLocation.Set(location, reflection.ArrayValueRead[0], reflection.ArrayValueRead[1], reflection.ArrayValueRead[2]);
-                return -2;
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 1 >= signatures.Length) return -3;
+                signatures[offset] = Void;
+                signatures[offset + 1] = ObjectReference;
+                arities[functions] = 1;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = ArrayValueGuard.WriteBody(moduleCode, length, bundle);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.ArrayValueGuardFixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            // Decision 0229 (Stage 841): the assembly attribute function (assembly, type) -> Attribute[].
+            if (reflection.Attributes.Fixups[0] != 0)
+            {
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 2 >= signatures.Length) return -3;
+                signatures[offset] = reflection.Attributes.Vector;
+                signatures[offset + 1] = ObjectReference;
+                signatures[offset + 2] = ObjectReference;
+                arities[functions] = 2;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = AssemblyAttributes.WriteBody(moduleCode, length, reflection.Attributes, reflection.Slots, signatures, offsets,
+                    hostImports);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.Attributes.Fixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            if (reflection.Attributes.DefinedFixups[0] != 0)
+            {
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 2 >= signatures.Length) return -3;
+                signatures[offset] = I32;
+                signatures[offset + 1] = ObjectReference;
+                signatures[offset + 2] = ObjectReference;
+                arities[functions] = 2;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = AssemblyAttributes.WriteDefinedBody(moduleCode, length, reflection.Attributes, reflection.Slots);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.Attributes.DefinedFixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            // Decision 0227 (Stage 810): Delegate.DynamicInvoke's helper, written once every delegate key is known.
+            if (reflection.DynamicInvokes.Fixups[0] != 0)
+            {
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 3 >= signatures.Length) return -3;
+                signatures[offset] = ObjectReference;
+                signatures[offset + 1] = ObjectLayouts.DelegateReference;
+                signatures[offset + 2] = reflection.DynamicInvokes.Vector;
+                signatures[offset + 3] = I32;
+                arities[functions] = 3;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = DelegateDynamicInvoke.WriteBody(moduleCode, length, objects, reflection.DynamicInvokes, delegateTypeFixups,
+                    hostImports);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.DynamicInvokes.Fixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
             }
             // Decision 0110: descriptor reads on Type-class values are exact only while every such
             // value is a descriptor or null.
@@ -2352,6 +2679,13 @@ namespace PortableCompiler
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
                 hostImports, location, reflection, primitiveArrays, dispatchTrapGlobal);
             if (length < 0) return length;
+            // Stage 900: the enum formatters the dispatcher's arms call.
+            var formatterPosition = new[] { length };
+            functions = reflection.EnumFormatters.WriteBodies(moduleCode, formatterPosition, objects, literals, offsets, signatures,
+                sizes, bodyOffsets, arities, functions, hostImports, (hostFeatures & WasmImports.NativeCharacterViews) != 0, projections);
+            if (functions < 0) return functions;
+            if (reflection.EnumFormatters.ThrowsManagedObject) exceptionTags |= ExceptionTypes.Supported | ExceptionTypes.Object;
+            length = formatterPosition[0];
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
                 reflection.ObjectTypes.HasEnumBoxes, offsets, signatures,
@@ -2371,7 +2705,11 @@ namespace PortableCompiler
                 // The GetType() table is whole-program output, not part of any method body. A failure here
                 // must not report the last compiled method's site (decision 0196), so it reports no site.
                 CompileLocation.Clear(location);
+                reflection.ObjectTypes.FailedType = 0;
                 length = reflection.ObjectTypes.Write(bundle, moduleCode, length, objects, globals, primitiveArrays, reflection.AggregateBoxes);
+                // #232 (swarm G1): no method site, but the failing class's assembly (method row 0, as type traps report).
+                if (length < 0 && reflection.ObjectTypes.FailedType != 0)
+                    CompileLocation.Set(location, ObjectLayouts.AssemblyOf(objects, reflection.ObjectTypes.FailedType), 0, -1);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ObjectTypes.Fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -2381,7 +2719,11 @@ namespace PortableCompiler
             if (reflection.GenericTypes.HasFactories)
             {
                 exceptionTags |= ExceptionTypes.ArgumentNull | ExceptionTypes.Argument;
+                reflection.GenericTypes.FailedOwner = -1;
                 length = reflection.GenericTypes.Write(bundle, moduleCode, length, objects, globals, bodyOffsets, sizes);
+                // #232 (swarm G1): whole-program output, so no method site; the generic definition's assembly instead.
+                if (length < 0 && reflection.GenericTypes.FailedOwner >= 0)
+                    CompileLocation.Set(location, reflection.GenericTypes.FailedOwner, 0, -1);
                 if (length < 0) return length;
             }
             if (reflection.GenericDefinitions.Fixups[0] != 0)
@@ -2413,7 +2755,7 @@ namespace PortableCompiler
                 arities[functions] = 5;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
-                length = reflection.ArrayCopies.Write(moduleCode, length, objects, reflection.ArrayCopies.Source(chain), hostImports);
+                length = reflection.ArrayCopies.Write(moduleCode, length, objects, reflection.ArrayCopies.Source(chain), hostImports, bundle);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ArrayCopies.Heads[chain], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -2493,7 +2835,7 @@ namespace PortableCompiler
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
-            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue,
+            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue, BranchIl.RuntimeTypeIsInterface,
                 BranchIl.RuntimeTypeIsGenericDefinition, BranchIl.RuntimeTypeCode, BranchIl.RuntimeTypeMemberType };
             for (int index = 0; index < predicates.Length; index++)
             {
@@ -2561,6 +2903,13 @@ namespace PortableCompiler
             {
                 exceptionTags |= ExceptionTypes.NullReference;
                 length = reflection.Activations[index].Write(moduleCode, length, bodyOffsets, sizes, hostImports, rootCount);
+                if (length < 0) return length;
+            }
+            if (reflection.DefaultActivations.Function >= 0)
+            {
+                exceptionTags |= ExceptionTypes.Object;
+                length = reflection.DefaultActivations.Write(bundle, objects, literals, literalSize, moduleCode, length, bodyOffsets, sizes,
+                    hostImports, rootCount);
                 if (length < 0) return length;
             }
             if (reflection.RuntimeTypeCastFixups[0] != 0)
@@ -2686,7 +3035,7 @@ namespace PortableCompiler
                     else if (entry == FinalizerQueueWasm.RunNext)
                         length = FinalizerDispatchWasm.Write(moduleCode, length, objects, finalizers, rootWalker, hostImports, rootCount);
                     else if (entry < FinalizerQueueWasm.End)
-                        length = FinalizerQueueWasm.Write(moduleCode, length, entry, rootWalker, registeredCount, pendingCount);
+                        length = FinalizerQueueWasm.Write(moduleCode, length, entry, rootWalker, registeredCount, pendingCount, handleSlots);
                     else length = FinalizerSuppressionWasm.Write(moduleCode, length, entry, registeredCount, pendingCount, suppressedCount);
                     if (length < 0) return length;
                     sizes[functions] = length - bodyOffsets[functions];
@@ -2697,9 +3046,53 @@ namespace PortableCompiler
             if (linearMemory) hostFeatures |= WasmImports.Memory;
             // Decision 0106: compile again once the exact set of collecting functions is known.
             if (tracksFinalizers && reach.Settle(functions)) return Reemit;
+            // Decision 0180 diagnostics: a trapping build exports "\0exceptionType" and names its exception
+            // layouts in a custom section, so a launcher can name a managed exception that escapes (ExceptionTypeNames).
+            int[] exceptionTypes = stubs.Trapping ? ExceptionTypeNames.Find(bundle, objects) : new int[0];
+            if (exceptionTypes.Length != 0)
+            {
+                if (functions == arities.Length) return -3;
+                int signature = NextSignature(offsets, arities, functions);
+                if (signature >= signatures.Length - 2) return -3;
+                signatures[signature] = SignatureTypes.I32;
+                signatures[signature + 1] = ObjectLayouts.ObjectReference;
+                offsets[functions] = signature;
+                arities[functions] = 1;
+                bodyOffsets[functions] = length;
+                int end = ExceptionTypeNames.WriteFunction(moduleCode, length, exceptionTypes);
+                if (end < 0) return end;
+                sizes[functions] = end - length;
+                length = end;
+                entryOffsets = ExceptionTypeNames.Append(entryOffsets, entries.Length);
+                entries = ExceptionTypeNames.AppendEntry(entries);
+                exports = ExceptionTypeNames.Append(exports, functions);
+                functions++;
+            }
+            // Decision 0232: "\0setAppContextData"(String[] pair) -> AppContext.SetData(pair[0], pair[1]).
+            if (appContextSetData >= 0)
+            {
+                if (functions == arities.Length) return -3;
+                int signature = NextSignature(offsets, arities, functions);
+                if (signature >= signatures.Length - 2) return -3;
+                signatures[signature] = SignatureTypes.Void;
+                signatures[signature + 1] = appContextPair;
+                offsets[functions] = signature;
+                arities[functions] = 1;
+                bodyOffsets[functions] = length;
+                int end = HostAppContextData.WriteFunction(moduleCode, length, appContextPair, hostImports + appContextSetData);
+                if (end < 0) return end;
+                sizes[functions] = end - length;
+                length = end;
+                entryOffsets = ExceptionTypeNames.Append(entryOffsets, entries.Length);
+                entries = HostAppContextData.AppendEntry(entries);
+                exports = ExceptionTypeNames.Append(exports, functions);
+                functions++;
+            }
             int written = WasmBinary.WriteModule(output, arities, offsets, signatures, sizes, bodyOffsets, functions,
                 moduleCode, entries, entryOffsets, exports, objects, thunks, literals, literalSize[0], globals, remainderFixup[0], exceptionTags, hostFeatures, reflection.HeapFixups[0], pointers, rootCount, rootWalker, rootProbe, natives,
                 primitiveArrays, delegateTypeFixups);
+            if (written > 0 && exceptionTypes.Length != 0)
+                written = ExceptionTypeNames.AppendNames(output, written, bundle, objects, exceptionTypes);
             // Opt-in profiling names; off by default so modules stay byte-identical. A single-module
             // compile (the self-hosted compiler itself) gets them too.
             if (written > 0 && FunctionNames.EmitNames && bundle.Count != 0)
@@ -2740,6 +3133,50 @@ namespace PortableCompiler
             for (int i = 0; i < parameters; i++)
                 if (IsManagedLocation(frame[i]) || IsValueLocation(frame[i])) return false;
             return true;
+        }
+
+        // Lane C3b (#232): whether the field address at `slot` is the receiver of a `call` to an instance method of a CoreLib
+        // primitive (System.Int64, Int16, ...), after at most one pushed argument (Color.Name's `value.ToString("x")`).
+        // The method's parameter count must equal the pushed arguments, so the address is its `this`.
+        private static bool PrimitiveInstanceConsumer(byte[] image, int[] layout, int[] heaps, int[] records, int slot, int[] clauses)
+        {
+            int at = records[slot + 2] * BranchIl.Width, pushed = 0;
+            while (at < records.Length && !ValueOperands.Entry(records, at / BranchIl.Width, clauses))
+            {
+                int kind = records[at];
+                if (kind == BranchIl.MemberCall && records[at + 3] == 0x28)
+                {
+                    var member = new int[AssemblyReferences.SymbolWidth];
+                    if (AssemblyReferences.ReadMember(image, heaps, layout, records[at + 1], member) < 0) return false;
+                    if (!ImageBytes.MatchesAscii(image, heaps, (uint)member[3], "System") || !IsPrimitiveName(image, heaps, member[2]))
+                        return false;
+                    int blob = member[5];
+                    if (blob < 1 || blob + 2 >= heaps[1]) return false;
+                    int signature = heaps[0] + blob;
+                    // [length][calling convention: HASTHIS][parameter count] ...
+                    return (image[signature + 1] & 0x20) != 0 && image[signature + 2] == pushed;
+                }
+                if (pushed == 1 || kind != BranchIl.Load && kind != BranchIl.Constant && kind != BranchIl.WideConstant &&
+                    kind != BranchIl.LoadString && kind != BranchIl.NullLiteral) return false;
+                pushed++;
+                at = records[at + 2] * BranchIl.Width;
+            }
+            return false;
+        }
+
+        private static bool IsPrimitiveName(byte[] image, int[] heaps, int name)
+        {
+            foreach (string primitive in new[] { "Boolean", "Char", "SByte", "Byte", "Int16", "UInt16", "Int32", "UInt32", "Int64",
+                "UInt64", "Single", "Double", "IntPtr", "UIntPtr" })
+                if (ImageBytes.MatchesAscii(image, heaps, (uint)name, primitive)) return true;
+            return false;
+        }
+
+        private static bool IsCoreLibImage(byte[] image, int[] heaps, int[] layout)
+        {
+            var counts = new int[45];
+            return MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) >= 0 &&
+                PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts);
         }
 
         private static int LinkOperands(BundleImages bundle, byte[] image, int[] layout,
@@ -2984,11 +3421,42 @@ namespace PortableCompiler
                 if (kind == BranchIl.BoxValue || kind == BranchIl.UnboxValue || kind == BranchIl.UnboxAggregateAddress || kind == BranchIl.TestClass)
                 {
                     int operand = records[slot + 1];
+                    if (kind == BranchIl.BoxValue && (operand >> 24) == 0x1b)
+                    {
+                        // #232: `box !!0; isinst I` for a closed value type folds to its compile-time answer.
+                        int folded = BoxInterfaceTests.TryFold(bundle, image, layout, heaps, owner, context, methodArguments,
+                            objects, records, slot, clauses);
+                        if (folded < 0) return folded;
+                        if (folded > 0) continue;
+                    }
                     if (kind == BranchIl.TestClass)
                     {
                         int tag = operand & 3;
                         int table = tag == 1 ? 1 : tag == 0 ? 2 : 0x1b;
                         operand = table << 24 | operand >> 2;
+                    }
+                    if (kind == BranchIl.TestClass || kind == BranchIl.UnboxValue)
+                    {
+                        // NullableBoxing: `isinst Nullable<T>` is `isinst T`; `unbox.any Nullable<T>` wraps `unbox.any T`.
+                        int argument = NullableBoxing.Argument(bundle, image, layout, heaps, owner, operand, context,
+                            objects, methodArguments);
+                        if (argument < 0 && argument != -2) return argument;
+                        if (argument != 0)
+                        {
+                            int nullable = ManagedReferenceSignatures.TypeSpecIdentity(bundle, image, layout, heaps, owner,
+                                operand & 0xffffff, context, objects, methodArguments);
+                            if (nullable < 0) return nullable;
+                            int inner = argument == -2 ? -2 : GenericScalar.IsScalar(argument) ? GenericScalar.Element(argument) :
+                                ObjectLayouts.IsEnumKey(argument) ? BoxedEnums.Bind(bundle, objects, argument, globals) : -2;
+                            if (inner < 0) return inner;
+                            if (kind == BranchIl.UnboxValue && !NullableBoxing.HasFieldOrder(objects, nullable, inner)) return -2;
+                            int scalarBox = PrimitiveBoxing.Layout(objects);
+                            if (scalarBox < 0) return scalarBox;
+                            records[slot] = kind == BranchIl.TestClass ? BranchIl.TestBox : BranchIl.UnboxNullableValue;
+                            records[slot + 1] = inner;
+                            records[slot + 3] = kind == BranchIl.TestClass ? scalarBox : nullable;
+                            continue;
+                        }
                     }
                     int element = PrimitiveBoxing.Element(bundle, image, layout, heaps,
                         owner, operand, context, methodArguments, objects);
@@ -3031,6 +3499,12 @@ namespace PortableCompiler
                         if (kind == BranchIl.UnboxAggregateAddress) return -2;
                         int tag = BoxedEnums.Bind(bundle, objects, type, globals);
                         if (tag < 0) return tag;
+                        if (kind == BranchIl.BoxValue)
+                        {
+                            // Stage 900: a boxed enum may reach Object.ToString; its formatter formats it there.
+                            int formatter = reflection.EnumFormatters.Register(bundle, objects, type, tag, globals, literals, literalSize);
+                            if (formatter < 0) return formatter;
+                        }
                         int box = PrimitiveBoxing.Layout(objects);
                         if (box < 0) return box;
                         if (kind == BranchIl.TestClass) records[slot] = BranchIl.TestBox;
@@ -3040,6 +3514,9 @@ namespace PortableCompiler
                     }
                     if (ObjectLayouts.IsValueType(objects, type))
                     {
+                        if (kind == BranchIl.BoxValue && ObjectLayouts.IsNullableValueType(objects, type) &&
+                            BoxNullTests.TryFoldNullableBoxNullTest(objects, type, records, slot, clauses))
+                            continue;
                         if (ObjectLayouts.IsNullableValueType(objects, type) || ObjectLayouts.IsByRefLikeValue(objects, type)) return -2;
                         int box = AggregateBoxing.Layout(objects);
                         if (box < 0) return box;
@@ -3085,7 +3562,19 @@ namespace PortableCompiler
                         records[slot + 3] = 0;
                         continue;
                     }
-                    if (ObjectLayouts.IsEnumKey(type) || (!ObjectLayouts.IsValueType(objects, type) && !IsObjectReference(type)))
+                    if (ObjectLayouts.IsEnumKey(type))
+                    {
+                        // Swarm G4 (#232, List<TEnum>.Add/get_Item, SZArrayHelper<TEnum>.get_Item): `ldelem/stelem T` with an enum T
+                        // is the underlying integer's ldelem.*/stelem.*. The enum array keeps its own heap, whose storage
+                        // EnumArrayStorage gives StackDepths and BranchWasm exactly as for the opcode forms.
+                        int underlying = EnumElement(ObjectLayouts.SignatureStorage(objects, type));
+                        int enumOpcode = underlying == 0 ? 0 : PrimitiveArrayAccess(underlying, kind == BranchIl.ArrayGet);
+                        if (enumOpcode == 0) return -2;
+                        records[slot + 1] = enumOpcode;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
+                    if (!ObjectLayouts.IsValueType(objects, type) && !IsObjectReference(type))
                         return -2;
                     int vector = ObjectLayouts.RegisterArray(objects, type);
                     if (vector < 0) return vector;
@@ -3142,6 +3631,38 @@ namespace PortableCompiler
                             records[slot + 3] = type;
                             continue;
                         }
+                        // Lane A (Stage 795, #232 row #2672): `[readonly.] ldelema T; args; constrained. T callvirt M` with
+                        // a reference T dereferences the element at the call (ECMA-335 III.2.1). The arguments between
+                        // are loads and boxes that cannot change the array, so the address folds to ldelem T, as
+                        // ConstrainedReferenceCalls folds a local's address (ObjectEqualityComparer<T>.IndexOf).
+                        if (type > 0 && IsObjectReference(type) && !ObjectLayouts.IsValueType(objects, type) &&
+                            !ObjectLayouts.IsEnumKey(type))
+                        {
+                            int exchangeVector = ObjectLayouts.FindArray(objects, type);
+                            if (exchangeVector > 0 && ElementCompareExchange.Lower(bundle, image, layout, heaps, owner, context, objects, methodArguments,
+                                records, slot, exchangeVector, type, clauses) != 0) continue;
+                            int folded = ConstrainedReferenceCalls.Lower(bundle, image, layout, heaps, owner, context,
+                                objects, methodArguments, records, slot, type, clauses, bases[owner + 1] - bases[owner]);
+                            if (folded < 0) return folded;
+                            if (folded > 0)
+                            {
+                                int vector = ObjectLayouts.RegisterArray(objects, type);
+                                if (vector < 0) return vector;
+                                records[slot] = BranchIl.ArrayGet;
+                                records[slot + 1] = vector;
+                                records[slot + 3] = type;
+                                continue;
+                            }
+                        }
+                        // Lane C3b (#232): `ref keys[i]` on a T[] of a class T is an (owner, index) location over the T[]
+                        // vector itself (ClassElementLocations).
+                        if (type != ObjectReference && ClassElementLocations.IsElementClass(objects, type))
+                        {
+                            int vector = ObjectLayouts.RegisterArray(objects, type);
+                            if (vector < 0) return vector;
+                            records[slot + 1] = vector;
+                            continue;
+                        }
                         if (type != ObjectReference) return -2;
                     }
                     int array = ObjectLayouts.RegisterArray(objects, ObjectReference);
@@ -3166,6 +3687,15 @@ namespace PortableCompiler
                         : PlatformTypeReferences.IsString(image, heaps, layout, coded) ? String :
                             BundleLayouts.RegisterReference(bundle, image, layout, heaps, owner, coded, objects);
                     if (type < 0) return type;
+                    // #232 (Stage 787): castclass/isinst to object, as `isinst !0` with T = object in
+                    // EqualityComparer<object>'s IEqualityComparer.Equals: every reference is an object, so the result is
+                    // the operand itself (null stays null).
+                    if (type == ObjectReference)
+                    {
+                        records[slot] = BranchIl.WidenReference;
+                        records[slot + 1] = type;
+                        continue;
+                    }
                     // Decision 0105: castclass/isinst T[] for int/uint, long/ulong, float and double. The CLR
                     // treats int[] and uint[] (and long[] and ulong[]) as the same array type for casts, as
                     // their shared vector does. bool[]/byte[]/sbyte[] and char[]/short[]/ushort[] also share
@@ -3198,6 +3728,10 @@ namespace PortableCompiler
                             records[slot + 3] = ReferenceCastWasm.CheckedInterface;
                         }
                     }
+                    else if (type == EventArgsReference)
+                        records[slot + 3] = ReferenceCastWasm.EventArgsTest; // decision 0217 (#232: InvokeMarshaledCallbackDo)
+                    else if (IsUnsealedReferenceVector(objects, type))
+                        records[slot + 3] = ReferenceCastWasm.CovariantVector; // Stage 794: exact vector, else trap
                     else if (type != String && type != Ints && type != Longs && type != Singles && type != Doubles &&
                         (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
                         ObjectLayouts.ArrayElement(objects, type) != 0 && !IsSealedReferenceVector(objects, type))) return -2;
@@ -3219,6 +3753,10 @@ namespace PortableCompiler
                     // Keep it on the evaluation stack for ordinary field operations and calls.
                     if (IsValueLocation(callerReceiver))
                     {
+                        // #232 (G1b, Stage 699): `this._union.PackedColor.Extract()`, a field chain with no projection, read as values.
+                        int chain = records[slot + 2] * BranchIl.Width;
+                        if (chain < records.Length && records[chain] == BranchIl.FieldAddress &&
+                            ValueOperands.FieldChainCall(image, layout, heaps, records, chain, clauses, owner, objects)) continue;
                         int reset = ValueOperands.BindReceiverInitialization(bundle, image, layout, heaps, owner,
                             records, slot, callerReceiver, objects, clauses, context, methodArguments);
                         if (reset < 0) return reset;
@@ -3232,8 +3770,10 @@ namespace PortableCompiler
                         // protected region, as Stage 690 lends a field; the call's cell becomes the constructor's value.
                         int lending = NativeFrameWasm.ConstructorFieldCall(image, layout, heaps, bases[owner + 1] - bases[owner],
                             records, slot, clauses);
-                        if (lending >= 0 && records[lending] == BranchIl.Call && records[lending + 3] == 0 &&
-                            IsOwnSetter(image, layout, heaps, records[lending + 1], callerRow))
+                        if (lending >= 0 && (records[lending] == BranchIl.Call && records[lending + 3] == 0 &&
+                            IsOwnSetter(image, layout, heaps, records[lending + 1], callerRow) ||
+                            records[lending] == BranchIl.MemberCall && records[lending + 3] == 0x28 &&
+                            IsOwnGenericSetter(image, layout, heaps, records[lending + 1], callerRow)))
                         {
                             records[slot] = BranchIl.BorrowConstructorThis;
                             records[slot + 1] = lending / BranchIl.Width + 1;
@@ -3327,7 +3867,10 @@ namespace PortableCompiler
                     // same cell as stloc. Neither the address nor an alias escapes.
                     if (type == Character && local >= parameterCount &&
                         FoldCharacterLocalStore(records, clauses, slot, next, local, frame)) continue;
-                    bool booleanSlot = type == I32 && local >= parameterCount && localElements[local - parameterCount] == SignatureReader.Boolean;
+                    // A bool local, or (#232 G1b) a bool parameter, whose cell starts as the argument.
+                    bool booleanSlot = type == I32 && (local >= parameterCount
+                        ? localElements[local - parameterCount] == SignatureReader.Boolean
+                        : ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps, callerRow, local, context, objects, methodArguments));
                     if (booleanSlot && next < records.Length &&
                         (records[next] == BranchIl.MemberCall && records[next + 3] == 0x28 ||
                             records[next] == BranchIl.Call && records[next + 3] == 0) &&
@@ -3365,6 +3908,18 @@ namespace PortableCompiler
                         records[slot + 3] = packed16;
                         continue;
                     }
+                    // #232 (G1b): a bool or byte parameter's address (System.Value.Create<bool>'s
+                    // Unsafe.As<T, bool>(ref Unsafe.AsRef(in value))) shares one byte cell with every ordinary
+                    // access, as the 16-bit parameters above do; the cell starts as the argument. A byte local's
+                    // address does the same (Byte.CreateTruncating<T>'s `out byte result`), its cell starting at zero.
+                    if (type == Unsigned8 && !nativeAddress)
+                    {
+                        frameCells[local] = Bytes;
+                        records[slot] = BranchIl.LoadFrameLocation;
+                        records[slot + 3] = local < parameterCount && ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps,
+                            callerRow, local, context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
+                        continue;
+                    }
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))
                     {
                         // Every alias and ordinary local access share this
@@ -3385,6 +3940,25 @@ namespace PortableCompiler
                             records, slot, type, objects, clauses, frame, hostUse);
                         if (span < 0) return span;
                         if (span != 0) continue;
+                        // Lane C3b (#232): a local's address SpanOperands has no lowering for, such as `ldloca s` passed to an
+                        // `out`/`ref` span parameter (SpanReader.TryRead(count, out entries)). The span local moves into an
+                        // object-vector cell for its whole frame, like a class-typed local: every load and store uses the
+                        // cell, and its address is a span location. The verifier then admits only consumers of exactly
+                        // that location type: a span& parameter of the same span type, or ldobj/stobj/initobj of it.
+                        // Only a true local: a span parameter's address keeps its earlier diagnosis. CoreLib's own span
+                        // locals keep it too: its `string.TryGetSpan(.., out ReadOnlySpan<char>)` callers would then lend
+                        // read-only character locations to SpanHelpers.IndexOfChar, which reinterprets its `ref char` as
+                        // `ref short` and cannot take one, turning it into a trap for String.Split as well (decision 0231).
+                        int spanLocation = SpanLocationType(type);
+                        if (spanLocation != 0 && !nativeAddress && local >= parameterCount && !IsCoreLibImage(image, heaps, layout))
+                        {
+                            int vector = ObjectLayouts.RegisterArray(objects, ObjectReference);
+                            if (vector < 0) return vector;
+                            frameCells[local] = vector;
+                            records[slot] = BranchIl.LoadFrameLocation;
+                            records[slot + 3] = spanLocation;
+                            continue;
+                        }
                     }
                     if (records[slot + 1] >= parameterCount)
                     {
@@ -3395,8 +3969,9 @@ namespace PortableCompiler
                     }
                     int lowered = ValueOperands.LowerFrame(bundle, image, layout, heaps,
                         owner, bases[owner + 1] - bases[owner], records, slot, frame, objects, clauses, context, methodArguments);
-                    if (lowered == -2 && ObjectLayouts.IsValueType(objects, type) &&
-                        !ObjectLayouts.IsExplicitValue(objects, type))
+                    // #232 (Claude, swarm G1; Stage 862): an explicit-layout local whose address escapes (Guid(string)'s
+                    // `ref GuidResult`) also lives in a frame cell. Decision 0238 gives it location receivers.
+                    if (lowered == -2 && ObjectLayouts.IsValueType(objects, type))
                     {
                         int locationType = ValueLocation(type);
                         frameCells[local] = locationType;
@@ -3424,12 +3999,15 @@ namespace PortableCompiler
                         continue;
                     }
                     int dereferenced = ConstrainedReferenceCalls.LowerDereference(bundle, image, layout, heaps, owner,
-                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner]);
+                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner], clauses);
                     if (dereferenced < 0) return dereferenced;
                     if (dereferenced > 0) continue;
-                    var overrideSymbol = new int[3];
+                    var overrideSymbol = new int[4];
                     int receiver = ConstrainedValueCalls.Resolve(bundle, image, layout, heaps, owner,
                         records[slot + 1], records[slot + 3], context, methodArguments, objects, overrideSymbol);
+                    if (receiver == -2 && overrideSymbol[3] != 0 && ConstrainedValueCalls.LowerDefaultBody(bundle, image, layout, heaps,
+                        records, slot, bases[owner + 1] - bases[owner]) > 0)
+                        continue;
                     if (receiver < 0) return receiver;
                     int targetOwner = overrideSymbol[0], row = overrideSymbol[1], overrideContext = overrideSymbol[2];
                     int function = Lookup(owners, rows, contexts, bases, indices, functions, targetOwner, row, overrideContext);
@@ -3548,6 +4126,20 @@ namespace PortableCompiler
                     if (status < 0) return status;
                     if (!checkReceiver)
                     {
+                        int createdSpan = FactorySpans.LocationSpanType(bundle, image, layout, heaps, counts, owner, context,
+                            methodArguments, objects, records[slot + 1]);
+                        if (createdSpan != 0)
+                        {
+                            // Lane D (#232, Stage 892): MemoryMarshal.CreateSpan<T>/CreateReadOnlySpan<T>(ref T, int) is exactly
+                            // `new Span<T>(ref reference, length)`, so it lowers to that constructor's LocationAsSpan. Typing
+                            // then admits a native address as the reference (a fixed buffer reached through a linear-memory
+                            // receiver, CsWin32's __char_32.AsSpan), which becomes the Span<T>(void*, int) native view.
+                            records[slot] = BranchIl.LocationAsSpan;
+                            records[slot + 1] = createdSpan;
+                            records[slot + 3] = 0;
+                            hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                            continue;
+                        }
                         if (Vector128Operations.IsWordExtraction(image, layout, heaps, spec, methodArguments))
                         {
                             int previous = RuntimeTypeRelations.Previous(records, slot, clauses);
@@ -3664,20 +4256,23 @@ namespace PortableCompiler
                                 continue;
                             }
                         }
-                        int decimalWriter = spec[MethodSpecifications.Arity] == 1
-                            ? DecimalSpanFormatting.Identify(image, layout, heaps, counts, spec) : 0;
-                        if (decimalWriter != 0)
+                        int integerWriter = spec[MethodSpecifications.Arity] == 1
+                            ? IntegerSpanFormatting.Identify(image, layout, heaps, counts, spec) : 0;
+                        if (integerWriter != 0)
                         {
                             var character = new int[1];
                             status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
                                 context, objects, methodArguments, spec, character);
                             if (status < 0) return status;
-                            // #232: the UTF-16 digit writer only; TChar = byte keeps its body.
+                            // #232: the UTF-16 digit writers only; TChar = byte keeps its body.
                             if (character[0] == GenericScalar.Key(3))
                             {
-                                records[slot] = BranchIl.FormatDecimalIntoSpan;
-                                records[slot + 1] = decimalWriter - 1;
-                                records[slot + 3] = 0;
+                                bool padded = integerWriter >= IntegerSpanFormatting.PaddedDecimalWriter;
+                                bool hex = !padded && integerWriter >= IntegerSpanFormatting.HexWriter;
+                                records[slot] = hex ? BranchIl.FormatHexIntoSpan : BranchIl.FormatDecimalIntoSpan;
+                                records[slot + 1] = integerWriter - (padded ? IntegerSpanFormatting.PaddedDecimalWriter :
+                                    hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
+                                records[slot + 3] = padded ? IntegerSpanFormatting.Padded : 0;
                                 continue;
                             }
                         }
@@ -3703,11 +4298,41 @@ namespace PortableCompiler
                             records[slot + 3] = ReadOnlyInt16Span;
                             continue;
                         }
+                        // CoreLib's Unsafe.As<char, byte>(ref c) feeding ReadUnaligned<uint> directly
+                        // (Ordinal.EqualsIgnoreCase_Scalar's two-unit reads): the cast passes the character location
+                        // through unchanged, and the read takes two units from it (#232 G1b).
+                        if (UnsafeCalls.IsCharacterPairCast(image, layout, heaps, counts, spec, records, slot, clauses, methodArguments))
+                        {
+                            records[slot] = BranchIl.Nop;
+                            records[slot + 1] = 0;
+                            records[slot + 3] = 0;
+                            continue;
+                        }
                         int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
                         if (intrinsic == StaticByteIntrinsics.ReadUInt32)
                         {
                             records[slot] = BranchIl.ReadStaticUInt16;
                             records[slot + 3] = 4; // byte width
+                            continue;
+                        }
+                        if (intrinsic == StaticByteIntrinsics.ReadInt16 || intrinsic == StaticByteIntrinsics.ReadUInt64 ||
+                            intrinsic == StaticByteIntrinsics.ReadSingle || intrinsic == StaticByteIntrinsics.ReadDouble)
+                        {
+                            records[slot] = BranchIl.ReadStaticUInt16;
+                            records[slot + 3] = intrinsic == StaticByteIntrinsics.ReadInt16 ? 6 : intrinsic == StaticByteIntrinsics.ReadUInt64 ? 8 :
+                                intrinsic == StaticByteIntrinsics.ReadSingle ? 12 : 13; // Stage 840 widths
+                            continue;
+                        }
+                        if (intrinsic == StaticByteIntrinsics.ReadNativeWord)
+                        {
+                            records[slot] = BranchIl.ReadStaticUInt16;
+                            records[slot + 3] = 5; // 4 bytes, read as a native word
+                            continue;
+                        }
+                        if (intrinsic == StaticByteIntrinsics.WriteUInt16 || intrinsic == StaticByteIntrinsics.WriteUInt32)
+                        {
+                            records[slot] = BranchIl.WriteUnalignedBytes;
+                            records[slot + 3] = intrinsic == StaticByteIntrinsics.WriteUInt16 ? 2 : 4; // byte width
                             continue;
                         }
                         if (intrinsic == StaticByteIntrinsics.AddCharacterElements)
@@ -3843,12 +4468,30 @@ namespace PortableCompiler
                         int locationType = ManagedReferenceSignatures.TypeSpecLocation(bundle, image, layout, heaps,
                             owner, row, context, objects, methodArguments);
                         if (locationType < 0) return locationType;
+                        if (IsPacked16Location(locationType) && kind == BranchIl.InitializeValue)
+                        {
+                            // #232 (G1b, Stage 872): a closed 16-bit initobj (UInt32.TryConvertToTruncating<char>'s fallback
+                            // `result = default`) stores zero through the packed 16-bit location, managed or native.
+                            records[slot] = BranchIl.ClearManagedCell;
+                            records[slot + 1] = Chars;
+                            records[slot + 3] = locationType;
+                            continue;
+                        }
                         if (IsPacked16Location(locationType) && kind != BranchIl.InitializeValue)
                         {
                             // Closed packed 16-bit ldobj/stobj uses the nominal signedness.
                             bool load = kind == BranchIl.LoadObject;
                             records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
                             records[slot + 1] = load ? locationType == Int16Location ? 0x48 : 0x49 : 0x53;
+                            continue;
+                        }
+                        if (locationType == StaticByteLocation && kind == BranchIl.InitializeValue)
+                        {
+                            // #232 (G1b): a closed byte initobj (Int32.TryConvertToTruncating<byte>'s `result = default`)
+                            // stores zero through a writable byte location, managed or native (StoreNarrowCell).
+                            records[slot] = BranchIl.ClearManagedCell;
+                            records[slot + 1] = Bytes;
+                            records[slot + 3] = WritableByteLocation;
                             continue;
                         }
                         if (locationType == StaticByteLocation && kind != BranchIl.InitializeValue)
@@ -3877,10 +4520,16 @@ namespace PortableCompiler
                         // managed cell, including the numeric zero of initobj.
                         bool int32Access = locationType == Int32Location;
                         bool int64Access = locationType == Int64Location;
-                        if (!IsValueLocation(locationType) && locationType != BooleanLocation &&
-                            !IsReferenceLocation(locationType) && !int32Access && !int64Access) return -2;
+                        // #232: a closed nint/nuint ldobj, stobj or initobj (Dictionary<TKey, IntPtr>.TryGetValue's
+                        // `value = valRef` through FindValue's returned ref) uses the native-int cell, as ldind.i does.
+                        bool nativeAccess = locationType == NativeIntLocation;
+                        // Lane C3b (#232): a span& (SpanReader.TryRead's `value = default` and `value = CreateReadOnlySpan(..)`)
+                        // reads and writes the span descriptor in its object-vector cell; initobj stores null, the empty span.
+                        if (!IsValueLocation(locationType) && locationType != BooleanLocation && !IsSpanLocation(locationType) &&
+                            !IsReferenceLocation(locationType) && !int32Access && !int64Access && !nativeAccess) return -2;
                         int vector = IsValueLocation(locationType) ? 0 :
                             locationType == BooleanLocation ? Bytes : int32Access ? Ints : int64Access ? Longs :
+                            nativeAccess ? NativeVector :
                             ObjectLayouts.RegisterArray(objects, ObjectReference);
                         if (vector < 0) return vector;
                         records[slot] = kind == BranchIl.LoadObject ? BranchIl.LoadManagedCell :
@@ -3905,11 +4554,54 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.FieldToken)
                     return -2;
+                // `ref Unsafe.NullRef<T>()` returned from a method whose result is a managed location compiles to
+                // `ldc.i4.0; conv.i; ret` (Utf16StringMarshaller.GetPinnableReference(null)). The CLR returns a null
+                // reference; here the null location of the result's type (#232 G1b). Only the literal's own path
+                // qualifies: no branch may enter the conversion with another value.
+                if (kind == BranchIl.ConvertInteger && records[slot + 3] == BranchIl.ProvenNativeZero &&
+                    SignatureTypes.IsManagedLocation(result))
+                {
+                    int after = records[slot + 2] * BranchIl.Width, before = RecordWalk.Predecessor(records, slot);
+                    if (after < records.Length && records[after] == BranchIl.Return && before >= 0 &&
+                        records[before] == BranchIl.Constant && records[before + 1] == 0 &&
+                        !RecordWalk.BranchTargets(records)[slot / BranchIl.Width])
+                    {
+                        records[before] = BranchIl.Nop;
+                        records[slot] = BranchIl.NullManagedLocation;
+                        records[slot + 1] = 0;
+                        records[slot + 3] = result;
+                        continue;
+                    }
+                }
                 if (kind == BranchIl.GetField || kind == BranchIl.SetField || kind == BranchIl.FieldAddress)
                 {
+                    if (kind == BranchIl.FieldAddress)
+                    {
+                        // #232: an enum field's address consumed only by its ToString reads the field by value.
+                        int enumText = EnumFormatting.LowerField(bundle, image, layout, heaps, owner, context, methodArguments,
+                            objects, records, clauses, slot, globals, literals, literalSize);
+                        if (enumText < 0) return enumText;
+                        if (enumText > 0) kind = BranchIl.GetField;
+                    }
                     int field = records[slot + 1];
                     bool readOnlyAddress = false;
                     bool linked = records[slot + 3] != 0;
+                    // #502 (G1b): CoreLib's own `ldflda String::_firstChar` that no string lowering claimed
+                    // (String.GetRawStringData, GetPinnableReference). The CLR address is the string's first unit, and
+                    // reads and writes through it act on the string itself: here a CharacterLocation over the
+                    // string's Chars array at index 0, which aliases the string exactly. A null string throws
+                    // NullReferenceException at the ldflda, as the CLR does (the checked operand).
+                    // The CLR string also ends in a '\0' at index Length, which the Chars array lacks: reading that
+                    // terminator through the location throws IndexOutOfRangeException instead of returning 0 (decision
+                    // 0112's pins copy the terminator; reads through a managed location fail loudly, never with a value).
+                    if (kind == BranchIl.FieldAddress && !linked &&
+                        StringMetadata.IsFirstCodeUnitDefinition(image, heaps, layout, field))
+                    {
+                        records[slot] = BranchIl.TakeFreshCharacterLocation;
+                        records[slot + 1] = BranchIl.CheckedStringCharacters;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     int nextSlot = records[slot + 2] * BranchIl.Width;
                     bool initializesField = kind == BranchIl.FieldAddress && nextSlot < records.Length &&
                         records[nextSlot] == BranchIl.InitializeValue && !ValueOperands.Entry(records, nextSlot / BranchIl.Width, clauses);
@@ -3928,8 +4620,11 @@ namespace PortableCompiler
                         var linkedField = new int[4];
                         if (callerType == 0) callerType = ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
                         if (callerType < 0) return -1;
+                        // An init accessor of a value type is the other place C# writes an init-only field, through its
+                        // own receiver (the CLR does not restrict initonly stores at run time; C# alone limits them).
                         bool constructorReceiver = initializesConstructorField || kind == BranchIl.SetField &&
-                            (classConstructor || valueConstructor && records[slot + BranchIl.Width + 1] == 1);
+                            (classConstructor || valueConstructor && records[slot + BranchIl.Width + 1] == 1 ||
+                                valueReceiver && ReadOnlyReferenceReturns.IsInitAccessor(bundle, image, layout, heaps, owner, callerRow));
                         int status = AssemblyBundle.ResolveField(bundle, image, layout, heaps, owner,
                             field, kind == BranchIl.SetField || initializesField, false, objects, globals, linkedField, context, callerType,
                             methodArguments, constructorReceiver);
@@ -3969,8 +4664,12 @@ namespace PortableCompiler
                         // not represent (FieldOrdinal -1, as for ProbabilisticMapState._slowContainsValuesPtr)
                         // or an unrepresented explicit member (-2) is unsupported, not malformed (#401).
                         if (fieldIndex < 0) return -2;
+                        // ECMA-335 II.16.1.2: an init-only field is writable in an instance constructor of its own
+                        // class too (#232: DrawingEventArgs clears `readonly HDC _hdc` with `ldflda; initobj`).
                         if (initializesField && !ValueOperands.IsWritableInteriorField(image, layout, heaps, field,
-                            initializesConstructorField && frame[0] == type)) return -2;
+                            initializesConstructorField && frame[0] == type ||
+                            !ObjectLayouts.IsValueType(objects, type) &&
+                            IsOwnInstanceConstructor(image, layout, heaps, objects, owner, callerRow, type))) return -2;
                         records[slot + 1] = fieldIndex;
                         records[slot + 3] = FieldAccess.Encode(type, ObjectLayouts.FieldType(objects, type, field));
                         int nativeStatus = RecordNativeField(bundle, objects, nativePlans, records, slot, owner, fieldOwner,
@@ -4023,18 +4722,15 @@ namespace PortableCompiler
                             {
                                 // A constructor can also write through an ordinary pointer.
                                 // StackDepths distinguishes that receiver from the managed this.
+                                // An explicit-layout receiver is a managed location (StackDepths), whose slot
+                                // ExplicitValueWasm.UpdateAtLocation rewrites (Stage 862).
                                 if (valueConstructor && frame[0] == FieldAccess.Owner(descriptor))
                                     records[slot] = BranchIl.UpdateConstructorField;
-                                else if (!pointerField && ObjectLayouts.IsExplicitValue(objects, FieldAccess.Owner(descriptor)))
-                                    return -2;
                                 continue;
                             }
                             int locationType = frame[local];
-                            if (IsValueLocation(locationType))
-                            {
-                                if (ObjectLayouts.IsExplicitValue(objects, LocatedValue(locationType))) return -2;
-                                locationType = LocatedValue(locationType);
-                            }
+                            // A located explicit-layout value updates its slot at the location (Stage 862).
+                            if (IsValueLocation(locationType)) locationType = LocatedValue(locationType);
                             if (locationType != FieldAccess.Owner(descriptor)) return -2;
                             records[slot] = BranchIl.UpdateValue;
                         }
@@ -4148,22 +4844,39 @@ namespace PortableCompiler
                         bool byRefLikeOwner = valueOwner && valueReceiver && !valueConstructor && ObjectLayouts.IsByRefLikeValue(objects, fieldOwner) &&
                             slot >= BranchIl.Width && records[slot - BranchIl.Width] == BranchIl.Load && records[slot - BranchIl.Width + 1] == 0 &&
                             !(nextSlot < records.Length && records[nextSlot] == BranchIl.ConvertInteger);
-                        if (classScalar != 0 || valueOwner && !ObjectLayouts.IsExplicitValue(objects, fieldOwner) &&
+                        // Lane C3b (#232, System.Drawing.Color's GetHashCode and Name): `this.value.GetHashCode()` on a readonly
+                        // struct's own init-only primitive field, as `ldarg.0; ldflda F; [one argument;] call Prim::M`. Every
+                        // primitive is a readonly struct, so M cannot write through the address, and the init-only
+                        // projection is only read.
+                        bool primitiveReceiver = valueOwner && valueReceiver && !valueConstructor && !byRefLikeOwner &&
+                            slot >= BranchIl.Width && records[slot - BranchIl.Width] == BranchIl.Load && records[slot - BranchIl.Width + 1] == 0 &&
+                            PrimitiveInstanceConsumer(image, layout, heaps, records, slot, clauses);
+                        // #232 (Claude, swarm G1; Stage 862): a scalar member of an explicit-layout value with slots also projects
+                        // (Guid.TryParseExactD's `out result._a`, TryParseExactX's `ref result._b` and `ref result._d`, on its
+                        // `ref GuidResult`). Its selector's ordinal is the member's slot projection, which the helpers read with
+                        // LoadSlot and update with UpdateAtLocation. ValueFieldProjections.Bind admits the integer kinds only.
+                        bool explicitProjection = valueOwner && ObjectLayouts.HasExplicitSlots(objects, fieldOwner) &&
+                            !ObjectLayouts.IsByRefLikeValue(objects, fieldOwner) && IsScalar(fieldStorage);
+                        if (classScalar != 0 || explicitProjection || valueOwner && !ObjectLayouts.IsExplicitValue(objects, fieldOwner) &&
                             (!byRefLikeOwner || scopedReceiver == 0 && !IsSpan(fieldStorage)))
                         {
                             // ECMA-335 II.16.1.2: an init-only field's address may be taken in
                             // an instance constructor of its own declaring type (SafeHandle's
                             // Volatile.Write(ref _fullyInitialized, true)).
                             bool ownConstructor = classScalar != 0 && !linked &&
-                                ObjectLayouts.IsConstructor(image, heaps, layout, callerRow) &&
-                                ObjectLayouts.AssemblyOf(objects, fieldOwner) == owner &&
-                                ObjectLayouts.TypeDef(objects, fieldOwner) == ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
+                                IsOwnInstanceConstructor(image, layout, heaps, objects, owner, callerRow, fieldOwner);
                             // A readonly ref struct's fields are init-only, and C# takes their address outside the
                             // constructor for readonly calls and `in` arguments (SetBkModeScope._hdc.IsNull,
                             // EndPaint(HWND, in _paintStruct)). The projection is the field itself, not a copy, so any
                             // access through it behaves as the CLR's (which does not block such writes either).
                             int projected = ValueFieldProjections.Bind(bundle, objects, fieldOwner, field, classScalar,
-                                ownConstructor || byRefLikeOwner);
+                                ownConstructor || byRefLikeOwner || primitiveReceiver);
+                            // A 16-bit field has no projection kind: for a primitive receiver, a fresh cell with its value.
+                            if (projected == -2 && primitiveReceiver && BranchIl.FieldCellLocation(fieldStorage) != 0)
+                            {
+                                records[slot] = BranchIl.FieldValueCell;
+                                continue;
+                            }
                             if (projected != -2)
                             {
                                 if (projected < 0) return projected;
@@ -4183,7 +4896,8 @@ namespace PortableCompiler
                             {
                                 if (status != -2) return status;
                                 bool readOnly = linked ? readOnlyAddress :
-                                    !ValueOperands.IsWritableInteriorField(image, layout, heaps, field, false);
+                                    !ValueOperands.IsWritableInteriorField(image, layout, heaps, field, !valueOwner &&
+                                        IsOwnInstanceConstructor(image, layout, heaps, objects, owner, callerRow, fieldOwner));
                                 if (readOnly && !ReadOnlyAggregateCalls.ReadsFinalArgument(bundle, image, layout, heaps, owner,
                                     bases[owner + 1] - bases[owner], records, slot, clauses, fieldStorage, objects)) return status;
                             }
@@ -4275,7 +4989,12 @@ namespace PortableCompiler
                     // readonly aggregate: once addressed, every load and store of the field goes through the cell (a new
                     // cell re-emits the pass). Other mutable structs keep their native or unsupported paths, because a
                     // blittable static may be used through a pointer.
-                    bool valueCell = (readOnly || ObjectLayouts.IsNullableValueType(objects, symbol[1])) && fieldContext == 0 &&
+                    // #232 (lane G): a mutable struct that holds a managed reference takes the value cell too, such as WinForms'
+                    // [ThreadStatic] ControlPaint.t_focusPenColor (a System.Drawing.Color, whose name is a string), addressed by
+                    // `ldsflda; call Color::GetBrightness`. It has no native layout and no pointer can reach it, so the cell is its
+                    // only storage. A thread-static is an ordinary static on this one-thread target (decision 0236).
+                    bool valueCell = (readOnly || ObjectLayouts.IsNullableValueType(objects, symbol[1]) ||
+                        ReferenceContainment.Check(objects, symbol[1]) == 1) && fieldContext == 0 &&
                         ObjectLayouts.IsValueType(objects, symbol[1]) && !ObjectLayouts.IsByRefLikeValue(objects, symbol[1]);
                     if (addressOf && readOnly && !valueCell && !(!linked &&
                         StaticFields.IsDeclaringInitializer(image, layout, heaps, field, callerRow))) return -2;
@@ -4355,6 +5074,12 @@ namespace PortableCompiler
                     int empty = StringLiterals.Empty(globals);
                     if (empty < 0) return empty;
                     records[slot + 1] = empty;
+                    continue;
+                }
+                // #232 (G1b): StructWordReads emits a plain local read of the argument.
+                if (kind == BranchIl.LoadStructWord)
+                {
+                    if (frameCells[records[slot + 1]] != 0 || inlineLocations[records[slot + 1]] != 0) return -2;
                     continue;
                 }
                 if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan || kind == BranchIl.NativeInt32Span)
@@ -4658,6 +5383,27 @@ namespace PortableCompiler
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                             continue;
                         }
+                        if (span == BranchIl.LocationAsSpan && opcode == 0x73)
+                        {
+                            // #232: newobj Span<T>(ref T, int); the verifier checks the location against the span type.
+                            int locationSpan = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
+                                owner, member, context, methodArguments, objects);
+                            var nativeView = new int[1];
+                            int nativeSpan = NativeLocationSpans.Kind(records, clauses, frame, slot, locationSpan, nativeView);
+                            if (nativeSpan != 0)
+                            {
+                                // An unmanaged pointer passed as the ref T: Span<T>(void*, int)'s native view.
+                                records[slot] = nativeSpan;
+                                records[slot + 1] = nativeView[0];
+                                records[slot + 3] = 0;
+                                hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                                continue;
+                            }
+                            records[slot] = span;
+                            records[slot + 1] = locationSpan;
+                            records[slot + 3] = 0;
+                            continue;
+                        }
                         if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan ||
                             span == BranchIl.ValueArrayRangeSpan && opcode == 0x73)
                         {
@@ -4742,6 +5488,37 @@ namespace PortableCompiler
                         functions = reflection.AssemblyTypes.Lower(bundle, reflection, records, slot, clauses, globals,
                             literals, literalSize, arities, offsets, signatures, functions);
                         if (functions < 0) return functions;
+                        continue;
+                    }
+                    if (reflectionMember == ReflectionMembers.ResourceStreamTyped)
+                    {
+                        // Swarm G4 (#232): CoreLib's own RuntimeAssembly.GetManifestResourceStream(Type, string), compiled for
+                        // the descriptor receiver like the (string) overload below. Its managed body throws when both are
+                        // null, prefixes type.Namespace and a '.', and calls that (string) overload on the same assembly.
+                        int status = reflection.BindResource(bundle);
+                        if (status < 0) return status;
+                        status = reflection.Bind(bundle, globals, literals, literalSize);
+                        if (status < 0) return status;
+                        int targetOwner = reflection.ResourceOwner;
+                        byte[] targetImage = bundle.Get(targetOwner);
+                        var targetLayout = new int[4];
+                        var targetHeaps = new int[8];
+                        if (CompressedTables.FindWithHeaps(targetImage, targetLayout, targetHeaps) < 0) return -1;
+                        int row = ResourceStreamOverloads.FindTyped(targetImage, targetHeaps, targetLayout, reflection.ResourceOpen);
+                        if (row <= 0) return row < 0 ? row : -2;
+                        int linked = Lookup(owners, rows, contexts, bases, indices, functions, targetOwner, row, 0);
+                        if (linked < 0)
+                        {
+                            functions = Register(bundle, targetImage, targetLayout, targetHeaps, targetOwner, row, 0,
+                                owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
+                                allowVirtual: true, receiverOverride: RuntimeTypeMetadata.Assembly);
+                            if (functions < 0) return functions;
+                            linked = functions - 1;
+                        }
+                        if (signatures[offsets[linked] + 1] != RuntimeTypeMetadata.Assembly) return -2;
+                        records[slot] = BranchIl.Call;
+                        records[slot + 1] = linked;
+                        records[slot + 3] = 1; // callvirt receiver null check
                         continue;
                     }
                     if (reflectionMember == ReflectionMembers.ResourceStream)
@@ -4841,7 +5618,7 @@ namespace PortableCompiler
                     // Decision 0105: T T[,]::Get(int32, int32) on a rank-2 Int32/Int64 array (MdArrays).
                     int rankTwo = (opcode == 0x28 || opcode == 0x73) && !addressed ? MdArrays.MemberVector(image, heaps, layout, member) : 0;
                     int rankMember = rankTwo != 0 ? MdArrays.Member(image, heaps, layout, member) : 0;
-                    if (rankTwo != 0) bundle.RankTwoArrays = true; // decision 0218
+                    if (rankTwo != 0) bundle.MarkRankTwo(rankTwo); // decision 0218
                     // `Address(i, j)` read only by a primitive ToString() (#326 fold) is the same element read.
                     if (rankMember == 3 && PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records,
                         records[slot + 2] * BranchIl.Width, clauses, rankTwo == Longs ? I64 : I32)) rankMember = 2;
@@ -5103,7 +5880,8 @@ namespace PortableCompiler
                             if (CompressedTables.FindWithHeaps(targetImage, targetLayout, targetHeaps) < 0) return -1;
                             int candidate = valueKindCandidate ?
                                 RuntimeTypeMetadata.CoreTypeDescriptorOperation(targetImage, targetHeaps, targetLayout, targetRow) : 0;
-                            if (deferred || candidate == RuntimeTypeMetadata.ValueKind || candidate == RuntimeTypeMetadata.TypeCodeKind)
+                            if (deferred || candidate == RuntimeTypeMetadata.ValueKind || candidate == RuntimeTypeMetadata.InterfaceKind ||
+                                candidate == RuntimeTypeMetadata.TypeCodeKind)
                             {
                                 int staged = StageVirtualCall(bundle, targetImage, targetLayout, targetHeaps,
                                     targetOwner, targetRow, objects, records, slot, virtualTypes, virtualUsed, typeCalls, targetContext);
@@ -5202,8 +5980,26 @@ namespace PortableCompiler
                 }
                 // Issue #304: ldstr "key"; call SR.GetResourceString(string) in CoreLib folds to the
                 // neutral resource string, so SR properties compile without ResourceManager.
+                // #232: Activator.CreateInstance<T>()'s callvirt RuntimeType::CreateInstanceOfT on typeof(T) (DefaultActivation).
+                if (kind == BranchIl.Call && records[slot + 3] == 1 && DefaultActivation.IsCreateInstanceOfT(image, layout, heaps, target))
+                {
+                    int activated = DefaultActivation.Lower(bundle, objects, globals, records, slot, clauses, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, functions);
+                    if (activated < 0) return activated;
+                    functions = activated;
+                    continue;
+                }
                 if (kind == BranchIl.Call && records[slot + 3] == 0)
                 {
+                    // Decision 0228: CoreLib's Activator.CreateInstance(Type, bool, bool) becomes the module's descriptor activation.
+                    if (RuntimeDefaultActivation.IsCore(image, layout, heaps, target))
+                    {
+                        functions = BindDefaultActivation(bundle, owners, rows, contexts, bases, indices, arities, offsets,
+                            signatures, objects, functions, reflection.DefaultActivations);
+                        if (functions < 0) return functions;
+                        records[slot + 1] = reflection.DefaultActivations.Function;
+                        continue;
+                    }
                     if (GenericActivationMetadata.IsCoreWrapper(image, layout, heaps, target))
                     {
                         int template = RuntimeGenericActivation.Template(records, slot, clauses);
@@ -5258,6 +6054,26 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.Call)
                 {
+                    if (records[slot + 3] != 0 && reflection.ResourceOpen != 0 && owner == reflection.ResourceOwner &&
+                        ResourceStreamOverloads.IsStringOverloadCall(image, heaps, layout, target) &&
+                        ResourceStreamOverloads.FindTyped(image, heaps, layout, reflection.ResourceOpen) == callerRow)
+                    {
+                        // Swarm G4 (#232): RuntimeAssembly's (Type, string) overload calls the (string) overload on `this`
+                        // through Assembly's virtual slot. RuntimeAssembly is sealed, so inside that body the callvirt runs
+                        // exactly RuntimeAssembly's bound (string) override, as the user-facing lowering of it does.
+                        int linked = Lookup(owners, rows, contexts, bases, indices, functions, owner, reflection.ResourceOpen, 0);
+                        if (linked < 0)
+                        {
+                            functions = Register(bundle, image, layout, heaps, owner, reflection.ResourceOpen, 0,
+                                owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
+                                allowVirtual: true, receiverOverride: RuntimeTypeMetadata.Assembly);
+                            if (functions < 0) return functions;
+                            linked = functions - 1;
+                        }
+                        if (signatures[offsets[linked] + 1] != RuntimeTypeMetadata.Assembly) return -2;
+                        records[slot + 1] = linked; // a linked Call; +3 keeps the callvirt null check
+                        continue;
+                    }
                     if (records[slot + 3] != 0 && ReflectionMembers.IsCoreAssemblyEqualityCall(image, heaps, layout, callerRow, target))
                     {
                         // Keep the operator's original reference and null branches. Only
@@ -5279,8 +6095,8 @@ namespace PortableCompiler
                         records[slot] = BranchIl.SuppressFinalizer;
                         continue;
                     }
-                    if (records[slot + 3] == 0 && ReflectionMembers.CoreEntryAssemblyMember(image, heaps, layout, target) ==
-                        ReflectionMembers.MonoEntryLeaf)
+                    int entryCall = records[slot + 3] == 0 ? ReflectionMembers.CoreEntryAssemblyMember(image, heaps, layout, target) : 0;
+                    if (entryCall == ReflectionMembers.MonoEntryLeaf || entryCall == ReflectionMembers.CoreClrEntryInternal)
                     {
                         int token = PeLocator.ReadManagedEntryToken(bundle.Get(0));
                         if (token < 0 || (token & 0xffffff) > bases[1])
@@ -5351,7 +6167,8 @@ namespace PortableCompiler
                 if (virtualMethodLocal && kind == BranchIl.LoadFunction) return -2;
                 if (kind == BranchIl.Call && (virtualMethodLocal && records[slot + 3] != 0 ||
                     RuntimeTypeMetadata.IsValueKindCandidate(targetFlags) &&
-                    RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, target) == RuntimeTypeMetadata.ValueKind))
+                    (RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, target) == RuntimeTypeMetadata.ValueKind ||
+                    RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, target) == RuntimeTypeMetadata.InterfaceKind)))
                 {
                     int staged = StageVirtualCall(bundle, image, layout, heaps, owner, target,
                         objects, records, slot, virtualTypes, virtualUsed, typeCalls);
@@ -5393,6 +6210,26 @@ namespace PortableCompiler
                     int receiver = declaring < 1 ? 0 : ObjectLayouts.Find(objects, owner, declaring, new int[0]);
                     if (receiver > 0 && ObjectLayouts.IsValueType(objects, receiver)) localValueReceiver = receiver;
                 }
+                // Stage 823: a body compiled for a box arm (VirtualDispatch.ExpandBoxes)
+                // has the primitive's nominal struct as `this`, so its direct calls on
+                // `this` (an addressed receiver) take the struct. Every other direct or
+                // constrained caller of the same method takes the primitive's cell
+                // (DirectReceiver), registered at context 0. Key the struct variant by
+                // the nominal context, as ExpandBoxes keys the arm itself, so the two
+                // receiver representations never share one function entry
+                // (UIntPtr.Equals(object) calls Equals(nuint) on `this`, while
+                // GenericEqualityComparer<nuint> calls it on the cell).
+                if (kind == BranchIl.Call && fieldReceiver >= 0 && localPrimitiveReceiver == 0 && records[slot + 3] == 0 &&
+                    (targetFlags & 0x10) == 0 && !ObjectLayouts.IsConstructor(image, heaps, layout, target))
+                {
+                    int declaring = ObjectLayouts.Owner(image, heaps, layout, target, false);
+                    if (declaring > 0 && PrimitiveReceivers.IsNominalContext(objects, context, owner, declaring) &&
+                        PrimitiveReceivers.DirectReceiver(image, layout, heaps, declaring, target) != 0)
+                    {
+                        key = context;
+                        localValueReceiver = context;
+                    }
+                }
                 // The clone shares the metadata identity and ABI. All ordinary
                 // calls, exports and function pointers still use the original index.
                 int[] targetIndices = kind == BranchIl.Call && key == 0 && context == 0 &&
@@ -5409,6 +6246,8 @@ namespace PortableCompiler
                     if (functions < 0) return functions;
                     index = functions - 1;
                 }
+                if (kind == BranchIl.Call)
+                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse, frame, 512, records);
                 if (fieldReceiver < 0)
                 {
                     if (!BindLocationCall(records, slot, index, -fieldReceiver, arities, offsets, signatures)) return -2;
@@ -5514,8 +6353,39 @@ namespace PortableCompiler
                 image[at + 2] == (byte)'t' && image[at + 3] == (byte)'_';
         }
 
-        private static bool UsesLocationReceiver(int[] objects, int receiver) =>
-            ObjectLayouts.IsValueType(objects, receiver) && !ObjectLayouts.IsExplicitValue(objects, receiver);
+        // #232 (CsWin32's HandleRef<THandle>): a generic struct's constructor reaches its own setter through a MemberRef
+        // on the self-instantiation, `call instance void HandleRef`1<!0>::set_Handle(!0)`, not a MethodDef. The parent
+        // must be GENERICINST VALUETYPE <the caller's TypeDef> with exactly !0..!n-1, so the call binds to this
+        // constructor's own instantiation, and the member an instance `set_` method.
+        private static bool IsOwnGenericSetter(byte[] image, int[] layout, int[] heaps, int member, int callerRow)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0 ||
+                (reference[AssemblyReferences.ParentType] & 3) != 2) return false;
+            int limit = heaps[0] + heaps[1];
+            var next = new int[1];
+            int size = ImageBytes.CompressedUnsigned(image, heaps[0] + reference[AssemblyReferences.GenericParent], limit, next);
+            int at = next[0], end = at + size;
+            if (size < 4 || end > limit || image[at] != 0x15 || image[at + 1] != 0x11) return false;
+            int declaring = ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
+            if (declaring < 1 || ImageBytes.CompressedUnsigned(image, at + 2, end, next) != declaring << 2) return false;
+            int arity = ImageBytes.CompressedUnsigned(image, next[0], end, next);
+            for (int index = 0; index < arity; index++)
+                if (next[0] >= end || image[next[0]] != 0x13 || ImageBytes.CompressedUnsigned(image, next[0] + 1, end, next) != index)
+                    return false;
+            if (arity < 1 || next[0] != end) return false;
+            uint name = (uint)reference[4], text = (uint)heaps[2] + name;
+            int signature = reference[5];
+            if (name + 4 > (uint)heaps[3] || image[text] != (byte)'s' || image[text + 1] != (byte)'e' || image[text + 2] != (byte)'t' ||
+                image[text + 3] != (byte)'_' || signature < 1 || signature >= heaps[1]) return false;
+            size = ImageBytes.CompressedUnsigned(image, heaps[0] + signature, limit, next);
+            return size > 0 && next[0] < limit && (image[next[0]] & 0x20) != 0; // HASTHIS
+        }
+
+        // #232 (Claude, swarm G1; decision 0238): explicit-layout values too. Their `this` stores rewrite the slot at the
+        // location (ExplicitValueWasm.UpdateAtLocation) and their reads take the location's snapshot, so a callee observes a
+        // write through another alias during the call, as the CLR's byref receiver does.
+        private static bool UsesLocationReceiver(int[] objects, int receiver) => ObjectLayouts.IsValueType(objects, receiver);
 
         private static bool BindLocationCall(int[] records, int slot, int function, int storage,
             int[] arities, int[] offsets, int[] signatures)
@@ -5541,6 +6411,15 @@ namespace PortableCompiler
                 // [arguments] -> newobj -> [S] on a fresh unaliased value.
                 if (!valueConstructor || local >= 0) return -2;
                 records[slot] = BranchIl.NewObject;
+                records[slot + 1] = function;
+                records[slot + 3] = 0;
+                return 0;
+            }
+            if (local == ValueOperands.TemporaryValueReceiver - 1)
+            {
+                // [S value] -> call S::M -> [result]: M only reads its snapshot receiver (decision 0049; ValueOperands.FieldChainCall).
+                if (!valueMethod || arities[function] != 1) return -2;
+                records[slot] = BranchIl.Call;
                 records[slot + 1] = function;
                 records[slot + 3] = 0;
                 return 0;
@@ -5679,6 +6558,8 @@ namespace PortableCompiler
             else if (staticMethod) return -2;
             if (operation == RuntimeTypeMetadata.ValueKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsValue;
+            if (operation == RuntimeTypeMetadata.InterfaceKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsInterface;
             if (operation == RuntimeTypeMetadata.GenericArguments)
             {
                 int vector = RegisterArray(objects, RuntimeTypeMetadata.Type);
@@ -5689,6 +6570,9 @@ namespace PortableCompiler
             }
             if (MonoAssemblyNameMetadata.IdentifySlot(image, layout, heaps, row) == arity)
                 records[slot + BranchIl.Width + 2] = MonoAssemblyNameMetadata.GetNameSlot;
+            // Swarm G4 (#232): an instance virtual declared by CoreLib's System.Reflection.Assembly (left to Mono's own slot above).
+            if (records[slot + BranchIl.Width + 2] == 0 && ResourceStreamOverloads.IsCoreAssemblyMember(image, heaps, layout, row))
+                records[slot + BranchIl.Width + 2] = BranchIl.AssemblyDescriptorSlot;
             records[slot + BranchIl.Width + 3] = row;
             return 0;
         }
@@ -5721,6 +6605,7 @@ namespace PortableCompiler
                     operation == BranchIl.RuntimeTypeEnumUnderlying || operation == BranchIl.RuntimeTypeAssignableFrom ||
                     operation == BranchIl.RuntimeTypeSubclassOf ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
+                    operation == BranchIl.RuntimeTypeIsInterface ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode ||
                     operation == BranchIl.RuntimeTypeMemberType) &&
                     (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
@@ -5786,9 +6671,16 @@ namespace PortableCompiler
                     var heaps = new int[8];
                     if (CompressedTables.FindWithHeaps(source, layout, heaps) < 0) return -1;
                     int body = MonoAssemblyNameMetadata.ResolveRuntimeBody(source, layout, heaps, row, arity);
-                    if (body < 0) return body;
+                    // Swarm G4 (#232): CoreCLR's CoreLib has no Mono runtime body, so GetName on the descriptor runs
+                    // RuntimeAssembly's own override, as any CoreLib Assembly virtual does (BindAssemblyDescriptorBody).
+                    if (body == -2 && ResourceStreamOverloads.IsCoreAssemblyMember(source, heaps, layout, row))
+                        function = BindAssemblyDescriptorBody(bundle, owner, row, owners, rows, contexts, bases, indices, arities,
+                            offsets, signatures, objects, functions);
+                    else if (body < 0) return body;
+                    else function = -1;
                     int[] runtimeIndices = reflection.MonoAssemblyNameIndices(indices.Length);
-                    function = Lookup(owners, rows, contexts, bases, runtimeIndices, functions, owner, body, 0);
+                    if (body >= 0) function = Lookup(owners, rows, contexts, bases, runtimeIndices, functions, owner, body, 0);
+                    if (function < 0 && body == -2) return function;
                     if (function < 0)
                     {
                         int status = Register(bundle, source, layout, heaps, owner, body, 0,
@@ -5800,7 +6692,24 @@ namespace PortableCompiler
                     if (arities[function] != arity || signatures[offsets[function]] != types[shape] ||
                         signatures[offsets[function] + 1] != RuntimeTypeMetadata.Assembly) return -2;
                 }
-                else if (operation == BranchIl.RuntimeTypeIsValue)
+                else if (operation == BranchIl.AssemblyDescriptorSlot && actual == RuntimeTypeMetadata.Assembly)
+                {
+                    // Swarm G4 (#232, ManifestBasedResourceGroveler on the ResourceManager path: GetManifestResourceStream(string)
+                    // on its RuntimeAssembly `satellite`, and GetName() on the mediator's main assembly): a CoreLib Assembly
+                    // virtual on the canonical Assembly descriptor. The descriptor is the sealed RuntimeAssembly, so the call
+                    // runs exactly RuntimeAssembly's override (its bound GetManifestResourceStream(string) is the decision 0059
+                    // resource lookup, Stage 783), or Assembly's own body when RuntimeAssembly does not override it. An authored
+                    // Assembly subclass is not the descriptor and keeps ordinary dispatch.
+                    // RuntimeAssembly's GetManifestResourceStream(string) compiles as the bound resource lookup (decision 0059).
+                    int resource = reflection.BindResource(bundle);
+                    if (resource < 0 && resource != -2) return resource;
+                    function = BindAssemblyDescriptorBody(bundle, owner, row, owners, rows, contexts, bases, indices, arities,
+                        offsets, signatures, objects, functions);
+                    if (function < 0) return function;
+                    if (arities[function] != arity || signatures[offsets[function]] != types[shape] ||
+                        signatures[offsets[function] + 1] != RuntimeTypeMetadata.Assembly) return -2;
+                }
+                else if (operation == BranchIl.RuntimeTypeIsValue || operation == BranchIl.RuntimeTypeIsInterface)
                 {
                     // A nominal receiver still executes the original wrapper.
                     // Its protected virtual call selects a user-defined override.
@@ -5829,11 +6738,55 @@ namespace PortableCompiler
                     if (signatureStatus < 0) return signatureStatus;
                     if (!VirtualSignaturesMatch(arities, offsets, signatures, function, types, shape, arity, actual, objects)) return -2;
                 }
+                else if (SzArrayEnumeration.IsExactArrayType(objects, bound) &&
+                    SzArrayEnumeration.IsArrayInterface(objects, bound, declared))
+                {
+                    // Swarm G4 (#232): an interface call on a receiver statically an exact SZ array (int[] or string[] as
+                    // IList<T>, Array.AsReadOnly's ReadOnlyCollection over it) runs SZArrayHelper's member for that array.
+                    function = BindVirtualBody(bundle, objects, bound, true, declared, owner, row,
+                        owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
+                    if (function < 0) return function;
+                    int signatureStatus = dispatch.BindShape(bundle, objects, types, shape, arity, signatures, offsets,
+                        owners, rows, contexts, function);
+                    if (signatureStatus < 0) return signatureStatus;
+                    if (!VirtualSignaturesMatch(arities, offsets, signatures, function, types, shape, arity, bound, objects)) return -2;
+                }
+                else if (declared == ObjectReference && IsArrayReceiver(objects, bound) &&
+                    IsRootObjectSlot(bundle, owner, row))
+                {
+                    // Lane A (Stage 797, #232 rows #1141/#1153: SharedArrayPool<T>.Rent/Return log buffer.GetHashCode()).
+                    // No array type overrides Object's ToString, Equals or GetHashCode, so the call on an array
+                    // receiver is exactly Object's own body, whatever the vector.
+                    function = BindVirtualBody(bundle, objects, ObjectReference, true, ObjectReference, owner, row,
+                        owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
+                    if (function < 0) return function;
+                    int signatureStatus = dispatch.BindShape(bundle, objects, types, shape, arity, signatures, offsets,
+                        owners, rows, contexts, function);
+                    if (signatureStatus < 0) return signatureStatus;
+                }
                 else
                 {
                     if (ObjectLayouts.IsValueType(objects, bound) ||
                         !Assignable(bound, declared, objects)) return -2;
                     int rootSlot = RootObjectSlots.None;
+                    // #232 (startup rows 459, 862, 1024: EqualityComparer<Type> over WinForms' Dictionary<Type, ...> keys):
+                    // `constrained. !0 callvirt Object.GetHashCode/Equals` on a Type descriptor (decision 0110). RuntimeType's
+                    // overrides are exactly Object's bodies (reference equality, the identity hash), which the root-slot
+                    // dispatcher's descriptor arm runs (decision 0163, VirtualDispatch.Write). So the receiver is dispatched
+                    // as an Object; ToString keeps the descriptor's own path, and any other slot stays the diagnostic below. A Type-class layout that holds descriptors (MayHoldDescriptor) is
+                    // widened the same way for these slots: the root dispatcher also keeps the overrides of any allocated
+                    // Type subclass (TypeDelegator), so either kind of receiver runs its own body.
+                    if (declared == ObjectReference && bound != ObjectReference &&
+                        (bound == RuntimeTypeMetadata.Type || ObjectLayouts.MayHoldDescriptor(objects, bound)))
+                    {
+                        byte[] slotImage = bundle.Get(owner);
+                        var slotLayout = new int[4];
+                        var slotHeaps = new int[8];
+                        if (CompressedTables.FindWithHeaps(slotImage, slotLayout, slotHeaps) < 0) return -1;
+                        int slotKind = RootObjectSlots.Identify(slotImage, slotHeaps, slotLayout, row);
+                        // ToString on a descriptor keeps its own display-text path (decision 0053).
+                        if (slotKind == RootObjectSlots.Equals || slotKind == RootObjectSlots.GetHashCode) bound = ObjectReference;
+                    }
                     if (bound < ObjectLayouts.FirstClass)
                     {
                         // Decision 0163: an Object-typed receiver dispatches CoreLib's ToString, Equals
@@ -5881,12 +6834,11 @@ namespace PortableCompiler
             int declared, int owner, int row, int[] owners, int[] rows, int[] contexts, int[] bases,
             int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, MethodInstantiations instantiations = null)
         {
-            if (IsExactArrayEnumerable(objects, actual, declared))
+            // The runtime supplies the generic collection interfaces on an SZ array through SZArrayHelper's bodies;
+            // a member SZArrayHelper does not supply stays -2.
+            if (SzArrayEnumeration.IsArrayInterface(objects, actual, declared))
                 return SzArrayEnumeration.Bind(bundle, objects, actual, declared, owner, row,
                     owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
-            // The array is a valid interface argument even when this profile
-            // cannot yet bind a VM-supplied mutable or readonly collection method.
-            if (IsExactArrayList(objects, actual, declared)) return -2;
             var symbol = new int[3];
             int status = VirtualSlots.SelectVirtualBody(bundle, objects, actual, allocated, declared, owner, row, symbol);
             if (status < 0) return status;
@@ -5934,6 +6886,81 @@ namespace PortableCompiler
         // subclass, so T[] itself is the only non-null match. Every T[] in the module is the one registered
         // T[] vector, so an exact heap test is the CLR's answer. Delegates, interfaces, value types and
         // nested arrays have other representations or covariance rules and stay diagnosed.
+        // Any CLI array value: a primitive vector (SignatureTypes.IsArray) or a registered vector layout.
+        // The CLI element of an enum's underlying storage (I32: int, I64: long, the narrow cells: sbyte, byte, short, ushort),
+        // or 0. Signedness of int/uint and long/ulong does not change an element load or store.
+        private static int EnumElement(int storage) =>
+            storage == I32 ? 8 : storage == I64 ? 0x0a :
+            storage == NarrowStorage.Signed8 ? 4 : storage == NarrowStorage.Unsigned8 ? 5 :
+            storage == NarrowStorage.Signed16 ? 6 : storage == NarrowStorage.Unsigned16 ? 7 : 0;
+
+        // The function that runs CoreLib Assembly virtual (owner, row) on the Assembly descriptor: RuntimeAssembly's override
+        // (same name and signature), or the declaring body itself when it is not abstract, with the descriptor as `this`.
+        private static int BindAssemblyDescriptorBody(BundleImages bundle, int owner, int row, int[] owners, int[] rows,
+            int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, int[] objects, int functions)
+        {
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            var identity = new int[2];
+            int found = RuntimeTypeTokens.FindCoreType(bundle, "RuntimeAssembly", identity, "System.Reflection");
+            if (found < 0) return found == -6 ? -2 : found;
+            if (identity[0] != owner) return -2;
+            var range = new int[2];
+            int status = VirtualSlotMetadata.ReadMethodRange(image, heaps, layout, identity[1], range);
+            if (status < 0) return status;
+            int name = MethodDefinitions.ReadColumn(image, layout, row, 3);
+            int signature = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            int selected = 0;
+            for (int candidate = range[0]; candidate < range[1]; candidate++)
+            {
+                if ((MethodDefinitions.ReadColumn(image, layout, candidate, 2) & 0x50) != 0x40) continue; // instance virtual
+                if (!AssemblyReferences.SameString(image, heaps, name, image, heaps, MethodDefinitions.ReadColumn(image, layout, candidate, 3)))
+                    continue;
+                int match = BundleSignatures.Match(bundle, image, layout, heaps, owner, signature, image, layout, heaps, owner,
+                    MethodDefinitions.ReadColumn(image, layout, candidate, 4), false, objects);
+                if (match < 0) return match;
+                if (match == 0) continue;
+                if (selected != 0) return -5;
+                selected = candidate;
+            }
+            if (selected == 0)
+            {
+                if ((MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x400) != 0) return -2; // abstract, not overridden
+                selected = row;
+            }
+            int function = Lookup(owners, rows, contexts, bases, indices, functions, owner, selected, 0);
+            if (function >= 0) return function;
+            status = Register(bundle, image, layout, heaps, owner, selected, 0, owners, rows, contexts, bases, indices,
+                arities, offsets, signatures, objects, functions, allowVirtual: true, receiverOverride: RuntimeTypeMetadata.Assembly);
+            return status < 0 ? status : functions;
+        }
+
+        private static bool IsArrayReceiver(int[] objects, int type) =>
+            SignatureTypes.IsArray(type) ||
+            type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] && ObjectLayouts.ArrayElement(objects, type) != 0;
+
+        // Whether (owner, row) is CoreLib's Object.ToString, Equals or GetHashCode slot.
+        private static bool IsRootObjectSlot(BundleImages bundle, int owner, int row)
+        {
+            byte[] source = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            return CompressedTables.FindWithHeaps(source, layout, heaps) >= 0 &&
+                RootObjectSlots.Identify(source, heaps, layout, row) != RootObjectSlots.None;
+        }
+
+        // A vector of a reference element that a covariant array could view (ReferenceCastWasm.CovariantVector).
+        private static bool IsUnsealedReferenceVector(int[] objects, int type)
+        {
+            if (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
+                ObjectLayouts.ArrayElement(objects, type) == 0 || IsSealedReferenceVector(objects, type)) return false;
+            int element = ObjectLayouts.ArrayElementKey(objects, type);
+            return element != 0 && IsObjectReference(element) && !ObjectLayouts.IsValueType(objects, element) &&
+                !ObjectLayouts.IsEnumKey(element);
+        }
+
         private static bool IsSealedReferenceVector(int[] objects, int type)
         {
             int element = ObjectLayouts.ArrayElementKey(objects, type);

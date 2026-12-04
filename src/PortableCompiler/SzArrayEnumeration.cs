@@ -9,6 +9,38 @@ namespace PortableCompiler
     // receiver need a representation bridge.
     internal static class SzArrayEnumeration
     {
+        // Swarm G4 (#232, ReadOnlyCollection<T>/Array.AsReadOnly over arrays): whether the SZ array `source` implements the
+        // generic collection interface `target` with exactly its own element (no variance). `source` is a primitive vector
+        // (int[] and uint[] share Ints, decision 0105; char/short/ushort share Packed16) or a registered T[] layout whose
+        // element is String, a class, a struct or an enum (Stage 822: SZArrayHelper<T> over value elements copies them,
+        // and an enum array's elements load and store as its underlying integer).
+        internal static bool IsArrayInterface(int[] objects, int source, int target)
+        {
+            if (!IsArrayCollectionInterface(objects, target) || ArgumentCount(objects, target) != 1) return false;
+            int argument = Argument(objects, target, 0);
+            if (SignatureTypes.IsArray(source))
+                return GenericScalar.IsScalar(argument) && ArrayTypeRefs.Storage(GenericScalar.Element(argument)) == source;
+            if (source < FirstClass || source - FirstClass >= objects[0]) return false;
+            int element = ArrayElementKey(objects, source);
+            if (element == 0 || element != argument) return false;
+            if (IsEnumKey(element)) return true;
+            return element == SignatureTypes.String || element >= FirstClass && element - FirstClass < objects[0] &&
+                ArrayElementKey(objects, element) == 0 && !IsInterface(objects, element);
+        }
+
+        // Whether an array of static type `source` can only be exactly that array at run time: a primitive vector, or an
+        // array of String, a sealed class, a struct or an enum (value arrays have no covariance). An Animal[] may hold a
+        // Dog[], which is another Wasm array type.
+        internal static bool IsExactArrayType(int[] objects, int source)
+        {
+            if (SignatureTypes.IsArray(source)) return true;
+            if (source < FirstClass || source - FirstClass >= objects[0]) return false;
+            int element = ArrayElementKey(objects, source);
+            if (IsEnumKey(element)) return true;
+            return element == SignatureTypes.String || element >= FirstClass && element - FirstClass < objects[0] &&
+                (IsSealed(objects, element) || IsValueType(objects, element));
+        }
+
         internal static bool IsEnumerable(byte[] image, int[] layout, int[] heaps, int row) =>
             IsCoreType(image, layout, heaps, row, "System.Collections.Generic", "IEnumerable`1");
 
@@ -85,19 +117,21 @@ namespace PortableCompiler
             int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets,
             int[] signatures, int functions, MethodInstantiations instantiations)
         {
-            if (instantiations == null || !IsExactArrayEnumerable(objects, vector, declared) || AssemblyOf(objects, declared) != owner)
+            if (instantiations == null || !IsArrayInterface(objects, vector, declared) || AssemblyOf(objects, declared) != owner)
                 return -2;
+            bool enumerable = IsArrayEnumerableInterface(objects, declared);
             byte[] image = bundle.Get(owner);
             var heaps = new int[8];
             var layout = new int[4];
             if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
             uint name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
             if (Owner(image, heaps, layout, row, false) != TypeDef(objects, declared) ||
-                !MatchesAscii(image, heaps, name, "GetEnumerator")) return -2;
+                enumerable && !MatchesAscii(image, heaps, name, "GetEnumerator")) return -2;
 
             var identity = new int[2];
             int found = RuntimeTypeTokens.FindCoreType(bundle, "SZArrayHelper", identity);
-            if (found == -6) found = RuntimeTypeTokens.FindCoreType(bundle, "Array", identity);
+            if (found == -6 && enumerable) found = RuntimeTypeTokens.FindCoreType(bundle, "Array", identity);
+            if (found == -6) return -2;
             if (found < 0 || identity[0] != owner) return found < 0 ? found : -2;
             var range = new int[2];
             int status = VirtualSlotMetadata.ReadMethodRange(image, heaps, layout, identity[1], range);
@@ -105,12 +139,20 @@ namespace PortableCompiler
             int factory = 0;
             for (int candidate = range[0]; candidate < range[1]; candidate++)
             {
-                if (!IsFactory(image, layout, heaps, candidate)) continue;
+                // #232 (List<T>(IEnumerable<T>) calls ICollection<T>.Count and CopyTo on the source): SZArrayHelper supplies
+                // ICollection<T> and IList<T> members as generic instance methods of the same names, which read the
+                // array through Unsafe.As<T[]>(this), the bridge the enumerator factory already uses.
+                bool matches = enumerable ? IsFactory(image, layout, heaps, candidate) :
+                    (MethodDefinitions.ReadColumn(image, layout, candidate, 2) & 0x10) == 0 &&
+                    AssemblyReferences.SameString(image, heaps, (int)name, image, heaps,
+                        MethodDefinitions.ReadColumn(image, layout, candidate, 3));
+                if (!matches) continue;
                 if (factory != 0) return -5;
                 factory = candidate;
             }
             if (factory == 0) return -2;
-            var arguments = new[] { ArrayElementKey(objects, vector) };
+            // T is the interface's own argument (a primitive vector has no element key; IsArrayInterface proved they agree).
+            var arguments = new[] { Argument(objects, declared, 0) };
             int bound = instantiations.Find(owners, rows, contexts, functions, owner, factory, 0, arguments);
             if (bound >= 0) return bound;
             status = MethodCompiler.Register(bundle, image, layout, heaps, owner, factory, 0,

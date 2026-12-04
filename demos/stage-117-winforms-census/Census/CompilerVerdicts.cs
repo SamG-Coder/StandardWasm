@@ -34,6 +34,7 @@ internal sealed class CompilerVerdicts
     private readonly List<LoadedAssembly> _pack;
     private readonly ConcurrentDictionary<int, byte[]> _bundles = new();
     private static readonly byte[] RunName = Encoding.ASCII.GetBytes("run");
+    private static readonly byte[] HostDataName = Encoding.ASCII.GetBytes("\0setAppContextData");
 
     public CompilerVerdicts(AssemblySet set, List<LoadedAssembly> pack)
     {
@@ -98,17 +99,60 @@ internal sealed class CompilerVerdicts
     /// <summary>The bundle and entry table a trapping build of this entry compiles, as tools/CompileTiming reads them.</summary>
     public (byte[] Bundle, byte[] Entries) TrapInputs(MethodId method)
     {
-        var entries = new byte[8 + RunName.Length];
+        // Decision 0232: also request "\0setAppContextData" (row 0), which the launcher calls before run as hostfxr
+        // sets APP_CONTEXT_BASE_DIRECTORY.
+        var entries = new byte[8 + RunName.Length + 8 + HostDataName.Length];
         BitConverter.GetBytes(method.Row).CopyTo(entries, 0);
         BitConverter.GetBytes(RunName.Length).CopyTo(entries, 4);
         RunName.CopyTo(entries, 8);
-        return (Bundle(method.Assembly), entries);
+        BitConverter.GetBytes(HostDataName.Length).CopyTo(entries, 8 + RunName.Length + 4);
+        HostDataName.CopyTo(entries, 8 + RunName.Length + 8);
+        return (TrapBundle(method.Assembly), entries);
+    }
+
+    // Decision 0059 (#232, lane C3b): the trapping build runs as a launch, where every assembly is loaded from its file
+    // (the publish or the shared framework), so it carries each image's basename in the module-origin (SMO1) format,
+    // as the launcher's own packEntry does. The CLR then gives Module.Name that basename, which
+    // Application.EnableVisualStyles passes to GetModuleHandle to find System.Windows.Forms.dll's theming manifest;
+    // without it Module.Name is "<Unknown>" and visual styles silently stay off. The per-method census verdicts keep
+    // the legacy bundle: their results don't depend on module names.
+    private byte[] TrapBundle(int mainAssembly)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(BitConverter.GetBytes(0));
+        stream.Write(BitConverter.GetBytes(0x314f4d53u)); // SMO1
+        foreach (LoadedAssembly assembly in Order(mainAssembly))
+        {
+            string name = System.IO.Path.GetFileName(assembly.Path);
+            stream.Write(BitConverter.GetBytes(assembly.Bytes.Length));
+            stream.Write(BitConverter.GetBytes(name.Length * 2));
+            stream.Write(assembly.Bytes);
+            stream.Write(Encoding.Unicode.GetBytes(name));
+        }
+        return stream.ToArray();
     }
 
     /// <summary>Compiles one entry with CompileBundleTrapping (decision 0180).</summary>
-    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false, int startCapacity = 0)
+    // instructionMethods (decision 0221 amendment): (assembly name, MethodDef row) pairs that take instruction traps, such as
+    // the startup trace's executed trapped methods; null keeps whole-method traps everywhere.
+    public TrapBuild CompileTrapping(MethodId method, bool collectStops = false, int startCapacity = 0,
+        IReadOnlyList<(string Assembly, int Row)>? instructionMethods = null)
     {
         (byte[] bundle, byte[] entries) = TrapInputs(method);
+        int[]? allowlist = null;
+        if (instructionMethods != null)
+        {
+            List<LoadedAssembly> bundleOrder = Order(method.Assembly);
+            var pairs = new List<int>();
+            foreach ((string assembly, int row) in instructionMethods)
+            {
+                int index = bundleOrder.FindIndex(loaded => string.Equals(loaded.Name, assembly, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0) { pairs.Add(index); pairs.Add(row); }
+            }
+            allowlist = new int[1 + pairs.Count];
+            allowlist[0] = pairs.Count / 2;
+            pairs.CopyTo(allowlist, 1);
+        }
         int[] location = CompilerExports.CreateDiagnostic();
         int[] warnings = CompilerExports.CreateTrapWarnings(65536);
         var messages = new byte[64 << 20];
@@ -127,7 +171,9 @@ internal sealed class CompilerVerdicts
             output = new byte[capacity];
             status = collectStops
                 ? CompilerExports.CompileBundleCollectingStops(bundle, entries, output, location, warnings, messages)
-                : CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
+                : allowlist != null
+                    ? CompilerExports.CompileBundleTrappingWithInstructionTraps(bundle, entries, output, location, warnings, messages, allowlist)
+                    : CompilerExports.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
             if (status != -3 || capacity >= (collectStops ? 128 << 20 : 256 << 20)) break;
             capacity *= 4;
         }

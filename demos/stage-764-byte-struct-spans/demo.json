@@ -1,0 +1,1 @@
+{"runner": "demos/stage-764-byte-struct-spans/verify.mjs", "index": {"expected": "Read-only struct views over bytes (System.Drawing's Icon.Initialize parsing ICONDIR/ICONDIRENTRY through SpanReader<byte>.TryRead): struct reads and ReadOnlySpan<T> element reads decoded from the byte[] by native layout, matching the x86 CLR in Edge"}}

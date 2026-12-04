@@ -46,7 +46,7 @@ namespace DispatchReceivers
     public static class Receivers
     {
         // AppContextConfigHelper's shape: IConvertible on a boxed Int32, a boxed Double, a boxed Int16, or an enum.
-        // (A String receiver has no IConvertible arm at an interface site yet: it traps on main too.)
+        // (A String receiver has its own IConvertible arm since Stage 784.)
         public static int ConvertibleReceiver(int which)
         {
             object data = which == 0 ? 41 : which == 1 ? (object)12.5 : which == 2 ? (object)(short)-3 : DayOfWeek.Friday;

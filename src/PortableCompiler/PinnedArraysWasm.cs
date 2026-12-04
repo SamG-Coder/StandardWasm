@@ -23,13 +23,16 @@ namespace PortableCompiler
 
         internal static bool IsSpanPin(int type) => IsSpan(type);
 
+        // The vector a pinned span's owner is: Chars for a writable Span<char> (lane C3b), else Bytes.
+        private static int SpanVector(int type) => type == WritableCharacterSpan || type == CharacterSpan ? Chars : Bytes;
+
         // [] -> [] with `target` = the native address of the pinned copy of `source` (pin site
         // `site`). A live pin of the same array (or of the same span local) in this frame lends its
         // block, so both pointers alias as on the CLR. An empty span pins to null, as
         // GetPinnableReference returns a null reference for it.
         internal static int Pin(byte[] code, int used, int[] pins, int site, int source, int target, int[] s)
         {
-            int type = pins[site * 4 + 2], heap = pins[site * 4 + 3] & ~PinnedArrays.ReferencePin;
+            int type = pins[site * 4 + 2], heap = pins[site * 4 + 3] & ~(PinnedArrays.ReferencePin | PinnedArrays.ReadOnlyPin);
             int block = pins[site * 4 + 1];
             bool span = IsSpanPin(type), reference = (pins[site * 4 + 3] & PinnedArrays.ReferencePin) != 0;
             code[used++] = 0x02; code[used++] = 0x40; // block: done
@@ -54,7 +57,10 @@ namespace PortableCompiler
                 code[used++] = 0x0b;
                 code[used++] = 0x0b;
             }
-            int size = span ? 1 : ElementBytes(type);
+            int size = ElementBytes(span ? SpanVector(type) : type);
+            // A GetArrayDataReference pin (PinnedArrays.LowerArrayReference) of a null array raises
+            // NullReferenceException, as the call does; an empty array still gets a one-byte block (non-null).
+            if (!span && reference) used = GuardNull(code, used, source);
             // count = elements in view; an empty span (or a null one) pins to address 0.
             used = Count(code, used, type, source);
             used = Local(code, used, 0x21, s[NativeHeapWasm.Extra]);
@@ -67,6 +73,20 @@ namespace PortableCompiler
                 code[used++] = 0x04; code[used++] = 0x40;
                 used = Const(code, used, 0);
                 used = Local(code, used, 0x22, block);
+                used = Local(code, used, 0x21, target);
+                code[used++] = 0x0c; code[used++] = 1; // br done
+                code[used++] = 0x0b;
+            }
+            if (span)
+            {
+                // Lane C3b: a native view (null owner) already lives in linear memory at its start address, so it pins in
+                // place: no block, so the unpin copies nothing back.
+                used = SpanWasm.LoadField(code, used, source, 0);
+                code[used++] = 0xd1; // ref.is_null
+                code[used++] = 0x04; code[used++] = 0x40;
+                used = Const(code, used, 0);
+                used = Local(code, used, 0x21, block);
+                used = SpanWasm.LoadField(code, used, source, 1);
                 used = Local(code, used, 0x21, target);
                 code[used++] = 0x0c; code[used++] = 1; // br done
                 code[used++] = 0x0b;
@@ -103,7 +123,7 @@ namespace PortableCompiler
         internal static int Unpin(byte[] code, int used, int[] pins, int site, int[] s, bool clear)
         {
             int local = pins[site * 4], block = pins[site * 4 + 1], type = pins[site * 4 + 2];
-            int heap = pins[site * 4 + 3] & ~PinnedArrays.ReferencePin;
+            int heap = pins[site * 4 + 3] & ~(PinnedArrays.ReferencePin | PinnedArrays.ReadOnlyPin);
             used = Local(code, used, 0x20, local);
             code[used++] = 0xd1; code[used++] = 0x45;
             used = Local(code, used, 0x20, block);
@@ -127,7 +147,9 @@ namespace PortableCompiler
                 code[used++] = 0x0d; code[used++] = 1; // br_if shared: the other site owns the block now
                 code[used++] = 0x0b;
             }
-            used = Copy(code, used, type, local, block, s[NativeHeapWasm.Extra], false);
+            // A read-only pin (PinnedArrays.ReadOnlyPin) was a snapshot nothing wrote: no copy-back.
+            if ((pins[site * 4 + 3] & PinnedArrays.ReadOnlyPin) == 0)
+                used = Copy(code, used, type, local, block, s[NativeHeapWasm.Extra], false);
             used = NativeHeapWasm.Release(code, used, heap, block, s);
             code[used++] = 0x0b; // shared
             // This site no longer holds the block: a later store or exit must not copy it again.
@@ -157,7 +179,7 @@ namespace PortableCompiler
         private static int Copy(byte[] code, int used, int type, int source, int address, int index, bool toBlock)
         {
             bool span = IsSpanPin(type);
-            int vector = span ? Bytes : type;
+            int vector = span ? SpanVector(type) : type;
             int size = ElementBytes(vector);
             used = Const(code, used, 0);
             used = Local(code, used, 0x21, index);
@@ -201,8 +223,8 @@ namespace PortableCompiler
                 return Local(code, used, 0x20, index);
             }
             used = SpanWasm.LoadField(code, used, source, 0);
-            code[used++] = 0xfb; code[used++] = 0x17; // ref.cast (ref null $bytes)
-            used = WasmBinary.Signed(code, used, WasmBinary.HeapType(Bytes));
+            code[used++] = 0xfb; code[used++] = 0x17; // ref.cast (ref null $bytes or $chars)
+            used = WasmBinary.Signed(code, used, WasmBinary.HeapType(SpanVector(type)));
             used = SpanWasm.LoadField(code, used, source, 1);
             used = Local(code, used, 0x20, index);
             code[used++] = 0x6a;

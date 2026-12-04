@@ -16,7 +16,7 @@ self.addEventListener("message", async ({ data }) => {
         const response = await fetch("/StandardWasm.Compiler.wasm");
         if (!response.ok) throw Error("The self-hosted compiler is unavailable.");
         // Workers do not expose the top-level window's display information.
-        const { displayCapabilities, traps, prebuilt: usePrebuilt, ...selection } = data;
+        const { displayCapabilities, traps, prebuilt: usePrebuilt, stopAtIdle, ...selection } = data;
         // A natively compiled module and its trap list (winforms:traps), instead of compiling in the page.
         let prebuilt, icu;
         // Progress lines for long runs (a large prebuilt module); the page logs them.
@@ -26,6 +26,9 @@ self.addEventListener("message", async ({ data }) => {
             const [module, list] = await Promise.all(["/prebuilt/module.wasm", "/prebuilt/traps.json"].map(path => fetch(path)));
             if (!module.ok || !list.ok) throw Error("The prebuilt module or its trap list is unavailable.");
             prebuilt = { code: new Uint8Array(await module.arrayBuffer()), traps: await list.json() };
+            // #232 (lane C3b): the compiled bundle, when served, gives resource lookups the module's own image order.
+            const bundle = await fetch("/prebuilt/bundle.bin");
+            if (bundle.ok) prebuilt.bundle = new Uint8Array(await bundle.arrayBuffer());
             progress("prebuilt module: " + prebuilt.code.length + " bytes, " + prebuilt.traps.length + " traps");
             // Decision 0123: the ICU sidecar and its data, when the server offers them (winforms:traps does).
             const [sidecar, data] = await Promise.all(["/prebuilt/icu-sidecar.wasm", "/prebuilt/icudt.dat"].map(path => fetch(path)));
@@ -39,7 +42,7 @@ self.addEventListener("message", async ({ data }) => {
         // The presenter (decision 0128) posts window scenes and transferred frames to the page.
         const present = (message, transfer) => self.postMessage(message, transfer);
         self.postMessage({ result: await runManagedEntry(await response.arrayBuffer(), selection,
-            { displayCapabilities, onWinEvent, present, traps, prebuilt, progress, ...(icu ? { icu } : {}) }) });
+            { displayCapabilities, onWinEvent, present, traps, prebuilt, progress, stopAtIdle: !!stopAtIdle, ...(icu ? { icu } : {}) }) });
     } catch (error) {
         // A thrown non-Error (a WebAssembly.Exception) has no message; always send text.
         // A host error (a RangeError stack overflow, for example) keeps its stack's first lines, which

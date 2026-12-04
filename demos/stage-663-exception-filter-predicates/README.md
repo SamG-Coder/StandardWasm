@@ -16,6 +16,4 @@ The fixture is an ordinary net10.0 library. The x86 CLR runs it, and Edge must r
 - **`PlainPredicate`:** a non-negated predicate in the filter.
 - **`InlineSix`:** the same six types tested inline, the existing form, which must give the same results as the predicate.
 
-These stay a located -2:
-
-- **`RejectComplement`:** `when (IsCritical(ex))` selects every exception except the listed types. That isn't a type-test disjunction.
+- **`ComplementPredicate`:** `when (IsCritical(ex))` selects every exception except the listed types. This was a located -2 until Stage 691's filter formulas, which compile it as a conjunction of negated type tests.

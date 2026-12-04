@@ -192,6 +192,22 @@ namespace PortableCompiler
                 else if (SzArrayEnumeration.IsList(image, layout, heaps, row))
                     ObjectLayouts.MarkArrayList(objects, type);
             }
+            if (ObjectLayouts.IsInterface(objects, type))
+            {
+                // Swarm G4 (#232): record whether String implements this interface, so verification accepts a string
+                // where it is expected (`IEquatable<string> e = "ab"` has no cast in IL) and dispatch binds String's arm.
+                // String implements only CoreLib interfaces.
+                var stringIdentity = new int[2];
+                int found = RuntimeTypeTokens.FindCoreType(bundle, "String", stringIdentity);
+                if (found < 0 && found != -6) return found;
+                if (found >= 0 && stringIdentity[0] == owner)
+                {
+                    int implemented = BundleConstraints.ImplementsCoreReference(bundle, objects,
+                        BundleConstraints.LayoutIdentity(objects, type), "String", "System");
+                    if (implemented < 0 && implemented != -2) return implemented;
+                    if (implemented > 0) ObjectLayouts.MarkStringInterface(objects, type);
+                }
+            }
             int parent = ObjectLayouts.Parent(objects, type);
             if (parent != 0)
             {
@@ -336,7 +352,29 @@ namespace PortableCompiler
             if (SimdVectors.IsSimd(storage)) return -2; // decision 0105: vector fields are not lowered
             if (WideTuples.IsWide(storage) || storage == WideTuples.TupleArray) return -2;
             if (storage == SignatureTypes.Vector128Word) return -2;
-            return ObjectLayouts.IsByRefLikeValue(objects, storage) ? -2 : storage;
+            // Swarm G4 (#232): a by-ref-like (ref struct) field is legal only inside another by-ref-like value, as a
+            // span field is above. WinForms' GdiCache.ScreenGraphicsScope holds a ScreenDcCache.ScreenDcScope, and
+            // Label.GetPreferredSizeCore keeps one in a local. The nested value is stored like any value field;
+            // escaping a ref struct is already invalid IL, so nothing here can outlive its stack frame.
+            if (ObjectLayouts.IsByRefLikeValue(objects, storage))
+                return !staticField && ObjectLayouts.IsByRefLikeValue(objects, receiver) && !HoldsReferenceViews(objects, storage, 8)
+                    ? storage : -2;
+            return storage;
+        }
+
+        // Whether a by-ref-like value holds a span or managed location, directly or in a nested by-ref-like field. Such
+        // a value does not nest as an ordinary value field yet, so it stays diagnosed (-2) as a field.
+        private static bool HoldsReferenceViews(int[] objects, int type, int depth)
+        {
+            if (depth == 0) return true;
+            int fields = ObjectLayouts.LayoutFieldCount(objects, type);
+            for (int field = 0; field < fields; field++)
+            {
+                int storage = ObjectLayouts.LayoutFieldType(objects, type, field);
+                if (SignatureTypes.IsSpan(storage) || SignatureTypes.IsManagedLocation(storage)) return true;
+                if (ObjectLayouts.IsByRefLikeValue(objects, storage) && HoldsReferenceViews(objects, storage, depth - 1)) return true;
+            }
+            return false;
         }
 
         internal static int RegisterInterfaces(BundleImages bundle, byte[] image,

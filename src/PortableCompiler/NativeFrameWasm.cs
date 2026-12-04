@@ -42,8 +42,15 @@ namespace PortableCompiler
             {
                 if (records[at] != BranchIl.FrameAddress) continue;
                 bool scopedCall = ScopedCall(records, at, scopedCalls);
-                if (!scopedCall && !ConvertsToPointer(records, at, clauses)) continue;
                 int local = records[at + 1], type = frame[local];
+                // #232 (G1b, Stage 873): a struct local holding a char fixed buffer (CsWin32's LOGFONTW.lfFaceName :
+                // __char_32, System.Drawing's LOGFONT._lfFaceName) lives in a native slot whenever its address is taken,
+                // even when no pointer escapes. Its spans (`MemoryMarshal.CreateSpan(ref Value[0], 32)`) then view the
+                // slot's bytes (decision 0237), where a managed struct's per-element fields cannot back a span.
+                // Locals only: a parameter's slot is filled at entry from flat layouts alone, and LOGFONTW is not flat.
+                bool characterBuffer = local >= parameters && ObjectLayouts.IsValueType(objects, type) &&
+                    HoldsCharacterBuffer(objects, type, 0);
+                if (!scopedCall && !characterBuffer && !ConvertsToPointer(records, at, clauses)) continue;
                 if (cells[local] != 0) continue;
                 int element = local >= parameters ? localElements[local - parameters] : 0;
                 // Decision 0165 (#448): an enum local has its underlying integer's frame type. Declared as a value type
@@ -72,6 +79,9 @@ namespace PortableCompiler
                     int next = records[at + 2] * BranchIl.Width;
                     bool scopedFrame = scopedCall || records[next] == BranchIl.NativeFieldPointer;
                     int plan = NativeAggregates.Plan(bundle, objects, type, plans, scopedFrame: scopedFrame);
+                    // A char-buffer struct with no native layout (one that also holds references) stays managed.
+                    bool optional = characterBuffer && !scopedCall && !ConvertsToPointer(records, at, clauses);
+                    if (optional && (plan < 0 || NativeAggregates.Size(plans.Plans, plan) <= 0)) continue;
                     if (plan < 0) return At(location, at, plan);
                     if (NativeAggregates.Size(plans.Plans, plan) <= 0) return At(location, at, -2);
                     // #317: a struct parameter's cell is filled from the argument at entry
@@ -126,13 +136,28 @@ namespace PortableCompiler
                         records[at + 3] = Native;
                         continue;
                     }
+                    // #232 (G1b, Stage 871): an in-place constructor with arguments (`rect = new RECT(size)`), before
+                    // decision 0158's borrow, which would lend the receiver to the constructor as an argument.
+                    if (cells[records[at + 1]] < 0 &&
+                        ValueOperands.LowerNativeConstructor(image, layout, heaps, methodCount, records, at, records[at + 1], clauses))
+                        continue;
+                    // #232 (G1b, Stage 873): a char-buffer struct's members return spans into it (`AsSpan()`, `FaceName`), so
+                    // decision 0158's borrowed copy below would hand out a span over the copy; the slot's own address is
+                    // exact (decision 0237).
+                    if (cells[records[at + 1]] < 0 && HoldsCharacterBuffer(objects, frame[records[at + 1]], 0))
+                    {
+                        records[at] = BranchIl.LoadFrameLocation;
+                        records[at + 3] = Native;
+                        continue;
+                    }
                     // Decision 0158: `ref s` passed to one call while &s also escapes elsewhere.
                     if (cells[records[at + 1]] < 0 && at + BranchIl.Width < records.Length)
                     {
                         int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
                         if (call >= 0 && BorrowIsExact(image, layout, heaps, methodCount, records, clauses, at, call, records[at + 1],
                             ScopedNativeReceivers.ReadsOnly(scopedCalls, call, records[at + 1]),
-                            ScopedNativeReceivers.PureGetter(scopedCalls, call, records[at + 1]),
+                            ScopedNativeReceivers.PureGetter(scopedCalls, call, records[at + 1]) ||
+                                TransientFramePointers.NativeForwarder(transient, image, layout, heaps, methodCount, records[call], records[call + 1]),
                             TransientFramePointers.All(transient, image, layout, heaps, methodCount, records, clauses, records[at + 1], call)))
                         {
                             records[at] = BranchIl.BorrowNativeValue;
@@ -141,6 +166,27 @@ namespace PortableCompiler
                             continue;
                         }
                     }
+                    // Lane D (#232, Stage 892): any other `ldloca s` of a native struct cell (s's address also escapes) is the
+                    // slot's native address, because s lives there for the whole frame: CsWin32's `logFont.FaceName = name`
+                    // before CreateFontIndirect(&logFont) in WinForms' FontCache.Data.FromFont. Typing then decides each
+                    // consumer: a value method's receiver takes NativeReceiverCalls' linear-memory body, which reads and
+                    // writes the same bytes as on the CLR; a consumer with no native form is diagnosed there.
+                    if (cells[records[at + 1]] < 0)
+                    {
+                        records[at] = BranchIl.LoadFrameLocation;
+                        records[at + 3] = Native;
+                        continue;
+                    }
+                    // #232: a read-only instance member called on the native struct local (rect.Size after DrawTextEx(&rect)):
+                    // the receiver is the slot's current value, loaded from linear memory (ValueOperands.LowerNativeReceiver).
+                    // Only an address consumed at once by the call (a getter or other argument-free member): any other
+                    // consumer (a field store through a diamond, as Stage 379 checks) keeps its diagnosis.
+                    int receiverCall = records[at + 2] * BranchIl.Width;
+                    if (cells[records[at + 1]] < 0 && receiverCall < records.Length &&
+                        (records[receiverCall] == BranchIl.Call || records[receiverCall] == BranchIl.MemberCall) &&
+                        !ValueOperands.Entry(records, receiverCall / BranchIl.Width, clauses) &&
+                        ValueOperands.LowerNativeReceiver(image, layout, heaps, methodCount, records, at, records[at + 1], clauses) == 0)
+                        continue;
                     return At(location, at, -2);
                 }
                 int conversion = records[at + 2] * BranchIl.Width;
@@ -223,16 +269,60 @@ namespace PortableCompiler
         // straight run of argument pushes (loads, constants, other frame addresses, field reads,
         // conversions); -1 otherwise.
         private static int BorrowingCall(byte[] image, int[] layout, int[] heaps, int methodCount,
-            int[] records, int at, int[] clauses)
+            int[] records, int at, int[] clauses, bool temporaryCalls = false)
         {
             int next = records[at + 2] * BranchIl.Width, depth = 1;
-            while (next < records.Length && !ValueOperands.Entry(records, next / BranchIl.Width, clauses))
+            // #232 (CsWin32's HandleRef<THandle>(IHandle<THandle>? handle): `Handle = handle?.Handle ?? default`): with
+            // temporaryCalls, one argument may be a two-arm diamond (ValueOperands.Diamond) whose arms each leave one
+            // value above the address. jump, second and join are its first arm's closing `br`, its second arm and
+            // its join, the only branch targets the scan may enter; armBase is the depth both arms start from.
+            int jump = -1, second = -1, join = -1, armBase = 0;
+            while (next < records.Length)
             {
+                if (next != second && next != join && ValueOperands.Entry(records, next / BranchIl.Width, clauses)) return -1;
+                if (next == join)
+                {
+                    if (depth != armBase + 1) return -1;
+                    jump = second = join = -1;
+                }
                 int kind = records[next];
+                if (next == jump)
+                {
+                    if (depth != armBase + 1) return -1;
+                    depth = armBase;
+                    next = second;
+                    continue;
+                }
+                if (kind == BranchIl.Conditional && temporaryCalls)
+                {
+                    // The condition's operands lie above the address; brtrue/brfalse take one, a compare branch two.
+                    int needed = records[next + 3] == 0 || records[next + 3] == 0x45 ? 1 : 2;
+                    if (jump >= 0 || depth < needed + 1) return -1;
+                    int diamond = ValueOperands.Diamond(records, next, clauses);
+                    if (diamond < 0) return -1;
+                    depth -= needed;
+                    armBase = depth;
+                    jump = diamond;
+                    second = records[next + 1] * BranchIl.Width;
+                    join = records[diamond + 1] * BranchIl.Width;
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
+                }
                 if (kind == BranchIl.Call || kind == BranchIl.MemberCall && records[next + 3] != 0x73)
                 {
                     int arguments = ArgumentCount(image, layout, heaps, methodCount, kind, records[next + 1]);
-                    return arguments >= depth ? next : -1;
+                    if (arguments >= depth) return join >= 0 ? -1 : next;
+                    if (!temporaryCalls) return -1;
+                    // Lane C3b (CsWin32's RegionScope(Rectangle)): a call whose receiver and arguments all lie above
+                    // the lent address (`rectangle.X` on `ldarga 1`) pushes at most one value and cannot reach it:
+                    // the scan stops at any other use of the constructor's `this`, and decision 0075 keeps every
+                    // other address of it inside the frame.
+                    int above = ValueOperands.TemporaryCallDepth(image, layout, heaps, methodCount, kind, records[next + 1],
+                        depth - 1, false, temporaryReceiver: true);
+                    if (above < 0) return -1;
+                    depth = above + 1;
+                    next = records[next + 2] * BranchIl.Width;
+                    continue;
                 }
                 if (kind == BranchIl.NewObject || kind == BranchIl.MemberCall && records[next + 3] == 0x73)
                 {
@@ -257,8 +347,9 @@ namespace PortableCompiler
                         continue;
                     }
                 }
+                // Lane C2 (#329): sizeof is a constant push, as a length argument (`(nuint)sizeof(MSG)`).
                 if (kind == BranchIl.Load || kind == BranchIl.Constant || kind == BranchIl.WideConstant ||
-                    kind == BranchIl.FrameAddress) depth++;
+                    kind == BranchIl.FrameAddress || kind == BranchIl.SizeOf) depth++;
                 // Stage 694: arithmetic on two temporaries above the address (`left * 100 + right` as an argument).
                 else if (kind == BranchIl.Binary || kind == BranchIl.CheckedInteger)
                 {
@@ -276,7 +367,7 @@ namespace PortableCompiler
         internal static int ConstructorFieldCall(byte[] image, int[] layout, int[] heaps, int methodCount,
             int[] records, int at, int[] clauses)
         {
-            int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses);
+            int call = BorrowingCall(image, layout, heaps, methodCount, records, at, clauses, temporaryCalls: true);
             if (call < 0) return -1;
             int callPc = call / BranchIl.Width;
             for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
@@ -405,6 +496,21 @@ namespace PortableCompiler
                 }
             }
             return true;
+        }
+
+        // Whether value type `type` is, or holds through nested value fields, an inline array (a C# fixed buffer) of char.
+        private static bool HoldsCharacterBuffer(int[] objects, int type, int depth)
+        {
+            if (depth > 8) return false;
+            if (ObjectLayouts.IsInlineArray(objects, type))
+                return ObjectLayouts.FieldCount(objects, type) > 0 && ObjectLayouts.FieldTypeAt(objects, type, 0) == Character;
+            for (int i = 0; i < ObjectLayouts.FieldCount(objects, type); i++)
+            {
+                int field = ObjectLayouts.FieldTypeAt(objects, type, i);
+                if (field >= ObjectLayouts.FirstClass && ObjectLayouts.IsValueType(objects, field) &&
+                    HoldsCharacterBuffer(objects, field, depth + 1)) return true;
+            }
+            return false;
         }
 
         internal static bool ConvertsToPointer(int[] records, int at, int[] clauses)

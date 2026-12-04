@@ -69,7 +69,7 @@ namespace PortableCompiler
                 else if (kind == AsciiChangeCase && slot + Width + 1 < records.Length && records[slot + Width + 1] > 0)
                     AddEdge(function, records[slot + Width + 1] - 1);
                 else if (kind == GarbageCollectorCall && operand != GarbageCollectorMembers.KeepAlive ||
-                    kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
+                    kind == ResourceLookup || kind == InvokeDelegate || kind == DynamicInvokeDelegate || kind == AssemblyAttributesCall || kind == CallNativeIndirect || kind == CallComCookieLookup ||
                     kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallPinnedValueNative ||
                     kind == VirtualCall || kind == CallNative ||
                     kind == CallUnmanagedIndirect ||

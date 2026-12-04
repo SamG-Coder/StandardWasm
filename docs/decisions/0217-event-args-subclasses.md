@@ -28,8 +28,13 @@ Until now, a value typed `EventArgs` used the compiler-owned `EventArgsReference
 
 ## Semantics and boundaries
 
+**Casts to `EventArgs` itself** (`castclass EventArgs` on an `object`, as WinForms' `Control.InvokeMarshaledCallbackDo` casts `_args[1]`, #232) are supported since the follow-up:
+- The test (`ReferenceCastWasm.EmitEventArgs`) passes null and accepts either the compiler-owned struct (`ref.test` EventArgsHeap) or the EventArgs class layout's heap, which every subclass extends. The layout is found in the final registry at emission.
+- Anything else raises `InvalidCastException` (`castclass`) or gives null (`isinst`).
+- A value that may hold a runtime type descriptor is admitted, since the test matches no descriptor heap.
+
 These are unchanged and still diagnosed:
-- **Casts to `EventArgs` itself** (`isinst EventArgs` on an `object`). The target resolves to `EventArgsReference`, which isn't a class layout, so it stays -2. An exact test would accept both the compiler-owned struct and the EventArgs class layout's heap. That's a follow-up if a reached site needs it.
+
 - **Virtual calls on an `EventArgs`-typed receiver** (`e.ToString()`, `e.GetHashCode()`). They remain an unsupported root receiver in `VirtualDispatch.ObserveReceiver`, because a subclass may override Object's slots.
 - **`GetType()` on an `EventArgs`-typed value.** Unchanged.
 
