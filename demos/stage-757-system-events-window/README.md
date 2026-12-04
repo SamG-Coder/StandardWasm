@@ -21,9 +21,17 @@ callback adds 1 and the second 100.
   launcher's `?prebuilt` run. The callbacks run from the window procedure while the UI thread pumps. The exit code
   must equal the CLR's.
 
-Status at the first push: the CLR side exits with 1101. In Edge the app runs past `EnsureSystemEvents`, then stops at
-a located trap in `Dictionary<TKey,TValue>.TryGetValue` (`ldobj` through `FindValue`'s ref, #232, lane G). Until that
-lands this stage fails with that trap. It is pushed because the trap is the next stop after the substitution.
+The app pumps its queue through `PeekMessageW`, `TranslateMessage` and `DispatchMessageW`. It declares them in the
+blittable shape WinForms' own loop uses: `MSG*` to the 28-byte native MSG, and `int` for BOOL. The browser host's user32
+exports serve that shape. An earlier `ref`/`out` declaration with a marshalled `bool` had no native-import ABI and
+trapped ("export ABI").
+
+**Current status:** the CLR side exits with 1101. In Edge the run gets through `GetModuleHandleW` (Stage 759) and
+stops inside `SystemEvents.Initialize`, whose interpolated window-class name rents from `SharedArrayPool<char>`. `Rent`
+@72 and `Return` @162 are method traps, G4's startup rows on #232. The window is then missing, and
+`EnsureSystemEvents`' ExternalException message lookup reaches `MemoryMarshal.GetReference` (G1). SystemEvents'
+callback path (`InvokeMarshaledCallbacks` @91, `SystemEventInvokeInfo.InvokeCallback` @12) also still traps. This
+stage stays red until those land.
 
 The one observable difference, which this stage does not test: a handler without a `SynchronizationContext` sees the
 UI thread as `Thread.CurrentThread` instead of the ".NET SystemEvents" thread.

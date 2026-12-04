@@ -45,12 +45,15 @@ namespace PortableCompiler
         // The managed cell a constrained call on primitive `element` passes as `this`: the four-byte
         // Int32Location for int32 and uint32, Stage 650's Int64Location for int64 and uint64, and
         // NativeIntLocation for nint and nuint (#232), and Stage 704's BooleanLocation, SingleLocation and
-        // DoubleLocation. 0 for any other primitive, which keeps the caller's diagnostic.
+        // DoubleLocation, and (#232 G1b) WritableByteLocation for byte, whose bodies read `this` only with ldind.u1
+        // (SpanHelpers.SequenceCompareTo(ref byte, ...) calls Byte.CompareTo on `Unsafe.AddByteOffset(ref first, i)`).
+        // 0 for any other primitive, which keeps the caller's diagnostic.
         internal static int ConstrainedCell(int element) =>
             element == SignatureReader.Int32 || element == 0x09 ? Int32Location :
             element == 0x0a || element == 0x0b ? Int64Location :
             element == 0x18 || element == 0x19 ? NativeIntLocation :
-            element == SignatureReader.Boolean ? BooleanLocation : element == 0x0c ? SingleLocation : element == 0x0d ? DoubleLocation : 0;
+            element == SignatureReader.Boolean ? BooleanLocation : element == 0x0c ? SingleLocation : element == 0x0d ? DoubleLocation :
+            element == 0x05 ? WritableByteLocation : 0;
 
         // Whether `method`, an instance body of the primitive TypeDef `declaring`, takes its receiver
         // as `cell`: DirectScalar32 for the four-byte cell, Stage 650's DirectReceiver for the others.
