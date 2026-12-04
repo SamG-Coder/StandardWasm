@@ -81,6 +81,9 @@ namespace PortableCompiler
             }
             int result = types[shape];
             if (result != Void && !IsScalar(result)) used = Gc(code, used, 0, result);
+            // A declaration that types a 16-bit native result as signed (SystemEvents' `short RegisterClassW`, where the SDK's
+            // ATOM is unsigned) sees the low 16 bits sign-extended, as the CLR's marshaller returns them.
+            if (result == Signed16 && !capture) { code[used++] = 0xc1; } // i32.extend16_s
             code[used++] = 0x0b;
             return used;
         }

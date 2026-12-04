@@ -59,10 +59,13 @@ namespace PortableCompiler
                 return SignatureReader.TakeElement(image, cursor, end, 0x0f) &&
                     (SignatureReader.TakeElement(image, cursor, end, 0x07) ||
                     SignatureReader.TakeElement(image, cursor, end, 0x03)) && cursor[0] == end ? DeleteFile : 0;
+            // CsWin32 declares (HWND or uint thread, uint msg, WPARAM, LPARAM); SystemEvents' stub declares (nint, int, nint,
+            // nint) (Stage 802). Signed and unsigned spellings carry the same native words.
             if (member == Post || member == PostWindow)
-                return (member == Post ? ReadUnsigned(image, cursor, end) :
-                    Win32ModuleBinding.ReadAbiWord(image, cursor, end, 0x18) >= 0) && ReadUnsigned(image, cursor, end) &&
-                    Win32ModuleBinding.ReadAbiWord(image, cursor, end, 0x19) >= 0 &&
+                return (member == Post ? ReadDword(image, cursor, end) :
+                    Win32ModuleBinding.ReadAbiWord(image, cursor, end, 0x18) >= 0) && ReadDword(image, cursor, end) &&
+                    (Win32ModuleBinding.ReadAbiWord(image, cursor, end, 0x19) >= 0 ||
+                     SignatureReader.TakeElement(image, cursor, end, 0x18)) &&
                     Win32ModuleBinding.ReadAbiWord(image, cursor, end, 0x18) >= 0 && cursor[0] == end ? member : 0;
 
             if (member != Peek && Win32ModuleBinding.ReadAbiWord(image, cursor, end, 0x18) < 0) return 0;
@@ -161,6 +164,9 @@ namespace PortableCompiler
 
         private static bool ReadUnsigned(byte[] image, int[] cursor, int end) =>
             SignatureReader.TakeElement(image, cursor, end, 0x09);
+
+        private static bool ReadDword(byte[] image, int[] cursor, int end) =>
+            SignatureReader.TakeElement(image, cursor, end, 0x09) || SignatureReader.TakeElement(image, cursor, end, 0x08);
 
         private static bool MatchesMessage(BundleImages bundle, byte[] image, int[] heaps, int[] methods, int owner, int pointee)
         {
