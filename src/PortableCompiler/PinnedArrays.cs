@@ -609,7 +609,7 @@ namespace PortableCompiler
         }
 
         // Operand size of a one-byte opcode (ECMA-335 III); -1 for switch.
-        private static int Operand(int op)
+        internal static int Operand(int op)
         {
             if (op == 0x45) return -1;
             if (op == 0x0e || op == 0x0f || op == 0x10 || op == 0x11 || op == 0x12 || op == 0x13 ||
@@ -622,7 +622,7 @@ namespace PortableCompiler
             return 0;
         }
 
-        private static int ExtendedOperand(int op) =>
+        internal static int ExtendedOperand(int op) =>
             op == 0x09 || op == 0x0a || op == 0x0b || op == 0x0c || op == 0x0d || op == 0x0e ? 2 :
             op == 0x12 ? 1 : op == 0x06 || op == 0x07 || op == 0x15 || op == 0x16 || op == 0x1c || op == 0x1d ? 4 : 0;
 
