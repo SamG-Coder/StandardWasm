@@ -42,8 +42,15 @@ namespace PortableCompiler
             {
                 if (records[at] != BranchIl.FrameAddress) continue;
                 bool scopedCall = ScopedCall(records, at, scopedCalls);
-                if (!scopedCall && !ConvertsToPointer(records, at, clauses)) continue;
                 int local = records[at + 1], type = frame[local];
+                // #232 (G1b, Stage 873): a struct local holding a char fixed buffer (CsWin32's LOGFONTW.lfFaceName :
+                // __char_32, System.Drawing's LOGFONT._lfFaceName) lives in a native slot whenever its address is taken,
+                // even when no pointer escapes. Its spans (`MemoryMarshal.CreateSpan(ref Value[0], 32)`) then view the
+                // slot's bytes (decision 0237), where a managed struct's per-element fields cannot back a span.
+                // Locals only: a parameter's slot is filled at entry from flat layouts alone, and LOGFONTW is not flat.
+                bool characterBuffer = local >= parameters && ObjectLayouts.IsValueType(objects, type) &&
+                    HoldsCharacterBuffer(objects, type, 0);
+                if (!scopedCall && !characterBuffer && !ConvertsToPointer(records, at, clauses)) continue;
                 if (cells[local] != 0) continue;
                 int element = local >= parameters ? localElements[local - parameters] : 0;
                 // Decision 0165 (#448): an enum local has its underlying integer's frame type. Declared as a value type
@@ -72,6 +79,9 @@ namespace PortableCompiler
                     int next = records[at + 2] * BranchIl.Width;
                     bool scopedFrame = scopedCall || records[next] == BranchIl.NativeFieldPointer;
                     int plan = NativeAggregates.Plan(bundle, objects, type, plans, scopedFrame: scopedFrame);
+                    // A char-buffer struct with no native layout (one that also holds references) stays managed.
+                    bool optional = characterBuffer && !scopedCall && !ConvertsToPointer(records, at, clauses);
+                    if (optional && (plan < 0 || NativeAggregates.Size(plans.Plans, plan) <= 0)) continue;
                     if (plan < 0) return At(location, at, plan);
                     if (NativeAggregates.Size(plans.Plans, plan) <= 0) return At(location, at, -2);
                     // #317: a struct parameter's cell is filled from the argument at entry
@@ -131,6 +141,15 @@ namespace PortableCompiler
                     if (cells[records[at + 1]] < 0 &&
                         ValueOperands.LowerNativeConstructor(image, layout, heaps, methodCount, records, at, records[at + 1], clauses))
                         continue;
+                    // #232 (G1b, Stage 873): a char-buffer struct's members return spans into it (`AsSpan()`, `FaceName`), so
+                    // decision 0158's borrowed copy below would hand out a span over the copy; the slot's own address is
+                    // exact (decision 0237).
+                    if (cells[records[at + 1]] < 0 && HoldsCharacterBuffer(objects, frame[records[at + 1]], 0))
+                    {
+                        records[at] = BranchIl.LoadFrameLocation;
+                        records[at + 3] = Native;
+                        continue;
+                    }
                     // Decision 0158: `ref s` passed to one call while &s also escapes elsewhere.
                     if (cells[records[at + 1]] < 0 && at + BranchIl.Width < records.Length)
                     {
@@ -477,6 +496,21 @@ namespace PortableCompiler
                 }
             }
             return true;
+        }
+
+        // Whether value type `type` is, or holds through nested value fields, an inline array (a C# fixed buffer) of char.
+        private static bool HoldsCharacterBuffer(int[] objects, int type, int depth)
+        {
+            if (depth > 8) return false;
+            if (ObjectLayouts.IsInlineArray(objects, type))
+                return ObjectLayouts.FieldCount(objects, type) > 0 && ObjectLayouts.FieldTypeAt(objects, type, 0) == Character;
+            for (int i = 0; i < ObjectLayouts.FieldCount(objects, type); i++)
+            {
+                int field = ObjectLayouts.FieldTypeAt(objects, type, i);
+                if (field >= ObjectLayouts.FirstClass && ObjectLayouts.IsValueType(objects, field) &&
+                    HoldsCharacterBuffer(objects, field, depth + 1)) return true;
+            }
+            return false;
         }
 
         internal static bool ConvertsToPointer(int[] records, int at, int[] clauses)

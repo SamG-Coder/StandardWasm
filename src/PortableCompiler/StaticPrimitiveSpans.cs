@@ -29,12 +29,15 @@ namespace PortableCompiler
                 if (element == 9) element = 8;
                 // #232 (G1b): ulong tables (FormattingHelpers.CountDigits(ulong)) share the int64 layout.
                 if (element == 0x0b) element = 0x0a;
-                if (element != 8 && element != 0x0a) continue;
+                // #232 (G1b, Stage 875): short tables (Grisu3's CachedPowersDecimalExponent) fill the packed 16-bit vector
+                // that ReadOnlyInt16Span reads with sign extension (ldind.i2).
+                if (element != 6 && element != 8 && element != 0x0a) continue;
 
                 // The original field handle is consumed by the intrinsic.
                 // Keep the descriptor scoped to immutable, naturally aligned RVA data.
                 // #273: int and long tables (CountDigits reads a ReadOnlySpan<long>).
-                int elementBytes = element == 8 ? 4 : 8;
+                int elementBytes = element == 6 ? 2 : element == 8 ? 4 : 8;
+                int spanType = element == 6 ? ReadOnlyInt16Span : element == 8 ? ReadOnlyInt32Span : ReadOnlyInt64Span;
                 if (location.Length != 0) location[2] = slot / Width;
                 int source = ArrayInitializerMetadata.FindStaticData(image, heaps, layout, records[slot + 1], 0,
                     backing, alignment: elementBytes);
@@ -48,13 +51,13 @@ namespace PortableCompiler
                 records[slot] = LoadStaticPrimitiveSpan;
                 records[slot + 1] = offset;
                 records[slot + 2] = records[call + 2];
-                records[slot + 3] = element == 8 ? ReadOnlyInt32Span : ReadOnlyInt64Span;
+                records[slot + 3] = spanType;
                 // These records are inside the field token operand.
                 records[slot + Width + 1] = count;
-                records[slot + Width + 2] = element == 8 ? Ints : Longs;
+                records[slot + Width + 2] = element == 6 ? Chars : element == 8 ? Ints : Longs;
                 records[call] = 0;
-                ElementThroughReference(image, layout, heaps, counts, records, clauses, records[slot + 2] * Width,
-                    element == 8 ? ReadOnlyInt32Span : ReadOnlyInt64Span);
+                if (element != 6)
+                    ElementThroughReference(image, layout, heaps, counts, records, clauses, records[slot + 2] * Width, spanType);
             }
             return 0;
         }
