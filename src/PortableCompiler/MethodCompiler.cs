@@ -2697,9 +2697,33 @@ namespace PortableCompiler
             if (linearMemory) hostFeatures |= WasmImports.Memory;
             // Decision 0106: compile again once the exact set of collecting functions is known.
             if (tracksFinalizers && reach.Settle(functions)) return Reemit;
+            // Decision 0180 diagnostics: a trapping build exports "\0exceptionType" and names its exception
+            // layouts in a custom section, so a launcher can name a managed exception that escapes (ExceptionTypeNames).
+            int[] exceptionTypes = stubs.Trapping ? ExceptionTypeNames.Find(bundle, objects) : new int[0];
+            if (exceptionTypes.Length != 0)
+            {
+                if (functions == arities.Length) return -3;
+                int signature = NextSignature(offsets, arities, functions);
+                if (signature >= signatures.Length - 2) return -3;
+                signatures[signature] = SignatureTypes.I32;
+                signatures[signature + 1] = ObjectLayouts.ObjectReference;
+                offsets[functions] = signature;
+                arities[functions] = 1;
+                bodyOffsets[functions] = length;
+                int end = ExceptionTypeNames.WriteFunction(moduleCode, length, exceptionTypes);
+                if (end < 0) return end;
+                sizes[functions] = end - length;
+                length = end;
+                entryOffsets = ExceptionTypeNames.Append(entryOffsets, entries.Length);
+                entries = ExceptionTypeNames.AppendEntry(entries);
+                exports = ExceptionTypeNames.Append(exports, functions);
+                functions++;
+            }
             int written = WasmBinary.WriteModule(output, arities, offsets, signatures, sizes, bodyOffsets, functions,
                 moduleCode, entries, entryOffsets, exports, objects, thunks, literals, literalSize[0], globals, remainderFixup[0], exceptionTags, hostFeatures, reflection.HeapFixups[0], pointers, rootCount, rootWalker, rootProbe, natives,
                 primitiveArrays, delegateTypeFixups);
+            if (written > 0 && exceptionTypes.Length != 0)
+                written = ExceptionTypeNames.AppendNames(output, written, bundle, objects, exceptionTypes);
             // Opt-in profiling names; off by default so modules stay byte-identical. A single-module
             // compile (the self-hosted compiler itself) gets them too.
             if (written > 0 && FunctionNames.EmitNames && bundle.Count != 0)

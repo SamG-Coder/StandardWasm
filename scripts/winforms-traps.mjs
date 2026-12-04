@@ -221,6 +221,7 @@ const { result } = report;
 console.log(`WinForms reference app, trapping build in Edge ${report.edge} (${report.seconds} s): ${report.state}.`);
 if (result.traps) console.log(`  ${result.traps.length} trapped methods.`);
 if (result.trap) console.log(`  First trap hit: #${result.trap.ordinal} ${result.trap.message}`);
+if (result.state === "exception") console.log(`  Unhandled exception: ${result.type ?? "(type unknown)"} on tag ${result.tag}.`);
 if (result.diagnostic) console.log(`  Build stop: status ${result.compilerStatus} at [${result.diagnostic.join(", ")}].`);
 if (result.exitCode !== undefined) console.log(`  Exit code ${result.exitCode}.`);
 console.log("Report: " + join(output, "report.html"));
