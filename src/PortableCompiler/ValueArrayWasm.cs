@@ -75,7 +75,7 @@ namespace PortableCompiler
         }
 
         internal static int EmitAccess(byte[] code, int used, bool read, int array, int type,
-            int state, int top, int[] states, int spills, int maximum, int spillFlags, int[] objects, bool tracksRoots)
+            int state, int top, int[] states, int spills, int maximum, SpillLayout spillFlags, int[] objects, bool tracksRoots)
         {
             int position = read ? top - 1 : top - 2;
             int reference = Spill(spills, maximum, spillFlags, states[state + position], position);

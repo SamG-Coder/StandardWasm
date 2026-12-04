@@ -145,6 +145,33 @@ pin applies (`Number.TryStringToNumber`). `int`, `uint`, `long`, `ulong` and `ni
 above (`SystemParametersInfo<T>`). Any other argument, including `byte` and value types, keeps the
 method-level -2.
 
+## Amendment: a lend across a managed callee (lane C2, #329, Stage 667)
+
+The coordinator approved this. CsWin32's `PInvokeCore.SendMessage<THwnd, TLParam>` pins its
+`ref TLParam` and passes the address, as an `LPARAM`, to a managed overload. That overload runs managed
+code (`IHandle.Handle`, then window procedures inside the native `SendMessage`) before it returns. A
+copy lent across that call is exact only if no managed code inside it can reach the original location.
+
+**The rule** has a stub side and a call-site side.
+- **The stub side:** the stub has exactly the shape `ldarg p; stloc P(pinned); ldloc P; conv.u;
+  stloc Q; <argument pushes>; ldloc Q; call f(void*); call M`, with no branches or handlers
+  (`ManagedValueLends`). Its pointer load becomes `LendValueBegin` (record 781). That copies the
+  value cell into a shadow-stack block of `sizeof(TLParam)` and pushes the block's address. M's call
+  publishes the block back into the cell after it returns.
+- **The call-site side:** every call to such a stub must pass `ldloca L` of a value-type local L of the
+  calling frame. L's address may be taken nowhere else, except by `initobj`, a field read or a
+  one-value field store. No branch target may lie between the argument and the call, and the call
+  must be in no protected region. Every other call site is a located -2 at the call.
+
+**Why it is exact.**
+- **No other path to L:** only the calling frame can name L, and it is suspended in the call. No
+  other address of L exists, so managed code inside the call (window procedures included) can reach
+  it only through the LPARAM, which points at the copy.
+- **Writes come back:** writes through the LPARAM are published to L when M returns, before the
+  caller resumes.
+- **Throws are safe:** a throw leaves L unpublished, but L belongs to a frame that no handler of its
+  own can observe, so the CLR's partly written L is never read.
+
 ## Evidence
 
 Stage 570 is an ordinary net10.0 library with `[LibraryImport]` declarations of the x86 kernel32

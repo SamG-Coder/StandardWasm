@@ -477,8 +477,11 @@ namespace PortableCompiler
                     return (source == CharacterLocation || source == ReadOnlyCharacterLocation) && ArrayIndex(stack, depth)
                         ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
-                // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32.
-                return source == location && (IsNativeInteger(stack[depth - 1]) ||
+                // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32. A byte offset keeps a
+                // read-only character location read-only (Ordinal.EqualsIgnoreCase_Scalar over string data), as the
+                // element forms above do: the carrier is the same, and the result stays the source's type.
+                return (source == location || kind == OffsetCharacterLocation && source == ReadOnlyCharacterLocation) &&
+                    (IsNativeInteger(stack[depth - 1]) ||
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
             if (kind == ReadStaticUInt16)
@@ -845,6 +848,11 @@ namespace PortableCompiler
             if (kind == TryCopyCharacterSpan)
                 return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra)
                     ? Push(stack, allocated, depth - 2, I32) : -2;
+            // #232: Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> (DecimalSpanFormatting).
+            if (kind == FormatDecimalIntoSpan)
+                return depth >= 3 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
+                    Match(stack, depth - 2, operand == DecimalSpanFormatting.Wide ? I64 : I32)
+                    ? Push(stack, allocated, depth - 3, I32) : -2;
             if (kind == CompareCharacterSpans)
                 return depth >= 2 && (Match(stack, depth, CharacterSpan) || Match(stack, depth, WritableCharacterSpan)) &&
                     (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan))
@@ -956,6 +964,8 @@ namespace PortableCompiler
                 }
                 return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
             }
+            if (kind == LendValueBegin)
+                return IsValueLocation(frame[operand]) ? Push(stack, allocated, depth, Native) : -2;
             if (kind == CallPinnedValueNative)
             {
                 // Decision 0186 (struct amendment): argument extra & 31 is a pinned value cell; the

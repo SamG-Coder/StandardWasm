@@ -8,7 +8,7 @@ namespace PortableCompiler
     {
         internal static int CopyIn(byte[] code, int used, int[] objects, int[] plans, int plan, int type,
             int address, int temporaries, int scratch, int sp, int stackBase, int limit, int spills, int maximum,
-            int spillFlags, int depth, ValueFieldProjections projections, int start)
+            SpillLayout spillFlags, int depth, ValueFieldProjections projections, int start)
         {
             used = Local(code, Const(code, used, 0), 0x21, address);
             used = Local(code, used, 0x20, 0);
@@ -16,7 +16,7 @@ namespace PortableCompiler
             code[used++] = 0x04; code[used++] = 0x40;
             used = Local(code, Const(code, used, NativeAggregates.Size(plans, plan)), 0x21, address);
             used = StackAllocationWasm.Allocate(code, used, sp, stackBase, limit, address, address, scratch);
-            int snapshot = temporaries + type - FirstClass;
+            int snapshot = BranchWasm.Temporary(temporaries, type, spillFlags);
             used = ManagedValueLocationWasm.ReadLocation(code, used, 0, type, projections, start);
             used = Local(code, used, 0x21, snapshot);
             used = NativeFrameWasm.StoreAggregate(code, used, plans, objects, plan, address,
@@ -32,7 +32,7 @@ namespace PortableCompiler
         // byref to the null pointer.
         internal static int Lend(byte[] code, int used, int[] objects, int[] plans, int plan, int type, int location,
             int address, int saved, int scratch, int temporaries, int sp, int stackBase, int limit, int spills, int maximum,
-            int spillFlags, int depth, ValueFieldProjections projections, int start)
+            SpillLayout spillFlags, int depth, ValueFieldProjections projections, int start)
         {
             used = Local(code, Const(code, used, 0), 0x21, address);
             used = LoadOperand(code, used, location, ValueLocation(type), ValueLocation(type));
@@ -41,7 +41,7 @@ namespace PortableCompiler
             used = StackAllocationWasm.Begin(code, used, sp, saved);
             used = Local(code, Const(code, used, NativeAggregates.Size(plans, plan)), 0x21, address);
             used = StackAllocationWasm.Allocate(code, used, sp, stackBase, limit, address, address, scratch);
-            int snapshot = temporaries + type - FirstClass;
+            int snapshot = BranchWasm.Temporary(temporaries, type, spillFlags);
             used = ManagedValueLocationWasm.ReadLocation(code, used, location, type, projections, start);
             used = Local(code, used, 0x21, snapshot);
             used = NativeFrameWasm.StoreAggregate(code, used, plans, objects, plan, address,

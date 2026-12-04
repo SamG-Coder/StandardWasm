@@ -6,6 +6,12 @@ namespace GenericPins
     // Generic methods that pin a `!!0&` (`fixed (TChar* p = &MemoryMarshal.GetReference(value))`), as
     // CoreLib's Number.TryStringToNumber and Number.FormatFixed do for TChar = char or byte, and CsWin32's
     // SystemParametersInfo<T>(..., ref T) does for an integer T.
+    public struct Metrics
+    {
+        public int Size, Width, Height;
+        public short Weight;
+    }
+
     public static unsafe class Pins
     {
         [DllImport("ucrtbase", EntryPoint = "memcpy", ExactSpelling = true)]
@@ -61,6 +67,15 @@ namespace GenericPins
             int target = 5, source = 1234567;
             Pins.CopyInto(ref target, &source);
             return target;
+        }
+
+        // A struct argument, as SystemParametersInfo<NONCLIENTMETRICSW>(action, ref metrics) pins its T.
+        public static int GenericStructLocal()
+        {
+            var target = new Metrics { Size = 1, Width = 2, Height = 3, Weight = 4 };
+            var source = new Metrics { Size = 24, Width = 640, Height = 480, Weight = 700 };
+            Pins.CopyInto(ref target, &source);
+            return target.Size + target.Width * 10 + target.Height * 1000 + target.Weight * 7;
         }
 
         public static int GenericLongElement()

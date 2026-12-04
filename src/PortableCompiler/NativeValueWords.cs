@@ -48,7 +48,7 @@ namespace PortableCompiler
         // local at `depth`, as NativeAggregates.Store does: that slot holds the outer value, so the
         // nested type's bank there is free.
         internal static int Emit(byte[] code, int used, int[] plans, int[] objects, int plan, int value,
-            int spills, int maximum, int spillFlags, int depth)
+            int spills, int maximum, SpillLayout spillFlags, int depth)
         {
             int type = plans[plan] & ~NativeAggregates.WordView;
             // A null reference is the default value; field reads need the zero aggregate.
@@ -65,7 +65,7 @@ namespace PortableCompiler
 
         // [i32] -> [i32]: ORs in every leaf of `plan` (placed at byte `offset`) that overlaps `word`.
         private static int Word(byte[] code, int used, int[] plans, int[] objects, int plan, int value, int offset,
-            int word, int spills, int maximum, int spillFlags, int depth)
+            int word, int spills, int maximum, SpillLayout spillFlags, int depth)
         {
             int type = plans[plan] & ~NativeAggregates.WordView, count = plans[plan + 2];
             int low = 4 * word, high = low + 4;
