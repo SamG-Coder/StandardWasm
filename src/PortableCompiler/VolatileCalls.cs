@@ -19,6 +19,11 @@ namespace PortableCompiler
         {
             byte[] image = scan.Image;
             int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records;
+            if (records[slot] == MethodSpecCall && (records[slot + 3] & MethodSpecCallvirt) == 0)
+            {
+                VisitGeneric(scan, slot);
+                return;
+            }
             bool member = records[slot] == MemberCall && records[slot + 3] == 0x28;
             bool definition = records[slot] == Call && records[slot + 3] == 0;
             if (!member && !definition) return;
@@ -29,6 +34,58 @@ namespace PortableCompiler
             if (opcode == 0) return;
             records[slot] = opcode <= 0x4f ? LoadIndirect : StoreIndirect;
             records[slot + 1] = opcode;
+            records[slot + 3] = 0;
+        }
+
+        // #232 (lane G, Stage 883): the generic `T Read<T>(ref T) where T : class` and `void Write<T>(ref T, T) where T :
+        // class`, as System.Text.Encodings.Web's UnicodeRanges.CreateRange publishes a lazily created range with
+        // `Volatile.Write(ref range, UnicodeRange.Create(..))`. The class constraint makes T a reference, so the access is
+        // exactly ldind.ref/stind.ref on the location (one thread, as above).
+        private static void VisitGeneric(CoreLibCallScan scan, int slot)
+        {
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records;
+            int[] counts = scan.Counts();
+            if (counts == null) { scan.Stop(); return; }
+            var spec = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0 ||
+                spec[MethodSpecifications.Arity] != 1) return;
+            int target = spec[MethodSpecifications.Target], row = target >> 1;
+            uint name;
+            int blob;
+            if ((target & 1) != 0)
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference) < 0 ||
+                    reference[AssemblyReferences.Depth] != 0 ||
+                    !IsVolatileType(image, heaps, layout, counts, reference[AssemblyReferences.ParentType])) return;
+                name = (uint)reference[4];
+                blob = reference[5];
+            }
+            else
+            {
+                if (row < 1 || row > counts[6] || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts))
+                    return;
+                int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+                if (owner < 1 || !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, scan.First, owner,
+                    "System.Threading", "Volatile")) return;
+                name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
+                blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            }
+            if (blob <= 0 || blob + 10 >= heaps[1]) return;
+            int at = heaps[0] + blob;
+            // T Read<T>(ref T):         [8] 10 01 01 1E 00 10 1E 00
+            // void Write<T>(ref T, T):  [9] 10 01 02 01 10 1E 00 1E 00
+            bool read = MatchesAscii(image, heaps, name, "Read");
+            if (read && image[at] == 8 && image[at + 1] == 0x10 && image[at + 2] == 1 && image[at + 3] == 1 &&
+                image[at + 4] == 0x1e && image[at + 5] == 0 && image[at + 6] == 0x10 && image[at + 7] == 0x1e && image[at + 8] == 0)
+                records[slot] = LoadObjectIndirect;
+            else if (!read && MatchesAscii(image, heaps, name, "Write") && image[at] == 9 && image[at + 1] == 0x10 &&
+                image[at + 2] == 1 && image[at + 3] == 2 && image[at + 4] == 1 && image[at + 5] == 0x10 && image[at + 6] == 0x1e &&
+                image[at + 7] == 0 && image[at + 8] == 0x1e && image[at + 9] == 0)
+                records[slot] = StoreObjectIndirect;
+            else return;
+            records[slot + 1] = 0;
             records[slot + 3] = 0;
         }
 
