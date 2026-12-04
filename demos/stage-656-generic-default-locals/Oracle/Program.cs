@@ -16,11 +16,11 @@ Func<int>[] checks = [Probe.DefaultInt, Probe.DefaultString, Probe.DefaultStruct
     Probe.DefaultObject, Probe.BoxObject, Probe.DefaultInterface, Probe.BoxInterface, Probe.DefaultArray,
     Probe.BoxArray, Probe.DefaultClass, Probe.BoxClass, Probe.DefaultKeyValue, Probe.BoxKeyValue,
     Probe.DefaultRange, Probe.BoxRange, Probe.NullTests, Probe.HolderValues];
-// `box !!0` of the default value stays a located -2 when T is an array (BoxArray) or Nullable<int> (NullTests's
-// CanBeNull<int?>); both are box sites, not default(T) sites.
+// `box !!0` of the default value stays a located -2 when T is an array (BoxArray), a box site rather than a default(T)
+// site. NullTests's CanBeNull<int?> compiles since Stage 702 (a Nullable<T> box that only meets a null test).
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    ["BoxArray"] = (-2, [0, 2, 9]), ["NullTests"] = (-2, [0, 2, 9]),
+    ["BoxArray"] = (-2, [0, 2, 9]),
 };
 var cases = checks.Select(run => new
 {
