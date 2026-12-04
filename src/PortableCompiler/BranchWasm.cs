@@ -610,6 +610,11 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, accumulator);
                     }
                 }
+                else if (kind == CharacterMove)
+                    used = CharacterMoveWasm.Emit(code, used, Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2),
+                        Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),
+                        Spill(spills, maximum, spillFlags, states[state + top], top),
+                        Spill(spills, maximum, spillFlags, CharacterLocation, top), scratch + 3, scratch + 4);
                 else if (kind == SpanToArray)
                 {
                     // #232: [view] -> [a fresh array of view.Length elements copied from it]. Each element is read the way

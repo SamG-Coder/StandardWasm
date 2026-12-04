@@ -126,6 +126,17 @@ namespace SpanReferences
             return bytes.Length * 1000000 + bytes[0] * 10000 + bytes[2] + chars[2] * 1000 + ints[0] * 10 + ints[1] + none.Length;
         }
 
+        // Buffer.Memmove<char> into storage other than a fresh string (SpanHelpers.Memmove, the first startup trap on
+        // G4's list): string.ToCharArray, ToCharArray(start, length) and string.CopyTo into a char[].
+        public static int CharacterMoves()
+        {
+            char[] all = "hello world".ToCharArray();
+            char[] part = "hello world".ToCharArray(6, 5);
+            char[] target = { '-', '-', '-', '-', '-', '-' };
+            "abcdef".CopyTo(2, target, 1, 3);
+            return all.Length * 100000 + all[4] * 100 + part[0] + target[1] * 1000 + target[3] + target[5];
+        }
+
         // GetReference<bool>: Span<bool> shares the byte span representation; `ref bool` reads and writes the array.
         public static int Bools()
         {
