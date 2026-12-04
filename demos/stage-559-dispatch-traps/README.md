@@ -13,7 +13,7 @@ The runner checks:
 - **Strict build:** `CompileBundleDetailed` keeps the located -2 at the `callvirt`.
 - **Trapping build:** `CompileBundleTrapping` builds with exactly one site trap, located at the
   call, with this message:
-  `StandardWasm cannot dispatch the virtual call to 'System.Object::ToString' (...) at IL_0006 of 'DispatchTraps.Probe::ReceiverToString' (...) for some receiver types (StandardWasm status -2). The call fails when it reaches one.`
+  `StandardWasm cannot dispatch the virtual call to 'System.Object::ToString' (...) at IL_0006 of 'DispatchTraps.Probe::ReceiverToString' (...) for some receiver types: host objects, which have no Object arm (StandardWasm status -2). The call fails when it reaches one.`
 - **Edge, bound receiver:** `ReceiverToString(0)` dispatches to `Bird.ToString` and returns the
   x86 CLR's 4. No trap fires.
 - **Edge, unsupported receiver:** `ReceiverToString(1)` reaches the dispatcher's fallthrough. The

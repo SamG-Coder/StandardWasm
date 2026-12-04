@@ -21,7 +21,8 @@ const hex = (value, digits) => value.toString(16).toUpperCase().padStart(digits,
 const expectedMessage = "StandardWasm cannot dispatch the virtual call to 'System.Object::ToString' (System.Private.CoreLib, MethodDef 0x" +
     hex(0x06000000 | oracle.site.toString, 8) + ") at IL_" + hex(oracle.site.offset, 4) + " of 'DispatchTraps.Probe::ReceiverToString' (" +
     oracle.assemblyName + ", MethodDef 0x" + hex(0x06000000 | oracle.site.row, 8) +
-    ") for some receiver types (StandardWasm status -2). The call fails when it reaches one.";
+    // Stage 854: a site trap names the kind of receiver that failed; EventArgs is a host object with no Object arm.
+    ") for some receiver types: host objects, which have no Object arm (StandardWasm status -2). The call fails when it reaches one.";
 
 const compilerBytes = readFileSync(process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts/StandardWasm.Compiler.wasm"));
 const { instance: { exports: compiler } } = await WebAssembly.instantiate(compilerBytes);
