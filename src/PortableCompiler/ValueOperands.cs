@@ -417,7 +417,22 @@ namespace PortableCompiler
                     // new Point(1, h - size.Height)). The pending location's
                     // own address would let the argument code observe or write
                     // it before the call takes its snapshot, so it stays diagnosed.
-                    if (records[next + 1] == local && fieldReceiver == 0) return -2;
+                    if (records[next + 1] == local && fieldReceiver == 0)
+                    {
+                        // #232 (G1b, Stage 807): `ldloca L; call L.Getter()` reading the pending location in its own
+                        // in-place construction (ButtonBaseAdapter's `size = new Size(size.Width + 1, size.Height + 1)`).
+                        // The CLR evaluates the argument before the constructor writes L, so the getter reads L's
+                        // current value: a snapshot call (decision 0049), whose body is diagnosed if it writes `this`.
+                        int getter = records[next + 2] * Width;
+                        if (getter >= records.Length || Entry(records, getter / Width, clauses) ||
+                            !SnapshotGetter(image, layout, heaps, methodCount, records, getter)) return -2;
+                        records[next] = Load;
+                        records[getter + Width + 1] = local + 1;
+                        records[getter + 2 * Width + 1] = 1;
+                        depth++;
+                        next = records[getter + 2] * Width;
+                        continue;
+                    }
                     // Lane C2 (#329): `ldloca t; initobj T` zero-initializes another slot for a `default`
                     // argument (`new CreateDcScope(default)` in ContainerControl.GetFontAutoScaleDimensions);
                     // it consumes its own address and leaves the stack as it was.
@@ -437,6 +452,27 @@ namespace PortableCompiler
                 next = records[next + 2] * Width;
             }
             return -2;
+        }
+
+        // A plain call to a non-virtual, non-constructor instance method (or a MemberRef `call`) with no arguments besides `this`
+        // that returns a value, whose spare operand records are free.
+        private static bool SnapshotGetter(byte[] image, int[] layout, int[] heaps, int methodCount, int[] records, int call)
+        {
+            bool member = records[call] == MemberCall && records[call + 3] == 0x28;
+            if (!member && (records[call] != Call || records[call + 3] != 0) || records[call + Width + 1] != 0) return false;
+            if (!member)
+            {
+                int row = records[call + 1];
+                if (row < 1 || row > methodCount) return false;
+                int flags = MethodDefinitions.ReadColumn(image, layout, row, 2);
+                if ((flags & 0x10) != 0 || (flags & 0x40) != 0 || ObjectLayouts.IsConstructor(image, heaps, layout, row)) return false;
+            }
+            // A MemberRef's target (another assembly's getter, as System.Drawing.Size's) is resolved and checked by the link
+            // step, which accepts only a value-type instance method of the snapshot's type for this marker.
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return false;
+            var shape = new int[2];
+            return NativeInputPins.CallShape(image, heaps, layout, counts, records, call, shape) && shape[0] == 1 && shape[1] == 1;
         }
 
         // `dup; brtrue T; pop; <temporaries>; throw; T:` (`x ?? throw new E(...)`): returns T's record slot, or -1. The

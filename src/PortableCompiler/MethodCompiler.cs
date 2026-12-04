@@ -367,6 +367,14 @@ namespace PortableCompiler
             int exportCount = EntryPoints.Read(entries, entryOffsets);
             if (exportCount < 0)
                 return exportCount;
+            // Decision 0232: the host-property record is skipped, so keep exactly one offset per export (appended
+            // exports extend this array and must line up with `exports`).
+            if (exportCount != entryOffsets.Length)
+            {
+                var trimmed = new int[exportCount];
+                for (int i = 0; i < exportCount; i++) trimmed[i] = entryOffsets[i];
+                entryOffsets = trimmed;
+            }
             var exports = new int[exportCount];
             var layout = new int[4];
             var heaps = new int[8];
@@ -489,6 +497,31 @@ namespace PortableCompiler
                 if (result == NullPointer || result == Vector128Word || IsManagedLocation(result) || IsValueLocation(result) || IsSpan(result) ||
                     RuntimeTypeMetadata.IsStorage(result) || ObjectLayouts.IsValueType(objects, result)) return -2;
                 exports[export] = index;
+            }
+            // Decision 0232: the launcher's "\0setAppContextData" request compiles CoreLib's AppContext.SetData(string,
+            // object) and the String[] layout its export takes; the export body is appended after every function.
+            // A bundle without CoreLib's AppContext.SetData (the built-in framework only) has no data store to set: it gets
+            // no export, and the launcher sets nothing.
+            int appContextSetData = -1, appContextPair = 0;
+            var setData = new int[] { -1, 0 };
+            if (HostAppContextData.Requested(entries) && HostAppContextData.FindSetData(bundle, setData) < 0) return -1;
+            if (setData[0] >= 0)
+            {
+                byte[] setDataImage = bundle.Get(setData[0]);
+                var setDataLayout = new int[4];
+                var setDataHeaps = new int[8];
+                if (CompressedTables.FindWithHeaps(setDataImage, setDataLayout, setDataHeaps) < 0) return -1;
+                appContextSetData = Lookup(owners, rows, contexts, bases, indices, functions,
+                    setData[0], setData[1], 0);
+                if (appContextSetData < 0)
+                {
+                    functions = Register(bundle, setDataImage, setDataLayout, setDataHeaps, setData[0], setData[1], 0, owners, rows,
+                        contexts, bases, indices, arities, offsets, signatures, objects, functions);
+                    if (functions < 0) return functions;
+                    appContextSetData = functions - 1;
+                }
+                appContextPair = ObjectLayouts.RegisterArray(objects, SignatureTypes.String);
+                if (appContextPair < 0) return appContextPair;
             }
             var body = new int[6];
             var frameShape = new int[ExceptionDispatchWasm.FrameSlot + ExceptionDispatchWasm.FrameWidth];
@@ -2929,6 +2962,26 @@ namespace PortableCompiler
                 length = end;
                 entryOffsets = ExceptionTypeNames.Append(entryOffsets, entries.Length);
                 entries = ExceptionTypeNames.AppendEntry(entries);
+                exports = ExceptionTypeNames.Append(exports, functions);
+                functions++;
+            }
+            // Decision 0232: "\0setAppContextData"(String[] pair) -> AppContext.SetData(pair[0], pair[1]).
+            if (appContextSetData >= 0)
+            {
+                if (functions == arities.Length) return -3;
+                int signature = NextSignature(offsets, arities, functions);
+                if (signature >= signatures.Length - 2) return -3;
+                signatures[signature] = SignatureTypes.Void;
+                signatures[signature + 1] = appContextPair;
+                offsets[functions] = signature;
+                arities[functions] = 1;
+                bodyOffsets[functions] = length;
+                int end = HostAppContextData.WriteFunction(moduleCode, length, appContextPair, hostImports + appContextSetData);
+                if (end < 0) return end;
+                sizes[functions] = end - length;
+                length = end;
+                entryOffsets = ExceptionTypeNames.Append(entryOffsets, entries.Length);
+                entries = HostAppContextData.AppendEntry(entries);
                 exports = ExceptionTypeNames.Append(exports, functions);
                 functions++;
             }
@@ -5990,7 +6043,7 @@ namespace PortableCompiler
                     index = functions - 1;
                 }
                 if (kind == BranchIl.Call)
-                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse);
+                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse, frame, 512);
                 if (fieldReceiver < 0)
                 {
                     if (!BindLocationCall(records, slot, index, -fieldReceiver, arities, offsets, signatures)) return -2;

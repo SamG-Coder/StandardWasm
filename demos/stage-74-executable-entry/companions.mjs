@@ -42,7 +42,37 @@ function validateManaged(asset, label) {
         throw Error(label + " is not a managed .NET assembly: " + asset.path);
 }
 
-export function packEntry(owner, companions, entryRow, includeModuleOrigins = false) {
+export const hostAppContextDataExport = "\0setAppContextData";
+
+// Decision 0232: the hostfxr AppContext properties of a launch, set through the module's "\0setAppContextData"
+// before its entry point runs. The pair is built with the Main-argument builders that the export's String[]
+// parameter makes the module export. A module built without the request has no export; nothing is set then, and
+// AppContext.BaseDirectory keeps its own (located) fallback.
+export function setHostAppContextData(exports, properties) {
+    const set = exports[hostAppContextDataExport];
+    if (typeof set !== "function") return false;
+    const text = value => {
+        const chars = exports["\0newString"](value.length);
+        for (let i = 0; i < value.length; i++) exports["\0setStringCodeUnit"](chars, i, value.charCodeAt(i));
+        return chars;
+    };
+    for (const [name, value] of Object.entries(properties)) {
+        const pair = exports["\0newArguments"](2);
+        exports["\0setArgument"](pair, 0, text(name));
+        exports["\0setArgument"](pair, 1, text(value));
+        set(pair);
+    }
+    return true;
+}
+
+// hostfxr's APP_CONTEXT_BASE_DIRECTORY: the entry assembly's folder with a trailing separator, under the launch
+// directory (decision 0097's mount root).
+export function appBaseDirectory(root, entryPath) {
+    const folders = (entryPath ?? "").split(/[\\/]/).slice(0, -1).filter(Boolean);
+    return [root, ...folders].join("\\") + "\\";
+}
+
+export function packEntry(owner, companions, entryRow, includeModuleOrigins = false, hostAppContextData = false) {
     const images = [owner, ...companions];
     const prefix = includeModuleOrigins ? 8 : 0;
     const header = includeModuleOrigins ? 8 : 4;
@@ -72,10 +102,16 @@ export function packEntry(owner, companions, entryRow, includeModuleOrigins = fa
         }
     }
     const name = new TextEncoder().encode("run");
-    const entries = new Uint8Array(8 + name.length);
+    // Decision 0232: a launch also asks for "\0setAppContextData" (row 0), the hostfxr AppContext properties.
+    const request = hostAppContextData ? new TextEncoder().encode(hostAppContextDataExport) : new Uint8Array(0);
+    const entries = new Uint8Array(8 + name.length + (request.length ? 8 + request.length : 0));
     const manifest = new DataView(entries.buffer);
     manifest.setUint32(0, entryRow, true);
     manifest.setUint32(4, name.length, true);
     entries.set(name, 8);
+    if (request.length) {
+        manifest.setUint32(8 + name.length + 4, request.length, true);
+        entries.set(request, 8 + name.length + 8);
+    }
     return [bytes, entries];
 }
