@@ -9,7 +9,8 @@ CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
-Func<int>[] checks = [Probe.AsRefWrites, Probe.AsSameLocation, Probe.GenericCalls, Probe.Offsets, Probe.AddressOrder, Probe.AsPointerRejected, Probe.AsWiderRejected];
+Func<int>[] checks = [Probe.AsRefWrites, Probe.AsSameLocation, Probe.GenericCalls, Probe.Offsets, Probe.AddressOrder, Probe.AsPointerRejected, Probe.AsWiderRejected,
+    Probe.SixteenBitOffsets];
 // Unlowered Unsafe calls are located -2, never a run-time PlatformNotSupportedException: AsPointer of a managed
 // reference stops at its call (IL 0x10); As<long, int> links to CoreLib's placeholder As body (MethodDef 33647),
 // which is a located -2 at IL 0.

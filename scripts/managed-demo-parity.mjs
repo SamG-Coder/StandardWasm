@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { withEdgePage } from "./edge-page.mjs";
 import { createMonitorHost } from "../demos/stage-74-executable-entry/resource-host.mjs";
+import { createRuntimeHashHost } from "./runtime-hash-host.mjs";
 import { runOn32BitClr, wasm32Runtime } from "./runtime-packs.mjs";
 import { root } from "./toolchain.mjs";
 
@@ -26,7 +27,7 @@ export async function verifyManagedDemo(stageName) {
         return [header, image];
     }));
 
-    async function verify(compiler, bundle, cases, createMonitor) {
+    async function verify(compiler, bundle, cases, createMonitor, createRuntimeHashHost) {
         const { instance: { exports: tool } } = await WebAssembly.instantiate(compiler);
         function upload(bytes) {
             const array = tool.CreateBytes(bytes.length);
@@ -59,6 +60,18 @@ export async function verifyManagedDemo(stageName) {
                 allowed.push("standardwasm:threading/changeMonitorDepth/function");
                 imports["standardwasm:threading"] = createMonitor();
             }
+            // Decisions 0162/0163: a module that hashes strings or objects imports `standardwasm:runtime` identityHash and
+            // stringHashSeed; the shared host supplies them (a random per-instance Marvin seed, as CoreCLR's is per process).
+            const runtimeNames = declarations.filter(item => item.module === "standardwasm:runtime" && item.kind === "function" &&
+                (item.name === "identityHash" || item.name === "stringHashSeed")).map(item => item.name);
+            if (runtimeNames.length) {
+                const hashes = createRuntimeHashHost();
+                imports["standardwasm:runtime"] = {};
+                for (const name of runtimeNames) {
+                    allowed.push("standardwasm:runtime/" + name + "/function");
+                    imports["standardwasm:runtime"][name] = hashes[name];
+                }
+            }
             const requested = declarations.map(item => item.module + "/" + item.name + "/" + item.kind).sort();
             allowed.sort();
             if (requested.length !== allowed.length || requested.some((item, index) => item !== allowed[index]))
@@ -87,14 +100,16 @@ export async function verifyManagedDemo(stageName) {
     // Owner direction (#316, decision 0102): per-change runs verify in Edge, the shipping engine.
     // A release (STANDARDWASM_RELEASE=1 or --release) also compiles and runs every case in Node
     // and requires the two engines to agree.
-    const node = isRelease() ? await verify(compiler, bundle, oracle.cases, createMonitorHost) : undefined;
+    const node = isRelease() ? await verify(compiler, bundle, oracle.cases, createMonitorHost, createRuntimeHashHost) : undefined;
     await withEdgePage({ "/compiler": compiler, "/bundle": bundle }, async (page, browser) => {
-        const edge = await page.evaluate(async ({ source, cases, monitorSource }) => {
+        const edge = await page.evaluate(async ({ source, cases, monitorSource, hashSource }) => {
             const inputs = await Promise.all(["/compiler", "/bundle"].map(async path =>
                 (await fetch(path)).arrayBuffer()));
             const createMonitor = (0, eval)("(" + monitorSource + ")");
-            return (0, eval)("(" + source + ")")(...inputs, cases, createMonitor);
-        }, { source: verify.toString(), cases: oracle.cases, monitorSource: createMonitorHost.toString() });
+            const createHashes = (0, eval)("(" + hashSource + ")");
+            return (0, eval)("(" + source + ")")(...inputs, cases, createMonitor, createHashes);
+        }, { source: verify.toString(), cases: oracle.cases, monitorSource: createMonitorHost.toString(),
+            hashSource: createRuntimeHashHost.toString() });
         const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
         const result = { compiler: sha256(compiler), assembly: sha256(assembly), clr: oracle.runtime,
             node: node ? process.version : null, edge: browser.version(), outcomes: edge };
