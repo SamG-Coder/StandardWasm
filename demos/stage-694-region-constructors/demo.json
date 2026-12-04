@@ -1,0 +1,1 @@
+{"runner":"demos/stage-694-region-constructors/verify.mjs","index":{"expected":"A pointer local cleared with initobj before its address goes to native code (System.Drawing Region) and a value constructor assigning its own property (CsWin32 RegionScope) match the x86 CLR in Node and Edge"}}
