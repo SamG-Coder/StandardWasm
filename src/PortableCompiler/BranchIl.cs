@@ -686,6 +686,23 @@ namespace PortableCompiler
                         pc += 4;
                         kind = SizeOf;
                     }
+                    else if (extended == 0x1e)
+                    {
+                        // `readonly. ldelema T` (lane A, Stage 795, #232 row #2672: ObjectEqualityComparer<T>.IndexOf's
+                        // `array[i].Equals(value)`). The prefix skips ldelema's covariance type check and promises the
+                        // address is not written. Vectors here are exact (decision 0218: a Wasm array is never a
+                        // covariant view), so that check can never fail and the prefixed form is the same ldelema record.
+                        if (length - pc < 5) return -1;
+                        if (image[start + pc++] != 0x8f) return -2;
+                        uint token = ImageBytes.U32(image, (uint)(start + pc));
+                        pc += 4;
+                        uint table = token >> 24;
+                        if (table != 1 && table != 2 && table != 0x1b) return -2;
+                        int row = (int)(token & 0xffffff);
+                        if (row == 0) return -1;
+                        operand = row << 2 | (table == 1 ? 1 : table == 2 ? 0 : 2);
+                        kind = ObjectElementAddress;
+                    }
                     else if (extended == 0x1a)
                     {
                         if (!hasCatches) return -1;

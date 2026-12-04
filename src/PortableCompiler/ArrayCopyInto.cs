@@ -136,15 +136,18 @@ namespace PortableCompiler
             Cursor = 5, Element = 6;
 
         // The body of S's helper. `hostImports` offsets the CoreLib thrower's index.
-        internal int Write(byte[] code, int used, int[] objects, int source, int hostImports)
+        internal int Write(byte[] code, int used, int[] objects, int source, int hostImports, BundleImages bundle)
         {
             if (mismatch < 0) return -2;
-            if (code.Length - used < 160) return -3;
+            if (code.Length - used < 160 + 2 * ArrayValueGuard.TestCapacity) return -3;
             code[used++] = 2; // local groups: one i32 cursor, one eqref element
             code[used++] = 1; code[used++] = 0x7f;
             code[used++] = 1; code[used++] = 0x6d;
             used = ThrowIfNull(code, used, SourceLocal);
             used = ThrowIfNull(code, used, Destination);
+            // Decision 0218 amendment: a destination that may be a rank-2 array traps where CoreCLR checks rank.
+            // The source is a reference-element vector, which is never a rank-2 array.
+            used = ArrayValueGuard.WriteTests(code, used, bundle, Destination);
             used = ThrowIfNegative(code, used, Length);
             used = ThrowIfNegative(code, used, SourceIndex);
             used = ThrowIfNegative(code, used, DestinationIndex);

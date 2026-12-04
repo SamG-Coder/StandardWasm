@@ -2437,12 +2437,24 @@ namespace PortableCompiler
             }
             length = receiverDemand.WriteCarriers(moduleCode, length, functions, contexts, sizes, bodyOffsets);
             if (length < 0) return length;
-            // Decision 0218: a rank-2 array shares its element vector's representation, so Array.Length
-            // and Rank on an Array value are exact only in a module that builds no rank-2 array.
-            if (reflection.ArrayValueRead[0] >= 0 && bundle.RankTwoArrays)
+            // Decision 0218 (amended, Stage 792): Array.Length, Rank and copies into an Array-typed destination test
+            // the value against the rank-2 vectors in use (ArrayValueGuard) and trap on a match, so a module that
+            // builds rank-2 arrays still compiles them exactly for every other vector.
+            if (reflection.ArrayValueGuardFixups[0] != 0)
             {
-                CompileLocation.Set(location, reflection.ArrayValueRead[0], reflection.ArrayValueRead[1], reflection.ArrayValueRead[2]);
-                return -2;
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 1 >= signatures.Length) return -3;
+                signatures[offset] = Void;
+                signatures[offset + 1] = ObjectReference;
+                arities[functions] = 1;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = ArrayValueGuard.WriteBody(moduleCode, length, bundle);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.ArrayValueGuardFixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
             }
             // Decision 0110: descriptor reads on Type-class values are exact only while every such
             // value is a descriptor or null.
@@ -2527,7 +2539,7 @@ namespace PortableCompiler
                 arities[functions] = 5;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
-                length = reflection.ArrayCopies.Write(moduleCode, length, objects, reflection.ArrayCopies.Source(chain), hostImports);
+                length = reflection.ArrayCopies.Write(moduleCode, length, objects, reflection.ArrayCopies.Source(chain), hostImports, bundle);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ArrayCopies.Heads[chain], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -3314,6 +3326,26 @@ namespace PortableCompiler
                             records[slot + 3] = type;
                             continue;
                         }
+                        // Lane A (Stage 795, #232 row #2672): `[readonly.] ldelema T; args; constrained. T callvirt M` with
+                        // a reference T dereferences the element at the call (ECMA-335 III.2.1). The arguments between
+                        // are loads and boxes that cannot change the array, so the address folds to ldelem T, as
+                        // ConstrainedReferenceCalls folds a local's address (ObjectEqualityComparer<T>.IndexOf).
+                        if (type > 0 && IsObjectReference(type) && !ObjectLayouts.IsValueType(objects, type) &&
+                            !ObjectLayouts.IsEnumKey(type))
+                        {
+                            int folded = ConstrainedReferenceCalls.Lower(bundle, image, layout, heaps, owner, context,
+                                objects, methodArguments, records, slot, type, clauses, bases[owner + 1] - bases[owner]);
+                            if (folded < 0) return folded;
+                            if (folded > 0)
+                            {
+                                int vector = ObjectLayouts.RegisterArray(objects, type);
+                                if (vector < 0) return vector;
+                                records[slot] = BranchIl.ArrayGet;
+                                records[slot + 1] = vector;
+                                records[slot + 3] = type;
+                                continue;
+                            }
+                        }
                         // Lane C3b (#232): `ref keys[i]` on a T[] of a class T is an (owner, index) location over the T[]
                         // vector itself (ClassElementLocations).
                         if (type != ObjectReference && ClassElementLocations.IsElementClass(objects, type))
@@ -3381,6 +3413,8 @@ namespace PortableCompiler
                     }
                     else if (type == EventArgsReference)
                         records[slot + 3] = ReferenceCastWasm.EventArgsTest; // decision 0217 (#232: InvokeMarshaledCallbackDo)
+                    else if (IsUnsealedReferenceVector(objects, type))
+                        records[slot + 3] = ReferenceCastWasm.CovariantVector; // Stage 794: exact vector, else trap
                     else if (type != String && type != Ints && type != Longs && type != Singles && type != Doubles &&
                         (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
                         ObjectLayouts.ArrayElement(objects, type) != 0 && !IsSealedReferenceVector(objects, type))) return -2;
@@ -5139,7 +5173,7 @@ namespace PortableCompiler
                     // Decision 0105: T T[,]::Get(int32, int32) on a rank-2 Int32/Int64 array (MdArrays).
                     int rankTwo = (opcode == 0x28 || opcode == 0x73) && !addressed ? MdArrays.MemberVector(image, heaps, layout, member) : 0;
                     int rankMember = rankTwo != 0 ? MdArrays.Member(image, heaps, layout, member) : 0;
-                    if (rankTwo != 0) bundle.RankTwoArrays = true; // decision 0218
+                    if (rankTwo != 0) bundle.MarkRankTwo(rankTwo); // decision 0218
                     // `Address(i, j)` read only by a primitive ToString() (#326 fold) is the same element read.
                     if (rankMember == 3 && PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records,
                         records[slot + 2] * BranchIl.Width, clauses, rankTwo == Longs ? I64 : I32)) rankMember = 2;
@@ -6261,6 +6295,16 @@ namespace PortableCompiler
         // subclass, so T[] itself is the only non-null match. Every T[] in the module is the one registered
         // T[] vector, so an exact heap test is the CLR's answer. Delegates, interfaces, value types and
         // nested arrays have other representations or covariance rules and stay diagnosed.
+        // A vector of a reference element that a covariant array could view (ReferenceCastWasm.CovariantVector).
+        private static bool IsUnsealedReferenceVector(int[] objects, int type)
+        {
+            if (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
+                ObjectLayouts.ArrayElement(objects, type) == 0 || IsSealedReferenceVector(objects, type)) return false;
+            int element = ObjectLayouts.ArrayElementKey(objects, type);
+            return element != 0 && IsObjectReference(element) && !ObjectLayouts.IsValueType(objects, element) &&
+                !ObjectLayouts.IsEnumKey(element);
+        }
+
         private static bool IsSealedReferenceVector(int[] objects, int type)
         {
             int element = ObjectLayouts.ArrayElementKey(objects, type);
