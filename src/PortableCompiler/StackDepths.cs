@@ -942,6 +942,13 @@ namespace PortableCompiler
             }
             if (kind == StaticDataCopy)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32 ? depth - 2 : -2;
+            // Decision 0222: [ReadOnlySpan<byte>, count] -> [StructByteSpan]; [StructByteSpan, index] -> [T], T in extra.
+            if (kind == CreateStructByteSpan)
+                return Match(stack, depth - 1, ReadOnlyByteSpan) && Match(stack, depth, I32) && operand > 0
+                    ? Push(stack, allocated, depth - 2, StructByteSpan) : -2;
+            if (kind == ReadByteElement)
+                return Match(stack, depth - 1, StructByteSpan) && Match(stack, depth, I32) && extra >= PeLibrary.ObjectLayouts.FirstClass
+                    ? Push(stack, allocated, depth - 2, extra) : -2;
             // Decision 0222: [ReadOnlySpan<byte>] -> [T], T in extra.
             if (kind == ReadByteValue)
                 return Match(stack, depth, ReadOnlyByteSpan) && extra >= PeLibrary.ObjectLayouts.FirstClass

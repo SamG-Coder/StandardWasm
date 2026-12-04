@@ -11,10 +11,15 @@ property after a conditional: `Handle = obj is null ? default : obj.Handle`. The
 `ValueOperands.LowerReceiver` binds a value constructor's receiver only to a straight-line consumer,
 so the call saw the unbound `ConstructorAddress`. `StackDepths.CallShape` then reported a
 mismatch, which is wrong for valid IL. It is now a located -2 (unsupported) at that call, so a
-trapping build traps the constructor. Actually lowering it is value-receiver work for later.
+trapping build traps the constructor.
+
+[Stage 706](../stage-706-generic-handle-references/README.md) then lowered it: the constructor's value is
+lent as a cell to its own setter across a two-arm argument diamond, so AfterJoin now compiles and
+matches the CLR.
 
 Cases, an ordinary netstandard2.0 library built as C# 7.3:
 - **StraightLine:** a struct constructor that assigns a field directly matches the x86 CLR in
   Edge.
-- **AfterJoin:** `Value = source == null ? 0 : source.Value` in a struct constructor is a located
-  -2 at `call set_Value`. On main it was a -1 there.
+- **AfterJoin:** `Value = source == null ? 0 : source.Value` in a struct constructor matches the
+  x86 CLR in Edge. It was a -1 there before this stage, and a located -2 at `call set_Value` until
+  Stage 706.

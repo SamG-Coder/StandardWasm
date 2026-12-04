@@ -35,8 +35,21 @@ namespace PortableCompiler
             return offset;
         }
 
+        // Decision 0105 amendment: whether `row` is a CoreLib [Intrinsic] method whose IL does not state its meaning (no
+        // `ret`, or any call to itself, forwarding ones included). PinnedArrays' alias proof then judges it by signature.
+        internal static bool IsPlaceholderBody(byte[] image, int[] layout, int[] heaps, int row)
+        {
+            var body = new int[6];
+            if (MethodBodies.Read(image, (uint)MethodDefinitions.ReadColumn(image, layout, row, 0), body) != 0) return false;
+            if (Placeholder(image, layout, heaps, row, body[0], body[1], true) < 0) return false;
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
+                IsIntrinsic(image, layout, heaps, counts, first, row);
+        }
+
         // 0 for a body without `ret`; the offset of a call to `row` itself with its own instantiation; else -1.
-        private static int Placeholder(byte[] image, int[] layout, int[] heaps, int row, int start, int length)
+        private static int Placeholder(byte[] image, int[] layout, int[] heaps, int row, int start, int length, bool forwards = false)
         {
             bool returns = false;
             int self = -1;
@@ -75,7 +88,7 @@ namespace PortableCompiler
             if (!returns) return 0;
             // `ldarg 0..n-1; call self; ret` exactly is SelfCallPlaceholders' shape: body lowerings (Interlocked's
             // exchanges) replace it first, and that pass makes the barriers and GC poll exact no-ops after them.
-            return self < 0 || ForwardsOnly(image, start, length, self) ? -1 : self;
+            return self < 0 || !forwards && ForwardsOnly(image, start, length, self) ? -1 : self;
         }
 
         // The body is only argument loads, the call at `call`, and ret.

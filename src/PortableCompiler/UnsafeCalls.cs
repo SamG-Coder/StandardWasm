@@ -225,7 +225,7 @@ namespace PortableCompiler
             {
                 if ((target & 1) == 0 && context != null && spec[MethodSpecifications.Arity] == 1 &&
                     IsCoreBitwiseEquatable(image, layout, heaps, counts, target >> 1))
-                    LowerBitwiseEquatable(records, slot, spec, image, layout, heaps, context);
+                    FoldBitwiseEquatable(scan, counts, spec, slot);
                 return;
             }
             // #232 (G1b): CoreLib's own ReadUnaligned<T>(void*) / WriteUnaligned<T>(void*, T) over a primitive T, as
@@ -265,7 +265,7 @@ namespace PortableCompiler
                 // SearchValues.TryGetSingleRange) escaped with that exception where the CLR returns.
                 else if (context != null && spec[MethodSpecifications.Arity] == 1 &&
                     IsCoreBitwiseEquatable(image, layout, heaps, counts, target >> 1))
-                    LowerBitwiseEquatable(records, slot, spec, image, layout, heaps, context);
+                    FoldBitwiseEquatable(scan, counts, spec, slot);
                 // CoreLib's own MemoryMarshal.GetArrayDataReference<T>(T[]) (Array.IndexOf<T>, ArrayPool,
                 // SpanHelpers): its IL calls itself, so it is lowered here like the MemberRef form, with
                 // T resolved in the caller's generic context. Other element types keep lane G's -2.
@@ -376,19 +376,50 @@ namespace PortableCompiler
             records[slot + 3] = to;
         }
 
-        // `static bool IsBitwiseEquatable<T>()` declared by CoreLib's RuntimeHelpers.
-        // `call bool RuntimeHelpers::IsBitwiseEquatable<T>()` becomes the JIT's constant for the resolved T.
-        private static void LowerBitwiseEquatable(int[] records, int slot, int[] spec, byte[] image, int[] layout,
-            int[] heaps, Context context)
+        // A CoreLib IsBitwiseEquatable<T>() call over a T resolved in the caller's context becomes the JIT's constant.
+        // False when the call is something else or T doesn't resolve (the call then keeps its located -2 body).
+        // As decision 0104's feature queries: a brtrue/brfalse that consumes the constant directly becomes a nop or an
+        // unconditional branch, and Finish removes the code no longer reachable (Array.IndexOf<string>'s
+        // GetArrayDataReference<string> path, which has no representation here and which the CLR never runs).
+        private static bool FoldBitwiseEquatable(CoreLibCallScan scan, int[] counts, int[] spec, int slot)
         {
+            byte[] image = scan.Image;
+            int[] layout = scan.Layout, heaps = scan.Heaps, records = scan.Records;
+            Context context = scan.UnsafeContext;
+            int target = spec[MethodSpecifications.Target];
+            if (context == null || (target & 1) != 0 || spec[MethodSpecifications.Arity] != 1 ||
+                !IsCoreBitwiseEquatable(image, layout, heaps, counts, target >> 1)) return false;
             var types = new int[1];
             if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
-                context.Type, context.Objects, context.MethodArguments, spec, types) < 0) return;
+                context.Type, context.Objects, context.MethodArguments, spec, types) < 0) return false;
+            int value = BitwiseEquatable(types[0], context.Objects) ? 1 : 0;
             records[slot] = Constant;
-            records[slot + 1] = BitwiseEquatable(types[0], context.Objects) ? 1 : 0;
+            records[slot + 1] = value;
             records[slot + 3] = 0;
+            int branch = records[slot + 2] * Width;
+            if (branch >= records.Length || records[branch] != Conditional ||
+                ValueOperands.Entry(records, branch / Width, scan.Clauses)) return true;
+            int comparison = records[branch + 3];
+            if (comparison != 0 && comparison != 0x45) return true; // brtrue / brfalse only
+            // The constant stays a Nop record (it may be a branch target). brtrue jumps when the value is 1,
+            // brfalse (0x45) when it is 0.
+            records[slot] = Nop;
+            records[slot + 1] = 0;
+            records[branch] = (comparison == 0x45) == (value == 0) ? Branch : Nop;
+            records[branch + 3] = 0;
+            scan.BitwiseBranchFolded = true;
+            return true;
         }
 
+        // CoreLibCallLowering rule: after the scan. Methods with exception clauses keep their dead code, as in
+        // IsaFolding.Finish; only the constant and the branch are folded there.
+        internal static void Finish(CoreLibCallScan scan)
+        {
+            if (scan.BitwiseBranchFolded && scan.Clauses.Length == 0) RuntimeTypeBranches.RemoveUnreachable(scan.Records);
+        }
+
+        // `static bool IsBitwiseEquatable<T>()` declared by CoreLib's RuntimeHelpers.
+        // `call bool RuntimeHelpers::IsBitwiseEquatable<T>()` becomes the JIT's constant for the resolved T.
         private static bool IsCoreBitwiseEquatable(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
         {
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);

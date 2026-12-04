@@ -6,11 +6,16 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 
 // Captures how GDI+ draws grid-fitted text, so the browser host can draw it bit-exactly (lane D of
-// #329, decision 0230, Stage 526). For each face, style and integer em size it records:
+// #329, decision 0230, Stages 526 and 527). It samples GDI+'s ClearType blend table (every grey
+// text/destination pair at each of the 7 levels). For each face, style and integer em size it records:
 //   * the hinted advance of every character: GDI's NONANTIALIASED_QUALITY width at that em size,
 //     which is what GDI+ places grid-fitted glyphs with;
 //   * every glyph's SingleBitPerPixelGridFit ink, drawn alone by GDI+ (GDI+'s own glyphs: for
-//     Tahoma and Microsoft Sans Serif they are not GDI's mono glyphs).
+//     Tahoma and Microsoft Sans Serif they are not GDI's mono glyphs);
+//   * the CLEARTYPE_NATURAL_QUALITY advances and every glyph's ClearTypeGridFit levels (0..6 per
+//     colour channel), drawn alone by GDI+ through an HDC-backed Graphics, as WinForms paints.
+// ClearType strings are checked in colour too, and SystemDefault (font smoothing set to ClearType,
+// SystemDefault first in the process) must draw exactly as ClearTypeGridFit.
 // It then checks the placement model gdiplus-text.mjs uses (decision 0230) on whole strings: test
 // strings drawn by GDI+ at several origins, in GenericTypographic and the default format, must
 // equal the captured glyphs composed at the model's positions, except where the model declines
@@ -32,12 +37,21 @@ int[] ems = { 11, 12, 13, 16, 18 };
 var styles = new (string Face, int Style)[] { ("Segoe UI", 0), ("Segoe UI", 1), ("Segoe UI", 2), ("Microsoft Sans Serif", 0), ("Tahoma", 0), ("Tahoma", 1) };
 var advancesSnapshot = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../../demos/stage-74-executable-entry/gdiplus-advances.json")));
 
+// GDI+ decides what SystemDefault means at the process's first text drawing: ClearType (with font
+// smoothing set to ClearType) when that drawing used SystemDefault, else mono for the rest of the
+// process. Draw SystemDefault first, as WinForms does, so the checks below see ClearType.
+using (var first = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel))
+    HdcCanvas.Draw(first, "OK", 10, 10, true, TextRenderingHint.SystemDefault, 0, 0xffffff);
+var clearTypeBlend = HdcCanvas.SampleClearTypeBlend();
+Console.WriteLine("ClearType blend table sampled and checked");
 var fonts = new List<object>();
 var excluded = new List<object>();
 int checkedStrings = 0, declined = 0;
+string only = Environment.GetEnvironmentVariable("GLYPHS_ONLY");   // "face/style/em" while investigating
 foreach (var (face, style) in styles)
 foreach (int em in ems)
 {
+    if (only != null && only != face + "/" + style + "/" + em) continue;
     using var font = new Font(face, em, (FontStyle)style, GraphicsUnit.Pixel);
     var hinted = Gdi.Widths(face, em, style, codes);
     var glyphs = new Dictionary<int, Glyph>();
@@ -76,16 +90,73 @@ foreach (int em in ems)
                 }
                 else checkedStrings++;
             }
+    // ClearTypeGridFit through an HDC-backed Graphics (as WinForms paints): GDI+'s own ClearType
+    // levels, placed with CLEARTYPE_NATURAL_QUALITY widths and blended through GDI+'s table.
+    var natural = Gdi.Widths(face, em, style, codes, 6);
+    var clearGlyphs = new Dictionary<int, ClearGlyph>();
+    var clearStream = new MemoryStream();
+    foreach (int code in codes)
+    {
+        var glyph = HdcCanvas.LoneClearType(font, (char)code);
+        clearGlyphs[code] = glyph;
+        clearStream.WriteByte((byte)(sbyte)glyph.Left); clearStream.WriteByte((byte)(sbyte)glyph.Top);
+        clearStream.WriteByte((byte)glyph.Width); clearStream.WriteByte((byte)glyph.Height);
+        clearStream.Write(glyph.Levels);
+    }
+    string clearFailure = null;
+    foreach (bool typographic in new[] { true, false })
+        foreach (string text in Strings.For(face, em, style))
+            foreach (var (x, y, fg, bg) in new[] { (10f, 10f, 0x000000, 0xffffff), (10.4f, 10.25f, 0x2050a0, 0xf0e0c0), (10.6f, 10.5f, 0xffffff, 0x406080), (11.5f, 9.75f, 0x000000, 0xffffff) })
+            {
+                if (clearFailure != null) break;
+                var positions = Placement.Fit(text, natural, design, codes, em, emHeight, typographic);
+                if (positions == null) { declined++; continue; }
+                var expected = HdcCanvas.ComposeClearType(text, clearGlyphs, positions, x, y, em, typographic, fg, bg, clearTypeBlend);
+                var actual = HdcCanvas.Draw(font, text, x, y, typographic, TextRenderingHint.ClearTypeGridFit, fg, bg);
+                if (!expected.SequenceEqual(actual))
+                {
+                    int first = Enumerable.Range(0, actual.Length).First(i => actual[i] != expected[i]);
+                    int count = Enumerable.Range(0, actual.Length).Count(i => actual[i] != expected[i]);
+                    clearFailure = $"{(typographic ? "typographic" : "default")} at ({x}, {y}), {fg:x6} on {bg:x6}: \"{text}\" differs from the ClearType model " +
+                        $"({count} pixels, first ({first % 400}, {first / 400}) expected {expected[first]:x6} got {actual[first]:x6})";
+                    if (only != null)
+                        for (int row = first / 400 - 1; row <= first / 400 + 3; row++)
+                            Console.WriteLine($"row {row}: actual " + string.Join(" ", Enumerable.Range(8, 22).Select(c => actual[row * 400 + c].ToString("x6"))) + " | expect " + string.Join(" ", Enumerable.Range(8, 22).Select(c => expected[row * 400 + c].ToString("x6"))));
+                }
+                else checkedStrings++;
+                // SystemDefault, with font smoothing set to ClearType, draws exactly as ClearTypeGridFit.
+                if (fg == 0x2050a0)
+                {
+                    var system = HdcCanvas.Draw(font, text, x, y, typographic, TextRenderingHint.SystemDefault, fg, bg);
+                    int differing = Enumerable.Range(0, actual.Length).Count(i => actual[i] != system[i]);
+                    if (differing > 0) clearFailure ??= $"SystemDefault differs from ClearTypeGridFit for \"{text}\" in {differing} pixels";
+                }
+            }
     if (failure != null)
     {
         // The model does not hold for this record: leave it out, so the host reports a named error.
-        excluded.Add(new { face, style, em, failure });
-        Console.WriteLine($"{face} style {style} {em} px: excluded, {failure}");
-        continue;
+        excluded.Add(new { face, style, em, mode = "mono", failure });
+        Console.WriteLine($"{face} style {style} {em} px: mono excluded, {failure}");
     }
-    var compressed = new MemoryStream();
-    using (var deflate = new DeflateStream(compressed, CompressionLevel.SmallestSize, true)) stream.WriteTo(deflate);
-    fonts.Add(new { face, style, em, hinted = Convert.ToBase64String(hinted.Select(w => (byte)w).ToArray()), mono = Convert.ToBase64String(compressed.ToArray()) });
+    if (clearFailure != null)
+    {
+        excluded.Add(new { face, style, em, mode = "clearType", failure = clearFailure });
+        Console.WriteLine($"{face} style {style} {em} px: ClearType excluded, {clearFailure}");
+    }
+    string Deflate(MemoryStream raw)
+    {
+        var compressed = new MemoryStream();
+        using (var deflate = new DeflateStream(compressed, CompressionLevel.SmallestSize, true)) raw.WriteTo(deflate);
+        return Convert.ToBase64String(compressed.ToArray());
+    }
+    fonts.Add(new
+    {
+        face, style, em,
+        hinted = failure == null ? Convert.ToBase64String(hinted.Select(w => (byte)w).ToArray()) : null,
+        mono = failure == null ? Deflate(stream) : null,
+        natural = clearFailure == null ? Convert.ToBase64String(natural.Select(w => (byte)w).ToArray()) : null,
+        clearType = clearFailure == null ? Deflate(clearStream) : null
+    });
     Console.WriteLine($"{face} style {style} {em} px: {checkedStrings} strings checked so far, {declined} declined");
 }
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
@@ -95,6 +166,10 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
     ranges,
     glyphFormat = "deflate-raw; per glyph: int8 left, int8 top (from the drawing origin, after rounding), uint8 width, uint8 height, ink[height][width] (0 or 1)",
     hintedFormat = "base64 uint8 per code point: GDI NONANTIALIASED_QUALITY advance at the em size",
+    naturalFormat = "base64 uint8 per code point: GDI CLEARTYPE_NATURAL_QUALITY advance at the em size",
+    clearTypeFormat = "deflate-raw; per glyph: int8 left, int8 top, uint8 width, uint8 height, levels[height][width][3] (red, green, blue, 0..6)",
+    clearTypeBlend = clearTypeBlend.Encode(),
+    clearTypeBlendFormat = "deflate-raw; output for level 0..6 (0: a zero channel of a touched pixel), text 0..255, destination 0..255, delta-coded along the destination",
     checkedStrings,
     excluded,
     fonts
@@ -102,6 +177,7 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
 Console.WriteLine("Wrote " + args[0]);
 
 record Glyph(int Left, int Top, int Width, int Height, bool[] Ink);
+record ClearGlyph(int Left, int Top, int Width, int Height, byte[] Levels);
 
 static class Strings
 {
@@ -248,16 +324,174 @@ static unsafe class Gdi
     [DllImport("gdi32")] static extern int DeleteObject(IntPtr gdiObject);
     [DllImport("gdi32")] static extern int GetCharWidth32W(IntPtr dc, int first, int last, int* widths);
 
-    public static int[] Widths(string face, int em, int style, int[] codes)
+    // ClearType widths need a DC that can show ClearType: on a new memory DC (a 1-bpp bitmap) GDI
+    // reports CLEARTYPE_NATURAL_QUALITY widths without ClearType. Those use the 32-bpp DIB DC.
+    public static int[] Widths(string face, int em, int style, int[] codes, int quality = 3)
     {
-        IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
-        IntPtr font = CreateFontW(-em, 0, 0, 0, (style & 1) != 0 ? 700 : 400, (style & 2) != 0 ? 1 : 0, 0, 0, 1, 0, 0, 3, 0, face);
+        IntPtr dc = quality == 3 ? CreateCompatibleDC(IntPtr.Zero) : HdcCanvas.Dc;
+        IntPtr font = CreateFontW(-em, 0, 0, 0, (style & 1) != 0 ? 700 : 400, (style & 2) != 0 ? 1 : 0, 0, 0, 1, 0, 0, quality, 0, face);
         IntPtr previous = SelectObject(dc, font);
         var widths = new int[codes.Length];
         for (int i = 0; i < codes.Length; i++) { int w; GetCharWidth32W(dc, codes[i], codes[i], &w); widths[i] = w; }
         SelectObject(dc, previous);
         DeleteObject(font);
-        DeleteDC(dc);
+        if (quality == 3) DeleteDC(dc);
         return widths;
+    }
+}
+
+// GDI+ drawing through an HDC-backed Graphics on a 32-bpp DIB section, as WinForms paints.
+static unsafe class HdcCanvas
+{
+    const int Width = 400, Height = 64;
+    [DllImport("gdi32")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32")] static extern IntPtr CreateDIBSection(IntPtr dc, int* info, int usage, out IntPtr bits, IntPtr section, int offset);
+    [DllImport("gdi32")] static extern IntPtr SelectObject(IntPtr dc, IntPtr gdiObject);
+    [DllImport("gdi32")] static extern int GdiFlush();
+    static readonly IntPtr dc;
+    static readonly int* pixels;
+    public static IntPtr Dc => dc;
+    // Black-on-white channel values of ClearType levels 0..6 (GDI+ on Windows 11).
+    static readonly int[] levelValues = { 255, 224, 191, 156, 116, 72, 0 };
+
+    static HdcCanvas()
+    {
+        dc = CreateCompatibleDC(IntPtr.Zero);
+        int* info = stackalloc int[10];
+        for (int i = 0; i < 10; i++) info[i] = 0;
+        info[0] = 40; info[1] = Width; info[2] = -Height; info[3] = 1 | (32 << 16);
+        SelectObject(dc, CreateDIBSection(dc, info, 0, out IntPtr bits, IntPtr.Zero, 0));
+        pixels = (int*)bits;
+    }
+
+    public static int[] Draw(Font font, string text, float x, float y, bool typographic, TextRenderingHint hint, int fg, int bg)
+    {
+        GdiFlush();
+        for (int i = 0; i < Width * Height; i++) pixels[i] = bg;
+        using (var graphics = Graphics.FromHdc(dc))
+        using (var brush = new SolidBrush(Color.FromArgb(255, (fg >> 16) & 255, (fg >> 8) & 255, fg & 255)))
+        {
+            graphics.TextRenderingHint = hint;
+            graphics.DrawString(text, font, brush, x, y, typographic ? StringFormat.GenericTypographic : StringFormat.GenericDefault);
+        }
+        GdiFlush();
+        var result = new int[Width * Height];
+        for (int i = 0; i < result.Length; i++) result[i] = pixels[i] & 0xffffff;
+        return result;
+    }
+
+    static int LevelOf(int value)
+    {
+        int level = Array.IndexOf(levelValues, value);
+        if (level < 0) throw new InvalidOperationException("ClearType channel value " + value + " is not a black-on-white level");
+        return level;
+    }
+
+    // A lone glyph's ClearType levels, relative to the drawing origin (40, 20).
+    public static ClearGlyph LoneClearType(Font font, char c)
+    {
+        var drawn = Draw(font, c.ToString(), 40, 20, true, TextRenderingHint.ClearTypeGridFit, 0, 0xffffff);
+        int left = Width, top = Height, right = -1, bottom = -1;
+        for (int i = 0; i < drawn.Length; i++)
+            if (drawn[i] != 0xffffff) { int px = i % Width, py = i / Width; left = Math.Min(left, px); right = Math.Max(right, px); top = Math.Min(top, py); bottom = Math.Max(bottom, py); }
+        if (right < 0) return new ClearGlyph(0, 0, 0, 0, Array.Empty<byte>());
+        if (left == 0 || top == 0 || right == Width - 1 || bottom == Height - 1) throw new InvalidOperationException("glyph U+" + ((int)c).ToString("X4") + " touches the canvas edge");
+        int w = right - left + 1, h = bottom - top + 1;
+        var levels = new byte[w * h * 3];
+        for (int py = top; py <= bottom; py++)
+            for (int px = left; px <= right; px++)
+            {
+                int value = drawn[py * Width + px], at = ((py - top) * w + px - left) * 3;
+                if (value == 0xffffff) continue;
+                for (int channel = 0; channel < 3; channel++) levels[at + channel] = (byte)LevelOf((value >> (16 - 8 * channel)) & 0xff);
+            }
+        return new ClearGlyph(left - 40, top - 20, w, h, levels);
+    }
+
+    // The model's picture: levels add per channel (capped at 6); a pixel with no level stays the
+    // destination, all three at 6 is the exact text colour, anything else blends per channel.
+    public static int[] ComposeClearType(string text, Dictionary<int, ClearGlyph> glyphs, int[] pen, float x, float y, int em, bool typographic, int fg, int bg, ClearTypeBlend blend)
+    {
+        float left = typographic ? x : (float)(x + (float)(em * (1.0f / 6)));
+        int originX = (int)Math.Floor(left + 0.5), originY = (int)Math.Floor(y + 0.5);
+        var levels = new int[Width * Height * 3];
+        var touched = new bool[Width * Height];
+        for (int i = 0; i < text.Length; i++)
+        {
+            var glyph = glyphs[text[i]];
+            for (int gy = 0; gy < glyph.Height; gy++)
+                for (int gx = 0; gx < glyph.Width; gx++)
+                {
+                    int at = (gy * glyph.Width + gx) * 3;
+                    if (glyph.Levels[at] == 0 && glyph.Levels[at + 1] == 0 && glyph.Levels[at + 2] == 0) continue;
+                    int px = originX + pen[i] + glyph.Left + gx, py = originY + glyph.Top + gy;
+                    if (px < 0 || px >= Width || py < 0 || py >= Height) continue;
+                    int p = py * Width + px;
+                    touched[p] = true;
+                    for (int channel = 0; channel < 3; channel++) levels[p * 3 + channel] = Math.Min(6, levels[p * 3 + channel] + glyph.Levels[at + channel]);
+                }
+        }
+        var result = new int[Width * Height];
+        for (int p = 0; p < result.Length; p++)
+        {
+            if (!touched[p]) { result[p] = bg; continue; }
+            if (levels[p * 3] == 6 && levels[p * 3 + 1] == 6 && levels[p * 3 + 2] == 6) { result[p] = fg; continue; }
+            int color = 0;
+            for (int channel = 0; channel < 3; channel++)
+            {
+                int shift = 16 - 8 * channel;
+                color |= blend.Output(levels[p * 3 + channel], (fg >> shift) & 0xff, (bg >> shift) & 0xff) << shift;
+            }
+            result[p] = color;
+        }
+        return result;
+    }
+
+    // GDI+'s ClearType blend: for each grey text/destination pair, one channel per level, read from
+    // pixels of a reference string that carry that level in a touched (not all-6) pixel.
+    public static ClearTypeBlend SampleClearTypeBlend()
+    {
+        using var font = new Font("Segoe UI", 16, FontStyle.Regular, GraphicsUnit.Pixel);
+        const string text = "Hello, Wg!fiAVry@MW%&";
+        var reference = Draw(font, text, 2, 2, true, TextRenderingHint.ClearTypeGridFit, 0, 0xffffff);
+        var position = new (int Pixel, int Shift)[7];
+        for (int i = 0; i < 7; i++) position[i] = (-1, 0);
+        for (int i = 0; i < reference.Length; i++)
+        {
+            if (reference[i] == 0xffffff || reference[i] == 0) continue;
+            for (int shift = 16; shift >= 0; shift -= 8)
+            {
+                int level = LevelOf((reference[i] >> shift) & 0xff);
+                if (position[level].Pixel < 0) position[level] = (i, shift);
+            }
+        }
+        if (position.Any(p => p.Pixel < 0)) throw new InvalidOperationException("The ClearType reference string does not show every level");
+        var blend = new ClearTypeBlend();
+        for (int fg = 0; fg < 256; fg++)
+            for (int bg = 0; bg < 256; bg++)
+            {
+                var drawn = Draw(font, text, 2, 2, true, TextRenderingHint.ClearTypeGridFit, fg * 0x010101, bg * 0x010101);
+                for (int level = 0; level < 7; level++) blend.Set(level, fg, bg, (drawn[position[level].Pixel] >> position[level].Shift) & 0xff);
+            }
+        return blend;
+    }
+}
+
+sealed class ClearTypeBlend
+{
+    readonly byte[] table = new byte[7 * 256 * 256];
+    public int Output(int level, int text, int destination) => table[(level * 256 + text) * 256 + destination];
+    public void Set(int level, int text, int destination, int value) => table[(level * 256 + text) * 256 + destination] = (byte)value;
+    public string Encode()
+    {
+        var coded = new byte[table.Length];
+        for (int row = 0; row < table.Length; row += 256)
+        {
+            coded[row] = table[row];
+            for (int i = row + 1; i < row + 256; i++) coded[i] = (byte)(table[i] - table[i - 1]);
+        }
+        var compressed = new MemoryStream();
+        using (var deflate = new DeflateStream(compressed, CompressionLevel.SmallestSize, true)) deflate.Write(coded);
+        return Convert.ToBase64String(compressed.ToArray());
     }
 }
