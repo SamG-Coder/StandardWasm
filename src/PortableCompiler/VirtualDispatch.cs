@@ -9,7 +9,10 @@ namespace PortableCompiler
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
             Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
-            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, StringArm = 16, ScannedArrays = 17, SiteWidth = 18;
+            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, StringArm = 16, ScannedArrays = 17, EnumState = 18, SiteWidth = 19;
+        // EnumState: 0 until a site has been checked against boxed enums; EnumUnderlying when an enum box answers the slot
+        // through its underlying primitive's body (BoxedEnums.DelegatesToUnderlying); EnumChecked otherwise.
+        private const int EnumUnderlying = 1, EnumChecked = 2;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
         // BoxElement: 0 for a class, a primitive box's element (2..31), -1 - descriptor for an aggregate box whose own
         // body takes its payload cell, or DefaultBoxBase + descriptor for an aggregate box running an inherited
@@ -26,6 +29,8 @@ namespace PortableCompiler
         private int[] sites = new int[0];
         private int[] cases = new int[0];
         private int allocationsCount, sitesUsed, casesUsed = CaseWidth, boxes;
+        // The underlying CLI elements of boxed enums (BoxedEnums: a tag's low bits).
+        private int enumElements;
         private int primitiveArrays;
         private bool typeDescriptors, unsupportedRootReceiver, enumBoxes;
         // Decision 0196 (trapping mode, decision 0180): a site whose expansion fails with a located -2
@@ -136,7 +141,11 @@ namespace PortableCompiler
 
         internal void AddBox(int element)
         {
-            if (BoxedEnums.IsTag(element)) enumBoxes = true;
+            if (BoxedEnums.IsTag(element))
+            {
+                enumBoxes = true;
+                enumElements |= 1 << (element & BoxedEnums.ElementMask);
+            }
             else boxes |= 1 << element;
         }
         internal void AddPrimitiveArray(int element) => primitiveArrays |= 1 << element;
@@ -260,11 +269,20 @@ namespace PortableCompiler
                     // while primitives, strings and classes keep their cases.
                     int implements = BoxedEnums.Implements(bundle, objects, sites[site + Declared]);
                     if (implements < 0) return implements;
-                    if (implements > 0)
+                    // #232: an IConvertible member that Enum implements as `Convert.ToX(GetValue())` (or GetTypeCode, the
+                    // underlying type's code) gives exactly the underlying primitive's result, so the enum box takes
+                    // that primitive's arm (BoxArm's underlying-element test) instead of the trap.
+                    int delegates = implements > 0 && sites[site + EnumState] != EnumUnderlying
+                        ? BoxedEnums.DelegatesToUnderlying(bundle, objects, sites[site + Declared], sites[site + Owner], sites[site + Row])
+                        : 0;
+                    if (delegates < 0) return delegates;
+                    if (delegates > 0) sites[site + EnumState] = EnumUnderlying;
+                    else if (implements > 0 && sites[site + EnumState] != EnumUnderlying)
                     {
                         CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
                         if (!TrapSite(bundle, site)) return -2;
                     }
+                    if (sites[site + EnumState] == 0) sites[site + EnumState] = EnumChecked;
                 }
                 if (receiver != ObjectReference && sites[site + StringArm] == 0 && IsInterface(objects, sites[site + Declared]))
                 {
@@ -363,7 +381,7 @@ namespace PortableCompiler
                 }
                 sites[site + Scanned] = allocationsCount;
                 if ((receiver == ObjectReference || IsInterface(objects, sites[site + Declared])) &&
-                    boxes != sites[site + ScannedBoxes])
+                    WantedBoxes(site) != sites[site + ScannedBoxes])
                 {
                     functions = ExpandBoxes(bundle, objects, owners, rows, contexts, bases, indices, arities,
                         offsets, signatures, functions, location, site);
@@ -461,7 +479,8 @@ namespace PortableCompiler
                 return false;
             if (receiver == ObjectReference || IsInterface(objects, sites[site + Declared]))
             {
-                if (boxes != sites[site + ScannedBoxes]) return false;
+                if (WantedBoxes(site) != sites[site + ScannedBoxes]) return false;
+                if (enumBoxes && sites[site + EnumState] == 0) return false;
                 if (aggregates != null && aggregates.Count != sites[site + ScannedAggregates]) return false;
             }
             return true;
@@ -547,12 +566,13 @@ namespace PortableCompiler
             int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, int[] location, int site)
         {
             int declared = sites[site + Declared], dispatcher = sites[site + Function];
-            int pending = boxes & ~sites[site + ScannedBoxes];
+            int wanted = WantedBoxes(site);
+            int pending = wanted & ~sites[site + ScannedBoxes];
             bool root = declared == ObjectReference;
             var required = root ? null : new[] { AssemblyOf(objects, declared), TypeDef(objects, declared) };
             if (HasArguments(objects, declared))
             {
-                sites[site + ScannedBoxes] = boxes;
+                sites[site + ScannedBoxes] = wanted;
                 return functions;
             }
             for (int element = 2; element < 32; element++)
@@ -620,9 +640,13 @@ namespace PortableCompiler
                 int added = AddCase(site, type, target, element);
                 if (added < 0) return added;
             }
-            sites[site + ScannedBoxes] = boxes;
+            sites[site + ScannedBoxes] = wanted;
             return functions;
         }
+
+        // The primitive elements a site's box arms cover: every boxed primitive, and at an EnumUnderlying site also the
+        // underlying elements of boxed enums, whose boxes take those arms.
+        private int WantedBoxes(int site) => boxes | (sites[site + EnumState] == EnumUnderlying ? enumElements : 0);
 
         // Swarm G4 (#232): a value type that reachable code boxes (AggregateBoxPlan: List<T>.Enumerator, a Dictionary
         // enumerator, any closed generic struct) and that implements the site's interface gets an arm. The arm tests the
@@ -791,7 +815,7 @@ namespace PortableCompiler
             int[] signatures, int[] objects, int length, int hostImports, int[] location, RuntimeReflectionPlan reflection,
             PrimitiveArrayWasm arrayHeaps, int trapGlobal)
         {
-            int boxLayout = boxes == 0 ? 0 : PrimitiveBoxing.FindLayout(objects);
+            int boxLayout = boxes == 0 && enumElements == 0 ? 0 : PrimitiveBoxing.FindLayout(objects);
             for (int site = 0; site < sitesUsed; site += SiteWidth)
             {
                 int function = sites[site + Function], arity = arities[function];
@@ -837,7 +861,8 @@ namespace PortableCompiler
                         : element >= DefaultBoxElement
                         ? AggregateBoxing.DefaultBodyArm(code, length, AggregateBoxing.FindLayout(objects), element - DefaultBoxElement,
                             hostImports + target, arity)
-                        : VirtualDispatchWasm.BoxArm(code, length, boxLayout, element, type, hostImports + target, arity);
+                        : VirtualDispatchWasm.BoxArm(code, length, boxLayout, element, type, hostImports + target, arity,
+                            sites[site + EnumState] == EnumUnderlying);
                 }
 
                 if (sites[site + RootTarget] != 0)
