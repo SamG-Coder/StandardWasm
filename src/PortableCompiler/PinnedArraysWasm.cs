@@ -5,7 +5,7 @@ namespace PortableCompiler
 {
     // Decision 0105: emission of proved alias-free pins (PinnedArrays). `pins` holds
     // [pinned local, block local, pinned type, heap global] per pin site. The pinned type is the
-    // primitive array vector, or a byte span type for an array-backed span pin. The block local
+    // primitive array vector, or a byte span type for a span pin (a native view pins to its own address). The block local
     // is a compiler-owned i32 per site holding the live heap block (0 when the site is not
     // pinned), so pointer arithmetic on the user's pointer variable never affects the copy-back.
     // The scratch array holds NativeHeapWasm.ScratchCount i32 locals.
@@ -71,6 +71,18 @@ namespace PortableCompiler
                 used = Const(code, used, 0);
                 used = Local(code, used, 0x22, block);
                 used = Local(code, used, 0x21, target);
+                code[used++] = 0x0c; code[used++] = 1; // br done
+                code[used++] = 0x0b;
+                // #232 (lane G): a native view (no owner array: stackalloc, or a span over a pointer) already lives
+                // in memory 0. Its own address is the pinned address, as on the CLR, so writes through the pointer
+                // reach the view directly. The site holds no block, so there is nothing to copy in, copy back or free.
+                used = SpanWasm.LoadField(code, used, source, 0);
+                code[used++] = 0xd1; // ref.is_null
+                code[used++] = 0x04; code[used++] = 0x40;
+                used = SpanWasm.LoadField(code, used, source, 1);
+                used = Local(code, used, 0x21, target);
+                used = Const(code, used, 0);
+                used = Local(code, used, 0x21, block);
                 code[used++] = 0x0c; code[used++] = 1; // br done
                 code[used++] = 0x0b;
             }
