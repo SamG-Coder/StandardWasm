@@ -1037,6 +1037,8 @@ namespace PortableCompiler
                     }
                     if (status < 0)
                         { methodFailure = status; goto MethodFailed; }
+                    // Lane C2 (#329): a `ref Span<T>` range temporary reads its span local's address instead.
+                    ByrefSpanLocals.Lower(records, frame, unresolvedLocals, parameters, catchRegion);
                     // The CoreLib call and shape rewrites (CoreLibCallLowering), in table order. Decision 0104:
                     // constant-false hardware feature queries prune accelerated paths first.
                     var coreLibCalls = new CoreLibCallScan(image, layout, heaps, records, catchRegion, parameters,

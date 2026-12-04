@@ -432,6 +432,22 @@ namespace PortableCompiler
                     next[0] = cursor;
                     int location = ManagedReferenceSignatures.ReadLocation(bundle, image, methods, heap,
                         assembly, next, end, context, objects, methodArguments);
+                    if (location < 0 && locals && unresolvedLocals != null)
+                    {
+                        // Lane C2 (#329): a `ref Span<T>` local, Roslyn's temporary for `span = span[1..]`
+                        // (Font.Initialize). It gets decision 0104's placeholder; ByrefSpanLocals then
+                        // replaces each read with the span local's own address, or the method keeps the -2.
+                        next[0] = cursor;
+                        int referent = ManagedReferenceSignatures.ReadStorage(bundle, image, methods, heap,
+                            assembly, next, end, context, objects, methodArguments);
+                        if (referent > 0 && IsSpan(referent))
+                        {
+                            cursor = next[0];
+                            types[target] = I32;
+                            unresolvedLocals[i] = true;
+                            continue;
+                        }
+                    }
                     if (location < 0) return location;
                     // Internal calls return the tracked location itself. The
                     // compiler entry-point check still rejects host byref exports.
