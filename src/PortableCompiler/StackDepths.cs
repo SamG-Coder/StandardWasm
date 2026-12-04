@@ -948,6 +948,8 @@ namespace PortableCompiler
                 }
                 return CallShape(stack, allocated, depth, signatures, offsets[operand], count, 0, objects);
             }
+            if (kind == LendValueBegin)
+                return IsValueLocation(frame[operand]) ? Push(stack, allocated, depth, Native) : -2;
             if (kind == CallPinnedValueNative)
             {
                 // Decision 0186 (struct amendment): argument extra & 31 is a pinned value cell; the

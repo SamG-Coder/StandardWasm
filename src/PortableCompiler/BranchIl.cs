@@ -213,6 +213,10 @@ namespace PortableCompiler
         // records[slot + 3] & 31 is a pinned value cell of a blittable struct; records[slot + 3] >> 5 is
         // the struct's native aggregate plan. The thunk receives the address of a shadow-stack copy.
         internal const int CallPinnedValueNative = 780;
+        // Decision 0186 managed-lend amendment (Stage 667): [] -> [Native]. Operand: the local holding the pinned value
+        // cell; records[slot + 3]: its native aggregate plan. Lends a shadow-stack copy until the managed call two
+        // records later returns and publishes it (ManagedValueLends).
+        internal const int LendValueBegin = 781;
         // Lane C3b (Stage 640): `ldarg.0; ldflda F` in a value constructor, lent to one direct call: [struct F's value in a
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).

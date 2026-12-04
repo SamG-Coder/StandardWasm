@@ -62,6 +62,9 @@ namespace PortableCompiler
             return any;
         }
 
+        internal static bool ConsumerOf(byte[] image, int[] layout, int[] heaps, int methodCount, int[] records, int[] clauses,
+            int at, int[] result) => Consumer(image, layout, heaps, methodCount, records, clauses, at, result);
+
         // The direct call that consumes the pointer derived at `at`: result[0] its slot, result[1] the
         // pointer's argument index (a receiver counts as argument 0).
         private static bool Consumer(byte[] image, int[] layout, int[] heaps, int methodCount, int[] records, int[] clauses,
