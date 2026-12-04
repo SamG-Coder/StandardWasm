@@ -92,3 +92,5 @@ The same rules as the compile milestone:
 | effcf47c | Claude (lane A) | Stage 802: SystemEvents' LibraryImport stubs `short RegisterClassW(WNDCLASS*)` (the ATOM's low 16 bits sign-extended, as the CLR marshaller returns them) and `int PostMessageW(nint, int, nint, nint)` bind to the Win32 host. Stage 757 now creates its window and stops in `SystemEvents.InvokeMarshaledCallbacks @91` (from WindowProc). |
 | c2394f7f | G1b | Decision 0225 amendment / Stage 676: the real `System.Value.PackedColor` (int, short, short) is a packed member struct in the union's I64 slot (`Value(Color)` @0x23, `TryGetValue` @676 on the real type). |
 | 3e3411a5 | G1b | Stage 676: `System.Value.TryGetValue<Point>` @0x25b (`Unsafe.As<Union, T>(ref AsRef(in _union))`; ldobj T) reads a packed struct from the union's first eight bytes. |
+| 0f212f39 | G1b | Stage 721: `String.CompareOrdinalHelper` @0x18: decision 0112 read-only string pins accept a second pin's setup before the first pointer's store, and plain pointer copies. |
+| 81ff909d | G1b | Stage 722: `FormattingHelpers.CountDigits(ulong)` @0x1f: ulong RVA tables, and `Unsafe.Add(ref GetReference(table), i)` read as `table[i]`. |
