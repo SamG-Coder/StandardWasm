@@ -39,6 +39,12 @@ export function createRuntimeHashHost({ identitySeed = 0x2545f491, stringSeed } 
             }
             return value;
         },
+        // RuntimeHelpers.TryGetHashCode (lane A, Stage 799): the value identityHash already assigned, or 0. It never
+        // assigns one, as the CLR's TryGetHashCode reads only a hash already stored in the object header.
+        identityHashPeek(reference) {
+            if (reference === null || reference === undefined) return 0;
+            return (typeof reference === "number" ? scalars : objects).get(reference) ?? 0;
+        },
         stringHashSeed() {
             if (seed === undefined) {
                 const words = new Uint32Array(2);

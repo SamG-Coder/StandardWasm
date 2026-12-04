@@ -252,6 +252,14 @@ namespace PortableCompiler
         // own property setter: CsWin32's RegionScope `Region = ...`). operand: the consuming call's pc + 1; extra: the
         // constructor's value type. The call's cell becomes the constructor's value when it returns.
         internal const int BorrowConstructorThis = 791;
+        // Lane C3b (#232, System.Drawing.Color.GetHashCode's `state.GetHashCode()`): `ldflda F` of a value receiver's own
+        // 16-bit field, consumed by an instance call on a primitive (a readonly struct, so the call only reads `this`). Typed
+        // and emitted as `ldfld F`, then the value is wrapped in a fresh one-element packed cell whose location is pushed:
+        // [owner] -> [Int16Location | CharacterLocation]. Nothing between the address and the call can change F.
+        internal const int FieldValueCell = 792;
+        internal static int FieldCellLocation(int storage) =>
+            storage == SignatureTypes.Signed16 ? SignatureTypes.Int16Location :
+            storage == SignatureTypes.Unsigned16 || storage == SignatureTypes.Character ? SignatureTypes.CharacterLocation : 0;
         // #232 (int formatting): Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> lowered to their contract
         // (IntegerSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
         // operand: IntegerSpanFormatting.Narrow or Wide.
@@ -262,6 +270,12 @@ namespace PortableCompiler
         // #232 (lane A): unbox.any Nullable<T> for a primitive or enum T (NullableBoxing): [object] -> [Nullable<T>].
         // The operand is T's element or enum tag; the auxiliary field is the Nullable<T> layout.
         internal const int UnboxNullableValue = 797;
+        // Lane A (Stage 797): `ldelema T; ...; Interlocked.CompareExchange<T>(ref array[i], value, comparand)` for a reference
+        // T (ElementCompareExchange): [array, index, value, comparand] -> [T]. Operand: the T[] vector; auxiliary: T.
+        internal const int CompareExchangeElement = 798;
+        // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, T): [WritableByteLocation, I32] -> []. Extra: the byte
+        // width (2 or 4). A native location stores to linear memory; a managed one writes the owner's bytes little-endian.
+        internal const int WriteUnalignedBytes = 833;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;
@@ -289,6 +303,10 @@ namespace PortableCompiler
         internal const int SortPrimitiveArray = 430; // [T[]] -> [] for Array.Sort<T>; the operand is T's element type
         // MemoryMarshal.GetArrayDataReference<T>: [T[]] -> [location of element 0]; the operand is the vector.
         internal const int ArrayDataReference = 431;
+        // #232 (swarm G1): Unsafe.As<TFrom, TTo>(ref TFrom) read at once by ldobj TTo, over an explicit-layout TFrom value
+        // (GuidResult.ToGuid): [TFrom] -> [TTo], each TTo field decoded from TFrom's raw slot bytes at its offset. The
+        // operand is TTo, operand 3 TFrom (UnsafeCalls.OverlayRead).
+        internal const int OverlayValue = 812;
         // Unsafe.Add<T>(ref T, int): [location, offset] -> [location]; the operand is the vector.
         // Operand 3 is 1 for Unsafe.Subtract, which moves the index back by the offset.
         internal const int OffsetLocation = 432;

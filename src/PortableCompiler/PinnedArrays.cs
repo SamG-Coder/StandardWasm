@@ -11,13 +11,16 @@ namespace PortableCompiler
     // heap (NativeHeapWasm) holding a copy of the elements. Decision 0025 rejects copying in
     // general because the CLR makes managed and pointer accesses to a pinned array alias. This
     // lowering is applied only where that aliasing is proved impossible:
-    //   - while any pin of the frame is live, neither this method nor any method it can call
-    //     (transitively, read from raw IL) performs a managed element access, element address or
-    //     length-independent array operation on an array of the same storage;
-    //   - no call there can reach unknown code: interface, delegate and indirect calls, and platform
-    //     members whose signature carries arrays, byrefs or spans, fail the proof. A virtual call is
-    //     followed to every target the bundle's closed world can dispatch to (VirtualTargets; the
-    //     amendment of decision 0105, #232), and fails when those are unknown;
+    //   - while any pin of the frame is live, this method performs no managed element access, element
+    //     address or array operation on an array of the same storage, and hands no such array (nor a
+    //     span) to a call;
+    //   - every method it can call (transitively, read from raw IL) can never hold the pinned array
+    //     (array provenance, decision 0105 amendment #232): it loads no field of such an array type and
+    //     casts nothing to one, so its arrays are fresh or other arrays;
+    //   - no call there can reach unknown code: delegate and indirect calls, and platform members whose
+    //     signature carries objects, byrefs or spans, fail the proof. A virtual or interface call is
+    //     followed to every target the bundle's closed world can dispatch to (VirtualTargets), and fails
+    //     when those are unknown;
     //   - the same array pinned twice in one frame shares one block.
     // The block is copied back into the array and freed when the pinned local is cleared, before
     // every ret, and when an exception leaves the frame (the frame cleanup region), so the array
@@ -25,7 +28,7 @@ namespace PortableCompiler
     // located diagnostic.
     internal static class PinnedArrays
     {
-        private const int MaxDepth = 24;
+        private const int MaxDepth = 48;
         // Bodies one proof may scan; virtual call targets (VirtualTargets) widen the graph.
         private const int VisitedCapacity = 1024;
 
@@ -45,12 +48,27 @@ namespace PortableCompiler
             int[] location, int[] objects)
         {
             bool any = false;
-            for (int i = 0; i < locals; i++) any |= pinned[i] == PinnedLocals.Array || pinned[i] == PinnedLocals.Byte;
+            for (int i = 0; i < locals; i++)
+                any |= pinned[i] == PinnedLocals.Array || pinned[i] == PinnedLocals.Byte || pinned[i] == PinnedLocals.Character;
             if (!any) return 0;
             int heap = -1;
             int bytePins = 0, spanPins = 0;
             for (int i = 0; i < locals; i++)
             {
+                if (pinned[i] == PinnedLocals.Character)
+                {
+                    if (heap < 0)
+                    {
+                        heap = StaticFields.Register(globals, NativeMemoryMembers.HeapOwner, 0, I32);
+                        if (heap < 0) return heap;
+                    }
+                    int characters = LowerArrayReference(bundle, image, layout, heaps, owner, records, frame, parameters + i,
+                        clauses, location, heap, objects);
+                    if (characters < 0) return characters;
+                    // Now an array pin: no later character-pin pass may treat it as a read-only string pin.
+                    if (characters > 0) pinned[i] = PinnedLocals.Array;
+                    continue;
+                }
                 if (pinned[i] == PinnedLocals.Byte)
                 {
                     if (heap < 0)
@@ -61,6 +79,15 @@ namespace PortableCompiler
                     int lowered = LowerSpan(bundle, image, layout, heaps, owner, records, frame, parameters + i,
                         clauses, location, heap, objects);
                     if (lowered < 0) return lowered;
+                    if (lowered == 0)
+                    {
+                        lowered = LowerArrayReference(bundle, image, layout, heaps, owner, records, frame, parameters + i,
+                            clauses, location, heap, objects);
+                        if (lowered < 0) return lowered;
+                        if (lowered > 0) pinned[i] = PinnedLocals.Array;
+                        bytePins += lowered;
+                        continue;
+                    }
                     spanPins += lowered;
                     bytePins += lowered;
                     continue;
@@ -239,6 +266,131 @@ namespace PortableCompiler
                 }
             }
             return 1;
+        }
+
+        // Decision 0105 amendment (#232): CoreLib's `fixed (byte* p = &MemoryMarshal.GetArrayDataReference(array))`, as
+        // DecoderNLS.GetChars pins its byte[] and char[]:
+        //   <array>; call GetArrayDataReference<T>(T[]) (or its ArrayDataReference record); stloc P (pinned T&, T a primitive)
+        //   ...; ldloc P; conv.u            (the pinned address)
+        //   ...; ldc.i4.0; conv.u; stloc P  (the unpin, when present)
+        // P is retyped to the array: it holds the pinned array, as a pinned T[] local does, and each conv.u becomes
+        // PinArray, which copies the array into a block and back. Unlike `fixed (T* p = array)`, the call raises
+        // NullReferenceException for a null array and gives an empty array a non-null address (ReferencePin), and the
+        // unpin becomes `ldnull; stloc P`. The pin must pass the same proof. Returns 1 when P was lowered, 0 when the
+        // shape is not this one, or -2 (located) when it cannot be proved.
+        private static int LowerArrayReference(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int[] records, int[] frame, int local, int[] clauses, int[] location, int heap, int[] objects)
+        {
+            int vector = 0;
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return 0;
+            var spec = new int[MethodSpecifications.Width];
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (records[slot] != Store || records[slot + 1] != local) continue;
+                int previous = Previous(records, slot);
+                if (previous < 0) return 0;
+                if (records[previous] == ConvertInteger && records[previous + 1] == 0xe0)
+                {
+                    int zero = Previous(records, previous);
+                    if (zero < 0 || records[zero] != Constant || records[zero + 1] != 0) return 0;
+                    continue; // the unpin
+                }
+                int array = Previous(records, previous);
+                if (array < 0) return 0;
+                int element;
+                if (records[previous] == ArrayDataReference)
+                    element = records[previous + 1]; // already lowered (UnsafeCalls): the operand is the vector
+                else
+                {
+                    if (records[previous] != MethodSpecCall || records[previous + 3] != 0 ||
+                        MethodSpecifications.Read(image, heaps, layout, counts, records[previous + 1], spec) < 0 ||
+                        spec[MethodSpecifications.Arity] != 1 ||
+                        spec[MethodSpecifications.End] - spec[MethodSpecifications.Arguments] != 1 ||
+                        !IsArrayDataReference(image, layout, heaps, counts, spec[MethodSpecifications.Target]))
+                        return 0;
+                    element = Vector(image[spec[MethodSpecifications.Arguments]]);
+                }
+                if (element != Bytes && element != Chars && element != Ints && element != Longs && element != Singles &&
+                    element != Doubles) return 0;
+                if (vector != 0 && vector != element) return 0;
+                vector = element;
+            }
+            if (vector == 0) return 0;
+            // Every read of P is the pinned address.
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (records[slot] != Load || records[slot + 1] != local) continue;
+                int convert = RecordWalk.FollowingFrom(records, slot, clauses);
+                if (convert < 0 || records[convert] != ConvertInteger || records[convert + 1] != 0xe0) return 0;
+            }
+            var live = new bool[records.Length / Width];
+            int firstRead = -1;
+            for (int slot = 0; slot < records.Length && live != null; slot += Width)
+                if (records[slot] == Load && records[slot + 1] == local)
+                {
+                    if (firstRead < 0) firstRead = slot;
+                    live = Union(live, Live(records, clauses, slot / Width, local));
+                }
+            if (firstRead < 0) return 0;
+            if (!SpansStayOut(image, layout, heaps, records, frame, objects, clauses, live) ||
+                !AliasFree(bundle, image, layout, heaps, owner, records, vector, 0, new int[VisitedCapacity], live))
+            {
+                if (location.Length != 0) location[2] = firstRead / Width;
+                return -2;
+            }
+            frame[local] = vector;
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (records[slot] == Store && records[slot + 1] == local)
+                {
+                    int previous = Previous(records, slot);
+                    if (records[previous] == ConvertInteger)
+                    {
+                        // ldc.i4.0; conv.u; stloc P -> ldnull; stloc P: copy back and free, as a pinned array's unpin.
+                        int zero = Previous(records, previous);
+                        records[zero] = NullLiteral;
+                        records[zero + 1] = 0;
+                        records[previous] = Nop;
+                    }
+                    else records[previous] = Nop; // the array itself is stored
+                    records[slot + 3] = PinnedLocals.Array; // a store ends the previous pin first
+                }
+                else if (records[slot] == Load && records[slot + 1] == local)
+                {
+                    int convert = records[slot + 2] * Width;
+                    records[convert] = PinArray;
+                    records[convert + 1] = local;
+                    records[convert + 3] = heap | ReferencePin;
+                }
+            }
+            return 1;
+        }
+
+        // A MemberRef whose parent is the TypeRef System.String.
+        private static bool IsStringMember(byte[] image, int[] layout, int[] heaps, int row)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            return AssemblyReferences.ReadMember(image, heaps, layout, row, reference) >= 0 &&
+                reference[AssemblyReferences.Depth] == 0 &&
+                MatchesAscii(image, heaps, (uint)reference[2], "String") && MatchesAscii(image, heaps, (uint)reference[3], "System");
+        }
+
+        // MemoryMarshal.GetArrayDataReference<T>(T[]): CoreLib's own MethodDef, or another assembly's MemberRef to it
+        // (MethodDefOrRef coded: tag 0 MethodDef, 1 MemberRef).
+        private static bool IsArrayDataReference(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
+        {
+            if ((target & 1) == 0) return UnsafeCalls.IsCoreArrayDataReference(image, layout, heaps, counts, target >> 1);
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, reference) < 0) return false;
+            int blob = reference[5];
+            // Blob 09 10 01 01 10 1E 00 1D 1E 00: GENERIC, one parameter, ref !!0 (T[]).
+            return MatchesAscii(image, heaps, (uint)reference[4], "GetArrayDataReference") &&
+                MatchesAscii(image, heaps, (uint)reference[2], "MemoryMarshal") &&
+                MatchesAscii(image, heaps, (uint)reference[3], "System.Runtime.InteropServices") &&
+                blob > 0 && blob + 10 <= heaps[1] && image[heaps[0] + blob] == 9 && image[heaps[0] + blob + 1] == 0x10 &&
+                image[heaps[0] + blob + 2] == 1 && image[heaps[0] + blob + 3] == 1 && image[heaps[0] + blob + 4] == 0x10 &&
+                image[heaps[0] + blob + 5] == 0x1e && image[heaps[0] + blob + 7] == 0x1d && image[heaps[0] + blob + 8] == 0x1e;
         }
 
         // The records that can run while the pin taken at record `start` is live: everything reachable
@@ -453,11 +605,13 @@ namespace PortableCompiler
                 if (kind == MethodSpecCall)
                 {
                     if ((records[slot + 3] & MethodSpecCallvirt) != 0) return false; // bit 1 only marks a branch target
+                    if (SpecArgumentsMayCarryPinned(image, layout, heaps, records[slot + 1], vector)) return false;
                     if (!SafeMethodSpec(bundle, image, layout, heaps, owner, records[slot + 1], vector, depth, visited, false)) return false;
                     continue;
                 }
                 if (kind == Call || kind == NewObject)
                 {
+                    if (ArgumentsMayCarryPinned(image, layout, heaps, records[slot + 1], vector)) return false;
                     // callvirt of a MethodDef: every closed-world target must be alias-free (VirtualTargets).
                     if (kind == Call && records[slot + 3] != 0)
                     {
@@ -468,6 +622,118 @@ namespace PortableCompiler
                 }
             }
             return true;
+        }
+
+        // Array provenance at the compiled method (decision 0105 amendment): a call it makes while the pin is live must
+        // not hand scanned code the pinned array, which the scan's element accesses no longer refuse. True when a
+        // parameter's type HoldsPinnedArray or is System.Array, when the receiver is an array (a System.Array instance
+        // method), or when the signature cannot be read. Objects stay allowed: scanned code needs a cast
+        // (CastMayYieldPinned) or a runtime call (PlaceholderSignature) to use one as an array.
+        private static bool ArgumentsMayCarryPinned(byte[] image, int[] layout, int[] heaps, int row, int vector)
+        {
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0 || row < 1 || row > counts[6]) return true;
+            int type = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            if (type > 0 && (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) == 0 &&
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, type, "System", "Array")) return true;
+            return SignatureMayCarryPinned(image, layout, heaps, MethodDefinitions.ReadColumn(image, layout, row, 4), vector);
+        }
+
+        // A MethodSpec call: its generic method's parameters (an array of !!N counts, whatever N is bound to).
+        private static bool SpecArgumentsMayCarryPinned(byte[] image, int[] layout, int[] heaps, int row, int vector)
+        {
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return true;
+            var spec = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, row, spec) < 0) return true;
+            int target = spec[MethodSpecifications.Target];
+            // A MemberRef target is judged by its signature with arrays refused (SafeMember).
+            return (target & 1) == 0 && ArgumentsMayCarryPinned(image, layout, heaps, target >> 1, vector);
+        }
+
+        private static bool SignatureMayCarryPinned(byte[] image, int[] layout, int[] heaps, int blob, int vector)
+        {
+            if (blob < 1 || blob >= heaps[1]) return true;
+            var next = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            if (size < 1 || size > limit - next[0]) return true;
+            int at = next[0], end = at + size;
+            if ((image[at++] & 0x10) != 0)
+            {
+                if (CompressedUnsigned(image, at, end, next) < 0) return true;
+                at = next[0];
+            }
+            int count = CompressedUnsigned(image, at, end, next);
+            if (count < 0) return true;
+            at = TypeEnd(image, next[0], end); // the return type
+            for (int i = 0; i < count; i++)
+            {
+                if (at < 0) return true;
+                int after = TypeEnd(image, at, end);
+                if (after < 0) return true;
+                int inner = at;
+                while (inner < after && (image[inner] == 0x10 || image[inner] == 0x0f)) inner++; // through byrefs
+                if (HoldsPinnedArray(image, inner, after, vector) || IsArrayClass(image, layout, heaps, inner, after)) return true;
+                at = after;
+            }
+            return false;
+        }
+
+        // CLASS System.Array (TypeDef or TypeRef).
+        private static bool IsArrayClass(byte[] image, int[] layout, int[] heaps, int at, int end)
+        {
+            if (at >= end || image[at] != 0x12) return false;
+            var next = new int[1];
+            int coded = CompressedUnsigned(image, at + 1, end, next);
+            if (coded < 0) return true;
+            var names = new int[2];
+            if ((coded & 3) == 0)
+            {
+                if (ObjectLayouts.TypeDefinitionNames(image, heaps, layout, coded >> 2, names) < 0) return true;
+                return MatchesAscii(image, heaps, (uint)names[0], "Array") && MatchesAscii(image, heaps, (uint)names[1], "System");
+            }
+            var type = new int[AssemblyReferences.SymbolWidth];
+            if ((coded & 3) != 1 || AssemblyReferences.ReadType(image, heaps, layout, coded >> 2, type) < 0) return true;
+            return MatchesAscii(image, heaps, (uint)type[2], "Array") && MatchesAscii(image, heaps, (uint)type[3], "System");
+        }
+
+        // The offset after the signature type starting at `at`, or -1.
+        private static int TypeEnd(byte[] image, int at, int end)
+        {
+            if (at < 0 || at >= end) return -1;
+            var next = new int[1];
+            int element = image[at++];
+            if (element >= 0x01 && element <= 0x0e || element == 0x16 || element == 0x18 || element == 0x19 || element == 0x1c)
+                return at;
+            if (element == 0x0f || element == 0x10 || element == 0x1d || element == 0x45) return TypeEnd(image, at, end);
+            if (element == 0x11 || element == 0x12 || element == 0x13 || element == 0x1e)
+                return CompressedUnsigned(image, at, end, next) < 0 ? -1 : next[0];
+            if (element == 0x1f || element == 0x20)
+                return CompressedUnsigned(image, at, end, next) < 0 ? -1 : TypeEnd(image, next[0], end);
+            if (element == 0x15)
+            {
+                if (at >= end) return -1;
+                if (CompressedUnsigned(image, at + 1, end, next) < 0) return -1;
+                int count = CompressedUnsigned(image, next[0], end, next);
+                if (count < 0) return -1;
+                at = next[0];
+                for (int i = 0; i < count && at >= 0; i++) at = TypeEnd(image, at, end);
+                return at;
+            }
+            if (element == 0x14)
+            {
+                at = TypeEnd(image, at, end);
+                if (at < 0 || CompressedUnsigned(image, at, end, next) < 0) return -1; // rank
+                int sizes = CompressedUnsigned(image, next[0], end, next);
+                for (int i = 0; i < sizes && sizes >= 0; i++) if (CompressedUnsigned(image, next[0], end, next) < 0) return -1;
+                int bounds = sizes < 0 ? -1 : CompressedUnsigned(image, next[0], end, next);
+                if (bounds < 0) return -1;
+                for (int i = 0; i < bounds; i++) if (CompressedUnsigned(image, next[0], end, next) < 0) return -1; // signed, same length encoding
+                return next[0];
+            }
+            return -1;
         }
 
         // The element storage an ldelem/stelem opcode accesses: a primitive vector, -1 for native int (unknown width),
@@ -503,11 +769,118 @@ namespace PortableCompiler
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, type, "System.Runtime.CompilerServices", "RuntimeHelpers");
         }
 
+        // Array provenance: a type that is (or holds, as an array of arrays) an array whose elements share the pinned
+        // vector's storage, or whose element type is a type parameter (any storage). Object and class elements need a
+        // cast first (CastMayYieldPinned); generic instances are scanned where their own fields are read.
+        private static bool HoldsPinnedArray(byte[] image, int at, int end, int vector)
+        {
+            int depth = 0;
+            while (at < end && (image[at] == 0x1d || image[at] == 0x1f || image[at] == 0x20))
+            {
+                if (image[at] == 0x1d) { depth++; at++; continue; }
+                var next = new int[1];
+                if (CompressedUnsigned(image, at + 1, end, next) < 0) return true; // custom modifier
+                at = next[0];
+            }
+            if (at >= end) return true;
+            if (image[at] == 0x14) return true; // a multidimensional array: unknown
+            if (depth == 0) return false;
+            int element = image[at];
+            if (element == 0x13 || element == 0x1e) return true;
+            int storage = Vector(element);
+            return storage == vector || element == 0x18 || element == 0x19; // native ints share storage by width
+        }
+
+        // ldfld/ldflda/ldsfld/ldsflda of a field whose type HoldsPinnedArray; unreadable fields count as yes.
+        private static bool FieldMayHoldPinned(byte[] image, int[] layout, int[] heaps, uint token, int vector)
+        {
+            int blob;
+            int row = (int)(token & 0xffffff);
+            if (token >> 24 == 0x04)
+            {
+                int table = AssemblyReferences.FieldTable(image, heaps, layout);
+                if (table < 0 || row < 1) return true;
+                var field = new int[3];
+                AssemblyReferences.ReadField(image, layout, table, row, field);
+                blob = field[2];
+            }
+            else if (token >> 24 == 0x0a)
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference, allowClosedParent: true, allowLocalParent: true) < 0)
+                    return true;
+                // CoreLib's EmptyArray<T>.Value (Array.Empty<T>()) always has length 0: no element access can alias it.
+                if (IsEmptyArrayValue(image, layout, heaps, reference)) return false;
+                blob = reference[5];
+            }
+            else return true;
+            if (blob < 1 || blob >= heaps[1]) return true;
+            var next = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            if (size < 2 || size > limit - next[0] || image[next[0]] != 0x06) return true; // FIELD
+            return HoldsPinnedArray(image, next[0] + 1, next[0] + size, vector);
+        }
+
+        // `EmptyArray<T>.Value` of CoreLib's System.Array+EmptyArray`1 (a private nested type), by a MemberRef on a generic instance of its TypeDef.
+        private static bool IsEmptyArrayValue(byte[] image, int[] layout, int[] heaps, int[] reference)
+        {
+            int blob = reference[AssemblyReferences.GenericParent];
+            if (blob < 1 || blob >= heaps[1] || !MatchesAscii(image, heaps, (uint)reference[4], "Value")) return false;
+            var next = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+            int at = next[0];
+            if (size < 3 || size > limit - at || image[at] != 0x15 || image[at + 1] != 0x12) return false;
+            int coded = CompressedUnsigned(image, at + 2, at + size, next);
+            if (coded < 0 || (coded & 3) != 0) return false;
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ||
+                !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, coded >> 2, "", "EmptyArray`1", nested: true))
+                return false;
+            int enclosing = NestedTypes.Enclosing(image, heaps, layout, counts, coded >> 2);
+            return enclosing > 0 && ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, enclosing, "System", "Array");
+        }
+
+        // castclass/isinst/unbox.any to a type that HoldsPinnedArray, to System.Array, or (in a non-strict scan) to a
+        // type parameter, which could be bound to an array type.
+        private static bool CastMayYieldPinned(byte[] image, int[] layout, int[] heaps, uint token, int vector, bool strict)
+        {
+            int row = (int)(token & 0xffffff);
+            if (token >> 24 == 0x1b)
+            {
+                int blob = AssemblyReferences.TypeSpecBlob(image, heaps, layout, row);
+                if (blob < 1 || blob >= heaps[1]) return true;
+                var next = new int[1];
+                int limit = heaps[0] + heaps[1];
+                int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
+                if (size < 1 || size > limit - next[0]) return true;
+                int at = next[0];
+                if (image[at] == 0x13 || image[at] == 0x1e) return !strict;
+                return HoldsPinnedArray(image, at, at + size, vector);
+            }
+            var names = new int[2];
+            if (token >> 24 == 0x02)
+            {
+                if (ObjectLayouts.TypeDefinitionNames(image, heaps, layout, row, names) < 0) return true;
+                return MatchesAscii(image, heaps, (uint)names[0], "Array") && MatchesAscii(image, heaps, (uint)names[1], "System");
+            }
+            if (token >> 24 == 0x01)
+            {
+                var type = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadType(image, heaps, layout, row, type) < 0) return true;
+                return MatchesAscii(image, heaps, (uint)type[2], "Array") && MatchesAscii(image, heaps, (uint)type[3], "System");
+            }
+            return true;
+        }
+
         // Decision 0105 amendment (#232): a MemberRef whose parent is an instance of a generic TypeDef of this image
         // (CoreLib's ReadOnlySpan<byte>.Slice, List<T>.get_Count): the MethodDef of that TypeDef with the same name and
         // signature, or 0. bound[0] is 1 when the instance's arguments keep the scan strict (primitives, SIMD vectors, a
         // strict scan's type parameters) and 0 for classes or a non-strict scan's parameters; anything else is 0 (unknown).
-        private static int ResolveLocalMember(byte[] image, int[] layout, int[] heaps, int row, bool strict, int[] bound)
+        private static int ResolveLocalMember(byte[] image, int[] layout, int[] heaps, int row, bool strict, int[] bound,
+            bool slot = false)
         {
             var reference = new int[AssemblyReferences.SymbolWidth];
             if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference, allowClosedParent: true) < 0) return 0;
@@ -528,7 +901,7 @@ namespace PortableCompiler
             for (int i = 0; i < count; i++)
             {
                 int element = image[cursor[0]];
-                if (element >= 0x02 && element <= 0x0d) { cursor[0]++; continue; }
+                if (element >= 0x02 && element <= 0x0d || element == 0x18 || element == 0x19) { cursor[0]++; continue; }
                 if (element == 0x1e || element == 0x13)
                 {
                     cursor[0]++;
@@ -554,7 +927,8 @@ namespace PortableCompiler
                 if (!AssemblyReferences.SameString(image, heaps, MethodDefinitions.ReadColumn(image, layout, method, 3),
                         image, heaps, reference[4]) ||
                     !SameBlob(image, heaps, MethodDefinitions.ReadColumn(image, layout, method, 4), reference[5])) continue;
-                if (MethodDefinitions.ReadColumn(image, layout, method, 0) == 0) return 0; // abstract or runtime-provided
+                // A direct call needs a body; a callvirt (`slot`) names the virtual slot, whose overrides VirtualTargets finds.
+                if (!slot && MethodDefinitions.ReadColumn(image, layout, method, 0) == 0) return 0; // abstract or runtime-provided
                 bound[0] = argumentsStrict ? 1 : 0;
                 return method;
             }
@@ -620,6 +994,7 @@ namespace PortableCompiler
         //     the object's address through Unsafe.AsPointer, which the scan would have to reject.
         //   - System.SR formats exception messages from the runtime's resources (this compiler folds its lookups to the
         //     neutral strings, #304). Its resource reader only reads its own data.
+        //   - Object.GetType() reads the receiver's type only.
         //   - System.Type's queries (==, !=, IsValueType, GetEnumUnderlyingType, ...: members whose signature carries only
         //     primitives, structs and Type itself) read type metadata. Their Type subclass overrides run CoreLib's
         //     reflection code unless another bundle image derives from Type (VirtualTargets.ClosedHierarchy), which keeps
@@ -632,6 +1007,9 @@ namespace PortableCompiler
             if (first < 0 || type < 1 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return false;
             if (ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, type, "System.Threading", "Monitor") ||
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, type, "System", "SR")) return true;
+            // Object.GetType() reads the receiver's type (its method table), never its elements.
+            if (ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, type, "System", "Object") &&
+                MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3), "GetType")) return true;
             return ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, type, "System", "Type") &&
                 TypeQuerySignature(image, heaps, MethodDefinitions.ReadColumn(image, layout, row, 4), type) &&
                 VirtualTargets.ClosedHierarchy(bundle, image, layout, heaps, owner, type);
@@ -696,7 +1074,8 @@ namespace PortableCompiler
             int element = image[cursor[0]++];
             var next = new int[1];
             if (element >= 0x01 && element <= 0x0e || element == 0x18 || element == 0x19) return true;
-            if (element == 0x0f || element == 0x10) return PlaceholderType(image, cursor, end); // pointer, byref
+            // pointer, byref; an array (SZARRAY) in scanned code is never the pinned one (array provenance)
+            if (element == 0x0f || element == 0x10 || element == 0x1d) return PlaceholderType(image, cursor, end);
             if (element == 0x11 || element == 0x13 || element == 0x1e || element == 0x1f || element == 0x20)
             {
                 if (CompressedUnsigned(image, cursor[0], end, next) < 0) return false;
@@ -716,7 +1095,7 @@ namespace PortableCompiler
         // A CoreLib InternalCall (an FCall such as MethodTable.GetPrimitiveCorElementType or Buffer's
         // BulkMoveWithWriteBarrierInternal) is runtime code that sees only what it is passed. Like an intrinsic
         // placeholder (PlaceholderSignature), it may take refs, pointers and values made by scanned code, but no array,
-        // object or class; and its receiver cannot be an array (none, or a struct's address). Instance calls on classes
+        // object or class; and its receiver cannot be an array (none, a struct's address, or the object a constructor creates). Other instance calls on classes
         // (Array.GetValue's array receiver) stay unknown.
         private static bool SafeRuntimeCall(byte[] image, int[] layout, int[] heaps, int row)
         {
@@ -726,6 +1105,8 @@ namespace PortableCompiler
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
             if (first < 0 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return false;
             if ((MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) != 0) return true; // static
+            // A runtime constructor (String(char*)) receives the object being created, never an existing array.
+            if (ObjectLayouts.IsConstructor(image, heaps, layout, row)) return true;
             int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
             int extends = owner > 0 ? ObjectLayouts.TypeDefinitionBase(image, heaps, layout, owner) : -1;
             return extends > 0 && (extends & 3) == 0 &&
@@ -754,9 +1135,12 @@ namespace PortableCompiler
             // array, byref, object or generic instance parameter (SafeSignature), it can reach the
             // pinned data only through a pointer the caller passes, which is the pinned copy, and
             // the unpin copies that back. So it cannot alias the array behind the pin (#275).
+            // Array provenance (decision 0105 amendment): refs and arrays a scanned caller passes are never the pinned
+            // array, and the compiled method's own arguments are checked (ArgumentsMayCarryPinned), so a P/Invoke is
+            // judged like a runtime call: no object or class it could reach the pinned array through.
             if (rva == 0)
                 return (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x2000) != 0 && // PinvokeImpl
-                    SafeSignature(image, layout, heaps, MethodDefinitions.ReadColumn(image, layout, row, 4)) ||
+                    PlaceholderSignature(image, heaps, MethodDefinitions.ReadColumn(image, layout, row, 4)) ||
                     SafeRuntimeCall(image, layout, heaps, row);
             if (MethodBodies.Read(image, rva, body) != 0) return false;
             // An intrinsic placeholder's IL is not its meaning (MemoryMarshal.GetArrayDataReference forwards to itself, yet
@@ -796,10 +1180,25 @@ namespace PortableCompiler
                 }
                 if (op >= 0x8f && op <= 0xa4)
                 {
-                    // ldelema, ldelem.*, stelem.*, ldelem/stelem with tokens: a managed element access.
-                    int storage = op == 0x8f || op == 0xa3 || op == 0xa4 ? 0 : StorageOfOpcode(op);
-                    if (storage == 0 || storage == vector || storage == -1) return false;
+                    // ldelema, ldelem.*, stelem.*, ldelem/stelem with tokens. Array provenance (decision 0105
+                    // amendment): an array in scanned code is fresh or another array, never the pinned one, because
+                    // every way the pinned array could enter is refused (FieldMayHoldPinned, CastMayYieldPinned, and
+                    // the compiled method's arguments, ArgumentsMayCarryPinned).
                     if (op == 0x8f || op == 0xa3 || op == 0xa4) pc += 4;
+                    continue;
+                }
+                if ((op == 0x7b || op == 0x7c || op == 0x7e || op == 0x7f) && pc + 4 <= length)
+                {
+                    // ldfld, ldflda, ldsfld, ldsflda: a field could hold the pinned array.
+                    if (FieldMayHoldPinned(image, layout, heaps, U32(image, (uint)(start + pc)), vector)) return false;
+                    pc += 4;
+                    continue;
+                }
+                if ((op == 0x74 || op == 0x75 || op == 0xa5) && pc + 4 <= length)
+                {
+                    // castclass, isinst, unbox.any: an object could be the pinned array.
+                    if (CastMayYieldPinned(image, layout, heaps, U32(image, (uint)(start + pc)), vector, strict)) return false;
+                    pc += 4;
                     continue;
                 }
                 if (op == 0x29) return false; // calli
@@ -813,14 +1212,21 @@ namespace PortableCompiler
                     // MemberRef call: its signature decides, as SafeMember does.
                     if (virtualToken >> 24 == 0x0a && current == constrainedCall)
                     {
-                        if (!SafeMember(image, layout, heaps, (int)(virtualToken & 0xffffff), vector)) return false;
+                        if (!SafeMember(image, layout, heaps, (int)(virtualToken & 0xffffff), vector, true)) return false;
+                        continue;
+                    }
+                    if (virtualToken >> 24 == 0x0a && IsStringMember(image, layout, heaps, (int)(virtualToken & 0xffffff)))
+                    {
+                        // System.String is sealed: a callvirt of its member runs String's own code, judged by signature
+                        // like any platform call (string's Length and indexer from another assembly).
+                        if (!SafeMember(image, layout, heaps, (int)(virtualToken & 0xffffff), vector, true)) return false;
                         continue;
                     }
                     if (virtualToken >> 24 == 0x0a)
                     {
                         // A member of CoreLib's own generic type instance: its closed-world targets (VirtualTargets).
                         var bound = new int[1];
-                        int local = ResolveLocalMember(image, layout, heaps, (int)(virtualToken & 0xffffff), strict, bound);
+                        int local = ResolveLocalMember(image, layout, heaps, (int)(virtualToken & 0xffffff), strict, bound, true);
                         if (local <= 0 ||
                             !SafeVirtual(bundle, image, layout, heaps, owner, local, vector, depth, visited, bound[0] != 0))
                             return false;
@@ -872,7 +1278,7 @@ namespace PortableCompiler
                                 return false;
                             continue;
                         }
-                        if (!SafeMember(image, layout, heaps, row, vector)) return false;
+                        if (!SafeMember(image, layout, heaps, row, vector, true)) return false;
                     }
                     else if (table == 0x2b)
                     {
@@ -1037,7 +1443,7 @@ namespace PortableCompiler
             op == 0x09 || op == 0x0a || op == 0x0b || op == 0x0c || op == 0x0d || op == 0x0e ? 2 :
             op == 0x12 ? 1 : op == 0x06 || op == 0x07 || op == 0x15 || op == 0x16 || op == 0x1c || op == 0x1d ? 4 : 0;
 
-        private static bool SafeMember(byte[] image, int[] layout, int[] heaps, int row, int vector)
+        private static bool SafeMember(byte[] image, int[] layout, int[] heaps, int row, int vector, bool arrays = false)
         {
             // GC.Collect/WaitForPendingFinalizers/KeepAlive never read or write array elements.
             if (GarbageCollectorMembers.Identify(image, heaps, layout, row) != 0) return true;
@@ -1048,7 +1454,7 @@ namespace PortableCompiler
             // the parent TypeSpec, so the signature is safe when those arguments are.
             bool variables = reference[AssemblyReferences.GenericParent] > 0 &&
                 SafeInstantiation(image, layout, heaps, reference[AssemblyReferences.GenericParent]);
-            return SafeSignature(image, layout, heaps, reference[5], variables);
+            return SafeSignature(image, layout, heaps, reference[5], variables, arrays);
         }
 
         // A GENERICINST TypeSpec blob whose arguments are all safe types (no VAR of an enclosing type).
@@ -1070,7 +1476,7 @@ namespace PortableCompiler
             return cursor[0] == end;
         }
 
-        // The instantiation's arguments decide what the target may see:
+        // The instantiation's arguments decide what the target may see (any type is allowed; strictness differs):
         //   - a primitive, a SIMD vector of primitives, or a strict caller's !!N or !N keeps the target strict;
         //   - object, a non-generic class or struct, or a non-strict caller's !!N, makes a scanned target non-strict (it cannot
         //     reach an array through such a T except by instructions and calls the scan sees);
@@ -1090,7 +1496,7 @@ namespace PortableCompiler
             for (int at = spec[MethodSpecifications.Arguments]; at < end;)
             {
                 int element = image[at];
-                if (element >= 0x02 && element <= 0x0d) { at++; continue; }
+                if (element >= 0x02 && element <= 0x0d || element == 0x18 || element == 0x19) { at++; continue; } // primitives, nint/nuint
                 if (element == 0x1e || element == 0x13) // !!N, or !N of the scanned generic type's instance
                 {
                     cursor[0] = at + 1;
@@ -1099,7 +1505,7 @@ namespace PortableCompiler
                     at = cursor[0];
                     continue;
                 }
-                if (element == 0x1c) { argumentsStrict = false; at++; continue; } // object
+                if (element == 0x1c || element == 0x0e) { argumentsStrict = false; at++; continue; } // object, string
                 if (element == 0x11 || element == 0x12)
                 {
                     if (CompressedUnsigned(image, at + 1, end, next) < 0) return false;
@@ -1108,21 +1514,25 @@ namespace PortableCompiler
                     continue;
                 }
                 cursor[0] = at;
-                if (element != 0x15 || !SafeType(image, layout, heaps, cursor, end)) return false;
-                at = cursor[0];
+                if (element == 0x15 && SafeType(image, layout, heaps, cursor, end)) { at = cursor[0]; continue; } // SIMD
+                // Any other type (an array, a span, another generic instance): the scanned target is non-strict, so it
+                // can neither cast a value of it to an array (CastMayYieldPinned) nor make a constrained call on it.
+                at = TypeEnd(image, at, end);
+                if (at < 0) return false;
+                argumentsStrict = false;
             }
             int target = spec[MethodSpecifications.Target];
             // A generic method of this module: its IL is scanned like any other.
             if ((target & 1) == 0)
                 return SafeDefinition(bundle, image, layout, heaps, owner, target >> 1, vector, depth, visited, argumentsStrict);
-            return argumentsStrict && SafeMember(image, layout, heaps, target >> 1, vector);
+            return argumentsStrict && SafeMember(image, layout, heaps, target >> 1, vector, depth > 0);
         }
 
         // A platform method signature whose parameters and return carry no array, byref, object or
         // generic instance (such as Span<T>) cannot hand the callee a managed view of an array. The
         // one generic instance accepted is a SIMD vector of a primitive (Vector64/128/256/512<T>,
         // Vector<T>): a value of lanes that holds no reference.
-        private static bool SafeSignature(byte[] image, int[] layout, int[] heaps, int blob, bool variables = false)
+        private static bool SafeSignature(byte[] image, int[] layout, int[] heaps, int blob, bool variables = false, bool arrays = false)
         {
             if (blob < 1 || blob >= heaps[1]) return false;
             var next = new int[1];
@@ -1140,19 +1550,22 @@ namespace PortableCompiler
             if (count < 0) return false;
             var cursor = new int[] { next[0] };
             for (int i = 0; i <= count; i++) // the return type, then each parameter
-                if (!SafeType(image, layout, heaps, cursor, end, variables)) return false;
+                if (!SafeType(image, layout, heaps, cursor, end, variables, arrays)) return false;
             return cursor[0] == end;
         }
 
         // variables: VAR (a type parameter of the member's closed parent) is safe, as SafeMember proved its arguments.
-        private static bool SafeType(byte[] image, int[] layout, int[] heaps, int[] cursor, int end, bool variables = false)
+        private static bool SafeType(byte[] image, int[] layout, int[] heaps, int[] cursor, int end, bool variables = false,
+            bool arrays = false)
         {
             if (cursor[0] >= end) return false;
             int element = image[cursor[0]++];
+            // In scanned callees an array is never the pinned one (array provenance), so a platform member may take it.
+            if (arrays && element == 0x1d) return SafeType(image, layout, heaps, cursor, end, variables, arrays);
             if (element >= 0x01 && element <= 0x0e || element == 0x18 || element == 0x19 || element == 0x1e && Skip(image, cursor, end) ||
                 variables && element == 0x13 && Skip(image, cursor, end))
                 return true;
-            if (element == 0x0f) return SafeType(image, layout, heaps, cursor, end, variables); // pointer
+            if (element == 0x0f) return SafeType(image, layout, heaps, cursor, end, variables, arrays); // pointer
             var next = new int[1];
             if (element == 0x11)
             {

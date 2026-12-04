@@ -14,12 +14,13 @@
 // to the ideal line width:
 //   target = the ideal width (design advances x em / emHeight, tracked x1.03 outside the
 //            typographic layout) truncated to 1/16 pixel and rounded half down;
-//   excess = hinted width - target. When positive, the last glyph's advance gives up 1 pixel, then
-//            the glyphs before it, from the end, 1 pixel each (spaces skipped).
+//   excess = hinted width - target. When positive, the last glyph's advance gives up 1 pixel; then
+//            spaces give up pixels, spread evenly (see fitLine); then the glyphs before the last,
+//            from the end, 1 pixel each.
 // The model declines (fitLine returns null, a named error in the host) where it was not measured to
-// hold: a shortfall of 12 pixels or more (GDI+ may widen the line), an excess of 2 or more with a
-// space before the last glyph (GDI+ spreads it over spaces by a rule not yet modelled), and an
-// excess of 2 or more outside the typographic layout.
+// hold: a shortfall of 12 pixels or more (GDI+ may widen the line), an excess of 2 or more outside
+// the typographic layout, and, in a record where the space rule failed its capture check (its
+// "spaces" flag is false), an excess of 2 or more with a space before the last glyph.
 // The snapshot's raw-deflate blobs are decoded with DecompressionStream at load (top-level await).
 
 import snapshot from "./gdiplus-glyphs.json" with { type: "json" };
@@ -57,8 +58,8 @@ const records = new Map();
 for (const font of snapshot.fonts) {
     const name = font.face + " style " + font.style + " " + font.em + " px";
     records.set(font.face + "/" + font.style + "/" + font.em, {
-        mono: font.mono ? { advances: widthMap(font.hinted), glyphs: parseGlyphs(await inflate(font.mono), 1, name) } : undefined,
-        clearType: font.clearType ? { advances: widthMap(font.natural), glyphs: parseGlyphs(await inflate(font.clearType), 3, name) } : undefined
+        mono: font.mono ? { advances: widthMap(font.hinted), glyphs: parseGlyphs(await inflate(font.mono), 1, name), spaces: font.monoSpaces } : undefined,
+        clearType: font.clearType ? { advances: widthMap(font.natural), glyphs: parseGlyphs(await inflate(font.clearType), 3, name), spaces: font.clearTypeSpaces } : undefined
     });
 }
 
@@ -77,19 +78,45 @@ export const glyphRecord = (face, style, em, mode) => records.get(face + "/" + s
 // idealUnits[i] is the character's ideal advance in design units (tracked when not typographic).
 export function fitLine(codes, record, idealUnits, em, emHeight, typographic) {
     const n = codes.length, advance = codes.map(code => record.advances.get(code));
-    let ideal = 0;
-    for (const units of idealUnits) ideal += units * em / emHeight;
+    const idealOf = idealUnits.map(units => units * em / emHeight);
+    const ideal = idealOf.reduce((sum, value) => sum + value, 0);
     const target = (Math.floor(16 * ideal) + 7) >> 4;
     let excess = advance.reduce((sum, value) => sum + value, 0) - target;
-    const spaces = codes.slice(0, n - 1).filter(code => code === 0x20).length;
-    if (-excess >= 12) return null;
-    if (excess >= 2 && (spaces > 0 || !typographic)) return null;
+    // How far the hinted line falls short of its target (0 when it is fitted down): GDI+ aligns
+    // text in a layout rectangle by its ideal width plus this shortfall (decision 0230). Outside the
+    // typographic layout that target rounds half up (measured over 72 aligned lines).
+    const hintedWidth = advance.reduce((sum, value) => sum + value, 0);
+    const shortfall = Math.max(0, (typographic ? target : (Math.floor(16 * ideal) + 8) >> 4) - hintedWidth);
+    const spaces = [];
+    for (let i = 0; i < n - 1; i++) if (codes[i] === 0x20) spaces.push(i);
+    if (-excess >= 12) return null;                                   // GDI+ may widen the line
+    if (excess >= 2 && !typographic) return null;                      // the default format's rule is not modelled
+    if (excess >= 2 && spaces.length && !record.spaces) return null;   // a record where the space rule did not hold
+    const cut = new Set();
     if (excess > 0) {
         advance[n - 1]--; excess--;
-        for (let i = n - 2; excess > 0 && i >= 0; i--) { if (codes[i] === 0x20) continue; advance[i]--; excess--; }
+        if (excess > 0 && spaces.length) {
+            // Spaces first: each may give up its hinted width less half its ideal width, rounded
+            // up. The cuts spread by a float32 step k/m over an accumulator that starts at 0.5
+            // and cuts each time it exceeds 1 (GDI+ adds in higher precision, x87 on x86).
+            const m = spaces.length, cap = Math.max(0, advance[spaces[0]] - Math.ceil(idealOf[spaces[0]] / 2));
+            const k = Math.min(excess, cap * m), step = Math.fround(k / m);
+            let accumulator = 0.5;
+            for (const i of spaces) {
+                accumulator += step;
+                while (accumulator > 1) { accumulator -= 1; advance[i]--; excess--; cut.add(i); }
+            }
+        }
+        // Then from the end, skipping spaces and a glyph whose following space was cut.
+        for (let i = n - 2; excess > 0 && i >= 0; i--) {
+            if (codes[i] === 0x20 || (codes[i + 1] === 0x20 && cut.has(i + 1))) continue;
+            advance[i]--; excess--;
+        }
+        if (excess > 0) return null;
     }
     const pen = [0];
     for (let i = 1; i < n; i++) pen.push(pen[i - 1] + advance[i - 1]);
+    pen.shortfall = shortfall;
     return pen;
 }
 

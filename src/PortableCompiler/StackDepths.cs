@@ -50,6 +50,9 @@ namespace PortableCompiler
                 if (location.Length != 0) location[2] = pc;
                 int slot = pc * BranchIl.Width;
                 int kind = records[slot];
+                // FieldValueCell types as ldfld, then its value becomes the cell's location (see BranchIl).
+                bool fieldCell = kind == FieldValueCell;
+                if (fieldCell) kind = GetField;
                 int depth = depths[pc] - 1;
                 if (depth != 0 && ExceptionClauses.StartsTry(catchRegion, pc)) return -1;
                 int operand = records[slot + 1];
@@ -217,6 +220,12 @@ namespace PortableCompiler
                 }
                 else next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
                     signatures, offsets, arities, objects);
+                if (fieldCell && next > 0)
+                {
+                    int cellLocation = FieldCellLocation(FieldAccess.Storage(records[slot + 3]));
+                    if (cellLocation == 0) return -2;
+                    stack[next - 1] = cellLocation;
+                }
                 if (next < 0)
                 {
                     int field = records[slot + 3];
@@ -334,6 +343,10 @@ namespace PortableCompiler
                 // covers a byref to a pointer parameter and a byref of another element type.
                 int parameter = types[offset + 1 + i];
                 if (DescriptorAsClass(argument, parameter, objects)) return -2;
+                // #232 (G1b, Stage 678): an unmanaged pointer passed as a writable `ref byte` (Utf8Utility.TranscodeToUtf8's
+                // byte* output into its writers, Ascii.NarrowUtf16ToAscii's `pAsciiBuffer + i`). The call passes the byte
+                // location with a null owner, which is that native address (NativeByteArguments).
+                if (IsNativeInteger(argument) && parameter == WritableByteLocation) continue;
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
@@ -376,11 +389,10 @@ namespace PortableCompiler
             argument == NullValue || RuntimeTypeGenericKind.IsDescriptorReceiver(argument) ||
             PeLibrary.ObjectLayouts.IsDescriptorReference(objects, argument);
 
-        // #329 swarm G4: a String passed where an interface is expected, as in CoreLib's
-        // GenericEqualityComparer<string>.Equals: `constrained. !T callvirt IEquatable<T>::Equals` with T = string
-        // becomes an interface call on the String receiver (ConstrainedReferenceCalls). That is valid IL, but String
-        // is a dedicated representation, not a class layout with InterfaceImpl rows, and interface dispatch has no
-        // String arm. So the call is unsupported, not malformed: a located -2, never a silent approximation.
+        // #329 swarm G4: a String passed where an interface is expected. Assignable accepts the interfaces String
+        // implements (Stage 784: their layouts are marked, and interface dispatch has a String arm). Any other interface
+        // is unverifiable IL, but String is a dedicated representation rather than a class layout with InterfaceImpl
+        // rows, so this stays a located -2 (unsupported), never a silent approximation.
         private static bool StringAsInterface(int argument, int parameter, int[] objects) =>
             argument == String && PeLibrary.ObjectLayouts.IsInterface(objects, parameter);
 
@@ -494,6 +506,8 @@ namespace PortableCompiler
                     return (source == CharacterLocation || source == ReadOnlyCharacterLocation || source == Int16Location) &&
                         ArrayIndex(stack, depth) ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
+                // #232 (G1b): Add<byte> on a writable byte location (Utf8Utility's `ref byte` writers) stays writable.
+                if (kind == OffsetStaticByteLocation && source == WritableByteLocation) location = WritableByteLocation;
                 // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32. A byte offset keeps a
                 // read-only character location read-only (Ordinal.EqualsIgnoreCase_Scalar over string data), as the
                 // element forms above do: the carrier is the same, and the result stays the source's type.
@@ -501,6 +515,11 @@ namespace PortableCompiler
                     (IsNativeInteger(stack[depth - 1]) ||
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
+            if (kind == WriteUnalignedBytes)
+                return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
+            // Width 5 (lane C3b): ReadUnaligned<nint|nuint>(byte&), four bytes as a native word.
+            if (kind == ReadStaticUInt16 && extra == 5)
+                return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == ReadStaticUInt16)
                 return Match(stack, depth, StaticByteLocation) ||
                     // ReadUnaligned<uint>(ref As<char, byte>(ref c)): two UTF-16 units (Ordinal.EqualsIgnoreCase_Scalar).
@@ -840,6 +859,17 @@ namespace PortableCompiler
                 int result = kind == UnboxAggregateAddress ? ValueLocation(operand) :
                     kind == UnboxAggregate ? operand : ObjectReference;
                 return Push(stack, allocated, depth - 1, result);
+            }
+            if (kind == CompareExchangeElement)
+            {
+                // [T[], int32, T, T] -> [T] (ElementCompareExchange).
+                if (depth < 4) return -1;
+                int array = stack[depth - 4];
+                if (array != NullValue && array != operand || stack[depth - 3] != I32) return -1;
+                int value = stack[depth - 2], comparand = stack[depth - 1];
+                if (value != NullValue && !Assignable(value, extra, objects) ||
+                    comparand != NullValue && !Assignable(comparand, extra, objects)) return -2;
+                return Push(stack, allocated, depth - 4, extra);
             }
             if (kind == UnboxNullableValue)
             {
@@ -1247,11 +1277,17 @@ namespace PortableCompiler
             if (kind == MultiplyHighUInt64)
                 return Match(stack, depth, Int64Location) && Match(stack, depth - 1, I64) && Match(stack, depth - 2, I64)
                     ? Push(stack, allocated, depth - 3, I64) : -2;
+            if (kind == OverlayValue)
+                return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, operand) : -2;
             if (kind == ArrayDataReference)
                 return Match(stack, depth, operand) ? Push(stack, allocated, depth - 1, UnsafeCalls.ElementLocation(operand)) : -2;
             if (kind == OffsetLocation)
                 return depth >= 2 && ArrayIndex(stack, depth) && Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
                     ? Push(stack, allocated, depth - 2, UnsafeCalls.ElementLocation(operand)) : -2;
+            // AreSame (extra 2): both arguments must be T's location (operand), or narrow to it.
+            if (kind == LocationCompare && extra == 2)
+                return depth >= 2 && Assignable(stack[depth - 1], operand, objects) && Assignable(stack[depth - 2], operand, objects)
+                    ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == LocationCompare)
                 return depth >= 2 && Match(stack, depth, UnsafeCalls.ElementLocation(operand)) &&
                     Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))

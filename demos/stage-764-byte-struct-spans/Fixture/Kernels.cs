@@ -108,8 +108,19 @@ namespace ByteStructSpans
         }
     }
 
+    // Graphics.DrawLines' overload pair (ReadOnlySpan<Point> and ReadOnlySpan<PointF>), called through a MemberRef: both spans map to
+    // the one StructByteSpan key, so binding must still tell them apart by element type.
+    public static class Overloads<T>
+    {
+        public static int Count(ReadOnlySpan<ICONDIR> headers) => 1 + headers.Length * 10;
+        public static int Count(ReadOnlySpan<ICONDIRENTRY> entries) => 2 + entries.Length * 10;
+    }
+
     public static class Kernels
     {
+        public static long SpanOverloads() =>
+            Overloads<int>.Count(default(ReadOnlySpan<ICONDIR>)) * 100 + Overloads<int>.Count(default(ReadOnlySpan<ICONDIRENTRY>));
+
         private static byte[] Icon(int entries, int truncate = 0)
         {
             var data = new byte[6 + 16 * entries - truncate];
@@ -128,6 +139,13 @@ namespace ByteStructSpans
         public static long TwoHeaders() => Icons.Headers(new byte[] { 0, 0, 1, 0, 3, 0, 7, 0, 2, 0, 0xff, 0xff, 9 });
 
         public static long ShortData() => Icons.Headers(new byte[] { 0, 0, 1, 0, 3 });
+
+        // Icon.Initialize's directory walk: TryRead(idCount, out ReadOnlySpan<ICONDIRENTRY>) through a span location (lane C3b,
+        // decision 0231), then each entry read in place.
+        public static long ParsedIcon() => Icons.Parse(Icon(3));
+
+        // Too few bytes for the entries: TryRead's `value = default` path.
+        public static long TruncatedIcon() => Icons.Parse(Icon(2, 4));
 
         public static long ThreeEntries() => Icons.Entries(Icon(3), 6, 3);
 

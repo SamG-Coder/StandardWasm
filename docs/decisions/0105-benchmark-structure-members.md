@@ -198,14 +198,33 @@ failing at them. [Stage 777](../../demos/stage-777-virtual-calls-in-pins/README.
   alias-free when no other bundle image derives from `Type`.
 - **Allowed operations:** an element access of reference arrays (`ldelem.ref`/`stelem.ref`) and
   `newarr; dup; ldtoken; RuntimeHelpers.InitializeArray` (a fresh array) no longer fail the proof.
-- **Still diagnosed:**
-  - `DecoderNLS.GetChars` pins through `&MemoryMarshal.GetArrayDataReference(array)`, a pin form this lowering does not
-    take yet.
-  - The decoders' invalid-byte paths pass freshly allocated `byte[]` and `char[]` arrays (`DecoderFallbackBuffer.Fallback`,
-    the exception fallback's `StringBuilder`). The proof reasons by element storage, so it cannot tell those arrays
-    from the pinned one.
+- **The GetArrayDataReference pin form** ([Stage 778](../../demos/stage-778-array-pin-provenance/README.md)).
+  `fixed (T* p = &MemoryMarshal.GetArrayDataReference(array))`, as `DecoderNLS.GetChars` writes it, retypes the pinned
+  `T&` to the array. The pin is then copied in and back like a pinned array local. As with the call itself, a null
+  array raises `NullReferenceException` and an empty array gets a non-null one-byte block.
+- **Array provenance in scanned callees.** Element accesses there are no longer refused. An array in scanned code is
+  fresh (`newarr`, `InitializeArray`) or arrived another way, and the proof refuses every way the pinned array could
+  arrive:
+  - a field load (`ldfld`/`ldsfld`/address forms) of an array whose elements have the pinned storage or a type
+    parameter's;
+  - a cast to such an array, to `System.Array`, or (non-strict) to a type parameter;
+  - the compiled method passing such an array, or a `System.Array`, to any call while the pin is live
+    (`ArgumentsMayCarryPinned`).
 
-  Both need array-freshness reasoning, which is the next step for UTF-8 decoding.
+  `Array.Empty<T>()`'s field is always empty and is allowed. With provenance in place, more calls become acceptable:
+  - platform members, runtime calls, P/Invokes and placeholders may take arrays and refs, but not objects or classes;
+  - runtime-provided constructors are allowed;
+  - method instantiations may take any type, which makes the callee non-strict;
+  - `callvirt` of a `System.String` member (a sealed class) is judged by its signature.
+- **Interface slots.** VirtualTargets covers interface slots, with a hierarchy check across images:
+  - the targets are the interface's implementers in its image (directly, through extending interfaces or generic
+    instances) and their subclasses;
+  - another image implementing the interface leaves the targets unknown.
+- **Still diagnosed: UTF-8 decoding.** With these changes, the proofs for `DecoderNLS.GetChars` and
+  `UTF8Encoding.GetChars` reach the exception fallback's message formatting. It formats through culture data and
+  dictionaries with generic comparers, where `constrained. !0 callvirt Object.GetHashCode` can only be resolved by
+  carrying the actual instantiation (`!0 = string`) through the scan. That instantiation tracking is the next step.
+  Cross-assembly `callvirt`s other than `System.String`'s also remain unknown.
 
 ## UInt128 and its tuples
 

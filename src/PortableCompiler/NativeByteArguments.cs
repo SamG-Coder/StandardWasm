@@ -1,0 +1,27 @@
+using static PortableCompiler.SignatureTypes;
+
+namespace PortableCompiler
+{
+    // #232 (G1b, Stage 678): CoreLib passes unmanaged pointers straight to writable `ref byte` parameters: Utf8Utility.
+    // TranscodeToUtf8 hands its `byte* pOutputBuffer` to WriteTwoUtf16CharsAsTwoUtf8ThreeByteSequences(ref byte, uint),
+    // and Ascii.NarrowUtf16ToAscii passes `pAsciiBuffer + i` to NarrowTwoUtf16CharsToAsciiAndWriteToBuffer. That is valid,
+    // unverifiable IL. A byte location with a null owner is exactly such a native address (the native-view form #273
+    // gave byte locations), so the verifier accepts a native integer for a WritableByteLocation parameter and the call
+    // passes (null, address). Address 0 then throws NullReferenceException at its first use, as the CLR's would.
+    //
+    // Locations with a null owner need the native-view emission in every function that may receive one, so a call to a
+    // method with a WritableByteLocation parameter turns native views on for the module. Read-only `ref byte`
+    // parameters (StaticByteLocation) keep the verifier's PointerByrefMix -2 for a native argument.
+    internal static class NativeByteArguments
+    {
+        internal static void Bind(int[] signatures, int signature, int arity, long[] hostUse)
+        {
+            for (int argument = 0; argument < arity; argument++)
+                if (signatures[signature + 1 + argument] == WritableByteLocation)
+                {
+                    hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                    return;
+                }
+        }
+    }
+}

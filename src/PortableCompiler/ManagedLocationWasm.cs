@@ -70,14 +70,15 @@ namespace PortableCompiler
             return LoadField(code, used, location, 1);
         }
 
-        internal static int OffsetStaticByte(byte[] code, int used, int location, int offset)
+        // type: StaticByteLocation, or (#232 G1b) WritableByteLocation, which keeps its type.
+        internal static int OffsetStaticByte(byte[] code, int used, int location, int offset, int type = StaticByteLocation)
         {
-            used = SpanWasm.OpenLocation(code, used, location, StaticByteLocation);
+            used = SpanWasm.OpenLocation(code, used, location, type);
             used = LoadField(code, used, location, 0);
             used = LoadField(code, used, location, 1);
             used = Local(code, used, 0x20, offset);
             code[used++] = 0x6a; // native-width byte offset
-            used = Gc(code, used, 0, StaticByteLocation);
+            used = Gc(code, used, 0, type);
             code[used++] = 0x0b;
             return used;
         }

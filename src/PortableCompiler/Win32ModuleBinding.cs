@@ -342,7 +342,8 @@ namespace PortableCompiler
                     IsAbiShape(bundle, objects, types[offset + 5], Native, "LPARAM") &&
                     IsAbiShape(bundle, objects, result, Native, "LRESULT");
             // The source-generated wrappers retain pinning and manual error capture.
-            if (member == RegisterClass) return result == Unsigned16 && types[offset + 1] == Native;
+            // CsWin32 returns the ATOM as ushort; SystemEvents' LibraryImport stub declares it as short (Stage 802).
+            if (member == RegisterClass) return (result == Unsigned16 || result == Signed16) && types[offset + 1] == Native;
             if (member == GetClassInfo)
                 return IsAbiShape(bundle, objects, result, I32, "BOOL") &&
                     IsAbiShape(bundle, objects, types[offset + 1], Native, "HINSTANCE") &&

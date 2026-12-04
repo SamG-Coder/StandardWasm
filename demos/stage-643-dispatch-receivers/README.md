@@ -32,7 +32,7 @@ Strict builds are unchanged: each site is still a located -2. The trap list stil
 | `Receivers.ConvertibleReceiver` | boxed `int`, boxed `double` 12.5, boxed `short`, `DayOfWeek.Friday` | -2 at the `IConvertible.ToInt32` call | 0–2 match the CLR, and 3 stops at trap 1 |
 | `Receivers.ObjectText` | `Bird`, `"text"`, boxed `true`, `DayOfWeek.Monday` | -2 at the `Object.ToString` call | 0–2 match the CLR, and 3 stops at trap 1 |
 
-Before this change, all four receivers stopped at the trap. A `String` receiver at an interface site still has no `IConvertible` arm, on main as well (G4's String-as-interface follow-up), so the fixture doesn't use one.
+Before this change, all four receivers stopped at the trap. Since Stage 784 a `String` receiver at an interface site has its own arm; the fixture keeps its four receivers. That arm brings String's `ToInt32` closure into the trapping build: 141 more method traps elsewhere in CoreLib, none of them reached here.
 
 ## Not covered here
 
