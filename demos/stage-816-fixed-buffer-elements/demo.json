@@ -1,0 +1,1 @@
+{"runner": "demos/stage-816-fixed-buffer-elements/verify.mjs", "index": {"expected": "A struct's `fixed uint[8]` buffer set and tested through `this` (BitVector256's shape), in a class field, a local and its copy, matches the x86 CLR in Edge in a trapping build without reaching a trap"}}

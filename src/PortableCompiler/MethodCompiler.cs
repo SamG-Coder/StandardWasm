@@ -465,6 +465,7 @@ namespace PortableCompiler
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
             if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
+            reflection.GenericTypes.Trapping = stubs.Trapping; // decision 0196: the generic type factories
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);
@@ -577,6 +578,9 @@ namespace PortableCompiler
                             bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
                         if (expanded < 0) return expanded;
                     }
+                    expanded = reflection.DefaultActivations.Expand(bundle, objects, globals, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
+                    if (expanded < 0) return expanded;
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
                     if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
@@ -1176,6 +1180,8 @@ namespace PortableCompiler
                     // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
                     if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                         records, catchRegion, nativePlans);
+                    // #232 (G1b): fixed-buffer elements of `this` (BitVector256.Set and Contains).
+                    if (status >= 0) FixedBufferElements.Lower(image, layout, heaps, objects, frame, records, catchRegion);
                     // #232 (G1b): a blittable struct read as Int32 words through a `ref int` alias (Guid.GetHashCode, EqualsCore).
                     if (status >= 0) StructWordReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
                         records, catchRegion, nativePlans);
@@ -1211,7 +1217,7 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, stubs, globals);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = PinnedArrays.Lower(bundle, image, layout, heaps, owner, records, pinned, frame,
-                            parameters, locals, catchRegion, globals, location, objects);
+                            parameters, locals, catchRegion, globals, location, objects, methodArguments);
                         if (status < 0)
                         {
                             if (location.Length != 0) { location[0] = owner; location[1] = source; }
@@ -2624,7 +2630,11 @@ namespace PortableCompiler
                 // The GetType() table is whole-program output, not part of any method body. A failure here
                 // must not report the last compiled method's site (decision 0196), so it reports no site.
                 CompileLocation.Clear(location);
+                reflection.ObjectTypes.FailedType = 0;
                 length = reflection.ObjectTypes.Write(bundle, moduleCode, length, objects, globals, primitiveArrays, reflection.AggregateBoxes);
+                // #232 (swarm G1): no method site, but the failing class's assembly (method row 0, as type traps report).
+                if (length < 0 && reflection.ObjectTypes.FailedType != 0)
+                    CompileLocation.Set(location, ObjectLayouts.AssemblyOf(objects, reflection.ObjectTypes.FailedType), 0, -1);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ObjectTypes.Fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -2634,7 +2644,11 @@ namespace PortableCompiler
             if (reflection.GenericTypes.HasFactories)
             {
                 exceptionTags |= ExceptionTypes.ArgumentNull | ExceptionTypes.Argument;
+                reflection.GenericTypes.FailedOwner = -1;
                 length = reflection.GenericTypes.Write(bundle, moduleCode, length, objects, globals, bodyOffsets, sizes);
+                // #232 (swarm G1): whole-program output, so no method site; the generic definition's assembly instead.
+                if (length < 0 && reflection.GenericTypes.FailedOwner >= 0)
+                    CompileLocation.Set(location, reflection.GenericTypes.FailedOwner, 0, -1);
                 if (length < 0) return length;
             }
             if (reflection.GenericDefinitions.Fixups[0] != 0)
@@ -2814,6 +2828,12 @@ namespace PortableCompiler
             {
                 exceptionTags |= ExceptionTypes.NullReference;
                 length = reflection.Activations[index].Write(moduleCode, length, bodyOffsets, sizes, hostImports, rootCount);
+                if (length < 0) return length;
+            }
+            if (reflection.DefaultActivations.Function >= 0)
+            {
+                exceptionTags |= ExceptionTypes.Object;
+                length = reflection.DefaultActivations.Write(moduleCode, length, bodyOffsets, sizes, hostImports, rootCount);
                 if (length < 0) return length;
             }
             if (reflection.RuntimeTypeCastFixups[0] != 0)
@@ -5835,6 +5855,15 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.Call && records[slot + 3] == 0)
                 {
+                    // Decision 0228: CoreLib's Activator.CreateInstance(Type, bool, bool) becomes the module's descriptor activation.
+                    if (RuntimeDefaultActivation.IsCore(image, layout, heaps, target))
+                    {
+                        functions = BindDefaultActivation(bundle, owners, rows, contexts, bases, indices, arities, offsets,
+                            signatures, objects, functions, reflection.DefaultActivations);
+                        if (functions < 0) return functions;
+                        records[slot + 1] = reflection.DefaultActivations.Function;
+                        continue;
+                    }
                     if (GenericActivationMetadata.IsCoreWrapper(image, layout, heaps, target))
                     {
                         int template = RuntimeGenericActivation.Template(records, slot, clauses);

@@ -14,8 +14,8 @@ import { prepareOracle, verifyInEdge } from "../stage-390-kernel32-process-servi
     const memory = new WebAssembly.Memory({ initial: 1 });
     const state = { system: 0, pinvoke: 0, memory };
     const kernel = createKernel32Registry({ windows: createWindowState(), culture: { locale: "en-US", uiLanguages: ["en-US"] } });
-    // Other locale data is ICU's, never answered from this table.
-    assert.throws(() => kernel["kernel32!GetLocaleInfoEx"](state, 64, 0x5c, 0, 0), /only for LOCALE_NAME_USER_DEFAULT/);
+    // Another named locale is answered only from Stage 851's NLS recording, and a locale it lacks is diagnosed.
+    assert.throws(() => kernel["kernel32!GetLocaleInfoEx"](state, 64, 0x5c, 0, 0), /no recorded Windows NLS data/);
     assert.throws(() => kernel["kernel32!GetLocaleInfoEx"](state, 0, 0x2, 0, 0), /only for LOCALE_NAME_USER_DEFAULT/);
     assert.throws(() => kernel["kernel32!GetUserPreferredUILanguages"](state, 0x4, 0, 0, 128), /only for MUI_LANGUAGE_NAME/);
     // The default launch culture follows the page.

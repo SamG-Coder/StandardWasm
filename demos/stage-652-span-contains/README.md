@@ -48,5 +48,6 @@ fired. The Sv* cases reduce it step by step, each returning a code that names an
 answer for the resolved `T`: true for bool, char, the integers, nint/nuint and enums, false otherwise (for other
 structs the flag only picks the bitwise or the Equals path, which agree). The second `Unsafe` placeholder form
 (`typeof(T).ToString()` before the throw) is also a located trap now. The cases then stop at named located traps
-(`Unsafe.BitCast`'s `As` call and `As<bool, byte>`) instead of escaping, and the generic-math and
+(`As<bool, byte>`, and since Stage 821's `Unsafe.BitCast` lowering, `IndexOfAnyAsciiSearcher.ComputeAsciiState`'s
+`initobj Vector128` [4, 15033, 8] for the SearchValues cases) instead of escaping, and the generic-math and
 stackalloc'd `Span<bool>` steps match the CLR.
