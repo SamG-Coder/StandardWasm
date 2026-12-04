@@ -1,0 +1,1 @@
+{"runner": "demos/stage-697-stringbuilder-span-appends/verify.mjs", "index": {"expected": "`StringBuilder.Append(ReadOnlySpan<char>)` of 0, 1, 2 and 5 characters and past the first chunk, plus a library `ref char` parameter that is only read, match the x86 CLR in Edge in a trapping build without reaching a trap"}}

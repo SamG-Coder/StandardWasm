@@ -171,7 +171,7 @@ namespace PortableCompiler
              CoreStringRange.IsMethod(image, layout, heaps, counts, first, records[slot + 1],
                 "System", "String", "FastAllocateString", new byte[] { 0, 1, 0x0e, 8 }, true));
 
-        private static bool IsAddCharacters(byte[] image, int[] layout, int[] heaps, int[] counts, int first, int row) =>
+        internal static bool IsAddCharacters(byte[] image, int[] layout, int[] heaps, int[] counts, int first, int row) =>
             CoreStringRange.IsClosedMethod(image, layout, heaps, counts, first, 0x2b000000u | (uint)row,
                 "System.Runtime.CompilerServices", "Unsafe", "Add", new byte[] { 3 },
                 new byte[] { 0x10, 1, 2, 0x10, 0x1e, 0, 0x10, 0x1e, 0, 8 });
