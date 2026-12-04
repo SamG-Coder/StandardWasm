@@ -57,6 +57,39 @@ namespace SpanReferences
             return MemoryMarshal.GetReference(span) * 10 + Unsafe.Add(ref MemoryMarshal.GetReference(span), 1);
         }
 
+        // GetReference<bool>: Span<bool> shares the byte span representation; `ref bool` reads and writes the array.
+        public static int Bools()
+        {
+            bool[] flags = { false, true };
+            ref bool first = ref MemoryMarshal.GetReference(new Span<bool>(flags));
+            bool before = first;
+            first = true;
+            ref bool second = ref MemoryMarshal.GetReference(new ReadOnlySpan<bool>(flags).Slice(1));
+            return (before ? 1 : 0) + (flags[0] ? 10 : 0) + (second ? 100 : 0);
+        }
+
+        // Span<char>(char[], int, int) through MemoryExtensions.AsSpan(T[], int, int), and directly; writes reach the array.
+        public static int CharArrayRanges()
+        {
+            char[] array = { 'a', 'b', 'c', 'd', 'e' };
+            Span<char> middle = array.AsSpan(1, 3);
+            middle[0] = 'x';
+            var tail = new Span<char>(array, 3, 2);
+            return array[1] * 10000 + middle.Length * 1000 + tail[1] + middle[2];
+        }
+
+        // ReadOnlySpan<int>(int[], int, int) and the CLR's range checks (ArgumentOutOfRangeException; null admits only (0, 0)).
+        public static int IntArrayRanges()
+        {
+            int[] array = { 5, 6, 7, 8 };
+            var view = new ReadOnlySpan<int>(array, 2, 2);
+            int result = view[0] * 100 + view[1] + view.Length * 1000;
+            try { _ = new ReadOnlySpan<int>(array, 3, 2); } catch (ArgumentOutOfRangeException) { result += 10000; }
+            int[]? none = null;
+            result += new ReadOnlySpan<int>(none, 0, 0).IsEmpty ? 100000 : 0;
+            return result;
+        }
+
         // An empty slice's reference (one past the end) can be formed; moving back one element reads the last.
         public static int EmptySlice()
         {

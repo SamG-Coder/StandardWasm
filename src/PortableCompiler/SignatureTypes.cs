@@ -104,6 +104,11 @@ namespace PortableCompiler
         internal static int ElementShift(int type) =>
             type == WritableByteSpan || type == ReadOnlyByteSpan ? 0 : type == WritableInt32Span || type == ReadOnlyInt32Span ? 2 : 1;
 
+        // #232: the array vector a char or Int32 span views for Span<T>(T[], int, int), or 0 (MemoryExtensions.AsSpan).
+        internal static int PrimitiveArrayVector(int type) =>
+            type == CharacterSpan || type == WritableCharacterSpan ? Chars :
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Ints : 0;
+
         // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
         internal static int ReferenceLocationType(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :
