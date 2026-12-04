@@ -71,8 +71,10 @@ run.addEventListener("click", async () => {
         // ?prebuilt: run the module compiled natively ahead of time (served at /prebuilt/) instead of
         // compiling in the page, as npm run winforms:traps does for the WinForms app.
         const prebuilt = new URLSearchParams(location.search).has("prebuilt");
+        // ?idle (#232): end the run at the message loop's first idle with a window shown (state "ran").
+        const stopAtIdle = new URLSearchParams(location.search).has("idle");
         if (current === revision && active === cancel)
-            worker.postMessage({ ...selection, framework, displayCapabilities: browserDisplayCapabilities(), traps, prebuilt });
+            worker.postMessage({ ...selection, framework, displayCapabilities: browserDisplayCapabilities(), traps, prebuilt, stopAtIdle });
     } catch (error) {
         finish("error", error.message);
     }
