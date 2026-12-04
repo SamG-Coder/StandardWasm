@@ -2748,6 +2748,14 @@ namespace PortableCompiler
                     int target = records[slot + 3] - 1;
                     used = StoreSpanTarget(code, used, target, Spill(spills, maximum, spillFlags, type, top), frameCells, cellLocals);
                 }
+                else if (kind == LocationAsSpan && IsNativeInteger(states[state + top - 1]))
+                {
+                    // Lane D (Stage 892): [native address, I32 length] -> the Span<T>(void*, int) native view.
+                    int type = operand;
+                    used = NativeCharacterViewWasm.Create(code, used,
+                        Spill(spills, maximum, spillFlags, Native, top - 1), Spill(spills, maximum, spillFlags, I32, top), type);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, type, top - 1));
+                }
                 else if (kind == LocationAsSpan)
                 {
                     // #232: Span<T>(ref T, int length). A location is (owner, element index) or, for a native view,
