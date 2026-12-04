@@ -28,6 +28,8 @@ A member struct of contiguous scalar fields that fill at most eight bytes with n
 
 `ViewWidth` refuses padding, misaligned fields and auto-layout sizes that are not a power of two. The packed bytes are then exactly the struct's native bytes.
 
+The same decoding reads a whole union as such a struct. `TryGetValue<Point>` does `Unsafe.As<Union, T>(ref Unsafe.AsRef(in _union))` and then `ldobj T`. `ExactManagedReads.FoldExplicitFieldReads` now admits a packed struct `T` when the union is a packed explicit value, or when its slot 0 is an `I64` at offset 0 that an 8-byte member fills. `T` is then slot 0's first `ViewWidth` bytes.
+
 Wider nested values keep decision 0137's diagnosis.
 
 ## Why it's exact

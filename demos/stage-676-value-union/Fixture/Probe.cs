@@ -48,9 +48,12 @@ namespace ValueUnion
         public int Extract() => _argb ^ _knownColor * 7 ^ _state * 131;
     }
 
+    public struct Point { public int X, Y; public Point(int x, int y) { X = x; Y = y; } }
+
     public readonly struct Value
     {
-        private static readonly object BoolFlag = new object(), ByteFlag = new object(), IntFlag = new object();
+        private static readonly object BoolFlag = new object(), ByteFlag = new object(), IntFlag = new object(),
+            PointFlag = new object();
         private readonly object _object;
         private readonly Union _union;
 
@@ -79,6 +82,27 @@ namespace ValueUnion
             var state = new ColorState(color.A << 24 | color.R << 16 | color.G << 8 | color.B, knownColor, -2);
             _object = IntFlag;
             _union.ColorState = state;
+        }
+
+        // System.Value keeps a Point's eight bytes in the union and reads them back with TryGetValue<Point>.
+        public Value(Point point)
+        {
+            ulong bits = (uint)point.X | (ulong)(uint)point.Y << 32;
+            _object = PointFlag;
+            _union = default;
+            _union.UInt64 = bits;
+        }
+
+        // System.Value.TryGetValue<T>'s Point branch @0x25b: `value = Unsafe.As<Union, T>(ref Unsafe.AsRef(in _union))`.
+        public bool TryGet<T>(out T value)
+        {
+            if (typeof(T) == typeof(Point) && _object == PointFlag)
+            {
+                value = Unsafe.As<Union, T>(ref Unsafe.AsRef(in _union));
+                return true;
+            }
+            value = default;
+            return false;
         }
 
         // System.Value's (object, ulong) constructor: the union is skipped, then written as a whole ulong.
@@ -129,6 +153,15 @@ namespace ValueUnion
             var expected = new ColorState(0x7f345678, -300, -2).Extract();
             return (v.State == expected ? 1 : 0) + (v.StateChain == expected ? 10 : 0) + (v.Bits == 0x7f345678 ? 100 : 0) +
                 (v.Wide == 0xfffefed47f345678UL ? 1000 : 0);
+        }
+
+        // The union's first eight bytes read as a Point, and a miss for another type.
+        public static int PointThroughUnion()
+        {
+            var v = new Value(new Point(-5, 0x12345));
+            bool hit = v.TryGet(out Point p);
+            bool miss = v.TryGet(out int other);
+            return (hit ? 1 : 0) + (p.X == -5 ? 10 : 0) + (p.Y == 0x12345 ? 100 : 0) + (!miss && other == 0 ? 1000 : 0);
         }
 
         public static int CreateObject() { var v = Value.Create("text"); return v.Kind * 10 + (v.Object is string s && s == "text" ? 1 : 0); }
