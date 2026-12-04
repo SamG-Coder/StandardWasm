@@ -28,3 +28,14 @@ All six match the x86 CLR in Edge.
 **FrameworkNameParse, FrameworkNameProfile** get past `Contains` and, with the separator `ProbabilisticMap`
 removed ([Stage 655](../stage-655-split-separator-sets/README.md)), stop at the located -2 in
 `Ordinal.EqualsIgnoreCase_Scalar` [CoreLib MethodDef 14333, IL_000e], lane A's `Unsafe.AddByteOffset` site.
+
+**IndexOfAny (startup traps on #232):** two more `MemoryExtensions.IndexOfAny<char>` forms are now lowered at
+the call site.
+
+- **`IndexOfAny(span, a, b, c)`** [CoreLib 6602]: the forward character search with a third needle.
+- **`IndexOfAny(span, ReadOnlySpan<char> values)`** [CoreLib 6604]: a two-span comparison mode that returns the
+  first index whose unit occurs in `values`. Empty `values` never match, so the result is -1.
+
+Both read native and managed views. **IndexOfAnyThree** searches a path for `\`, `/` and `:`, a slice for a
+non-ASCII needle, and a miss. **IndexOfAnySpan** uses one, two, three, five (a `stackalloc`'d view) and zero
+needles, and a miss. Both match the x86 CLR in Edge.

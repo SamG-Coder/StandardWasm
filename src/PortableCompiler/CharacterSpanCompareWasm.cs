@@ -19,7 +19,9 @@ namespace PortableCompiler
         // IndexOf (#232, String.MakeSeparatorList's string separators) returns the first start of the right view
         // inside the left one, 0 for an empty right view and -1 when it never occurs, as
         // SpanHelpers.IndexOf(ref char, int, ref char, int) does with ordinal UTF-16 comparison.
-        internal const int SequenceEqual = 0, StartsWith = 1, EndsWith = 2, SequenceCompareTo = 3, IndexOf = 4;
+        // IndexOfAny (#232) returns the first index of the left view whose unit occurs in the right view, or -1 (an
+        // empty right view never matches), as MemoryExtensions.IndexOfAny<char>(span, values) does.
+        internal const int SequenceEqual = 0, StartsWith = 1, EndsWith = 2, SequenceCompareTo = 3, IndexOf = 4, IndexOfAny = 5;
         internal const int Capacity = 768; // the ordinal mode reads each view twice
 
         // result is the candidate start, index the offset inside the right view, and length the left
@@ -116,9 +118,52 @@ namespace PortableCompiler
             return used;
         }
 
-        internal static int Compare(byte[] code, int used, int left, int right, int result, int length, int index,
-            bool nativeViews, int mode)
+        // #232: for (index over left) for (inner over right) if (left[index] == right[inner]) return index; return -1.
+        private static int AnyOf(byte[] code, int used, int left, int right, int result, int index, int inner, bool nativeViews)
         {
+            used = Local(code, Const(code, used, -1), 0x21, result);
+            used = Local(code, Const(code, used, 0), 0x21, index);
+            code[used++] = 0x02; code[used++] = 0x40; // done
+            code[used++] = 0x03; code[used++] = 0x40; // outer
+            used = Local(code, used, 0x20, index);
+            used = SpanWasm.Length(code, used, left);
+            code[used++] = 0x4f; // i32.ge_u
+            code[used++] = 0x0d; code[used++] = 1; // out of done
+            used = Local(code, Const(code, used, 0), 0x21, inner);
+            code[used++] = 0x02; code[used++] = 0x40; // next
+            code[used++] = 0x03; code[used++] = 0x40; // inner
+            used = Local(code, used, 0x20, inner);
+            used = SpanWasm.Length(code, used, right);
+            code[used++] = 0x4f;
+            code[used++] = 0x0d; code[used++] = 1; // out of next
+            used = CharacterSpanSearchWasm.Read(code, used, left, index, nativeViews);
+            used = CharacterSpanSearchWasm.Read(code, used, right, inner, nativeViews);
+            code[used++] = 0x46; // i32.eq
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Local(code, Local(code, used, 0x20, index), 0x21, result);
+            code[used++] = 0x0c; code[used++] = 4; // out of done
+            code[used++] = 0x0b;
+            used = Local(code, used, 0x20, inner);
+            used = Const(code, used, 1);
+            code[used++] = 0x6a;
+            used = Local(code, used, 0x21, inner);
+            code[used++] = 0x0c; code[used++] = 0; // inner continue
+            code[used++] = 0x0b; // inner loop
+            code[used++] = 0x0b; // next
+            used = Local(code, used, 0x20, index);
+            used = Const(code, used, 1);
+            code[used++] = 0x6a;
+            used = Local(code, used, 0x21, index);
+            code[used++] = 0x0c; code[used++] = 0; // outer continue
+            code[used++] = 0x0b; // outer loop
+            code[used++] = 0x0b; // done
+            return used;
+        }
+
+        internal static int Compare(byte[] code, int used, int left, int right, int result, int length, int index,
+            bool nativeViews, int mode, int inner = -1)
+        {
+            if (mode == IndexOfAny) return AnyOf(code, used, left, right, result, index, inner, nativeViews);
             if (mode == SequenceCompareTo) return Ordinal(code, used, left, right, result, length, index, nativeViews);
             if (mode == IndexOf) return Substring(code, used, left, right, result, length, index, nativeViews);
             used = Local(code, Const(code, used, 0), 0x21, result);

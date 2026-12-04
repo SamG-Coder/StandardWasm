@@ -20,6 +20,19 @@ namespace PeLibrary
             return image[offset + (uint)expected.Length] == 0;
         }
 
+        // ASCII letters compare without case. Windows resolves module names this way, so "kernel32.dll" and
+        // CsWin32's "KERNEL32.dll" name the same library (Stage 759).
+        internal static bool MatchesAsciiIgnoringCase(byte[] image, int[] heaps, uint index, string expected)
+        {
+            if (index == 0 || !Fits(index, (uint)(expected.Length + 1), (uint)heaps[3])) return false;
+            uint offset = (uint)heaps[2] + index;
+            for (int i = 0; i < expected.Length; i++)
+                if (LowerAscii(image[offset + (uint)i]) != LowerAscii(expected[i])) return false;
+            return image[offset + (uint)expected.Length] == 0;
+        }
+
+        private static int LowerAscii(int value) => value >= 'A' && value <= 'Z' ? value + 32 : value;
+
         internal static int CompressedUnsigned(byte[] image, int cursor, int end, int[] next)
         {
             if (cursor >= end)
