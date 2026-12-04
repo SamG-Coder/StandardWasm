@@ -94,12 +94,16 @@ namespace PortableCompiler
             return used;
         }
 
-        internal static int BoxArm(byte[] code, int used, int boxLayout, int element, int valueLayout, int target, int arity)
+        // underlying: the arm also accepts an enum box whose underlying element is `element` (BoxedEnums: the tag's low
+        // bits), at sites where the enum's member is the primitive's own (BoxedEnums.DelegatesToUnderlying).
+        internal static int BoxArm(byte[] code, int used, int boxLayout, int element, int valueLayout, int target, int arity,
+            bool underlying = false)
         {
             used = PrimitiveBoxing.TestType(code, used, 0, boxLayout);
             code[used++] = 0x04;
             code[used++] = 0x40;
-            used = PrimitiveBoxing.TestElement(code, used, 0, boxLayout, element);
+            used = underlying ? PrimitiveBoxing.TestUnderlyingElement(code, used, 0, boxLayout, element)
+                : PrimitiveBoxing.TestElement(code, used, 0, boxLayout, element);
             code[used++] = 0x04;
             code[used++] = 0x40;
             // Primitive methods use the existing read-only value receiver ABI.
