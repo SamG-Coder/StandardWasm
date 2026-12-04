@@ -172,6 +172,17 @@ namespace PortableCompiler
                     return 1;
                 }
             }
+            // #232: MemoryMarshal.GetReference's `ldarga span; ldfld _reference` reads the descriptor only.
+            if (records[call] == GetField && records[call + 3] != 0 && SignatureTypes.ReferenceLocationType(spanType) != 0 &&
+                SpanMetadata.IsReferenceField(bundle, image, layout, heaps, owner, records[call + 1], context, methodArguments,
+                    spanType, objects))
+            {
+                records[address] = field ? GetField : Load;
+                records[call] = SpanReference;
+                records[call + 1] = 0;
+                records[call + 3] = spanType;
+                return 1;
+            }
             // #593: span[range] (C#'s Range indexer lowering), as in FrameworkName..ctor.
             if (!field && HeldRangeSlice(bundle, image, layout, heaps, owner, context, methodArguments, records, address,
                 spanType, objects, clauses)) return 1;

@@ -1,0 +1,32 @@
+# Stage 659 · `MemoryMarshal.GetReference`
+
+Run `npm run demo -- stage-659-span-get-reference` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime
+and Microsoft Edge. Pass `--release` to also compare Node. The runner reads
+`artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
+
+`MemoryMarshal.GetReference(span)` is `ldarga.s 0; ldfld _reference; ret`, a reference to the span's first
+element. CoreLib's span helpers use it everywhere. Its body was a located -2 at IL_0000 [CoreLib 31676,
+G1's span-internal `ldarga` on #232]. TaiwanCalendar's initialization reaches it once ICU is available
+(Stage 658).
+
+On a primitive span (`char`, `byte`, `int`), the `ldfld _reference` now gives the element location that
+`span[0]` would, without the bounds check. The CLR may form the reference of an empty span; only
+dereferencing it is undefined. A default span gives a null reference. A native view (stackalloc) gives its
+byte address.
+
+`Unsafe.Add` from such a native location used to move by elements, not bytes. The `char` form also failed
+on the null owner, and the `int` form read the wrong element without any error. Both now move a native
+location by the element size, as the CLR's pointer arithmetic does; managed locations still move by
+elements.
+
+The fixture is an ordinary net10.0 library that reads and writes through `GetReference` and
+`Unsafe.Add` from it:
+
+- **CharArray:** `Span<char>` over a `char[]` slice; the write is seen in the array.
+- **StringChars:** a `ReadOnlySpan<char>` over a string.
+- **StackChars, Ints:** `stackalloc` `char` and `int` spans (native views).
+- **Bytes:** a byte-array slice, read only. Writes through a `ref byte` local are a separate gap.
+- **ReadOnlyInts:** a `ReadOnlySpan<int>`.
+- **EmptySlice:** the one-past-the-end reference of an empty slice, moved back one element.
+
+All seven match the x86 CLR in Edge.
