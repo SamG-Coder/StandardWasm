@@ -4185,7 +4185,12 @@ namespace PortableCompiler
                     int fieldContext = StaticFields.Context(globals, symbol[0]);
                     bool referenceCell = IsReferenceLocation(LocationFromIdentity(objects, symbol[1]));
                     bool readOnly = (symbol[6] & StaticFields.InitOnly) != 0;
-                    bool valueCell = readOnly && fieldContext == 0 &&
+                    // A mutable Nullable<T> static is addressed to call its own members (WinForms' Application.ColorMode:
+                    // `ldsflda s_colorMode; call Nullable<SystemColorMode>::GetValueOrDefault`). It takes a value cell like a
+                    // readonly aggregate: once addressed, every load and store of the field goes through the cell (a new
+                    // cell re-emits the pass). Other mutable structs keep their native or unsupported paths, because a
+                    // blittable static may be used through a pointer.
+                    bool valueCell = (readOnly || ObjectLayouts.IsNullableValueType(objects, symbol[1])) && fieldContext == 0 &&
                         ObjectLayouts.IsValueType(objects, symbol[1]) && !ObjectLayouts.IsByRefLikeValue(objects, symbol[1]);
                     if (addressOf && readOnly && !valueCell && !(!linked &&
                         StaticFields.IsDeclaringInitializer(image, layout, heaps, field, callerRow))) return -2;
