@@ -210,6 +210,10 @@ namespace PortableCompiler
         // [span]: the whole-array view sliced from start (ArgumentOutOfRangeException past the end; null admits only 0).
         // Operand 1 is the span type.
         internal const int ArrayTailSpan = 708;
+        // #232: Span<T>/ReadOnlySpan<T>(ref T, int length) for char, byte/bool and Int32 spans, [location, I32] -> [span]:
+        // the location's owner and index (or a native view's address) with that length. Operand 1 is the span type.
+        // MemoryMarshal.CreateReadOnlySpan, StringBuilder.AppendWithExpansion and get_RemainingCurrentChunk.
+        internal const int LocationAsSpan = 709;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.

@@ -4768,6 +4768,15 @@ namespace PortableCompiler
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                             continue;
                         }
+                        if (span == BranchIl.LocationAsSpan && opcode == 0x73)
+                        {
+                            // #232: newobj Span<T>(ref T, int); the verifier checks the location against the span type.
+                            records[slot] = span;
+                            records[slot + 1] = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
+                                owner, member, context, methodArguments, objects);
+                            records[slot + 3] = 0;
+                            continue;
+                        }
                         if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan ||
                             span == BranchIl.ValueArrayRangeSpan && opcode == 0x73)
                         {

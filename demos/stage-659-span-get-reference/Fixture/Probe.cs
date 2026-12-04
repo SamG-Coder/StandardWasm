@@ -78,6 +78,25 @@ namespace SpanReferences
             return result;
         }
 
+        // Span<T>(ref T, int) through MemoryMarshal.CreateSpan / CreateReadOnlySpan (CoreLib 31681/31682, startup traps):
+        // spans over array elements, string data and a stackalloc'd (native) view; writes reach the original storage.
+        // (A `ref byte` argument is typed as read-only static byte data in this compiler, a separate gap, so byte spans
+        // from references are left out.)
+        public static int SpansFromReferences()
+        {
+            char[] chars = { 'a', 'b', 'c', 'd' };
+            Span<char> middle = MemoryMarshal.CreateSpan(ref chars[1], 2);
+            middle[1] = 'z';
+            ReadOnlySpan<char> text = MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetReference("hello".AsSpan()), 4);
+            int[] ints = { 1, 2, 3 };
+            Span<int> tail = MemoryMarshal.CreateSpan(ref ints[1], 2);
+            tail[0] = 20;
+            Span<int> stack = stackalloc int[3];
+            Span<int> stackTail = MemoryMarshal.CreateSpan(ref stack[1], 2);
+            stackTail[1] = 9;
+            return chars[2] * 100000 + text[3] * 1000 + text.Length * 100 + ints[1] + stack[2] * 10 + middle.Length;
+        }
+
         // GetReference<bool>: Span<bool> shares the byte span representation; `ref bool` reads and writes the array.
         public static int Bools()
         {
