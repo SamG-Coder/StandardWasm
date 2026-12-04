@@ -142,6 +142,28 @@ namespace PortableCompiler
                         kind == LoadFrameLocation) pushes++;
                     // Decision 0186: a scalar pin may join a call that an earlier scalar pin of
                     // the same stub already rewrote (GetProcessTimes passes four).
+                    else if (kind == Call && records[at + 3] == 0 && records[at + 1] >= 0 &&
+                        records[at + 1] < thunks.Arities.Length && thunks.Arities[records[at + 1]] <= pushes)
+                    {
+                        // Lane C2 (#329): a call that consumes only temporaries above the pointer, such as the
+                        // `Marshal.SetLastSystemError(0)` LibraryImport puts between `&wndClass` and __PInvoke
+                        // (SystemEvents' User32.RegisterClassW). It runs before the lend begins at the P/Invoke,
+                        // so it sees the location as the CLR does; its result, if any, is one more push.
+                        int temporaryCall = records[at + 1];
+                        pushes -= thunks.Arities[temporaryCall];
+                        if (thunks.Signatures[thunks.Offsets[temporaryCall]] != Void) pushes++;
+                    }
+                    // Lane C2 (#329): Marshal.SetLastSystemError(0) (lowered to Win32Error) between the pointer and
+                    // LibraryImport's __PInvoke touches only the thread's last error, never the pinned location.
+                    else if (kind == Win32Error)
+                    {
+                        if (PeLibrary.MarshalErrorMetadata.IsSetter(records[at + 1]))
+                        {
+                            if (pushes == 0) return false;
+                            pushes--;
+                        }
+                        else pushes++;
+                    }
                     else if (kind == Call || scalar && kind == CallPinnedScalarNative)
                     {
                         call = at;

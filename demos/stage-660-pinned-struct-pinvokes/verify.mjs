@@ -47,7 +47,7 @@ async function runCases(compiler, images, cases, host) {
         offset += 4 + part.length;
     }
     const bundle = upload(packed);
-    const registry = { ...host.windowsScalars, ...host.windowsPointers };
+    const registry = { ...host.windowsScalars, ...host.windowsPointers, ...host.windowsClock };
     const results = [];
     for (const test of cases) {
         const bytes = new Uint8Array(11);

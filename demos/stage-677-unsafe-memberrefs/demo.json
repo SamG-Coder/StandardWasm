@@ -1,0 +1,1 @@
+{"runner": "demos/stage-677-unsafe-memberrefs/verify.mjs", "index": {"expected": "`Unsafe` calls from an ordinary assembly (MemberRefs: AsRef, same-location As, Add/Subtract, address comparisons) lowered as CoreLib's own and matching the x86 CLR in Edge (#616)"}}

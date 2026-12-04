@@ -19,6 +19,8 @@ The fixture is an ordinary net10.0 library. The x86 CLR runs it against the real
 - **`FailurePublishes`:** a failing call writes nothing, and the caller's value survives.
 - **`WrapperOutLocal`, `WrapperFailure`:** CsWin32's `SetLastError = true` shape. The pin reaches the P/Invoke through a wrapper that clears the last error, calls its local extern function and records the error (`PInvokeCore.GetClientRect`, `PInvoke.GetCursorPos`). The failing call leaves the output untouched and reports `ERROR_INVALID_PARAMETER` through `Marshal.GetLastPInvokeError`.
 
+- **`SetLastErrorStub`:** a generated `[LibraryImport(SetLastError = true)]` stub over one `ref` struct. It pushes the pinned pointer, calls `Marshal.SetLastSystemError(0)`, then calls `__PInvoke`, the shape of `Microsoft.Win32.SystemEvents`' `User32.RegisterClassW`. Calls that consume only temporaries above the pointer, and the last-error setter, run before the lend begins.
+
 These stay a located -2:
 
 - **`RejectEscapedPointer`:** the pinned pointer is also stored in a static.
