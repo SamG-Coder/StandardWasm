@@ -21,5 +21,9 @@ callback adds 1 and the second 100.
   launcher's `?prebuilt` run. The callbacks run from the window procedure while the UI thread pumps. The exit code
   must equal the CLR's.
 
+Status at the first push: the CLR side exits with 1101. In Edge the app runs past `EnsureSystemEvents`, then stops at
+a located trap in `Dictionary<TKey,TValue>.TryGetValue` (`ldobj` through `FindValue`'s ref, #232, lane G). Until that
+lands this stage fails with that trap. It is pushed because the trap is the next stop after the substitution.
+
 The one observable difference, which this stage does not test: a handler without a `SynchronizationContext` sees the
 UI thread as `Thread.CurrentThread` instead of the ".NET SystemEvents" thread.
