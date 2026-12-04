@@ -25,7 +25,8 @@ The fixture is an ordinary net10.0 library:
   field.
 - **ArrayDataReference:** `MemoryMarshal.GetArrayDataReference`. A user call is lowered at the call
   site, so the self-calling body is never compiled.
-- **ReciprocalEstimate:** `Math.ReciprocalEstimate`, a self-calling placeholder with no lowering. It
-  is the located -2 at CoreLib's self call (IL 0x01); it used to compile to an endless recursion.
+- **ReciprocalEstimate:** `Math.ReciprocalEstimate`, a self-calling placeholder. It used to compile to an
+  endless recursion. It was then the located -2 at CoreLib's self call (IL 0x01). Since Stage 776,
+  IntrinsicEstimates writes its exact `1 / x` body.
 
-The first three match the x86 CLR in Edge, and the fourth stops at the expected location.
+All four match the x86 CLR in Edge.

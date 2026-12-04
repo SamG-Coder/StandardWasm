@@ -590,6 +590,24 @@ namespace PortableCompiler
                     methodFailure = -2;
                     goto MethodFailed;
                 }
+                // #232 audit: any other CoreLib [Intrinsic] body the JIT always replaces (it only throws, or calls itself
+                // with its own instantiation) is the same located -2, at IL 0 or at the self call (IntrinsicPlaceholders).
+                int estimate = stub < 0 ? IntrinsicEstimates.Identify(image, layout, heaps, source) : 0;
+                if (estimate != 0)
+                {
+                    if (moduleCode.Length - length < 32) return -3;
+                    bodyOffsets[current] = length;
+                    length = IntrinsicEstimates.WriteBody(moduleCode, length, estimate);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
+                int intrinsicPlaceholder = stub < 0 ? IntrinsicPlaceholders.Find(image, layout, heaps, source) : -1;
+                if (intrinsicPlaceholder >= 0)
+                {
+                    CompileLocation.Set(location, owner, source, intrinsicPlaceholder);
+                    methodFailure = -2;
+                    goto MethodFailed;
+                }
                 // Stage 129 (decision 0057): an initializer body runs behind its guard. A
                 // static method or constructor of a precise (non-BeforeFieldInit) type runs
                 // the type's initializer on entry, after the caller evaluated the arguments.
