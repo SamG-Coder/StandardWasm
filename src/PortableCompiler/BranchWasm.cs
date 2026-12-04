@@ -2409,6 +2409,14 @@ namespace PortableCompiler
                             used = ManagedLocationWasm.CastCellValue(code, used, Representation(objects, CellValue(type)));
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, CellValue(type), top));
                     }
+                    else if (kind == ClearManagedCell && IsPacked16Location(type))
+                    {
+                        // #232 (G1b, Stage 872): a 16-bit initobj stores zero, as stind.i2 does (to linear memory natively).
+                        int zero = Spill(spills, maximum, spillFlags, I32, top);
+                        used = Local(code, Const(code, used, 0), 0x21, zero);
+                        used = frameShape[25] != 0 ? NativeCharacterViewWasm.WriteLocation(code, used, address, zero)
+                            : ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, zero, Chars, type, projections);
+                    }
                     else if (kind == ClearManagedCell && type == WritableByteLocation)
                     {
                         // #232 (G1b): a byte initobj stores zero, to linear memory for a native view's location.
