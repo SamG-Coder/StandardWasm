@@ -25,14 +25,15 @@
 // gdiplus-glyphs.mjs's capture and line-fitting model: SingleBitPerPixelGridFit (GDI+'s mono glyphs
 // at GDI's hinted widths), ClearTypeGridFit (GDI+'s ClearType levels at CLEARTYPE_NATURAL widths,
 // through GDI+'s blend table, on a Graphics over a DC) and SystemDefault when it means ClearType.
-// Other hints, layout rectangles, alignment and lines the model declines are named errors.
+// Layout rectangles align the line (near, center, far in both directions). Other hints, wrapping,
+// clipping that would cut ink, and lines the model declines are named errors.
 
 import advances from "./gdiplus-advances.json" with { type: "json" };
 import { blendClearType, fitLine, glyphRecord, lineClearType, lineMask } from "./gdiplus-glyphs.mjs";
 
 const F = Math.fround;
 const UnitDisplay = 1, UnitPixel = 2;
-const FlagsDirectionRightToLeft = 0x1, FlagsDirectionVertical = 0x2, FlagsMeasureTrailingSpaces = 0x800;
+const FlagsDirectionRightToLeft = 0x1, FlagsDirectionVertical = 0x2, FlagsMeasureTrailingSpaces = 0x800, FlagsNoClip = 0x4000;
 const TrimmingCharacter = 1;
 const HintSystemDefault = 0, HintSingleBitPerPixelGridFit = 1, HintClearTypeGridFit = 5;
 const sixth = F(1 / 6);
@@ -213,10 +214,14 @@ export function createGdiplusText(context) {
                 throw fail(name, "ClearType text on a Graphics that is not over a DC is not implemented (decision 0230)");
             if (brush.color >>> 24 !== 255) throw fail(name, "text with a translucent brush is not implemented");
             const [x, y, layoutWidth, layoutHeight] = readFloats(state, name, layout, 4);
-            if (layoutWidth !== 0 || layoutHeight !== 0) throw fail(name, "drawing text in a layout rectangle is not implemented (only at a point)");
-            if (format.align !== 0 || format.lineAlign !== 0) throw fail(name, "aligned text is not implemented");
+            // A layout rectangle aligns the line (decision 0230); an extent of 0 is unbounded, and
+            // aligning against it is not modelled.
+            if ((format.align !== 0 && layoutWidth <= 0) || (format.lineAlign !== 0 && layoutHeight <= 0))
+                throw fail(name, "aligned text at a point (a layout extent of 0) is not implemented");
             if (/^\s|\s$/.test(string)) throw fail(name, "leading or trailing spaces are not implemented");
-            measureLine(name, graphics, font, string, format);   // the same named errors as MeasureString
+            const measured = measureLine(name, graphics, font, string, format);   // the same named errors as MeasureString
+            if (layoutWidth > 0 && measured.width > layoutWidth) throw fail(name, "wrapping text to the layout rectangle is not implemented");
+            if (layoutHeight > 0 && measured.height > layoutHeight) throw fail(name, "text taller than the layout rectangle is not implemented");
             // Glyphs are hinted at whole pixels per em: a point size such as 9 pt reaches 12 px only
             // within float32 error (12.000001). The ideal widths keep GDI+'s float em.
             const style = font.style & 3, em = context.fontEmPixels(font, graphics), ppem = Math.round(em);
@@ -232,14 +237,25 @@ export function createGdiplusText(context) {
             });
             const pen = fitLine(codes, record, idealUnits, em, metrics.emHeight, format.typographic);
             if (!pen) throw fail(name, "GDI+'s line fitting for " + JSON.stringify(string) + " is outside the measured model (decision 0230)");
-            // The origin rounds half up; the default format starts em/6 in.
-            const left = format.typographic ? x : F(x + F(em * sixth));
-            const originX = Math.floor(left + 0.5), originY = Math.floor(y + 0.5);
+            // The origin rounds half up; the default format starts em/6 in. In a layout rectangle the
+            // line's box (its MeasureString size) is aligned, and a center or far line also moves
+            // by half or all of the hinted line's shortfall from its target width (measured).
+            const alignOffset = (alignment, extent, size) => alignment === 0 ? 0 : alignment === 1 ? (extent - size) / 2 : extent - size;
+            const boxX = x + alignOffset(format.align, layoutWidth, measured.width) + pen.shortfall * format.align / 2;
+            const left = format.typographic ? boxX : boxX + F(em * sixth);
+            const originX = Math.floor(left + 0.5), originY = Math.floor(y + alignOffset(format.lineAlign, layoutHeight, measured.height) + 0.5);
+            // GDI+ clips to the layout rectangle unless NoClip; the host only draws lines whose ink
+            // stays inside the rectangle's whole pixels, where that clip changes nothing.
+            const clipsToLayout = (layoutWidth > 0 || layoutHeight > 0) && !(format.flags & FlagsNoClip);
+            const inside = box => box.width === 0 || ((layoutWidth <= 0 || (box.left >= Math.ceil(x) && box.left + box.width <= Math.floor(x + layoutWidth))) &&
+                (layoutHeight <= 0 || (box.top >= Math.ceil(y) && box.top + box.height <= Math.floor(y + layoutHeight))));
+            const line = mode === "mono" ? lineMask(codes, record, pen, originX, originY) : lineClearType(codes, record, pen, originX, originY);
+            if (clipsToLayout && !inside(line)) throw fail(name, "text clipped by its layout rectangle is not implemented");
             if (mode === "mono") {
-                context.compositeMask(graphics, lineMask(codes, record, pen, originX, originY), context.shaderOf(graphics, brush, name));
+                context.compositeMask(graphics, line, context.shaderOf(graphics, brush, name));
                 return Ok;
             }
-            drawClearType(graphics, lineClearType(codes, record, pen, originX, originY), brush.color);
+            drawClearType(graphics, line, brush.color);
             return Ok;
         })
     };

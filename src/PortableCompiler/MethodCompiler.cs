@@ -681,6 +681,9 @@ namespace PortableCompiler
                     if (status == length)
                         status = ReferenceExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
                             objects, signatures, offsets[current], arities[current], projections);
+                    if (status == length)
+                        status = GenericScalarExchangeWasm.WriteBody(moduleCode, length, image, layout, heaps, source,
+                            signatures, offsets[current], arities[current], projections);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (status != length)
                     {
@@ -1140,6 +1143,9 @@ namespace PortableCompiler
                     // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
                     if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                         records, catchRegion, nativePlans);
+                    // #232 (G1b): a blittable struct read as Int32 words through a `ref int` alias (Guid.GetHashCode, EqualsCore).
+                    if (status >= 0) StructWordReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
+                        records, catchRegion, nativePlans);
                     // Decision 0222: ReadOnlySpan<T> of a blittable struct over bytes (StructByteSpan) and its element reads.
                     if (status >= 0) StructByteSpans.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
                         records, catchRegion, nativePlans);
@@ -1451,7 +1457,7 @@ namespace PortableCompiler
                     if (hasAggregateBox)
                     {
                         status = AggregateBoxAssignments.Bind(bundle, objects, records, frame, result, catchRegion, location,
-                            arities, offsets, signatures);
+                            arities, offsets, signatures, virtualTypes);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                     }
                     if (hasReferenceBox)
@@ -2299,7 +2305,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.IndexOutOfRange |
                                     ((hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0);
                             else if (kind == BranchIl.ArrayGet || kind == BranchIl.ArraySet || kind == BranchIl.StringCharacter ||
-                                kind == BranchIl.ObjectElementAddress || kind == BranchIl.CompareExchangeElement)
+                                kind == BranchIl.ObjectElementAddress || kind == BranchIl.ByteMove ||
+                                kind == BranchIl.CompareExchangeElement)
                                 tags = ExceptionTypes.IndexOutOfRange | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition || kind == BranchIl.RuntimeTypeMemberType ||
@@ -2390,7 +2397,8 @@ namespace PortableCompiler
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans || kind == BranchIl.ReadByteValue ||
                             kind == BranchIl.ReadByteElement ||
-                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove) frameShape[5] |= 1;
+                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
+                            kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
@@ -2943,6 +2951,43 @@ namespace PortableCompiler
             for (int i = 0; i < parameters; i++)
                 if (IsManagedLocation(frame[i]) || IsValueLocation(frame[i])) return false;
             return true;
+        }
+
+        // Lane C3b (#232): whether the field address at `slot` is the receiver of a `call` to an instance method of a CoreLib
+        // primitive (System.Int64, Int16, ...), after at most one pushed argument (Color.Name's `value.ToString("x")`).
+        // The method's parameter count must equal the pushed arguments, so the address is its `this`.
+        private static bool PrimitiveInstanceConsumer(byte[] image, int[] layout, int[] heaps, int[] records, int slot, int[] clauses)
+        {
+            int at = records[slot + 2] * BranchIl.Width, pushed = 0;
+            while (at < records.Length && !ValueOperands.Entry(records, at / BranchIl.Width, clauses))
+            {
+                int kind = records[at];
+                if (kind == BranchIl.MemberCall && records[at + 3] == 0x28)
+                {
+                    var member = new int[AssemblyReferences.SymbolWidth];
+                    if (AssemblyReferences.ReadMember(image, heaps, layout, records[at + 1], member) < 0) return false;
+                    if (!ImageBytes.MatchesAscii(image, heaps, (uint)member[3], "System") || !IsPrimitiveName(image, heaps, member[2]))
+                        return false;
+                    int blob = member[5];
+                    if (blob < 1 || blob + 2 >= heaps[1]) return false;
+                    int signature = heaps[0] + blob;
+                    // [length][calling convention: HASTHIS][parameter count] ...
+                    return (image[signature + 1] & 0x20) != 0 && image[signature + 2] == pushed;
+                }
+                if (pushed == 1 || kind != BranchIl.Load && kind != BranchIl.Constant && kind != BranchIl.WideConstant &&
+                    kind != BranchIl.LoadString && kind != BranchIl.NullLiteral) return false;
+                pushed++;
+                at = records[at + 2] * BranchIl.Width;
+            }
+            return false;
+        }
+
+        private static bool IsPrimitiveName(byte[] image, int[] heaps, int name)
+        {
+            foreach (string primitive in new[] { "Boolean", "Char", "SByte", "Byte", "Int16", "UInt16", "Int32", "UInt32", "Int64",
+                "UInt64", "Single", "Double", "IntPtr", "UIntPtr" })
+                if (ImageBytes.MatchesAscii(image, heaps, (uint)name, primitive)) return true;
+            return false;
         }
 
         private static bool IsCoreLibImage(byte[] image, int[] heaps, int[] layout)
@@ -3755,9 +3800,12 @@ namespace PortableCompiler
                         context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner]);
                     if (dereferenced < 0) return dereferenced;
                     if (dereferenced > 0) continue;
-                    var overrideSymbol = new int[3];
+                    var overrideSymbol = new int[4];
                     int receiver = ConstrainedValueCalls.Resolve(bundle, image, layout, heaps, owner,
                         records[slot + 1], records[slot + 3], context, methodArguments, objects, overrideSymbol);
+                    if (receiver == -2 && overrideSymbol[3] != 0 && ConstrainedValueCalls.LowerDefaultBody(bundle, image, layout, heaps,
+                        records, slot, bases[owner + 1] - bases[owner]) > 0)
+                        continue;
                     if (receiver < 0) return receiver;
                     int targetOwner = overrideSymbol[0], row = overrideSymbol[1], overrideContext = overrideSymbol[2];
                     int function = Lookup(owners, rows, contexts, bases, indices, functions, targetOwner, row, overrideContext);
@@ -4555,6 +4603,13 @@ namespace PortableCompiler
                         bool byRefLikeOwner = valueOwner && valueReceiver && !valueConstructor && ObjectLayouts.IsByRefLikeValue(objects, fieldOwner) &&
                             slot >= BranchIl.Width && records[slot - BranchIl.Width] == BranchIl.Load && records[slot - BranchIl.Width + 1] == 0 &&
                             !(nextSlot < records.Length && records[nextSlot] == BranchIl.ConvertInteger);
+                        // Lane C3b (#232, System.Drawing.Color's GetHashCode and Name): `this.value.GetHashCode()` on a readonly
+                        // struct's own init-only primitive field, as `ldarg.0; ldflda F; [one argument;] call Prim::M`. Every
+                        // primitive is a readonly struct, so M cannot write through the address, and the init-only
+                        // projection is only read.
+                        bool primitiveReceiver = valueOwner && valueReceiver && !valueConstructor && !byRefLikeOwner &&
+                            slot >= BranchIl.Width && records[slot - BranchIl.Width] == BranchIl.Load && records[slot - BranchIl.Width + 1] == 0 &&
+                            PrimitiveInstanceConsumer(image, layout, heaps, records, slot, clauses);
                         if (classScalar != 0 || valueOwner && !ObjectLayouts.IsExplicitValue(objects, fieldOwner) &&
                             (!byRefLikeOwner || scopedReceiver == 0 && !IsSpan(fieldStorage)))
                         {
@@ -4568,7 +4623,13 @@ namespace PortableCompiler
                             // EndPaint(HWND, in _paintStruct)). The projection is the field itself, not a copy, so any
                             // access through it behaves as the CLR's (which does not block such writes either).
                             int projected = ValueFieldProjections.Bind(bundle, objects, fieldOwner, field, classScalar,
-                                ownConstructor || byRefLikeOwner);
+                                ownConstructor || byRefLikeOwner || primitiveReceiver);
+                            // A 16-bit field has no projection kind: for a primitive receiver, a fresh cell with its value.
+                            if (projected == -2 && primitiveReceiver && BranchIl.FieldCellLocation(fieldStorage) != 0)
+                            {
+                                records[slot] = BranchIl.FieldValueCell;
+                                continue;
+                            }
                             if (projected != -2)
                             {
                                 if (projected < 0) return projected;
@@ -4761,6 +4822,12 @@ namespace PortableCompiler
                     int empty = StringLiterals.Empty(globals);
                     if (empty < 0) return empty;
                     records[slot + 1] = empty;
+                    continue;
+                }
+                // #232 (G1b): StructWordReads emits a plain local read of the argument.
+                if (kind == BranchIl.LoadStructWord)
+                {
+                    if (frameCells[records[slot + 1]] != 0 || inlineLocations[records[slot + 1]] != 0) return -2;
                     continue;
                 }
                 if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan || kind == BranchIl.NativeInt32Span)

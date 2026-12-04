@@ -7,7 +7,7 @@ namespace PortableCompiler
     internal static class InterfaceSlots
     {
         internal static int SelectBody(BundleImages bundle, int[] objects,
-            int receiver, int declared, int owner, int row, int[] symbol, bool primitiveMap = false)
+            int receiver, int declared, int owner, int row, int[] symbol, bool primitiveMap = false, int[] valueInherits = null)
         {
             if (!primitiveMap && !Implements(objects, receiver, declared)) return -2;
 
@@ -79,7 +79,16 @@ namespace PortableCompiler
                 if (symbol.Length > 2) symbol[2] = bodyContext;
                 return 0;
             }
-            if (primitiveMap || IsValueType(objects, receiver)) return -2;
+            if (primitiveMap || IsValueType(objects, receiver))
+            {
+                // A value type whose own methods and explicit implementations do not fill the slot inherits the
+                // interface's body (ConstrainedValueCalls.LowerDefaultBody boxes it). Only a declaration with a body
+                // qualifies; the caller still sees -2, as this selection has no value-receiver body to return.
+                int declarationFlags = MethodDefinitions.ReadColumn(declaration, declarationLayout, row, 2);
+                if (valueInherits != null && !primitiveMap && (declarationFlags & 0x2450) == 0x40 &&
+                    MethodDefinitions.ReadColumn(declaration, declarationLayout, row, 0) > 0) valueInherits[0] = 1;
+                return -2;
+            }
             int flagsOfDeclaration = MethodDefinitions.ReadColumn(declaration, declarationLayout, row, 2);
             if ((flagsOfDeclaration & 0x2450) != 0x40 ||
                 MethodDefinitions.ReadColumn(declaration, declarationLayout, row, 0) <= 0) return -2;

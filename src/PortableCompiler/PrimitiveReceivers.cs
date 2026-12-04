@@ -55,7 +55,10 @@ namespace PortableCompiler
             element == 0x0a || element == 0x0b ? Int64Location :
             element == 0x18 || element == 0x19 ? NativeIntLocation :
             element == SignatureReader.Boolean ? BooleanLocation : element == 0x0c ? SingleLocation : element == 0x0d ? DoubleLocation :
-            element == 0x05 ? StaticByteLocation : 0;
+            element == 0x05 ? StaticByteLocation :
+            // Lane C3b (#232, Color.GetHashCode's `state.GetHashCode()`): Int16 bodies read `this` with ldind.i2, which
+            // Int16Location admits; UInt16 and Char bodies read it with ldind.u2, which CharacterLocation admits.
+            element == 0x06 ? Int16Location : element == 0x07 || element == 0x03 ? CharacterLocation : 0;
 
         // Whether `method`, an instance body of the primitive TypeDef `declaring`, takes its receiver
         // as `cell`: DirectScalar32 for the four-byte cell, Stage 650's DirectReceiver for the others.

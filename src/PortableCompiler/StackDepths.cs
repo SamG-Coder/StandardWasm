@@ -50,6 +50,9 @@ namespace PortableCompiler
                 if (location.Length != 0) location[2] = pc;
                 int slot = pc * BranchIl.Width;
                 int kind = records[slot];
+                // FieldValueCell types as ldfld, then its value becomes the cell's location (see BranchIl).
+                bool fieldCell = kind == FieldValueCell;
+                if (fieldCell) kind = GetField;
                 int depth = depths[pc] - 1;
                 if (depth != 0 && ExceptionClauses.StartsTry(catchRegion, pc)) return -1;
                 int operand = records[slot + 1];
@@ -217,6 +220,12 @@ namespace PortableCompiler
                 }
                 else next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
                     signatures, offsets, arities, objects);
+                if (fieldCell && next > 0)
+                {
+                    int cellLocation = FieldCellLocation(FieldAccess.Storage(records[slot + 3]));
+                    if (cellLocation == 0) return -2;
+                    stack[next - 1] = cellLocation;
+                }
                 if (next < 0)
                 {
                     int field = records[slot + 3];
@@ -514,6 +523,12 @@ namespace PortableCompiler
                     (IsNativeInteger(stack[depth - 1]) ||
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
+            if (kind == LoadStructWord)
+            {
+                int argument = operand >= 0 && operand < frame.Length ? frame[operand] : 0;
+                return PeLibrary.ObjectLayouts.IsValueType(objects, IsValueLocation(argument) ? argument - ValueLocation(0) : argument)
+                    ? Push(stack, allocated, depth, I32) : -2;
+            }
             if (kind == WriteUnalignedBytes)
                 return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
             // Width 5 (lane C3b): ReadUnaligned<nint|nuint>(byte&), four bytes as a native word.
@@ -660,6 +675,19 @@ namespace PortableCompiler
             if (kind == SpanAddress)
                 return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
+            if (kind == ByteMove)
+            {
+                // Swarm G4 (#232): [destination, source, nuint length] -> []. Each operand is a byte location or a native
+                // address; at least one is a location (two native addresses stay unsupported). A `ref byte` returned by a
+                // call (`MemoryMarshal.GetReference<byte>(Span<byte>)` in UnmanagedMemoryStream.ReadCore) is typed
+                // StaticByteLocation; both kinds share the location layout, with a byte[] owner or a null (native) one.
+                if (depth < 3 || !IsNativeInteger(stack[depth - 1]) && stack[depth - 1] != I32) return -2;
+                int destination = stack[depth - 3], source = stack[depth - 2];
+                bool destinationLocation = destination == WritableByteLocation || destination == StaticByteLocation;
+                bool sourceLocation = source == WritableByteLocation || source == StaticByteLocation;
+                return (destinationLocation || IsNativeInteger(destination)) && (sourceLocation || IsNativeInteger(source)) &&
+                    (destinationLocation || sourceLocation) ? depth - 3 : -2;
+            }
             if (kind == CharacterMove)
                 // #232: [CharacterLocation destination, character source, nuint count] -> [].
                 return depth >= 3 && stack[depth - 3] == CharacterLocation &&
@@ -1276,6 +1304,8 @@ namespace PortableCompiler
             if (kind == MultiplyHighUInt64)
                 return Match(stack, depth, Int64Location) && Match(stack, depth - 1, I64) && Match(stack, depth - 2, I64)
                     ? Push(stack, allocated, depth - 3, I64) : -2;
+            if (kind == OverlayValue)
+                return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, operand) : -2;
             if (kind == ArrayDataReference)
                 return Match(stack, depth, operand) ? Push(stack, allocated, depth - 1, UnsafeCalls.ElementLocation(operand)) : -2;
             if (kind == OffsetLocation)
