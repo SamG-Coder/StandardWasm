@@ -1098,6 +1098,9 @@ namespace PortableCompiler
                     // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
                     if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                         records, catchRegion, nativePlans);
+                    // #232 (G1b): a blittable struct read as Int32 words through a `ref int` alias (Guid.GetHashCode, EqualsCore).
+                    if (status >= 0) StructWordReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
+                        records, catchRegion, nativePlans);
                     // Decision 0222: ReadOnlySpan<T> of a blittable struct over bytes (StructByteSpan) and its element reads.
                     if (status >= 0) StructByteSpans.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
                         records, catchRegion, nativePlans);
@@ -4706,6 +4709,12 @@ namespace PortableCompiler
                     int empty = StringLiterals.Empty(globals);
                     if (empty < 0) return empty;
                     records[slot + 1] = empty;
+                    continue;
+                }
+                // #232 (G1b): StructWordReads emits a plain local read of the argument.
+                if (kind == BranchIl.LoadStructWord)
+                {
+                    if (frameCells[records[slot + 1]] != 0 || inlineLocations[records[slot + 1]] != 0) return -2;
                     continue;
                 }
                 if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan || kind == BranchIl.NativeInt32Span)

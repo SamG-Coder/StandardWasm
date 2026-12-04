@@ -506,6 +506,12 @@ namespace PortableCompiler
                     (IsNativeInteger(stack[depth - 1]) ||
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
+            if (kind == LoadStructWord)
+            {
+                int argument = operand >= 0 && operand < frame.Length ? frame[operand] : 0;
+                return PeLibrary.ObjectLayouts.IsValueType(objects, IsValueLocation(argument) ? argument - ValueLocation(0) : argument)
+                    ? Push(stack, allocated, depth, I32) : -2;
+            }
             if (kind == WriteUnalignedBytes)
                 return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
             // Width 5 (lane C3b): ReadUnaligned<nint|nuint>(byte&), four bytes as a native word.

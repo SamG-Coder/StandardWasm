@@ -268,6 +268,9 @@ namespace PortableCompiler
         // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, T): [WritableByteLocation, I32] -> []. Extra: the byte
         // width (2 or 4). A native location stores to linear memory; a managed one writes the owner's bytes little-endian.
         internal const int WriteUnalignedBytes = 833;
+        // #232 (G1b): an Int32 word of a blittable struct argument read through a `ref int` alias (StructWordReads):
+        // [] -> [I32]. Operand: the argument (the struct, or a `ref S` location); extra: native plan << 8 | byte offset.
+        internal const int LoadStructWord = 834;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

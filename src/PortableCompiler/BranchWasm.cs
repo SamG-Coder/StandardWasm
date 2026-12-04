@@ -3061,6 +3061,20 @@ namespace PortableCompiler
                     int destination = Spill(spills, maximum, spillFlags, resultType, top);
                     used = ReferenceFieldWasm.Emit(code, used, kind, descriptor, operand, vector, receiver, source, value, destination, resultType);
                 }
+                else if (kind == LoadStructWord)
+                {
+                    // #232 (G1b): an Int32 word of argument `operand`'s struct (StructWordReads), read now.
+                    int argumentType = frame[operand];
+                    bool located = IsValueLocation(argumentType);
+                    int type = located ? argumentType - ValueLocation(0) : argumentType;
+                    int value = Temporary(temporaries, type, spillFlags);
+                    used = located ? ManagedValueLocationWasm.ReadLocation(code, used, operand, type, projections, frameShape[7])
+                        : Local(code, used, 0x20, operand);
+                    used = Local(code, used, 0x21, value);
+                    used = Local(code, ValueFieldsWasm.Materialize(code, used, type, value), 0x21, value);
+                    used = StructWordWasm.Read(code, used, objects, nativePlans, records[slot + 3] >> 8, records[slot + 3] & 0xff, value);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, depth));
+                }
                 else if (kind == WriteUnalignedBytes)
                 {
                     used = NativeCharacterViewWasm.WriteUnalignedBytes(code, used, frameShape[25] != 0,
