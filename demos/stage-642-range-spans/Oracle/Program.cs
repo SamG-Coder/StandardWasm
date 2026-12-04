@@ -13,11 +13,11 @@ Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, 
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
 // Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647), the separator
 // ProbabilisticMap (Stage 655, decision 0216) and the span substring search (Stage 665), and stops when it returns
-// its pooled buffer, in SharedArrayPool<int>.Return (CoreLib MethodDef 14890) at IL 0x62, the value-type newobj of
-// SharedArrayPoolThreadLocalArray. FrameworkName..ctor (MethodDef
+// its pooled buffer, in SharedArrayPool<int>.Return (CoreLib MethodDef 14890) at IL 0xa2, `array.GetHashCode()`. FrameworkName..ctor (MethodDef
 // 19845) compiles its own body and, past MemoryExtensions.Contains (Stage 652) and the ProbabilisticMap, stops
-// at Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333; past it since Stage 668, the stop is CompareInfo.NlsCompareStringOrdinalIgnoreCase, MethodDef 13365, IL 0x01;, IL 0x0E), lane A's Unsafe.AddByteOffset site.
-int[] probabilisticMap = [4, 14890, 98], frameworkName = [4, 13365, 1];
+// at CompareInfo.NlsCompareStringOrdinalIgnoreCase (MethodDef 13365, IL 0x01), the non-ASCII fallback past
+// Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333, IL 0x0E until Stage 668).
+int[] probabilisticMap = [4, 14890, 162], frameworkName = [4, 13365, 1];
 var rejections = new Dictionary<string, int[]>
 {
     ["SplitArray"] = probabilisticMap, ["SplitStack"] = probabilisticMap, ["SplitOverflow"] = probabilisticMap,

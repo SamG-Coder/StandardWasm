@@ -11,7 +11,7 @@ string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.DateParts, Probe.Gregorian, Probe.Construct, Probe.Eras, Probe.Era, Probe.Year, Probe.Months, Probe.DaysInMonth, Probe.Initializer];
 // Strict builds stop at located -2 sites (see the README): GregorianCalendar at Ordinal.EqualsIgnoreCase_Scalar
-// (MethodDef 14333; past it since Stage 668, the stop is CompareInfo.NlsCompareStringOrdinalIgnoreCase, MethodDef 13365, IL 0x01;, IL 0x0e) and the TaiwanCalendar steps at String.IndexOf(char)'s `ldflda _firstChar`
+// (MethodDef 14333 until Stage 668, which moved the stop to CompareInfo.NlsCompareStringOrdinalIgnoreCase [13365, IL 0x01], IL 0x0e) and the TaiwanCalendar steps at String.IndexOf(char)'s `ldflda _firstChar`
 // (MethodDef 2678, IL 0x01).
 int[] indexOf = [4, 2678, 1];
 var rejections = new Dictionary<string, (int Status, int[] Location)>

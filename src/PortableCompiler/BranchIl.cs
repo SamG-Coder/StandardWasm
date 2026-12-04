@@ -201,6 +201,9 @@ namespace PortableCompiler
         // #232: String.JoinCore(ReadOnlySpan<char>, ReadOnlySpan<string>), [separator, values] -> [String];
         // operand 1 is the String.Empty literal global (StringSpanJoinWasm).
         internal const int JoinStringSpans = 706;
+        // #232: `ref span._reference` (MemoryMarshal.GetReference's body) on a primitive span, [view] -> [location of
+        // element 0, or null for the default span]; operand 3 is the span type.
+        internal const int SpanReference = 707;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
@@ -214,6 +217,10 @@ namespace PortableCompiler
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
         internal const int BorrowConstructorField = 790;
+        // #232 (int formatting): Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> lowered to their contract
+        // (DecimalSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
+        // operand: DecimalSpanFormatting.Narrow or Wide.
+        internal const int FormatDecimalIntoSpan = 795;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

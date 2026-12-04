@@ -52,7 +52,7 @@ namespace PortableCompiler
         internal const int FrameSlot = 27, FrameWidth = 2 * FixedObjectCount;
 
         internal static int End(byte[] code, int used, int pc, int[] region, bool saveHandlers, int objects,
-            int spills, int maximum, int spillFlags, int[] fixedObjects, int[] filters, int rootCount, int rootFrame)
+            int spills, int maximum, SpillLayout spillFlags, int[] fixedObjects, int[] filters, int rootCount, int rootFrame)
         {
             code[used++] = 0x0b; // try_table
             code[used++] = 0;    // only the catch edges may reach the destinations
@@ -71,7 +71,7 @@ namespace PortableCompiler
         }
 
         private static int Dispatch(byte[] code, int used, int pc, int[] clauses, int tag, int loop, bool saveHandlers, int objects,
-            int spills, int maximum, int spillFlags, int[] fixedObjects)
+            int spills, int maximum, SpillLayout spillFlags, int[] fixedObjects)
         {
             int captured = pc + 1;
             used = Local(code, used, 0x21, captured);
@@ -110,7 +110,7 @@ namespace PortableCompiler
         // then enter the handler exactly as for a thrown object. From here on it is that object: a
         // rethrow raises it on the object tag, so an outer handler sees the same reference.
         private static int BindFixed(byte[] code, int used, int pc, int[] clauses, int clause, int tag, int loop,
-            bool saveHandlers, int objects, int spills, int maximum, int spillFlags, int[] fixedObjects)
+            bool saveHandlers, int objects, int spills, int maximum, SpillLayout spillFlags, int[] fixedObjects)
         {
             if (tag >= FixedObjectCount || fixedObjects[2 * tag] < 0)
             {
@@ -143,7 +143,7 @@ namespace PortableCompiler
 
         // [] -> []: the handler's entry stack slot (depth 0, the caught class) takes the scratch object.
         private static int StoreCaught(byte[] code, int used, int[] clauses, int clause, int objects, int spills, int maximum,
-            int spillFlags)
+            SpillLayout spillFlags)
         {
             int caught = ManagedExceptionClauses.CaughtClass(clauses[clause + ExceptionClauses.Mask]);
             used = Local(code, used, 0x20, objects);
@@ -156,7 +156,7 @@ namespace PortableCompiler
         }
 
         private static int DispatchObject(byte[] code, int used, int pc, int[] clauses, bool saveHandlers, int objects,
-            int spills, int maximum, int spillFlags, int[] filters)
+            int spills, int maximum, SpillLayout spillFlags, int[] filters)
         {
             used = Local(code, used, 0x21, objects);
             for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
@@ -165,16 +165,26 @@ namespace PortableCompiler
                 int mask = clauses[clause + ExceptionClauses.Mask];
                 // A type-test filter (ExceptionFilters.Bind) tests each alternative's class; its mask's
                 // class is only the guard's, the type a bound handler receives.
-                int[] classes = cleanup ? null : ExceptionFilters.ObjectClasses(filters, clause / ExceptionClauses.Width * ExceptionFilters.Width);
+                int filterSlot = clause / ExceptionClauses.Width * ExceptionFilters.Width;
+                // Stage 691: a formula filter tests its own literals.
+                bool formula = !cleanup && ExceptionFilters.IsFormula(filters, filterSlot);
+                int[] classes = cleanup || formula ? null : ExceptionFilters.ObjectClasses(filters, filterSlot);
+                if (formula) classes = new int[0];
                 if (classes == null && !cleanup && ManagedExceptionClauses.CatchesObjects(mask))
                     classes = new int[] { ManagedExceptionClauses.CaughtClass(mask) };
-                if (!cleanup && (classes == null || classes.Length == 0)) continue;
+                if (!cleanup && !formula && (classes == null || classes.Length == 0)) continue;
                 used = InRange(code, used, pc, clauses, clause);
                 code[used++] = 0x04; // if
                 code[used++] = 0x40;
                 bool tested = !cleanup;
                 for (int i = 0; tested && i < classes.Length; i++) tested = classes[i] != PeLibrary.ObjectLayouts.ObjectReference;
-                if (tested)
+                if (formula)
+                {
+                    used = ExceptionFilterFormulas.Emit(code, used, filters, ExceptionFilters.FormulaAt(filterSlot), objects);
+                    code[used++] = 0x04; // if
+                    code[used++] = 0x40;
+                }
+                else if (tested)
                 {
                     // Nominal match: Wasm GC subtyping mirrors the bundle's class hierarchy, so
                     // a derived exception matches its base and same-named classes stay distinct.

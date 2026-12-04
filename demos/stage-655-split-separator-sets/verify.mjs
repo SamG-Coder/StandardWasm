@@ -46,7 +46,7 @@ const location = compiler.CreateDiagnostic();
 const diagnostic = () => [0, 1, 2].map(i => compiler.ReadDiagnostic(location, i));
 const readModule = length => Uint8Array.from({ length }, (_, i) => compiler.ReadByte(output, i));
 // Bundle index 4 is CoreLib (the last dependency).
-// Where the strict build stops now: Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333; past it since Stage 668, the stop is CompareInfo.NlsCompareStringOrdinalIgnoreCase, MethodDef 13365, IL 0x01;, IL 0x0E), lane A's
+// Where the strict build stops now: Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333 until Stage 668, which moved the stop to CompareInfo.NlsCompareStringOrdinalIgnoreCase [13365, IL 0x01], IL 0x0E), lane A's
 // Unsafe.AddByteOffset site (Stage 470). Before ProbabilisticMapCalls it stopped at [4, 15178, 59],
 // ProbabilisticMap..ctor's `ldflda _e0`.
 const strictStop = [4, 13365, 1];

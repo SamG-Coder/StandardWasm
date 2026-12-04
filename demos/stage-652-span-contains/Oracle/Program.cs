@@ -12,7 +12,7 @@ string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELI
 Func<int>[] checks = [Probe.ContainsString, Probe.ContainsEmpty, Probe.ContainsSlice, Probe.ContainsArray, Probe.ContainsWide,
     Probe.ContainsAnyTwo, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
 // FrameworkName..ctor gets past Contains and, with the separator ProbabilisticMap removed (Stage 655), stops at the
-// located -2 in Ordinal.EqualsIgnoreCase_Scalar (CoreLib MethodDef 14333; past it since Stage 668, the stop is CompareInfo.NlsCompareStringOrdinalIgnoreCase, MethodDef 13365, IL 0x01;, IL 0x0E), lane A's Unsafe.AddByteOffset site.
+// located -2 in Ordinal.EqualsIgnoreCase_Scalar (CoreLib MethodDef 14333 until Stage 668, which moved the stop to CompareInfo.NlsCompareStringOrdinalIgnoreCase [13365, IL 0x01], IL 0x0E), lane A's Unsafe.AddByteOffset site.
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
     ["FrameworkNameParse"] = (-2, [4, 13365, 1]), ["FrameworkNameProfile"] = (-2, [4, 13365, 1]),

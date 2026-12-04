@@ -8,7 +8,7 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
 // Stage 641: String.Insert and String.Remove copy into a fresh string (FreshStringMoves).
 // Strict compilation now passes String.Insert IL 0x3E and stops in the argument-exception path's
-// ordinal ignore-case compare (Ordinal.EqualsIgnoreCase_Scalar, CoreLib MethodDef 14333; past it since Stage 668, the stop is CompareInfo.NlsCompareStringOrdinalIgnoreCase, MethodDef 13365, IL 0x01;, IL 0x0E, an
+// ordinal ignore-case compare (Ordinal.EqualsIgnoreCase_Scalar, CoreLib MethodDef 14333 until Stage 668, which moved the stop to CompareInfo.NlsCompareStringOrdinalIgnoreCase [13365, IL 0x01], IL 0x0E, an
 // Unsafe.AddByteOffset site; Stage 470's located -2). The decision 0180 trapping build turns that site into a trap, so Edge runs
 // the copies for real: Probe.All, which folds every case, must return the x86 CLR's value without
 // reaching a trap.
