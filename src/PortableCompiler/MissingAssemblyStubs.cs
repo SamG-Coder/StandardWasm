@@ -198,6 +198,38 @@ namespace PortableCompiler
             return Count;
         }
 
+        // Lane C2 (#329): a located run-time check inside a compiled instruction, such as BufferScope<char>'s pin trapping on an
+        // array-backed buffer (NativeSpanPins.CheckedReference). The instruction stays compiled; only the failing case traps,
+        // naming this ordinal in "\0trapMethod". Reported like an instruction trap (same prefix, kind "instruction"), but
+        // never rewritten into the records. Returns the ordinal, the existing one for the same site, or 0 when not trapping.
+        internal int AddCheckTrap(BundleImages bundle, int owner, int row, int offset, string detail)
+        {
+            if (!Trapping || offset < 0) return 0;
+            for (int i = 0; i < Count; i++)
+                if (SiteTraps[i] && !Instructions[i] && Owners[i] == owner && Rows[i] == row && Sites[3 * i + 2] == offset &&
+                    Sites[3 * i] == owner && Sites[3 * i + 1] == row) return i + 1;
+            Reserve();
+            int start = UnitCount;
+            Text(InstructionTrapPrefix);
+            Hex(offset, 4);
+            Text(" of ");
+            if (!MethodName(bundle, owner, row)) { UnitCount = start; return 0; }
+            Text(": ");
+            Text(detail);
+            Text(" (StandardWasm status -2).");
+            Owners[Count] = owner;
+            Rows[Count] = row;
+            NameStart[Count] = start;
+            NameLength[Count] = UnitCount - start;
+            Traps[Count] = true;
+            SiteTraps[Count] = true;
+            Sites[3 * Count] = owner;
+            Sites[3 * Count + 1] = row;
+            Sites[3 * Count + 2] = offset;
+            Count++;
+            return Count;
+        }
+
         // Every instruction trap message starts with this; the census reports such traps as kind "instruction".
         internal const string InstructionTrapPrefix = "StandardWasm traps at IL_";
 
