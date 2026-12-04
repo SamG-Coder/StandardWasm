@@ -2092,7 +2092,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.Argument;
                             else if (kind == BranchIl.LoadVirtualFunction)
                                 tags = ExceptionTypes.NullReference;
-                            else if (kind == BranchIl.UnboxValue || kind == BranchIl.UnboxAggregate || kind == BranchIl.UnboxAggregateAddress)
+                            else if (kind == BranchIl.UnboxValue || kind == BranchIl.UnboxAggregate || kind == BranchIl.UnboxAggregateAddress ||
+                                kind == BranchIl.UnboxNullableValue)
                                 tags = ExceptionTypes.InvalidCast | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.CastClass || kind == BranchIl.CastHandler)
                                 tags = ExceptionTypes.InvalidCast;
@@ -3092,6 +3093,29 @@ namespace PortableCompiler
                         int tag = operand & 3;
                         int table = tag == 1 ? 1 : tag == 0 ? 2 : 0x1b;
                         operand = table << 24 | operand >> 2;
+                    }
+                    if (kind == BranchIl.TestClass || kind == BranchIl.UnboxValue)
+                    {
+                        // NullableBoxing: `isinst Nullable<T>` is `isinst T`; `unbox.any Nullable<T>` wraps `unbox.any T`.
+                        int argument = NullableBoxing.Argument(bundle, image, layout, heaps, owner, operand, context,
+                            objects, methodArguments);
+                        if (argument < 0 && argument != -2) return argument;
+                        if (argument != 0)
+                        {
+                            int nullable = ManagedReferenceSignatures.TypeSpecIdentity(bundle, image, layout, heaps, owner,
+                                operand & 0xffffff, context, objects, methodArguments);
+                            if (nullable < 0) return nullable;
+                            int inner = argument == -2 ? -2 : GenericScalar.IsScalar(argument) ? GenericScalar.Element(argument) :
+                                ObjectLayouts.IsEnumKey(argument) ? BoxedEnums.Bind(bundle, objects, argument, globals) : -2;
+                            if (inner < 0) return inner;
+                            if (kind == BranchIl.UnboxValue && !NullableBoxing.HasFieldOrder(objects, nullable, inner)) return -2;
+                            int scalarBox = PrimitiveBoxing.Layout(objects);
+                            if (scalarBox < 0) return scalarBox;
+                            records[slot] = kind == BranchIl.TestClass ? BranchIl.TestBox : BranchIl.UnboxNullableValue;
+                            records[slot + 1] = inner;
+                            records[slot + 3] = kind == BranchIl.TestClass ? scalarBox : nullable;
+                            continue;
+                        }
                     }
                     int element = PrimitiveBoxing.Element(bundle, image, layout, heaps,
                         owner, operand, context, methodArguments, objects);
