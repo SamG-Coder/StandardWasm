@@ -19,8 +19,8 @@ of a 32-bpp bitmap, so a mismatch names its first differing values.
 - **`FontUnits`:** fonts in points and other units through Display and Pixel pages
 - **`LayoutRectangles`:** alignment and line alignment at a point and in a rectangle
 - **`Arguments`:** lengths, empty text and null arguments
-- **`DrawText`:** `GdipDrawString`, which the host reports as a named error (decision 0205); this
-  kernel expects the error
+- **`DrawText`:** `GdipDrawString` with the default `SystemDefault` hint as the process's first text
+  drawing, which draws ClearType (Stage 527, decision 0230)
 
 The advance widths come from `gdiplus-advances.json`, which `tools/GdiPlusAdvances` captured on
 Windows 11 x86, checking its width rules character by character.

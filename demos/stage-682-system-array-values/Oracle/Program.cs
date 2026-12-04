@@ -16,8 +16,7 @@ Assembly assembly = Assembly.LoadFrom(fixture);
 Type kernels = assembly.GetType("SystemArrayValuesFixture.Kernels", throwOnError: true)!;
 var rejections = new Dictionary<string, string>
 {
-    ["RejectPrimitiveSource"] = "Copy",
-    ["RejectWithRankTwoArray"] = "get_Length"
+    ["RejectPrimitiveSource"] = "Copy"
 };
 
 var cases = new List<object>();

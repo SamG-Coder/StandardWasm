@@ -874,7 +874,9 @@ namespace PortableCompiler
                     !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand) &&
                     !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand)) &&
                     // Decision 0217: the EventArgs test matches only EventArgs heaps, never a descriptor's.
-                    extra != ReferenceCastWasm.EventArgsTest) return -2;
+                    extra != ReferenceCastWasm.EventArgsTest &&
+                    // A descriptor is not an array: the covariant vector test gives null or InvalidCastException.
+                    extra != ReferenceCastWasm.CovariantVector) return -2;
                 // Closed interface casts without a runtime test require
                 // existing nominal assignability in the CLI stack state.
                 if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;

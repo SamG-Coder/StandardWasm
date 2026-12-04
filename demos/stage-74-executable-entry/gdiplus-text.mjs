@@ -20,15 +20,21 @@
 // Anything the host does not model is a named error: line breaks, tabs, wrapping or clipping by
 // the layout rectangle, hotkey prefixes, right-to-left or vertical text, characters outside the
 // capture or without a glyph in the face (GDI+ falls back to another font there), world
-// transforms and physical page units. DrawString is a named error: GDI+'s grid-fitted glyph
-// placement differs from GDI's hinted advances (decision 0205), so it is not modelled yet.
+// transforms and physical page units.
+// GdipDrawString (decision 0230) draws grid-fitted text at a point, with an opaque solid brush, from
+// gdiplus-glyphs.mjs's capture and line-fitting model: SingleBitPerPixelGridFit (GDI+'s mono glyphs
+// at GDI's hinted widths), ClearTypeGridFit (GDI+'s ClearType levels at CLEARTYPE_NATURAL widths,
+// through GDI+'s blend table, on a Graphics over a DC) and SystemDefault when it means ClearType.
+// Other hints, layout rectangles, alignment and lines the model declines are named errors.
 
 import advances from "./gdiplus-advances.json" with { type: "json" };
+import { blendClearType, fitLine, glyphRecord, lineClearType, lineMask } from "./gdiplus-glyphs.mjs";
 
 const F = Math.fround;
 const UnitDisplay = 1, UnitPixel = 2;
 const FlagsDirectionRightToLeft = 0x1, FlagsDirectionVertical = 0x2, FlagsMeasureTrailingSpaces = 0x800;
 const TrimmingCharacter = 1;
+const HintSystemDefault = 0, HintSingleBitPerPixelGridFit = 1, HintClearTypeGridFit = 5;
 const sixth = F(1 / 6);
 
 // code point -> index into a face's advance table.
@@ -61,6 +67,7 @@ export function createGdiplusText(context) {
         trimming: typographic ? 0 : TrimmingCharacter, hotkeyPrefix: 0, typographic });
     // GDI+'s generic formats are shared objects that deleting leaves alive.
     let genericDefault = 0, genericTypographic = 0;
+    let firstHint = null;   // the hint of this process's first GdipDrawString
 
     const readText = (state, name, address, length) => {
         const data = view(state, name, address, 2);
@@ -181,10 +188,87 @@ export function createGdiplusText(context) {
             if ((lines >>> 0) !== 0) writeInt(state, name, lines, string.length > 0 ? 1 : 0);
             return Ok;
         }),
-        GdipDrawString: entry("GdipDrawString", () => {
-            throw fail("GdipDrawString", "drawing text is not implemented (GDI+'s grid-fitted glyph placement is not modelled, decision 0205)");
+        // (graphics, text, length, font, layoutRect, format, brush): grid-fitted mono text (decision 0230).
+        GdipDrawString: withGraphics("GdipDrawString", (state, graphics, text, length, fontHandle, layout, formatHandle, brushHandle) => {
+            const name = "GdipDrawString";
+            const font = context.fontOf(fontHandle), brush = objectOf(brushHandle, "solid");
+            if ((text >>> 0) === 0 || !font || (layout >>> 0) === 0 || (brushHandle >>> 0) === 0) return InvalidParameter;
+            if (!brush) throw fail(name, "text with a non-solid brush is not implemented");
+            const format = (formatHandle >>> 0) === 0 ? newFormat(0, false) : formatOf(formatHandle);
+            if (!format) return InvalidParameter;
+            const string = readText(state, name, text, length | 0);
+            if (string.length === 0) return Ok;
+            // GDI+ fixes what SystemDefault means at the process's first text drawing (decision 0230):
+            // ClearType (font smoothing is ClearType) if that drawing used SystemDefault, else mono.
+            firstHint ??= graphics.textHint;
+            let mode;
+            if (graphics.textHint === HintSingleBitPerPixelGridFit) mode = "mono";
+            else if (graphics.textHint === HintClearTypeGridFit) mode = "clearType";
+            else if (graphics.textHint === HintSystemDefault) {
+                if (firstHint !== HintSystemDefault)
+                    throw fail(name, "SystemDefault text after a drawing with hint " + firstHint + " is not implemented (GDI+ then draws it mono, decision 0230)");
+                mode = "clearType";
+            } else throw fail(name, "text rendering hint " + graphics.textHint + " is not implemented (decision 0230)");
+            if (mode === "clearType" && !graphics.hdc)
+                throw fail(name, "ClearType text on a Graphics that is not over a DC is not implemented (decision 0230)");
+            if (brush.color >>> 24 !== 255) throw fail(name, "text with a translucent brush is not implemented");
+            const [x, y, layoutWidth, layoutHeight] = readFloats(state, name, layout, 4);
+            if (layoutWidth !== 0 || layoutHeight !== 0) throw fail(name, "drawing text in a layout rectangle is not implemented (only at a point)");
+            if (format.align !== 0 || format.lineAlign !== 0) throw fail(name, "aligned text is not implemented");
+            if (/^\s|\s$/.test(string)) throw fail(name, "leading or trailing spaces are not implemented");
+            measureLine(name, graphics, font, string, format);   // the same named errors as MeasureString
+            // Glyphs are hinted at whole pixels per em: a point size such as 9 pt reaches 12 px only
+            // within float32 error (12.000001). The ideal widths keep GDI+'s float em.
+            const style = font.style & 3, em = context.fontEmPixels(font, graphics), ppem = Math.round(em);
+            const record = Math.abs(em - ppem) < 1e-4 ? glyphRecord(font.face, style, ppem, mode) : undefined;
+            if (!record) throw fail(name, font.face + " style " + style + " at " + em + " px (" + mode + ") is not in gdiplus-glyphs.json");
+            const codes = [...string].map(character => character.codePointAt(0));
+            for (const code of codes)
+                if (!record.glyphs.has(code)) throw fail(name, "U+" + code.toString(16).toUpperCase().padStart(4, "0") + " is not in gdiplus-glyphs.json");
+            const table = advanceTable(font.face, style), metrics = context.fontFamilies[font.face].styles[style];
+            const idealUnits = codes.map(code => {
+                const advance = table[indexOf.get(code)];
+                return format.typographic ? advance : Math.round(advance * 1.03);
+            });
+            const pen = fitLine(codes, record, idealUnits, em, metrics.emHeight, format.typographic);
+            if (!pen) throw fail(name, "GDI+'s line fitting for " + JSON.stringify(string) + " is outside the measured model (decision 0230)");
+            // The origin rounds half up; the default format starts em/6 in.
+            const left = format.typographic ? x : F(x + F(em * sixth));
+            const originX = Math.floor(left + 0.5), originY = Math.floor(y + 0.5);
+            if (mode === "mono") {
+                context.compositeMask(graphics, lineMask(codes, record, pen, originX, originY), context.shaderOf(graphics, brush, name));
+                return Ok;
+            }
+            drawClearType(graphics, lineClearType(codes, record, pen, originX, originY), brush.color);
+            return Ok;
         })
     };
+
+    // ClearType levels onto the Graphics' target, through its clip (decision 0230): a pixel no glyph
+    // touches keeps the destination, all three channels at 6 take the exact text colour, and
+    // anything else blends per channel through GDI+'s table.
+    function drawClearType(graphics, line, color) {
+        if (!line.width) return;
+        const { surface, origin: [ox, oy], offset: [dx, dy] } = graphics.target;
+        const inClip = context.clipTest(graphics);
+        const left = Math.max(line.left, -dx - ox), top = Math.max(line.top, -dy - oy);
+        const right = Math.min(line.left + line.width, surface.width - dx - ox), bottom = Math.min(line.top + line.height, surface.height - dy - oy);
+        if (right <= left || bottom <= top) return;
+        const width = right - left, height = bottom - top;
+        const pixels = surface.read(left + dx + ox, top + dy + oy, width, height);
+        const text = [color >>> 16 & 0xff, color >>> 8 & 0xff, color & 0xff];
+        for (let y = top; y < bottom; y++)
+            for (let x = left; x < right; x++) {
+                const at = (y - line.top) * line.width + x - line.left;
+                if (!line.touched[at] || !inClip(x, y)) continue;
+                const levels = line.levels.subarray(at * 3, at * 3 + 3), to = (y - top) * width + x - left;
+                const d = pixels[to];
+                if (levels[0] === 6 && levels[1] === 6 && levels[2] === 6) { pixels[to] = (0xff000000 | (color & 0xffffff)) >>> 0; continue; }
+                const channel = (i, shift) => blendClearType(levels[i], text[i], d >>> shift & 0xff) << shift;
+                pixels[to] = (0xff000000 | channel(0, 16) | channel(1, 8) | channel(2, 0)) >>> 0;
+            }
+        surface.write(left + dx + ox, top + dy + oy, width, height, pixels);
+    }
 
     // GdipSetStringFormat<Name> and GdipGetStringFormat<Name> over one field.
     function accessors(name, field, valid) {

@@ -1,0 +1,1 @@
+{"runner": "demos/stage-708-bitwise-equatable-targets/verify.mjs", "index": {"expected": "Array.IndexOf<T> and List<T> searches fold RuntimeHelpers.IsBitwiseEquatable<T> at its branch-target call site: class-element searches (List<T>.IndexOf, Array.IndexOf<T>) match the x86 CLR in Edge; string and int searches stop at the next located -2 in CoreLib"}}
