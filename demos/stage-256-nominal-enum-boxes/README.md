@@ -9,6 +9,8 @@ unboxing, including the CLR's matching underlying-type conversions.
 The fixture covers object identity, signedness, narrow and wide payloads,
 nullable object input, and CoreLib interface membership.
 
-Virtual slots on boxed enums and managed addresses returned by `unbox`
-require separate implementations. The stage checks the diagnostic for the
-original virtual call when that dispatch can receive a boxed enum.
+Managed addresses returned by `unbox` require a separate implementation.
+Since [Stage 900](../stage-900-boxed-enum-text/README.md), the root
+`Object.ToString` on a boxed enum prints the enum's name through a
+synthesized formatter, so `VirtualToString` matches the CLR (it was a
+located diagnostic before).

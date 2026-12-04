@@ -78,6 +78,17 @@ namespace PortableCompiler
             return 1;
         }
 
+        // Stage 900: binds `type`'s name plan (names, [Flags], decimal cache) into `literals` at used[0], as a FormatEnum call
+        // does, for a synthesized formatter (EnumFormatters). plan[0] receives its offset; returns the enum's CLI element.
+        internal static int BindPlan(BundleImages bundle, int[] objects, int type, int[] globals, byte[] literals, int[] used,
+            int[] plan)
+        {
+            var identity = new int[2];
+            ObjectLayouts.EnumIdentity(objects, type, identity);
+            plan[0] = used[0];
+            return Bind(bundle.Get(identity[0]), identity[0], identity[1], objects, globals, literals, used);
+        }
+
         internal static int StackStorage(int element) => element >= 10 ? I64 : I32;
 
         private static bool IsObjectToString(byte[] image, int[] layout, int[] heaps, int token)

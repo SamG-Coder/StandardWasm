@@ -1,4 +1,4 @@
-// Stage 813 (#329 milestone, #232). Run on the 32-bit CLR: its runtime directory supplies the CoreLib and facades
+// Stage 818 (#329 milestone, #232). Run on the 32-bit CLR: its runtime directory supplies the CoreLib and facades
 // the Wasm runner bundles, and its results are the expected values.
 OracleSupport.RequireX86();
 string evidence = args[0], fixture = Path.GetFullPath(args[1]);

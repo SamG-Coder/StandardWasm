@@ -27,7 +27,7 @@ Now only enum receivers trap:
 
 Strict builds are unchanged: each site is still a located -2. The trap list still names these sites, until enum `IConvertible` and `IFormattable` bodies exist.
 
-[Stage 813](../stage-818-boxed-enum-conversions/README.md) then gave enum boxes the `IConvertible` members that `System.Enum` implements as its underlying value's (`ToInt32` among them). `ConvertibleReceiver`'s site no longer traps, and its enum receiver matches the CLR. `ObjectText` (the root `ToString`, which prints the enum's name) still traps.
+[Stage 818](../stage-818-boxed-enum-conversions/README.md) then gave enum boxes the `IConvertible` members that `System.Enum` implements as its underlying value's (`ToInt32` among them). `ConvertibleReceiver`'s site no longer traps, and its enum receiver matches the CLR. [Stage 900](../stage-900-boxed-enum-text/README.md) then sent `ObjectText`'s enum box at the root `ToString` to a synthesized formatter that prints the CLR's name, so that site no longer traps either.
 
 | Site | Receivers (`which` 0–3) | Strict | Trapping build in Edge |
 | --- | --- | --- | --- |
