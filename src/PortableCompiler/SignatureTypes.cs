@@ -126,7 +126,9 @@ namespace PortableCompiler
         internal static int ReferenceLocationType(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :
             type == ReadOnlyByteSpan || type == WritableByteSpan ? WritableByteLocation :
-            type == ReadOnlyInt32Span || type == WritableInt32Span ? Int32Location : 0;
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Int32Location :
+            // CountDigits' static ulong table (RuntimeHelpers.CreateSpan<ulong>): always a managed Longs owner.
+            type == ReadOnlyInt64Span ? Int64Location : 0;
 
         // The managed location that a writable span's element address gives.
         internal static int ElementLocationType(int type) =>

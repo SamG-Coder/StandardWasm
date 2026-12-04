@@ -623,7 +623,17 @@ namespace PortableCompiler
                     code[used++] = 0xd0; // ref.null
                     used = WasmBinary.Signed(code, used, WasmBinary.HeapType(location));
                     code[used++] = 0x05;
-                    used = NativeCharacterViewWasm.FirstLocation(code, used, view, ElementShift(type));
+                    if (type == ReadOnlyInt64Span)
+                    {
+                        // Int64 spans have no native views: the owner is the Longs array (static data or long[]).
+                        used = SpanWasm.LoadField(code, used, view, 0);
+                        code[used++] = 0xfb;
+                        code[used++] = 0x16; // ref.cast nonnull
+                        used = WasmBinary.Signed(code, used, WasmBinary.HeapType(Longs));
+                        used = SpanWasm.LoadField(code, used, view, 1);
+                        used = Gc(code, used, 0, Int64Location); // struct.new location
+                    }
+                    else used = NativeCharacterViewWasm.FirstLocation(code, used, view, ElementShift(type));
                     code[used++] = 0x0b;
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, location, top));
                 }

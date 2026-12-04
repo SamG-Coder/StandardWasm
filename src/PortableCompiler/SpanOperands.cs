@@ -660,7 +660,11 @@ namespace PortableCompiler
             else if (next >= 0 && (records[read] == Load || records[read] == Constant) &&
                 (records[next] == Call && records[next + 3] == 0 && IsStaticValueCall(image, layout, heaps, records[next + 1]) ||
                     IsDirectMemberCall(records, next) && IsStaticValueMember(image, layout, heaps, records[next + 1])))
+            {
                 next = RecordWalk.Following(records, next, clauses);
+                // #232: an integer conversion of that result is value-only too (CountDigits' (int)UInt64.Log2(value)).
+                if (next >= 0 && records[next] == ConvertInteger) next = RecordWalk.Following(records, next, clauses);
+            }
             // Swarm G1 (#329): an index read through a `ref int` (span[i] with `ref int i` in CoreLib's
             // ParseNumbers.GrabInts). ldind.i4/u4 reads an Int32 cell and yields a value; the cell is not the
             // span's own local or argument, so the read cannot replace the span before the call.

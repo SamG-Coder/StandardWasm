@@ -97,6 +97,18 @@ namespace SpanReferences
             return chars[2] * 100000 + text[3] * 1000 + text.Length * 100 + ints[1] + stack[2] * 10 + middle.Length;
         }
 
+        // FormattingHelpers.CountDigits(ulong) (a startup trap): a ReadOnlySpan<byte> table indexed by (int)Log2(value),
+        // then GetReference + Unsafe.Add over a static ReadOnlySpan<ulong>. Reached through ulong.TryFormat.
+        public static int CountedDigits()
+        {
+            Span<char> buffer = stackalloc char[24];
+            ulong big = 12345678901234UL, small = 7;
+            int total = 0;
+            if (big.TryFormat(buffer, out int written)) total += written * 100 + buffer[written - 1];
+            if (small.TryFormat(buffer, out written)) total += written * 10000;
+            return total;
+        }
+
         // GetReference<bool>: Span<bool> shares the byte span representation; `ref bool` reads and writes the array.
         public static int Bools()
         {
