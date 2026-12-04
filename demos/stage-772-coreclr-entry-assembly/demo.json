@@ -1,0 +1,1 @@
+{"runner": "demos/stage-772-coreclr-entry-assembly/verify.mjs", "index": {"expected": "Assembly.GetEntryAssembly through CoreCLR's GetEntryAssemblyInternal (the GetEntryAssemblyNative QCall) is the executable's descriptor from both assemblies, follows SetEntryAssembly and an explicit null, and matches the x86 CLR in Edge"}}

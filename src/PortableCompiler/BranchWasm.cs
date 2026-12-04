@@ -1010,7 +1010,8 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, CharacterSpan, top - 1),
                         Spill(spills, maximum, spillFlags, CharacterSpan, top),
                         Spill(spills, maximum, spillFlags, I32, top - 1),
-                        scratch + 3, scratch + 4, frameShape[25] != 0, operand);
+                        scratch + 3, scratch + 4, frameShape[25] != 0, operand,
+                        Spill(spills, maximum, spillFlags, I32, top)); // IndexOfAny's inner index (the right view's depth)
                 }
                 else if (kind == FindCharacterInSpan)
                 {
@@ -1018,9 +1019,10 @@ namespace PortableCompiler
                     used = CharacterSpanSearchWasm.Find(code, used,
                         Spill(spills, maximum, spillFlags, CharacterSpan, view),
                         Spill(spills, maximum, spillFlags, I32, view + 1),
-                        operand == 3 ? Spill(spills, maximum, spillFlags, I32, top) : -1,
+                        operand >= 3 ? Spill(spills, maximum, spillFlags, I32, view + 2) : -1,
                         Spill(spills, maximum, spillFlags, I32, view),
-                        scratch + 3, scratch + 4, frameShape[25] != 0, records[slot + 3]);
+                        scratch + 3, scratch + 4, frameShape[25] != 0, records[slot + 3],
+                        operand == 4 ? Spill(spills, maximum, spillFlags, I32, top) : -1);
                 }
                 else if (kind == StringRange)
                 {
