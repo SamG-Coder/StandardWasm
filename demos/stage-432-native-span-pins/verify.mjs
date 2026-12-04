@@ -15,4 +15,4 @@ assert.deepEqual(edge, node);
 writeOracleResults(evidence, oracle, version, node, true);
 console.log("Node " + process.version + " and Edge " + version + " matched " + node.length +
     " native span pin results from the x86 CLR " + oracle.runtime +
-    " (stackalloc pin, read-only native view, empty pin; array-backed and mixed pins diagnosed).");
+    " (stackalloc pin, read-only native view, empty pin, run-time-checked mixed and copied pins; an array-only pin diagnosed).");

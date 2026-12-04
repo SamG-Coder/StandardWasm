@@ -53,6 +53,20 @@ namespace NativeSpanPins
             }
         }
 
+        // CultureInfo.GetUserDefaultUICulture's shape (#232, swarm G1): the pinned span is a copy of a temporary that
+        // holds either a stackalloc view or an array's, so the pin checks the owner at run time. A native view pins at
+        // its address; an array-backed one would trap, since native code can't write into it.
+        public static int CopiedCulturePin()
+        {
+            int length = flag + 2;
+            Span<char> buffer = length <= 256 ? stackalloc char[length] : new char[length];
+            fixed (char* p = buffer)
+            {
+                Fill(p, buffer.Length);
+            }
+            return buffer.ToString().Length * 1000 + buffer[0] * 3 + buffer[2]; // 3345
+        }
+
         // An array-backed span (Stage 830's copy-pin): the writes through the pointer are copied back at the unpin.
         public static int ArrayBackedPin()
         {
