@@ -96,8 +96,9 @@ namespace CrossAssemblyNativeFields
             c->hCursor = (IntPtr)c->cbClsExtra;
         }
 
-        // A stored value computed across branches stays diagnosed.
-        public static long RejectConditionalStore()
+        // A stored value computed across branches. Diagnosed until Stage 892 (decision 0236) made the address the
+        // slot's own, so the store is exact.
+        public static long ConditionalStore()
         {
             WNDCLASSW windowClass = default;
             windowClass.cbWndExtra = flag == 1 ? 4 : 5;
