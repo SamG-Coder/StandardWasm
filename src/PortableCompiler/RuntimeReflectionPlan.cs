@@ -11,6 +11,8 @@ namespace PortableCompiler
         internal const int AssemblyRow = -2;
         private const string UnknownName = "<Unknown>";
 
+        // Stage 900: synthesized enum formatters, shared by every dispatch entry that formats an enum box.
+        internal readonly EnumFormatters EnumFormatters = new EnumFormatters();
         internal readonly int[] TypeNameFixups = new int[1];
         internal readonly int[] TypeSimpleNameFixups = new int[1];
         internal readonly int[] TypeNamespaceFixups = new int[1];

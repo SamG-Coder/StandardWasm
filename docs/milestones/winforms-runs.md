@@ -8,11 +8,15 @@ The reference form (Stage 72) starts in headless Edge from the native trapping b
 
 ## Status (2026-12-05, hourly)
 
-- **Edge:** the run on 2172c31c builds (35.3 MB, 937 traps) and gets past the AppContext stop. It now traps at 1 s in `Windows.Win32.PInvoke::LoadLibraryEx` (WinForms.Primitives 0x060000D7, -2 @IL_0009). Lane D has it.
-- **Build blockers cleared:** a located -4 traps (0ef9d2ed), and runtime generic factories skip identity-less arguments in trapping builds (decision 0196 amendment, G1). System.Text.Json's reach is legitimate growth from Stage 786.
-- **Startup rows:** about 40 of the 84 cleared. Closed as unreached in Edge (EventSource is off under 0226): #1225, #1305, #1309, #1414, #1647, #2845 and #2858. Recently done: Activator.CreateInstance (815), NumberFormatInfo with recorded NLS (851), byref-argument pins (814), Array.IndexOf<T> and BitCast (821), Type.IsInterface (811) and DynamicInvoke (810).
-- **In flight:** reference-element spans, with G1's read-only generalization of 0213 and G4's writable draft (one shared design). compiler-structure: enum IConvertible/ISpanFormattable. C3b: a first-paint stage for the reference form's controls.
-- **Paint path:** not yet reached in the app.
+- **Edge (460edd3f):** past AppContext (806), LoadLibraryEx (890) and comctl32/uxtheme loading (891). The app now traps at 1 s in the Control constructor: `GenericEqualityComparer<int>::Equals` @IL_0013 (Dictionary<int,Value>.TryGetValue ← PropertyStore ← AdjustWindowRectExForControlDpi). G4 has it.
+- **Gate (1c0063d1):** green. Build, Verify, record-kinds and 13 stages pass.
+- **Exception path:** SR strings through ResourceManager (GetManifestResourceStream @IL_0002) are with Lane A.
+- **Paint path:** C3b's Stage 852 (the reference form's controls plus WM_PAINT) is the paint probe. From Lane D's triage:
+  - Lane D: the LOGFONT `__char_32` span over a native address or a struct local (892/893), and GetThemeColor's pinned byref.
+  - G1b: MeasureText's newobj into a value local.
+  - G1: SystemPens TryGetValue out, and the DrawLines/FillRectangles span pins.
+  - G: GetFocusPen's [ThreadStatic] ldsflda.
+- **Stage numbers by lane:** G4 820s, A 840s, C3b 850s, G1 860s, G1b 870s, G 880s, D 890s, compiler-structure 900s.
 
 ## How lanes work
 
@@ -203,3 +207,5 @@ The same rules as the compile milestone:
 | 8bc08f4e, 713cc36d, f3a9e14e | C3b | Decision 0234 / Stage 851: `GetLocaleInfoEx` for a named locale is answered from Windows NLS data recorded for en-US (`nls-locale-data.mjs`, every LCType of CoreLib's `CultureData` enums). `CultureData.GetNFIValues`' user-override reads (`LOCALE_SPOSITIVESIGN` first) no longer stop. An unrecorded locale, LCType or flag is a diagnosed error. The Stage 700 culture app's next trap is `Interop.Globalization.GetSortHandle` (ICU collation for `string.CompareTo`). |
 | 6f29e26b | G1b | Stage 870: `Number.TryUInt32ToDecStr` precision overload @0x22 ("D<n>" into spans) lowered to the padded decimal-text contract. |
 | a311d669 | Claude (lane A) | Stage 815, decision 0228: `Activator.CreateInstance(Type)` (#232 row #253, @0xC) over published descriptors: one module function allocates and constructs each concrete class with a parameterless constructor (nonPublic check, TargetInvocationException). Value types, MissingMethodException cases and GetType()-only classes trap by name. |
+| c7b99f45 | G1b | Stage 871: `TextExtensions.MeasureText` @0x5f: an in-place constructor on a native-frame struct local (RECT) reads and writes back the slot's bytes. |
+| 43a55b31 | compiler-structure (Claude) | Stage 900: Object.ToString on a boxed enum prints the CLR's names, `[Flags]` combinations or decimal value through a synthesized per-enum formatter (`EnumFormatters`, Stage 689's formatter); root ToString sites no longer trap enum boxes. First of the enum formatting entries (TryFormat, IFormattable.ToString and `$"{enum}"` follow). |
