@@ -69,3 +69,31 @@ Stage 662 is an ordinary net10.0 library that runs `FPushMessageLoop`'s shape:
 - `ref msg` goes to two managed callees inside the loop, which filter and rewrite fields.
 
 Its results match the x86 CLR in Edge. A loop whose managed callee keeps the pointer stays diagnosed.
+
+## Amendment: native-forwarder borrows and ComScope out-parameters (lane C2, #329)
+
+WinForms' `ComponentManager.FPushMessageLoop` (IL 0x100) and `ComponentThreadContext.GetMessageLoopInternal` (IL 0x43) still
+stopped after decision 0215.
+
+- **Native-forwarder borrows.** `FPushMessageLoop` passes `&msg` to the COM `FPreTranslateMessage` call. The pointer reaches
+  managed code through ComWrappers, so it is not transient. It also borrows `in msg` for CsWin32's
+  `TranslateMessage(in MSG)`. That callee only pins its argument and calls one P/Invoke:
+  `ldarg.0; stloc P; ldloc P; conv.u; call TranslateMessage(MSG*); ret`. While such a borrow lasts no managed code runs,
+  and the native callee holds no earlier pointer to the slot (decision 0186's premise). So no other pointer to the slot
+  can be used during it, and the borrow is exact wherever the slot's other pointers go, as for a pure field getter.
+  - `TransientFramePointers.NativeForwarder` accepts a static managed method whose straight-line body has only argument
+    and local loads, local stores, conversions, constants, `sizeof`, `pop`, `ret`, and exactly one call. That call is to
+    a static PinvokeImpl or CsWin32's SetLastError wrapper around one.
+  - The exception-region rules still apply.
+  - `BorrowingCall` also counts `sizeof` as a constant argument push.
+- **ComScope out-parameters.** `GetMessageLoopInternal` passes `ComScope<IMsoComponent>`'s `T**` conversion,
+  `&scope._value`, to the managed `FGetActiveComponent`. Decision 0165's native field pointer already covers that body
+  (`ldflda _value; AsRef<nint>; AsPointer<nint>`). Its return type `!0**` did not read as a native word, because a pointer
+  to a bare generic variable had nothing to bind. `PointerSignatures.ReadStorage` now gives a pointer to a pointer to a
+  generic variable `Native`.
+
+Stage 662 adds two kernels:
+- `NativeForwarderBorrow`: a message loop whose `&msg` is kept by a managed callee, and whose `in msg` borrow reaches a
+  memcpy forwarder.
+- `ScopeOutParameter`: a CsWin32-shaped `ComScope<T>` filled through `T**` by a managed virtual method, and disposed
+  through `(T**)this` in a `finally`.

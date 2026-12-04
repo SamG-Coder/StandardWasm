@@ -1,0 +1,1 @@
+{"runner": "demos/stage-774-pinned-span-arguments/verify.mjs", "index": {"expected": "fixed (char* p = span) on a Span<char> parameter over stackalloc (System.Drawing FontFamily.GetName's ldarga.s and GetPinnableReference), a sliced span, an array-backed span (traps: no linear address) and an empty span's null pin match the x86 CLR in Edge"}}

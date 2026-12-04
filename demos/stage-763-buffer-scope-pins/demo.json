@@ -1,0 +1,1 @@
+{"runner": "demos/stage-763-buffer-scope-pins/verify.mjs", "index": {"expected": "CsWin32's BufferScope<char> pinned and written by native code through PWSTR (PInvokeCore.GetWindowText's shape): stackalloc and rented-array buffers, with the native writes published, matching the x86 CLR in Edge"}}

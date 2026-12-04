@@ -249,6 +249,21 @@ namespace PortableCompiler
                 else if (context != null && spec[MethodSpecifications.Arity] == 1 &&
                     CoreLocationCall(image, layout, heaps, counts, target >> 1, spec, context, records, slot))
                     return;
+                // #232: RuntimeHelpers.IsBitwiseEquatable<T>() is a JIT intrinsic whose IL body throws
+                // InvalidOperationException, so every MemoryExtensions search over a non-char T (Contains<bool> in
+                // SearchValues.TryGetSingleRange) escaped with that exception where the CLR returns.
+                else if (context != null && spec[MethodSpecifications.Arity] == 1 &&
+                    IsCoreBitwiseEquatable(image, layout, heaps, counts, target >> 1))
+                {
+                    var types = new int[1];
+                    if (MethodInstantiations.ReadArguments(context.Bundle, image, layout, heaps, context.Owner,
+                        context.Type, context.Objects, context.MethodArguments, spec, types) >= 0)
+                    {
+                        records[slot] = Constant;
+                        records[slot + 1] = BitwiseEquatable(types[0], context.Objects) ? 1 : 0;
+                        records[slot + 3] = 0;
+                    }
+                }
                 // CoreLib's own MemoryMarshal.GetArrayDataReference<T>(T[]) (Array.IndexOf<T>, ArrayPool,
                 // SpanHelpers): its IL calls itself, so it is lowered here like the MemberRef form, with
                 // T resolved in the caller's generic context. Other element types keep lane G's -2.
@@ -359,8 +374,30 @@ namespace PortableCompiler
             records[slot + 3] = to;
         }
 
+        // `static bool IsBitwiseEquatable<T>()` declared by CoreLib's RuntimeHelpers.
+        private static bool IsCoreBitwiseEquatable(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
+        {
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
+            return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
+                CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, "System.Runtime.CompilerServices",
+                    "RuntimeHelpers", "IsBitwiseEquatable", new byte[] { 0x10, 1, 0, 2 }, true);
+        }
+
+        // The JIT's answer for a resolved T: true for bool, char, the integers, nint/nuint and enums (bitwise equality is
+        // their Equals); false for references, float and double (NaN and -0.0). Other structs answer false: the CLR may say
+        // true for some, but the flag only chooses between a bitwise fast path and the Equals path, which give the same
+        // results, so false never changes what a search returns.
+        private static bool BitwiseEquatable(int type, int[] objects)
+        {
+            int element = ScalarElement(type);
+            if (element >= 2 && element <= 0x0b) return true;
+            if (type == GenericScalar.Key(0x18) || type == GenericScalar.Key(0x19)) return true;
+            return ObjectLayouts.IsEnumKey(type);
+        }
+
         // #616: CoreLib's System.Runtime.CompilerServices.Unsafe method `row` whose IL body is the placeholder the JIT
-        // replaces: `newobj PlatformNotSupportedException::.ctor(); throw` (AsPointer, As, AreSame, Copy, ByteOffset,
+        // replaces: `newobj PlatformNotSupportedException::.ctor(); throw`, optionally after naming its type argument
+        // (AsPointer, As, AreSame, Copy, ByteOffset, ReadUnaligned, Add over T,
         // AsRef(void*), Unbox, IsAddressLessThan, ...). A call that every lowering left as written would link to it and
         // throw where the CLR computes an address, so the caller reports a located -2 at the call instead.
         internal static bool IsPlaceholder(byte[] image, int[] layout, int[] heaps, int row)
@@ -373,9 +410,17 @@ namespace PortableCompiler
             if (owner < 1 || !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner,
                 "System.Runtime.CompilerServices", "Unsafe")) return false;
             var body = new int[6];
-            if (MethodBodies.Read(image, (uint)MethodDefinitions.ReadColumn(image, layout, row, 0), body) != 0 ||
-                body[1] != 6 || image[body[0]] != 0x73 || image[body[0] + 5] != 0x7a) return false;
-            uint token = U32(image, (uint)(body[0] + 1));
+            if (MethodBodies.Read(image, (uint)MethodDefinitions.ReadColumn(image, layout, row, 0), body) != 0) return false;
+            int at = body[0];
+            // The second placeholder form (ReadUnaligned, WriteUnaligned, Add, Subtract, AddByteOffset over T) first names
+            // its type argument: `ldtoken !!0; call Type.GetTypeFromHandle; callvirt Object.ToString; pop`, 16 bytes.
+            // Here that ToString would throw InvalidOperationException before the placeholder's own exception, so a
+            // MemoryExtensions.Contains<bool> on its BitCast path escaped as that exception instead of a trap.
+            if (body[1] == 22 && image[at] == 0xd0 && image[at + 5] == 0x28 && image[at + 10] == 0x6f && image[at + 15] == 0x26)
+                at += 16;
+            else if (body[1] != 6) return false;
+            if (image[at] != 0x73 || image[at + 5] != 0x7a) return false;
+            uint token = U32(image, (uint)(at + 1));
             if (token >> 24 != 6) return false;
             int constructorOwner = ObjectLayouts.Owner(image, heaps, layout, (int)(token & 0xffffff), false);
             return constructorOwner >= 1 && ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first,
