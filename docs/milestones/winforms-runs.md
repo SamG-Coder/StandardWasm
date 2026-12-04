@@ -8,13 +8,14 @@ The reference form (Stage 72) starts in headless Edge from the native trapping b
 
 ## Status (2026-12-05, hourly)
 
-- **Edge (460edd3f):** the app traps at 1 s in the Control constructor, at `GenericEqualityComparer<int>::Equals` @IL_0013 (G4; also the first stop of C3b's paint probe, Stage 852).
-- **Paint rows:**
-  - Done: SystemPens out matching (860), DrawLines/FillRectangles struct-cell pins (861, 0222 amendment), MeasureText (871), and GetFocusPen static GC cells (881, decision 0236, gating).
-  - Open: LOGFONT `__char_32` native view (D, 892), then managed locals (G1b, 873).
-- **Regressions fixed forward this hour:** Stage 472 (1cb265f1 → f96d7599), Stage 401's host mirror, and 642/647's expected stops. Stage 668 is with Lane A.
-- **Decisions:** Type locals use option A (descriptor-capable Type slots, 0110 amendment, G). DrawLines pins amend 0222 (G1).
-- **Exception path:** SR strings via GetManifestResourceStream (A/G4, Stage 822).
+- **Edge (460edd3f):** the app traps in the Control constructor at `GenericEqualityComparer<nuint>::Equals` @IL_0013. The report omits the instantiation; compiler-structure is fixing that. UIntPtr.Equals is registered twice under one key, once with a struct-layout receiver and once with the native-word cell, so the constrained link fails. G4 is unifying it on the native-word cell.
+- **Paint path:**
+  - Done: 860, 861, 871, 881, 892 (native `__char_32`), 893 (value-type override on a native frame receiver).
+  - Open: char-span pins for Measure/DrawStringInternal and CreateFontFamily (D, 894); managed-local `__char_32` (G1b, 873); Number.FormatFloat's NumberBuffer (G1b, queued).
+  - C3b is checking that the host reports visual styles as the reference run does, and which uxtheme calls 852 makes.
+  - Parked as unreached: DrawFrameControl (classic style only), FillColorTable (≤8 bpp only) and FillWithProperties (colour-name lookups only).
+- **Exception path:** GetCustomAttributes (#1414, un-deferred: ResourceManager reads NeutralResourcesLanguageAttribute), then GetManifestResourceStream (Lane A).
+- **Gate (61f016a8):** green apart from 340 (G1b, confirming against 817) and 668 (fixed at 0f5f4e27).
 
 ## How lanes work
 
@@ -167,6 +168,7 @@ The same rules as the compile milestone:
 | 29223b6f | Claude (swarm G1) | Stage 707: `GuidResult.ToGuid` (`Unsafe.As<GuidResult, Guid>` then `ldobj Guid` over an explicit receiver value) builds `Guid` from the bytes the overlapping members store (`OverlayValue`), and matches the CLR on a Guid-shaped fixture. `Guid(string)` still stops at its `ldloca.s 0` @0x19: `ref GuidResult` into `TryParseGuid<char>` needs a location of an explicit-layout value. |
 | 21ea0c17 | Claude (swarm G1) | Stage 860: `SystemPens.FromSystemColor` (`IDictionary<object, object>.TryGetValue(key, out object)`): an interface slot with an `out !1` parameter matches an implementation declaring `out object` (implementation matching substitutes; member references keep their declared form). |
 | 52ddb424 | Claude (swarm G1) | Stage 861 (decision 0222 amendment): `Graphics.DrawLines`/`FillRectangles` array overloads. `Span<T>` to `ReadOnlySpan<T>` of a blittable struct keeps T[]'s struct cells as the view's owner, and a read-only `fixed` pin copies the elements to a shadow-stack block (GDI+ point and rectangle inputs allowlisted). A writable pin stays a located -2. |
+| 14efd5fc | Claude (swarm G1) | Stage 862 (decision 0238): `Guid(string)`'s `ref GuidResult` @0x19. An explicit-layout local whose address escapes lives in a frame cell. Stores through a location rewrite the overlapping slot, calls take a location receiver, and `out result._a`/`ref result._b`/`ref result._d` project the member (new 16-bit and byte kinds, explicit owners only). `BitCast<T, T>` is the identity. Stages 645 and 707 updated. Guid(string) still stops: the plain build at `TryParseExactX`'s generic `ldobj TChar` (5199 @425), and the trapping D path at `MemoryMarshal.AsBytes(new Span<GuidResult>(ref result))`, a writable byte view of the value at its location. |
 | 1a3289bb | compiler-structure (Claude) | Stage 704: `PropertyStore.AddOrRemoveValue` @39 (`ldarga.s value` for `value.Equals(defaultValue)` over `bool`/`double`): Boolean, Single and Double instance bodies take `this` as `BooleanLocation`/`SingleLocation`/`DoubleLocation`, directly and through `constrained.` (`PrimitiveReceivers`). `double.ToString()` (CoreLib formatting) and a `char` parameter address remain. |
 | 050ebd0c | compiler-structure (Claude) | Stage 705: `DrawingEventArgs..ctor` @24 (`ldflda _hdc; initobj HDC` on `private readonly HDC _hdc`): a class's own instance constructors address its init-only fields (ECMA-335 II.16.1.2), for the `initobj` clear and for ref/out cells (`IsOwnInstanceConstructor`). |
 | 73bccd2a | C3b | Build time: VirtualDispatch.Expand skips settled sites, Implements no longer allocates per query, TrapSite has a fast path. Byte-identical WinForms module; e2151a16's build 2,974 s to 1,768 s without the skip. |
@@ -209,5 +211,7 @@ The same rules as the compile milestone:
 | a311d669 | Claude (lane A) | Stage 815, decision 0228: `Activator.CreateInstance(Type)` (#232 row #253, @0xC) over published descriptors: one module function allocates and constructs each concrete class with a parameterless constructor (nonPublic check, TargetInvocationException). Value types, MissingMethodException cases and GetType()-only classes trap by name. |
 | c7b99f45 | G1b | Stage 871: `TextExtensions.MeasureText` @0x5f: an in-place constructor on a native-frame struct local (RECT) reads and writes back the slot's bytes. |
 | 43a55b31 | compiler-structure (Claude) | Stage 900: Object.ToString on a boxed enum prints the CLR's names, `[Flags]` combinations or decimal value through a synthesized per-enum formatter (`EnumFormatters`, Stage 689's formatter); root ToString sites no longer trap enum boxes. First of the enum formatting entries (TryFormat, IFormattable.ToString and `$"{enum}"` follow). |
+| 2c2ccfbf | compiler-structure (Claude) | Stage 901: `ISpanFormattable.TryFormat` on a boxed enum (`string.Format`): synthesized formatters with Enum's G/D/X/F formats, CoreLib's FormatException for others, and the too-short contract; root ToString shares the selector. |
 | b37d9c39 | G1b | Stage 872: `UInt32.TryConvertToTruncating` @0x1cd: a closed 16-bit `initobj` stores zero through the char/short location. |
 | f96d7599 | G1b | Stage 472 fix-forward of Stage 808: a caller that uses `localloc` (address kept only on the stack, `localloc; dup; call Bump(ref int)`) turns native views on; `PointerAsByrefRead/Write` now compare the CLR's results. |
+| 2c2c9899 | G1b | Stage 874: `BitmapCharSearchValues.IndexOfAny` @0xe: the read-only `ref char` proof follows ref locals and accepts `Unsafe.AreSame`/`ByteOffset<char>`; `ByteOffset<char>` lowered (same owner or native address, traps across owners). |

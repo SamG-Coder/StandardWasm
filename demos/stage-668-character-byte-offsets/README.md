@@ -10,7 +10,7 @@ The proof now covers three more things, all exact:
 
 The runner checks the following:
 
-1. The strict build of `String.Equals(..., OrdinalIgnoreCase)` stops at an unrelated site, `Unsafe.BitCast` [CoreLib 33654, IL 0x35]. The Split and FrameworkName stages now stop at `CompareInfo.NlsCompareStringOrdinalIgnoreCase` [CoreLib 13365, IL 0x01], the non-ASCII fallback.
+1. The strict build of `String.Equals(..., OrdinalIgnoreCase)` stops at an unrelated site, `IndexOfAnyAsciiSearcher.ComputeAsciiState` [CoreLib 15033, IL 0x08], a SIMD site. It was `Unsafe.BitCast` [33654, IL 0x35] until Stage 821 (51705c13) lowered that. The Split and FrameworkName stages now stop at `CompareInfo.NlsCompareStringOrdinalIgnoreCase` [CoreLib 13365, IL 0x01], the non-ASCII fallback.
 2. The trapping builds have no trap in `Ordinal.EqualsIgnoreCase_Scalar`.
 3. `Probe.All` covers two-unit reads, the last unit, one unit, no units and different lengths. It matches the x86 CLR in Edge without reaching a trap.
 

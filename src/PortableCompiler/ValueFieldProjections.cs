@@ -24,9 +24,16 @@ namespace PortableCompiler
 
         internal const int Scalar = 1, Reference = 2, Aggregate = 4, ClassScalar = 8, BooleanScalar = 16,
             WideScalar = 32, ClassWideScalar = 64, ClassBooleanScalar = 128, NativeScalar = 256, ClassNativeScalar = 512,
-            SingleScalar = 1024, DoubleScalar = 2048; // value-type fields only: class float fields are not projected
+            SingleScalar = 1024, DoubleScalar = 2048, // value-type fields only: class float fields are not projected
+            // #232 (Claude, swarm G1; Stage 862): 16-bit and byte members of an explicit-layout value only (Bind).
+            Packed16Scalar = 4096, ByteScalar = 8192;
+
+        // The kinds an explicit-layout member may project as, and the member storage its helper reads and writes.
+        internal static int ExplicitStorage(int kind) => kind == Scalar ? I32 : kind == WideScalar ? I64 :
+            kind == Packed16Scalar ? Unsigned16 : kind == ByteScalar || kind == BooleanScalar ? Unsigned8 : 0;
 
         internal static int Kind(int location) => location == Int32Location ? Scalar :
+            IsPacked16Location(location) ? Packed16Scalar : location == WritableByteLocation ? ByteScalar :
             location == BooleanLocation ? BooleanScalar : location == Int64Location ? WideScalar :
             location == NativeIntLocation ? NativeScalar :
             location == SingleLocation ? SingleScalar : location == DoubleLocation ? DoubleScalar :
@@ -156,7 +163,12 @@ namespace PortableCompiler
             // Taking an address does not perform a volatile load or store.
             // Reuse the owner-carrying reference projection for value fields.
             if (modifier != 0 && !IsReferenceLocation(location)) return -2;
-            return next[0] == end && Kind(location) != 0 ? location : -2;
+            int kind = Kind(location);
+            // A sequential value's 16-bit and byte fields keep their other lowerings (FieldValueCell, diagnosis).
+            if ((kind == Packed16Scalar || kind == ByteScalar) && !HasExplicitSlots(objects, owner)) return -2;
+            // An explicit-layout member projects only as a kind whose helper rewrites its slot bytes.
+            if (HasExplicitSlots(objects, owner) && ExplicitStorage(kind) == 0) return -2;
+            return next[0] == end && kind != 0 ? location : -2;
         }
     }
 }

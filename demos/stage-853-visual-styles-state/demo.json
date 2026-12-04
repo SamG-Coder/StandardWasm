@@ -1,0 +1,1 @@
+{"runner": "demos/stage-853-visual-styles-state/verify.mjs", "index": {"expected": "Application.RenderWithVisualStyles and each input (EnableVisualStyles' activation context from System.Windows.Forms.dll's manifest, IsAppThemed, theme app properties, BUTTON parts, the XPThemes manifest stream) match the Windows x86 CLR in an Edge trapping build"}}

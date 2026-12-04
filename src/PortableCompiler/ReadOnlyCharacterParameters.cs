@@ -14,13 +14,18 @@ namespace PortableCompiler
     // share one carrier, so writable callers are unchanged. The proof is exact and local: every `ldarg p` in
     // the body must flow, through instructions that leave it untouched on the stack, into one of
     //   ldind.u2 (a read);
-    //   Unsafe.Add<char>(ref, int) as the location, whose result is then followed the same way;
+    //   Unsafe.Add<char>(ref, int | nint | nuint) as the location, whose result is then followed the same way;
+    //   Unsafe.AreSame<char> or ByteOffset<char> (address arithmetic, never an access);
+    //   stloc of a local, whose every `ldloc` is then followed the same way (`ldloca` of it keeps the parameter
+    //     writable). BitmapCharSearchValues.IndexOfAny walks GetReference(ReadOnlySpan<char>) through ref locals:
+    //     `ref char cur = ref searchSpace; ... cur = ref Unsafe.Add(ref cur, 1)` (#232 G1b). Other values stored to
+    //     the local are harmless, since only reads go through it;
     //   Buffer.Memmove<char>(dest, src, count) as the source;
     //   newobj ReadOnlySpan<char>(ref char, int) (a read-only view, decision LocationAsSpan);
     //   a non-virtual same-image method whose matching parameter is proven the same way (a cycle assumes the
     //     proof, since every other use on the cycle is checked).
-    // `ldarga p`, `starg p`, a store of the location to a local, a conversion to a pointer, dup, or any other
-    // consumer keeps the parameter writable, so a read-only argument stays -2 as before.
+    // `ldarga p`, `starg p`, a conversion to a pointer, dup, or any other consumer keeps the parameter writable, so a
+    // read-only argument stays -2 as before. Calls to Unsafe match CoreLib's MethodDefs or other assemblies' MemberRefs.
     //
     // Byte mode (#232 G1b, Stage 678): the mirror image for `ref byte`, which is the read-only StaticByteLocation by
     // default. CoreLib's Utf8Utility writers (WriteTwoUtf16CharsAsTwoUtf8ThreeByteSequences(ref byte, uint)) store
@@ -115,22 +120,40 @@ namespace PortableCompiler
                 pending[2 * pendingCount] = row;
                 pending[2 * pendingCount + 1] = argument;
                 pendingCount++;
+                // Frame slots the location was stored to (character mode): each is walked like the parameter, once.
+                var aliases = new bool[shape[0] + locals];
+                var walked = new bool[aliases.Length];
+                aliases[argument] = true;
                 bool proven = true;
-                for (int slot = 0; proven && slot < records.Length; slot += Width)
+                for (int frame = argument; proven && frame >= 0; frame = NextAlias(aliases, walked))
                 {
-                    int kind = records[slot];
-                    if ((kind == Store || kind == FrameAddress) && records[slot + 1] == argument) proven = false;
-                    else if (kind == Load && records[slot + 1] == argument) proven = OnlyRead(records, slot, nesting);
+                    walked[frame] = true;
+                    for (int slot = 0; proven && slot < records.Length; slot += Width)
+                    {
+                        int kind = records[slot];
+                        if (kind == FrameAddress && records[slot + 1] == frame ||
+                            frame == argument && kind == Store && records[slot + 1] == argument) proven = false;
+                        else if (kind == Load && records[slot + 1] == frame) proven = OnlyRead(records, slot, nesting, aliases, shape[0]);
+                    }
                 }
                 pendingCount--;
                 return proven;
+            }
+
+            // The first frame slot marked in `aliases` and not yet in `walked`, or -1.
+            private static int NextAlias(bool[] aliases, bool[] walked)
+            {
+                for (int i = 0; i < aliases.Length; i++)
+                    if (aliases[i] && !walked[i]) return i;
+                return -1;
             }
 
             // The location pushed by the record at `push` reaches only a reading consumer.
             // Every path from the push, through value-only work above it and both arms of any branch (a conditional
             // expression computing the stored value: Byte.TryConvertFromTruncating's `result = v >= 255m ? 255 : ...`),
             // ends in an accepted use. `pending` holds (record, depth) pairs still to walk.
-            private bool OnlyRead(int[] records, int push, int nesting)
+            // `argumentCount`: the method's argument count; frame slots from there on are locals.
+            private bool OnlyRead(int[] records, int push, int nesting, bool[] aliases, int argumentCount)
             {
                 var pending = new int[2 * MaxPaths];
                 int count = 0, walked = 0;
@@ -139,12 +162,13 @@ namespace PortableCompiler
                 while (count > 0)
                 {
                     int depth = pending[--count], start = pending[--count];
-                    if (start < 0 || ++walked > MaxPaths || !Path(records, start, depth, nesting, pending, ref count)) return false;
+                    if (start < 0 || ++walked > MaxPaths || !Path(records, start, depth, nesting, pending, ref count, aliases, argumentCount))
+                        return false;
                 }
                 return true;
             }
 
-            private bool Path(int[] records, int at, int depth, int nesting, int[] pending, ref int count)
+            private bool Path(int[] records, int at, int depth, int nesting, int[] pending, ref int count, bool[] aliases, int argumentCount)
             {
                 var shape = new int[2];
                 for (int steps = 0; steps < MaxSteps; steps++, at = RecordWalk.Successor(records, at))
@@ -202,7 +226,14 @@ namespace PortableCompiler
                     }
                     else if (kind == Store || kind == Pop)
                     {
-                        if (depth == 1) return false;
+                        if (depth == 1)
+                        {
+                            // stloc of the location: every load of that local is walked too (IsReadOnly). starg and pop
+                            // keep the parameter writable, as before.
+                            if (kind != Store || bytes || records[at + 1] < argumentCount) return false;
+                            aliases[records[at + 1]] = true;
+                            return true;
+                        }
                         depth--;
                     }
                     else if (kind == MethodSpecCall)
@@ -225,9 +256,11 @@ namespace PortableCompiler
                         }
                         if (index == 1 && CoreStringRange.IsCharacterMemmove(image, layout, heaps, counts, first,
                             0x2b000000u | (uint)records[at + 1])) return true;
-                        // Unsafe.Add<char>(ref location, int): follow the derived location.
-                        if (index != 0 || depth != 2 ||
-                            !FreshStringMoves.IsAddCharacters(image, layout, heaps, counts, first, records[at + 1])) return false;
+                        // Unsafe.AreSame<char>/ByteOffset<char>: either argument, compared or subtracted, never accessed.
+                        if (shape[0] == 2 && (IsUnsafe(records[at + 1], "AreSame", UnsafeCalls.AreSameSignature) ||
+                            IsUnsafe(records[at + 1], "ByteOffset", UnsafeCalls.ByteOffsetSignature))) return true;
+                        // Unsafe.Add<char>(ref location, int | nint | nuint): follow the derived location.
+                        if (index != 0 || depth != 2 || !IsAddCharacters(records[at + 1])) return false;
                         depth = 1;
                     }
                     // A closed byte ldobj/stobj (Int32.TryConvertToTruncating<byte>'s `stobj !!0`) is ldind.u1/stind.i1 after
@@ -277,6 +310,13 @@ namespace PortableCompiler
                 }
                 return false;
             }
+
+            private bool IsUnsafe(int spec, string name, byte[] signature) =>
+                UnsafeCalls.IsCharacterCall(image, layout, heaps, counts, first, spec, name, signature);
+
+            private bool IsAddCharacters(int spec) =>
+                IsUnsafe(spec, "Add", UnsafeCalls.AddSignature(0x08)) || IsUnsafe(spec, "Add", UnsafeCalls.AddSignature(0x18)) ||
+                IsUnsafe(spec, "Add", UnsafeCalls.AddSignature(0x19));
 
             // CallShape reads a MethodDef row only for Call; a newobj of a MethodDef constructor is read the same way.
             private bool Shape(int[] records, int at, int[] shape)

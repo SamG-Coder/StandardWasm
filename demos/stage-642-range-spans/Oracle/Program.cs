@@ -13,8 +13,9 @@ Func<int>[] checks = [Probe.ArrayRanges, Probe.StackRanges, Probe.StackDefault, 
     Probe.SplitOverflow, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
 // Still located -2 (see the README): MemoryExtensions.Split gets past its spans (Stage 647), the separator
 // ProbabilisticMap (Stage 655, decision 0216), the span substring search (Stage 665) and SharedArrayPool<int>.Return,
-// and stops at MemoryMarshal.GetArrayDataReference<T> (CoreLib MethodDef 31670, IL 1) on a path the branch's later merges
-// reach first (it was the Unsafe.As placeholder, MethodDef 33647, before). FrameworkName..ctor (MethodDef
+// and stops at the MemoryMarshal.GetArrayDataReference body (CoreLib MethodDef 31670, IL 1), a span-internals body
+// (#232, G1's row). It stopped at the Unsafe.As<TFrom, TTo> placeholder (MethodDef 33647, IL 0) until Stage 801
+// (2cfa26e0) compiled SharedArrayPool's Interlocked.Exchange<bool>, which lets the strict build go further first. FrameworkName..ctor (MethodDef
 // 19845) compiles its own body and, past MemoryExtensions.Contains (Stage 652) and the ProbabilisticMap, stops
 // at CompareInfo.NlsCompareStringOrdinalIgnoreCase (MethodDef 13365, IL 0x01), the non-ASCII fallback past
 // Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333, IL 0x0E until Stage 668).

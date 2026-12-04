@@ -6,7 +6,7 @@ import { prepareOracleStage, writeOracleResults } from "../../scripts/oracle-sta
 // WinForms reaches its CsWin32 structs in System.Windows.Forms.Primitives. Reads and writes through S* (decision
 // 0071's p->F) and stores into address-taken struct locals (#343), including WinForms'
 // WindowClass.RegisterClass shape and a stored static field value. The x86 CLR runs the same DLLs as the
-// oracle; Edge must return its values and must diagnose (status -2) the Reject* kernels.
+// oracle; Edge must return its values.
 const { evidence, oracle, files } = prepareOracleStage("stage-422-cross-assembly-native-fields", "cross-assembly-native-fields",
     "bin/Release/netstandard2.0/CrossAssemblyNativeFields.dll");
 
@@ -14,4 +14,4 @@ const { version, results: edge } = await runBundleCasesInEdge(files, oracle.case
 assert.equal(edge.length, oracle.cases.length);
 writeOracleResults(evidence, oracle, version, edge);
 console.log("Edge " + version + " matched " + edge.length + " cross-assembly native field results from the x86 CLR " +
-    oracle.runtime + " (WinForms' RegisterClass shape, a stored static field, p->F reads, writes and nested fields; a conditional store diagnosed).");
+    oracle.runtime + " (WinForms' RegisterClass shape, a stored static field, p->F reads, writes and nested fields, and a conditional store).");

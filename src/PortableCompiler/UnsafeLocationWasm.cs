@@ -56,6 +56,34 @@ namespace PortableCompiler
             return Local(code, used, 0x21, result);
         }
 
+        // Unsafe.ByteOffset<T> over 16-bit locations (#232 G1b): [origin, target] -> [target - origin] in bytes. A managed
+        // 16-bit location is (Chars owner, element index), so within one owner the offset is the index difference times
+        // two; a native one is (null, byte address), so it is the address difference. Locations in different owners have
+        // no address difference in this model (the CLR's answer depends on where the GC placed each object), so that
+        // traps instead of inventing one, as Compare does; so does a null location, which names no storage here.
+        internal static int ByteOffset(byte[] code, int used, int origin, int target, int result)
+        {
+            used = Field(code, used, origin, 0, ObjectLocation);
+            used = Field(code, used, target, 0, ObjectLocation);
+            code[used++] = 0xd3; // ref.eq: both null (native) or the same owner
+            code[used++] = 0x45; // i32.eqz
+            code[used++] = 0x04; // if
+            code[used++] = 0x40; // (no result)
+            code[used++] = 0x00; // unreachable: different owners have no address difference here
+            code[used++] = 0x0b; // end
+            used = Field(code, used, target, 1, ObjectLocation);
+            used = Field(code, used, origin, 1, ObjectLocation);
+            code[used++] = 0x6b; // i32.sub
+            used = Local(code, used, 0x22, result); // local.tee: the byte difference for a native owner
+            used = Local(code, used, 0x20, result);
+            used = Const(code, used, 1);
+            code[used++] = 0x74; // i32.shl: two bytes per managed element
+            used = Field(code, used, origin, 0, ObjectLocation);
+            code[used++] = 0xd1; // ref.is_null
+            code[used++] = 0x1b; // select: the native difference when the owner is null
+            return Local(code, used, 0x21, result);
+        }
+
         private static int Field(byte[] code, int used, int location, byte field, int type)
         {
             used = Local(code, used, 0x20, location);

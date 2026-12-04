@@ -46,9 +46,10 @@ const location = compiler.CreateDiagnostic();
 const diagnostic = () => [0, 1, 2].map(i => compiler.ReadDiagnostic(location, i));
 const readModule = length => Uint8Array.from({ length }, (_, i) => compiler.ReadByte(output, i));
 // Bundle index 4 is CoreLib (the last dependency).
-// Where the strict build of String.Equals(..., OrdinalIgnoreCase) stops now: Unsafe.BitCast<TFrom, TTo> (MethodDef 33654,
-// IL 0x35, `ldarga` of a generic argument, another lane's site). EqualsIgnoreCase_Scalar itself must compile (no trap).
-const strictStop = [4, 33654, 53];
+// Where the strict build of String.Equals(..., OrdinalIgnoreCase) stops now: IndexOfAnyAsciiSearcher.ComputeAsciiState
+// (MethodDef 15033, IL 0x08, a Vector128 SIMD site, another lane's). Unsafe.BitCast (33654, IL 0x35) was the stop until
+// Stage 821 (51705c13) lowered it. EqualsIgnoreCase_Scalar itself must compile (no trap).
+const strictStop = [4, 15033, 8];
 const started = Date.now();
 const seconds = () => Math.round((Date.now() - started) / 1000) + " s";
 

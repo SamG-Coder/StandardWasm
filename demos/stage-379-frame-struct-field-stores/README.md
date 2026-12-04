@@ -25,5 +25,6 @@ and Edge must return its value for every kernel:
   the address has escaped
 - two address-taken structs without field stores (control)
 
-`RejectConditionalStore` must be diagnosed (-2), because its stored value is computed across
-branches.
+`ConditionalStore` computes its stored value across branches. It was diagnosed (-2) until Stage 892 made such an
+address the slot's own native address, so the store writes the slot exactly as on the CLR. It now matches the x86 CLR
+like the other kernels.

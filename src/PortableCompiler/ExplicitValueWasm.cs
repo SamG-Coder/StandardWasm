@@ -31,6 +31,24 @@ namespace PortableCompiler
             return single != 0 ? Gc(code, used, 0, storage) : used; // struct.new
         }
 
+        // #232 (Claude, swarm G1; Stage 862): a store into an explicit-layout value at a managed location (a frame cell or an
+        // incoming `ref`, Guid(string)'s `ref GuidResult`). The location's snapshot is immutable, as every value snapshot is, so
+        // the store reads it into `temporary`, rewrites the overlapping slot (or the packed word) there, and publishes the new
+        // snapshot to the same cell. Every alias of the location then reads the new bytes; earlier copies keep the old ones.
+        // [] -> []. The caller guarded `location` against null.
+        internal static int UpdateAtLocation(byte[] code, int used, int[] objects, int type, int location, int temporary,
+            int projection, int storage, int replacement, int replacementType, ValueFieldProjections projections, int start)
+        {
+            used = ManagedValueLocationWasm.ReadLocation(code, used, location, type, projections, start);
+            used = Local(code, used, 0x21, temporary);
+            used = HasExplicitSlots(objects, type) ?
+                UpdateSlot(code, used, objects, type, temporary, temporary, projection, storage, replacement, replacementType) :
+                Update(code, used, objects, type, temporary, projection, storage, replacement, replacementType);
+            used = LoadOperand(code, used, location, ValueLocation(type), ValueLocation(type));
+            used = Local(code, used, 0x20, temporary);
+            return ManagedValueLocationWasm.WriteSnapshot(code, used, projections, start);
+        }
+
         internal static int UpdateSlot(byte[] code, int used, int[] objects, int type, int local,
             int temporary, int projection, int storage, int replacement, int replacementType)
         {

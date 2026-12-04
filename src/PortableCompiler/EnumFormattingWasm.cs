@@ -8,28 +8,17 @@ namespace PortableCompiler
     {
         internal const int Capacity = 700, NameCapacity = 88, FlagsNameCapacity = 256;
 
+        // `forceFlags` (Stage 901, the "F" format): decompose into flag names even without [Flags].
         internal static int Emit(byte[] code, int used, byte[] literals, int plan, int element,
-            int receiver, int result, int chars, int index, int negative, int value, int work)
+            int receiver, int result, int chars, int index, int negative, int value, int work, bool forceFlags = false)
         {
             bool signed = (element & 1) == 0;
-            used = Local(code, used, 0x20, receiver);
-            if (element < 10)
-            {
-                if (element == 4 || element == 6)
-                    code[used++] = element == 4 ? (byte)0xc0 : (byte)0xc1; // extend packed signed values
-                else if (element < 8)
-                {
-                    used = Const(code, used, element == 5 ? 255 : 65535);
-                    code[used++] = 0x71; // i32.and
-                }
-                code[used++] = signed ? (byte)0xac : (byte)0xad; // i64.extend_i32_s/u
-            }
-            used = Local(code, used, 0x21, value);
+            used = LoadValue(code, used, element, receiver, value);
 
             code[used++] = 0x02; // block (result String)
             used = WasmBinary.ValueType(code, used, String);
             int count = Int(literals, plan) & ~EnumFormatting.FlagsBit;
-            bool flags = (Int(literals, plan) & EnumFormatting.FlagsBit) != 0;
+            bool flags = (Int(literals, plan) & EnumFormatting.FlagsBit) != 0 || forceFlags;
             if (count != 0)
             {
                 used = UnsignedBits(code, used, signed, element, value, work);
@@ -81,8 +70,27 @@ namespace PortableCompiler
             return Local(code, used, 0x21, result);
         }
 
+        // value = the enum's raw `receiver` (i32 or i64 by `element`) as an i64, sign-extended when the type is signed.
+        internal static int LoadValue(byte[] code, int used, int element, int receiver, int value)
+        {
+            bool signed = (element & 1) == 0;
+            used = Local(code, used, 0x20, receiver);
+            if (element < 10)
+            {
+                if (element == 4 || element == 6)
+                    code[used++] = element == 4 ? (byte)0xc0 : (byte)0xc1; // extend packed signed values
+                else if (element < 8)
+                {
+                    used = Const(code, used, element == 5 ? 255 : 65535);
+                    code[used++] = 0x71; // i32.and
+                }
+                code[used++] = signed ? (byte)0xac : (byte)0xad; // i64.extend_i32_s/u
+            }
+            return Local(code, used, 0x21, value);
+        }
+
         // work = the unsigned bits of the declared width of `value` (a sign-extended i64).
-        private static int UnsignedBits(byte[] code, int used, bool signed, int element, int value, int work)
+        internal static int UnsignedBits(byte[] code, int used, bool signed, int element, int value, int work)
         {
             used = Local(code, used, 0x20, value);
             if (signed && element < 10)
