@@ -6,7 +6,16 @@
 
 `Probe.All` calls `Byte.CompareTo`, `Equals` and `GetHashCode` on array elements and on a local. A decision 0180 trapping build runs it in Edge, where it matches the x86 CLR without reaching a trap.
 
-The oracle also records span comparisons: equal spans, spans that differ at the first or last byte, prefixes in both directions, empty spans, and two 70-byte spans that differ near the end. They are not in `All` yet. Generic `MemoryExtensions.SequenceCompareTo<byte>` reaches `MemoryMarshal.GetReference<byte>`, whose `ref byte` result has no writable form for a byte span. Stage 659 keeps byte span references read-only (`StaticByteLocation`).
+**Span comparisons** (lane C3b, the current culture's `IcuLocaleData.SearchCultureName`) are now in `All` too:
+- Equal spans, spans that differ at the first or last byte, prefixes in both directions, empty spans, and two 70-byte spans that differ near the end.
+- A `stackalloc`'d span compared with an array's.
+- `SequenceEqual` of a span against itself, and of 19-byte spans, equal and unequal, from managed and native storage.
+
+Four changes enable them:
+- **`ref byte` narrowing:** `GetReference<byte>`'s writable byte location narrows to `ref byte`'s read-only `StaticByteLocation` (`SignatureTypes.Assignable`).
+- **Byte receivers:** `Byte`'s receiver is that read-only location. Its bodies only read `this`.
+- **Native byte views:** reads through a `StaticByteLocation`, including the two- and four-byte `ReadUnaligned` forms, follow a native byte view's null owner to linear memory.
+- **Lowered intrinsics:** `Unsafe.AreSame` and `ReadUnaligned<nint|nuint>(ref byte)` (`SpanHelpers.LoadNUInt`) are lowered.
 
 ```sh
 npm run demo -- stage-698-byte-sequence-compare

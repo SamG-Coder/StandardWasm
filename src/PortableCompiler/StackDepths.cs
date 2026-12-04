@@ -508,6 +508,9 @@ namespace PortableCompiler
             }
             if (kind == WriteUnalignedBytes)
                 return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
+            // Width 5 (lane C3b): ReadUnaligned<nint|nuint>(byte&), four bytes as a native word.
+            if (kind == ReadStaticUInt16 && extra == 5)
+                return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == ReadStaticUInt16)
                 return Match(stack, depth, StaticByteLocation) ||
                     // ReadUnaligned<uint>(ref As<char, byte>(ref c)): two UTF-16 units (Ordinal.EqualsIgnoreCase_Scalar).
@@ -1259,6 +1262,10 @@ namespace PortableCompiler
             if (kind == OffsetLocation)
                 return depth >= 2 && ArrayIndex(stack, depth) && Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
                     ? Push(stack, allocated, depth - 2, UnsafeCalls.ElementLocation(operand)) : -2;
+            // AreSame (extra 2): both arguments must be T's location (operand), or narrow to it.
+            if (kind == LocationCompare && extra == 2)
+                return depth >= 2 && Assignable(stack[depth - 1], operand, objects) && Assignable(stack[depth - 2], operand, objects)
+                    ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == LocationCompare)
                 return depth >= 2 && Match(stack, depth, UnsafeCalls.ElementLocation(operand)) &&
                     Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))

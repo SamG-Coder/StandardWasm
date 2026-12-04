@@ -5,9 +5,9 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 698 (#329 lane C3b): out and ref span parameters, reached by ldloca of a span local.
+// Stage 700 (#329 lane C3b): out and ref span parameters, reached by ldloca of a span local.
 // The x86 CLR runs the same DLL; Node and Edge must return its values, and an escaping location stays -2.
-const stage = join(root, "demos", "stage-698-span-out-parameters");
+const stage = join(root, "demos", "stage-700-span-out-parameters");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
 const output = join(root, "artifacts", "span-out-parameters");

@@ -1,6 +1,6 @@
-# Stage 698 · Span out parameters
+# Stage 700 · Span out parameters
 
-To run it, use `npm run demo -- stage-698-span-out-parameters` on Windows. You need the .NET 10 SDK, the x86 runtime, Node and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set `STANDARDWASM_COMPILER_PATH`.
+To run it, use `npm run demo -- stage-700-span-out-parameters` on Windows. You need the .NET 10 SDK, the x86 runtime, Node and Microsoft Edge. Build the compiler first: run `npm test`, or compile `BootstrapLibrary.dll` natively and set `STANDARDWASM_COMPILER_PATH`.
 
 ## The problem
 
