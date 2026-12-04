@@ -1,6 +1,6 @@
-# Stage 689 · Boxed value types behind interfaces
+# Stage 696 · Boxed value types behind interfaces
 
-Run `npm run demo -- stage-689-boxed-struct-interfaces` on Windows with the .NET 10 SDK, the x86 runtime and
+Run `npm run demo -- stage-696-boxed-struct-interfaces` on Windows with the .NET 10 SDK, the x86 runtime and
 Microsoft Edge. Build the compiler first, either with `npm test` or natively, and point `STANDARDWASM_COMPILER_PATH`
 at it.
 
