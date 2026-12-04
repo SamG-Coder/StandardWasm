@@ -101,7 +101,7 @@ namespace PortableCompiler
                 {
                     // A lowered `newobj <platform exception>; throw` leaves the constructor's
                     // arguments, which the throw discards (decision 0104).
-                    if (records[slot + 3] != PlatformExceptionThrows.DiscardsArguments && !Match(stack, depth, I32)) return -1;
+                    if ((records[slot + 3] & PlatformExceptionThrows.DiscardsArguments) == 0 && !Match(stack, depth, I32)) return -1;
                     continue;
                 }
                 if (kind == Rethrow || kind == EndFinally) continue; // Unwinding drops the evaluation stack.

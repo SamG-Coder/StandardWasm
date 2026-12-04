@@ -339,7 +339,14 @@ if (trapEntry != null)
         capacity = trapped.Capacity,
         collectStops,
         // A GetType() table trap (decision 0196) names a type, not a method: method row 0, no site.
+        // kind: "method" (decision 0180), "instruction" (decision 0221: only that IL offset traps), "withdrawn" (an
+        // instruction trap replaced by its method's trap), "dispatch"
+        // (decision 0196), or "type" (a GetType()/type-name table trap).
         traps = trapped.Traps.Select(t => new { method = t.Method.Row == 0 ? "(GetType table)" : set.Display(t.Method),
+            kind = t.Message.StartsWith("StandardWasm traps at IL_", StringComparison.Ordinal) ? "instruction" :
+                t.Message.StartsWith("StandardWasm withdrew the instruction trap", StringComparison.Ordinal) ? "withdrawn" :
+                t.Message.StartsWith("StandardWasm cannot dispatch", StringComparison.Ordinal) ? "dispatch" :
+                t.Method.Row == 0 ? "type" : "method",
             site = t.Site is { } site ? set.Display(site) : null, offset = t.Offset,
             status = t.Message.Contains("(StandardWasm status -") ? int.Parse(t.Message.Split("(StandardWasm status ")[1].Split(')')[0]) : -2,
             category = t.Site is { } cs ? ClassifySite(cs, t.Offset, t.Method).Category : null,
