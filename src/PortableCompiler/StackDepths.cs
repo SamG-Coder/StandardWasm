@@ -101,7 +101,7 @@ namespace PortableCompiler
                 {
                     // A lowered `newobj <platform exception>; throw` leaves the constructor's
                     // arguments, which the throw discards (decision 0104).
-                    if (records[slot + 3] != PlatformExceptionThrows.DiscardsArguments && !Match(stack, depth, I32)) return -1;
+                    if ((records[slot + 3] & PlatformExceptionThrows.DiscardsArguments) == 0 && !Match(stack, depth, I32)) return -1;
                     continue;
                 }
                 if (kind == Rethrow || kind == EndFinally) continue; // Unwinding drops the evaluation stack.
@@ -904,7 +904,8 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == FindCharacterInSpan)
                 return Match(stack, depth - operand + 1, CharacterSpan) && Match(stack, depth, I32) &&
-                    (operand == 2 || operand == 3 && Match(stack, depth - 1, I32))
+                    (operand == 2 || operand == 3 && Match(stack, depth - 1, I32) ||
+                        operand == 4 && Match(stack, depth - 1, I32) && Match(stack, depth - 2, I32))
                     ? Push(stack, allocated, depth - operand, I32) : -2;
             if (kind == EqualCharacterSpans)
                 return Match(stack, depth, extra) && Match(stack, depth - 1, extra)
@@ -1092,6 +1093,10 @@ namespace PortableCompiler
                 // CoreLib's TIME_ZONE_INFORMATION..ctor pins it (`fixed (TIME_ZONE_INFORMATION* to = &this)`): valid
                 // IL, but the receiver has no addressable representation, so it is a located -2, not malformed.
                 if (source == ConstructorAddress) return -2;
+                // Lane C2 (#329): a native address stored to a pointer local whose pointee has no native layout (the
+                // null-only PointerStorage.NullPointer, such as CoreLib's NlsEnumCalendarsData*, which holds a List<T>, in
+                // CalendarData.EnumCalendarsCallback) is valid IL that StandardWasm cannot represent: unsupported, not malformed.
+                if (frame[operand] == NullPointer && (source == Native || source == NativeZero)) return -2;
                 // Swarm G4 (#232): a Type descriptor stored to a System.Type-class local, or the converse, as WinForms'
                 // Formatter.FormatObject (System.Windows.Forms 18401 IL 0x12) keeps its descriptor-bound Type parameter in
                 // a Type local: valid IL whose representations differ (decision 0110), so unsupported, not malformed.

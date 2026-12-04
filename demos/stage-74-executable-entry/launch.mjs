@@ -1,4 +1,5 @@
 import { packEntry, readManagedCompanions } from "./companions.mjs";
+import { registerDesktopKernel32 } from "./desktop-kernel32.mjs";
 import { frameworkInventory, frameworkMissingExitCode, frameworkMissingMessage, resolveFrameworks } from "./frameworks.mjs";
 import { validName } from "./long-path-host.mjs";
 import { instantiateManagedModule } from "./resource-host.mjs";
@@ -14,14 +15,25 @@ export const virtualExecutableDirectory = "C:\\StandardWasm\\App";
 // disk beside a Windows apphost, so they are left out. The virtual volume has no
 // 8.3 names, as on a volume with short-name creation disabled. The running
 // executable and entry assembly are mapped images, so deleting them is refused.
+//
+// #232: the mount is rooted at the executable directory's parent (C:\StandardWasm), holding the executable
+// directory (App) and an empty, writable Temp beside it, which GetTempPath names (desktop-kernel32.mjs). Windows'
+// %TEMP% is likewise outside the application's directory; EnableVisualStyles writes its theming manifest there.
 export function launchFileSystem(selection, directory = virtualExecutableDirectory) {
-    const entries = [], kinds = new Map();
+    const split = directory.lastIndexOf("\\");
+    const root = directory.slice(0, split), leaf = directory.slice(split + 1);
+    const entries = [{ path: leaf, kind: "directory" }], kinds = new Map([[foldWin32Name(leaf), "directory"]]);
+    if (foldWin32Name(leaf) !== foldWin32Name("Temp")) {
+        entries.push({ path: "Temp", kind: "directory" });
+        kinds.set(foldWin32Name("Temp"), "directory");
+    }
     const inUse = new Set([selection.executablePath, selection.entry?.path].filter(Boolean));
     for (const asset of selection.assets?.values?.() ?? []) {
         if (asset.loadedFromBytes || typeof asset.path !== "string") continue;
-        const names = asset.path.replaceAll("\\", "/").split("/");
+        const relative = asset.path.replaceAll("\\", "/").split("/");
         // Windows cannot hold a name the mount rejects, so it is not on the volume.
-        if (!names.every(validName)) continue;
+        if (!relative.every(validName)) continue;
+        const names = [leaf, ...relative];
         const keys = names.map((_, depth) => names.slice(0, depth + 1).map(foldWin32Name).join("/"));
         // A file and a folder cannot share one name in a directory; the first dropped one wins.
         if (kinds.has(keys.at(-1)) || keys.slice(0, -1).some(key => kinds.get(key) === "file")) continue;
@@ -33,7 +45,7 @@ export function launchFileSystem(selection, directory = virtualExecutableDirecto
                 ...(kind === "file" && inUse.has(asset.path) ? { readOnly: true } : {}) });
         });
     }
-    return { currentDirectory: directory, longPathMount: { root: directory, entries } };
+    return { currentDirectory: directory, longPathMount: { root, entries }, tempDirectory: root + "\\Temp\\" };
 }
 
 function readManifest(asset) {
@@ -147,8 +159,11 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     // resolve in the instance's registry. The launcher adds no libraries beyond the built-in desktop
     // ones, so an unregistered target fails at its call ("unregistered dynamic export token"), not at
     // instantiation. A platform's own provider replaces this one.
-    const desktopLibraries = win32Desktop ? { configureNativeLibraries() {} } : {};
-    const services = { win32FileSystem: launchFileSystem(selection), win32Desktop, ...desktopLibraries, ...platform };
+    // #232: desktop launches register the kernel32 exports .NET resolves by name (desktop-kernel32.mjs).
+    const win32FileSystem = launchFileSystem(selection);
+    const desktopLibraries = win32Desktop
+        ? { configureNativeLibraries: registry => registerDesktopKernel32(registry, win32FileSystem.tempDirectory) } : {};
+    const services = { win32FileSystem, win32Desktop, ...desktopLibraries, ...platform };
     const { exports } = await instantiateManagedModule(module, compiler, [selection.entry, ...companions],
         {}, selection.executablePath, undefined, undefined, services);
     progress("instantiated; running the entry point");

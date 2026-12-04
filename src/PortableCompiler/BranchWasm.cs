@@ -1010,7 +1010,8 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, CharacterSpan, top - 1),
                         Spill(spills, maximum, spillFlags, CharacterSpan, top),
                         Spill(spills, maximum, spillFlags, I32, top - 1),
-                        scratch + 3, scratch + 4, frameShape[25] != 0, operand);
+                        scratch + 3, scratch + 4, frameShape[25] != 0, operand,
+                        Spill(spills, maximum, spillFlags, I32, top)); // IndexOfAny's inner index (the right view's depth)
                 }
                 else if (kind == FindCharacterInSpan)
                 {
@@ -1018,9 +1019,10 @@ namespace PortableCompiler
                     used = CharacterSpanSearchWasm.Find(code, used,
                         Spill(spills, maximum, spillFlags, CharacterSpan, view),
                         Spill(spills, maximum, spillFlags, I32, view + 1),
-                        operand == 3 ? Spill(spills, maximum, spillFlags, I32, top) : -1,
+                        operand >= 3 ? Spill(spills, maximum, spillFlags, I32, view + 2) : -1,
                         Spill(spills, maximum, spillFlags, I32, view),
-                        scratch + 3, scratch + 4, frameShape[25] != 0, records[slot + 3]);
+                        scratch + 3, scratch + 4, frameShape[25] != 0, records[slot + 3],
+                        operand == 4 ? Spill(spills, maximum, spillFlags, I32, top) : -1);
                 }
                 else if (kind == StringRange)
                 {
@@ -1925,6 +1927,8 @@ namespace PortableCompiler
                 }
                 else if (kind == UnpinByteSpan)
                 {
+                    // Decision 0221: an instruction trap can leave the unpin reachable but no pin; nothing was pinned then.
+                    if (arrayPins != null)
                     for (int site = 0; site < arrayPins.Length / 4; site++)
                         if (arrayPins[site * 4] == operand)
                             used = PinnedArraysWasm.Unpin(code, used, arrayPins, site, pinScratch, true);
@@ -3210,6 +3214,14 @@ namespace PortableCompiler
                 else if (kind == ThrowFrameworkArgument)
                 {
                     if (operand == PlatformExceptionThrows.Trap) code[used++] = 0x00; // unreachable (decision 0104)
+                    else if (PlatformExceptionThrows.IsInstructionTrap(operand))
+                    {
+                        // Decision 0221: name the instruction trap for the host, then trap.
+                        used = Const(code, used, records[slot + 3] >> 1);
+                        code[used++] = 0x24; // global.set "\0trapMethod"
+                        used = WasmBinary.Unsigned(code, used, -2 - operand);
+                        code[used++] = 0x00; // unreachable
+                    }
                     else used = ExceptionTagsWasm.Throw(code, used, operand);
                 }
                 else if (kind == Rethrow)

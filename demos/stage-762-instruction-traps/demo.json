@@ -1,0 +1,1 @@
+{"runner": "demos/stage-762-instruction-traps/verify.mjs", "index": {"expected": "Instruction-level traps (decision 0221): a method whose rare branches hold unsupported instructions compiles in trapping mode, its common path matches the x86 CLR in Edge, and each rare branch traps at its exact IL offset; a method unsupported as a whole stays a method trap"}}
