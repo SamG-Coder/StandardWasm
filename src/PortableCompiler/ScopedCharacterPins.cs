@@ -20,7 +20,7 @@ namespace PortableCompiler
     // Decision 0186's struct amendment (lane C2, #329): a pinned valuetype& of a blittable struct
     // (`fixed (MSG* p = &msg)` in a LibraryImport or CsWin32 stub for `ref MSG msg`) takes the same
     // path when it is stored from a managed value cell. ScopedValuePinWasm lends exactly one T per pin;
-    // further pins of the same call join it (JoinPinnedValue, Stage 807).
+    // further pins of the same call join it (JoinPinnedValue, Stage 812).
     internal static class ScopedCharacterPins
     {
         // The linked functions a thunk-mode call can name.
@@ -139,7 +139,7 @@ namespace PortableCompiler
                 for (int at = token; at < records.Length; at = Next(records, at))
                 {
                     int kind = records[at];
-                    // Stage 807: CsWin32's optional pointer argument (`clip.HasValue ? &clipValue : null` in
+                    // Stage 812: CsWin32's optional pointer argument (`clip.HasValue ? &clipValue : null` in
                     // PInvoke.DrawThemeBackground) is one push: a condition, then two arms of simple pushes.
                     if (kind == Conditional && pushes > 0)
                     {
@@ -210,7 +210,7 @@ namespace PortableCompiler
                     ValueOperands.Entry(records, slot / Width, clauses)) return false;
             }
 
-            // Stage 807: a value pin of a call another value pin already rewrote joins it, at its own argument.
+            // Stage 812: a value pin of a call another value pin already rewrote joins it, at its own argument.
             bool join = value && records[call] == CallPinnedValueNative;
             if (join && (position == (records[call + 3] & 31) || JoinedAt(records, call, position))) return false;
             frame[local] = cell;
@@ -242,7 +242,7 @@ namespace PortableCompiler
             return true;
         }
 
-        // Stage 807: for the Conditional at `conditional`, the last record of its second arm when the two arms are
+        // Stage 812: for the Conditional at `conditional`, the last record of its second arm when the two arms are
         //   <arm A: simple pushes>; br J;  T: <arm B: simple pushes>;  J: ...
         // with the conditional jumping to T and each arm pushing exactly one value. Else -1.
         private static int TernaryEnd(int[] records, int conditional)

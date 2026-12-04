@@ -1,6 +1,6 @@
-# Stage 808 · Scalar LPARAM lends
+# Stage 813 · Scalar LPARAM lends
 
-Run `npm run demo -- stage-808-scalar-lparam-lends` on Windows with the .NET 10 SDK, the x86 .NET 10
+Run `npm run demo -- stage-813-scalar-lparam-lends` on Windows with the .NET 10 SDK, the x86 .NET 10
 runtime and Microsoft Edge. The runner reads `artifacts/StandardWasm.Compiler.wasm` from the last
 `npm test`, or `STANDARDWASM_COMPILER_PATH`.
 

@@ -1,6 +1,6 @@
 using System.Reflection;
 
-// Stage 808 (#329 lane C2, managed LPARAM lends). Run on the 32-bit CLR: its runtime directory
+// Stage 813 (#329 lane C2, managed LPARAM lends). Run on the 32-bit CLR: its runtime directory
 // supplies the CoreLib and facades the Wasm runner bundles, and its results, against the real ucrtbase, are
 // the expected values.
 OracleSupport.RequireX86();

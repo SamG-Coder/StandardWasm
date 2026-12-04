@@ -75,7 +75,7 @@ namespace PortableCompiler
             int parameter = shape[0], pin = shape[1], pointer = shape[2];
             if (pin < parameters || pin - parameters >= locals || parameter >= parameters ||
                 frameCells[pin] != 0 || frameCells[pointer] != 0 || pointer < parameters) return false;
-            // Stage 808: a pinned Int32, Int64 or native int (SendMessage<TextBoxBase, int>) lends its scalar cell.
+            // Stage 813: a pinned Int32, Int64 or native int (SendMessage<TextBoxBase, int>) lends its scalar cell.
             bool scalar = pinned[pin - parameters] == PinnedLocals.Scalar && ScopedCharacterPins.IsScalarCell(frame[parameter]);
             if (!scalar && (pinned[pin - parameters] != PinnedLocals.Value || !IsValueLocation(frame[parameter]))) return false;
             int cell = frame[parameter];
@@ -149,7 +149,7 @@ namespace PortableCompiler
             }
             if (at < 0 || records[at] != FrameAddress) return false;
             int local = records[at + 1];
-            // Stage 808: a scalar local (int, long or native int) lent to a scalar stub is exclusive the same way.
+            // Stage 813: a scalar local (int, long or native int) lent to a scalar stub is exclusive the same way.
             if (local < parameters || !ObjectLayouts.IsValueType(objects, frame[local]) &&
                 frame[local] != I32 && frame[local] != I64 && frame[local] != Native) return false;
             for (int other = 0; other < records.Length; other += Width)

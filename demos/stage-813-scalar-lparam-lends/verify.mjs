@@ -6,11 +6,11 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 808 (#329 lane D, decision 0186's managed-lend amendment, scalar form): CsWin32's SendMessage<THwnd, TLParam> pins
+// Stage 813 (#329 lane D, decision 0186's managed-lend amendment, scalar form): CsWin32's SendMessage<THwnd, TLParam> pins
 // `ref TLParam` and passes its address as an LPARAM to a managed overload whose "window procedure" writes through it.
 // The caller's exclusive frame local receives the writes; a field argument and a local with another address use stay
 // diagnosed. The x86 CLR runs the fixture against the real ucrtbase; Edge must return the CLR's values.
-const stage = join(root, "demos", "stage-808-scalar-lparam-lends");
+const stage = join(root, "demos", "stage-813-scalar-lparam-lends");
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
 const output = join(root, "artifacts", "scalar-lparam-lends");

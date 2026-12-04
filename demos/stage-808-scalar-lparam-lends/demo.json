@@ -1,1 +1,0 @@
-{"runner":"demos/stage-808-scalar-lparam-lends/verify.mjs","index":{"expected":"CsWin32 SendMessage<THwnd, TLParam> with a scalar TLParam (int, long, nint) lends the pinned ref across its managed callee, matching the x86 CLR in Edge; field and aliased arguments stay diagnosed"}}

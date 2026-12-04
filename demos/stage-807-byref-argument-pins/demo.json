@@ -1,1 +1,0 @@
-{"runner": "demos/stage-807-byref-argument-pins/verify.mjs", "index": {"expected": "CsWin32 overloads that pin a ref or in argument for a P/Invoke (SystemParametersInfo<T>, DrawThemeBackground, GetThemeBackgroundContentRect) match the x86 CLR in Edge in a trapping build without reaching a trap"}}

@@ -6,10 +6,10 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 807: CsWin32's friendly overloads pinning a ref/in struct or scalar argument for a P/Invoke (#232:
+// Stage 812: CsWin32's friendly overloads pinning a ref/in struct or scalar argument for a P/Invoke (#232:
 // PInvokeCore.SystemParametersInfo<T>, PInvoke.DrawThemeBackground and GetThemeBackgroundContentRect). A trapping build
 // (decision 0180) runs Probe.All in Edge, which must return the x86 CLR's value without reaching a trap.
-const stageName = "stage-807-byref-argument-pins";
+const stageName = "stage-812-byref-argument-pins";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });
