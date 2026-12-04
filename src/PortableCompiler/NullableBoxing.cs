@@ -28,7 +28,7 @@ namespace PortableCompiler
             int end = next[0] + size;
             int at = next[0];
             // #232: `isinst !0` (or !!0) where the type parameter is bound to Nullable<T>, as EqualityComparer<int?>'s
-            // non-generic IEqualityComparer.Equals tests its object arguments (Stage 786): T is the closed Nullable
+            // non-generic IEqualityComparer.Equals tests its object arguments (Stage 787): T is the closed Nullable
             // layout's argument. The token itself spells Nullable<T> only in the GENERICINST form below.
             if (size == 2 && (image[at] == 0x13 || image[at] == 0x1e))
                 return ObjectLayouts.ArgumentCount(objects, whole) == 1 ? ObjectLayouts.Argument(objects, whole, 0) : -2;

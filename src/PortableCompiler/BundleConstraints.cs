@@ -531,7 +531,7 @@ namespace PortableCompiler
             return known != 0 && ObjectLayouts.IsValueType(objects, known) == (element == 0x11) ? known : -2;
         }
 
-        // #232 (Stage 786): a generic instance argument other than Vector128, such as Dictionary<,>.Enumerator's
+        // #232 (Stage 787): a generic instance argument other than Vector128, such as Dictionary<,>.Enumerator's
         // IEnumerator<KeyValuePair<TKey, TValue>> edge. The result is the closed layout already registered for that
         // definition and those arguments, read without registering another one in this phase, or -2 when none exists.
         private static int ExistingInstance(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,

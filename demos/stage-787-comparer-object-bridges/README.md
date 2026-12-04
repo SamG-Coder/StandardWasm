@@ -1,4 +1,4 @@
-# Stage 786: comparer object bridges
+# Stage 787: comparer object bridges
 
 The WinForms trap report listed five compiler -1 traps, status -1 meaning malformed IL, on methods with valid IL (#232).
 
@@ -21,5 +21,5 @@ The library reproduces each shape in ordinary C#, with `o is T` in a generic cla
 `IHolder<KeyValuePair<K, V>>`. The x86 CLR is the oracle in Edge:
 
 ```powershell
-npm run demo -- stage-786-comparer-object-bridges --no-rebuild
+npm run demo -- stage-787-comparer-object-bridges --no-rebuild
 ```
