@@ -6,10 +6,51 @@ namespace PortableCompiler
 {
     // BranchWasm, spill banks: which Wasm local holds each verified stack slot, by stack type and the
     // extra banks a body needs, and reloading a spilled operand for a typed call.
+    // One function body's spill layout: which extra banks it needs (Flags) and, densely, which class
+    // types its verified states hold. Classes were banked by module-wide layout ID, so a body that
+    // spilled one value of class n declared banks for every class below n: about 7,000 to 36,000 locals
+    // per WinForms frame, which overflowed Edge's worker stack 12 frames deep (#232).
+    internal sealed class SpillLayout
+    {
+        internal int Flags;
+        internal int[] ClassBanks;  // (class type - FirstClass) -> dense bank + 1, 0 for none; null: one bank per class
+        internal int[] BankClasses; // dense bank -> class type
+        internal int ClassCount;
+        internal bool Missed;
+    }
+
     internal static partial class BranchWasm
     {
-        internal static int Spill(int first, int maximum, int spillFlags, int type, int depth) =>
+        internal static int Spill(int first, int maximum, SpillLayout spillFlags, int type, int depth) =>
             type == NullValue ? first - 1 : first + SpillBank(type, spillFlags) * maximum + depth;
+
+        // Adds a class type's dense bank to a layout being built (Emit), once.
+        // A type in the class range that does not take a class bank is cached as -1, so the bank
+        // predicates run once per type, not once per verified stack slot.
+        private static void AddClassBank(SpillLayout layout, int type, int flags, int classBase, int classes)
+        {
+            if (type < FirstClass || type >= FirstClass + classes || layout.ClassBanks[type - FirstClass] != 0) return;
+            if (SpillBank(type, flags, null) < classBase)
+            {
+                layout.ClassBanks[type - FirstClass] = -1;
+                return;
+            }
+            layout.BankClasses[layout.ClassCount] = type;
+            layout.ClassBanks[type - FirstClass] = ++layout.ClassCount;
+        }
+
+        // A class type's spill bank: its dense index in this function's layout, or (no dense map) its
+        // layout ID. A class the dense map lacks marks the layout Missed: the caller's next pass emits that
+        // function with one bank per class, which is always complete.
+        private static int ClassBank(int type, SpillLayout layout)
+        {
+            if (layout == null || layout.ClassBanks == null) return type - FirstClass;
+            int index = type - FirstClass;
+            int bank = index < layout.ClassBanks.Length ? layout.ClassBanks[index] : 0;
+            if (bank > 0) return bank - 1;
+            layout.Missed = true;
+            return 0;
+        }
 
         private static int ExtraSpillBanks(int flags) =>
             (flags & 1) + (flags >> 1 & 1) + (flags >> 2 & 1) + (flags >> 3 & 1) + (flags >> 4 & 1) + (flags >> 5 & 1) + (flags >> 6 & 1);
@@ -37,7 +78,9 @@ namespace PortableCompiler
         }
 
         // The gap between primitive tags and layout IDs has no Wasm locals.
-        private static int SpillBank(int type, int flags) =>
+        private static int SpillBank(int type, SpillLayout layout) => SpillBank(type, layout == null ? 0 : layout.Flags, layout);
+
+        private static int SpillBank(int type, int flags, SpillLayout layout) =>
             // NativeZero already spills as Native. Use its otherwise vacant bank
             // for native arrays without increasing the engine's local pressure.
             type == ConstructorAddress || FlatInlineArrays.IsLocation(type) ? I32 - 1 :
@@ -56,7 +99,7 @@ namespace PortableCompiler
             WideTuples.IsWide(type) ? LastScalarBank + ExtraBank(4, flags) :
             type == WideTuples.TupleArray ? LastScalarBank + ExtraBank(5, flags) :
             type == Vector128Word ? LastScalarBank + ExtraBank(6, flags) :
-            type >= FirstClass ? LastScalarBank + ExtraSpillBanks(flags) + type - FirstClass :
+            type >= FirstClass ? LastScalarBank + ExtraSpillBanks(flags) + ClassBank(type, layout) :
                 (type == NativeZero ? Native : type == NativeVector ? NativeZero : type) - 1;
 
         internal static int LoadOperand(byte[] code, int used, int local, int source, int target)

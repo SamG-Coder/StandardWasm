@@ -104,6 +104,11 @@ namespace PortableCompiler
         internal static int ElementShift(int type) =>
             type == WritableByteSpan || type == ReadOnlyByteSpan ? 0 : type == WritableInt32Span || type == ReadOnlyInt32Span ? 2 : 1;
 
+        // #232: the array vector a char or Int32 span views for Span<T>(T[], int, int), or 0 (MemoryExtensions.AsSpan).
+        internal static int PrimitiveArrayVector(int type) =>
+            type == CharacterSpan || type == WritableCharacterSpan ? Chars :
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Ints : 0;
+
         // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
         internal static int ReferenceLocationType(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :
@@ -352,9 +357,14 @@ namespace PortableCompiler
                     // the same records as for the non-generic form.
                     if (kind == 0 && locals && pinned != null && methodArguments != null && end - cursor > 2 &&
                         image[cursor] == 0x10 && image[cursor + 1] == 0x1e && image[cursor + 2] < 0x80 &&
-                        image[cursor + 2] < methodArguments.Length && GenericScalar.IsScalar(methodArguments[image[cursor + 2]]))
+                        image[cursor + 2] < methodArguments.Length &&
+                        (GenericScalar.IsScalar(methodArguments[image[cursor + 2]]) ||
+                            objects != null && ObjectLayouts.IsValueType(objects, methodArguments[image[cursor + 2]])))
                     {
-                        int closed = PinnedLocals.ElementKind(GenericScalar.Element(methodArguments[image[cursor + 2]]));
+                        // A struct argument (SystemParametersInfo<NONCLIENTMETRICSW>) is decision 0186's struct pin.
+                        int argument = methodArguments[image[cursor + 2]];
+                        int closed = GenericScalar.IsScalar(argument) ? PinnedLocals.ElementKind(GenericScalar.Element(argument)) :
+                            PinnedLocals.Value;
                         if (closed != 0)
                         {
                             pinned[i] = closed;

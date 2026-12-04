@@ -326,17 +326,21 @@ namespace PortableCompiler
             var typeCalls = new RuntimeTypeCalls();
             var readOnlyCharacters = new ReadOnlyCharacterCalls();
             var reach = new CollectionReach(keepConservative: rootProbe);
+            var spillFallbacks = new SpillFallbacks();
             int status = Reemit;
             while (status == Reemit)
-                status = CompileProgramPass(bundle, entries, output, location, features, addressedFields, typeCalls, stubs, rootProbe, natives, readOnlyCharacters, reach);
+                status = CompileProgramPass(bundle, entries, output, location, features, addressedFields, typeCalls, stubs, rootProbe, natives,
+                    readOnlyCharacters, reach, spillFallbacks);
             return status;
         }
 
         private static int CompileProgramPass(BundleImages bundle, byte[] entries, byte[] output, int[] location,
             long[] features, AddressedFields addressedFields, RuntimeTypeCalls typeCalls, MissingAssemblyStubs stubs, bool rootProbe, NativeImportTable natives,
-            ReadOnlyCharacterCalls readOnlyCharacters, CollectionReach reach)
+            ReadOnlyCharacterCalls readOnlyCharacters, CollectionReach reach, SpillFallbacks spillFallbacks)
         {
             long hostFeatures = features[0];
+            int knownSpillFallbacks = spillFallbacks.Count;
+            var spillMiss = new bool[1];
             bool tracksFinalizers = features[1] != 0;
             int knownAddressedFields = addressedFields.Count;
             // Native discovery participates in the same fixed point as the fixed host groups.
@@ -2246,7 +2250,13 @@ namespace PortableCompiler
                         arities, code, remainderFixup, catchRegion, outgoingNulls, outgoingReferences, objects, initializers.FieldInitializers,
                         reflection, inlineLocations, nativePlans.Plans, filters, frameCells, pointers, rootCount, frameRoots,
                         tracksFinalizers ? finalizers : null, wrapsFailure ? failure : null, primitiveArrays, projections, literals,
-                        tracksFinalizers ? reach : null);
+                        tracksFinalizers ? reach : null, !spillFallbacks.Contains(owner, source, context), spillMiss);
+                    // Its dense spill layout lacked a class: the next pass gives this function one bank per class.
+                    if (spillMiss[0])
+                    {
+                        spillMiss[0] = false;
+                        spillFallbacks.Add(owner, source, context);
+                    }
                 }
 
                 if (used < 0) { methodFailure = used; goto MethodFailed; }
@@ -2281,7 +2291,8 @@ namespace PortableCompiler
             }
             // Earlier accesses need the same backing as the address-taking use.
             if ((hostUse[0] & ~hostFeatures) != 0 || addressedFields.Count != knownAddressedFields ||
-                natives.Count != reservedNatives || (projections.Kinds & ~projections.KnownKinds) != 0)
+                natives.Count != reservedNatives || (projections.Kinds & ~projections.KnownKinds) != 0 ||
+                spillFallbacks.Count != knownSpillFallbacks)
             {
                 features[0] = hostFeatures | hostUse[0];
                 features[2] = features[2] | (uint)projections.Kinds;
@@ -4565,7 +4576,8 @@ namespace PortableCompiler
                             int valueSpan = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
                                 owner, member, context, methodArguments, objects);
                             if (span == BranchIl.StackValueSpan ? !SignatureTypes.IsValueSpan(valueSpan) :
-                                !SignatureTypes.IsVectorSpan(valueSpan)) return -2;
+                                !SignatureTypes.IsVectorSpan(valueSpan) &&
+                                (span != BranchIl.ValueArrayRangeSpan || SignatureTypes.PrimitiveArrayVector(valueSpan) == 0)) return -2;
                             if (span == BranchIl.StackValueSpan && (opcode != 0x73 || !StackValueSpans.Prove(records, clauses, slot)))
                                 return -2;
                             records[slot] = span;

@@ -398,7 +398,7 @@ namespace PortableCompiler
                     // the default value; the parameter itself is only read through the cell now.
                     used = ValueFieldsWasm.Materialize(code, used, frame[slot], slot);
                     used = Local(code, used, 0x21, slot);
-                    used = NativeAggregates.Store(code, used, plans, objects, -cells[slot], address, 0, slot, 0, 0, 0, 0);
+                    used = NativeAggregates.Store(code, used, plans, objects, -cells[slot], address, 0, slot, 0, 0, null, 0);
                 }
                 initialized = true;
             }
@@ -410,7 +410,7 @@ namespace PortableCompiler
             LinearMemoryWasm.Load(code, Local(code, used, 0x20, address), LoadOpcode(cell));
 
         internal static int StoreAggregate(byte[] code, int used, int[] plans, int[] objects, int plan, int address,
-            int spilled, int source, int type, int spills, int maximum, int spillFlags, int depth)
+            int spilled, int source, int type, int spills, int maximum, SpillLayout spillFlags, int depth)
         {
             if (source == NullValue) return NativeAggregates.Clear(code, used, plans, plan, address);
             used = ValueFieldsWasm.Materialize(code, used, type, spilled);
