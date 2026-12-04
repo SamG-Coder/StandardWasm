@@ -3442,6 +3442,15 @@ namespace PortableCompiler
                         : PlatformTypeReferences.IsString(image, heaps, layout, coded) ? String :
                             BundleLayouts.RegisterReference(bundle, image, layout, heaps, owner, coded, objects);
                     if (type < 0) return type;
+                    // #232 (Stage 786): castclass/isinst to object, as `isinst !0` with T = object in
+                    // EqualityComparer<object>'s IEqualityComparer.Equals: every reference is an object, so the result is
+                    // the operand itself (null stays null).
+                    if (type == ObjectReference)
+                    {
+                        records[slot] = BranchIl.WidenReference;
+                        records[slot + 1] = type;
+                        continue;
+                    }
                     // Decision 0105: castclass/isinst T[] for int/uint, long/ulong, float and double. The CLR
                     // treats int[] and uint[] (and long[] and ulong[]) as the same array type for casts, as
                     // their shared vector does. bool[]/byte[]/sbyte[] and char[]/short[]/ushort[] also share

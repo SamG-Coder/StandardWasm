@@ -496,7 +496,9 @@ namespace PortableCompiler
                 // its declaring lane substituted in the closed constraint.
                 cursor[0] = at;
                 int coded = SignatureReader.ReadSingleArgumentValue(image, cursor, end);
-                if (coded <= 0 || cursor[0] >= end || !VectorLaneCount.IsVector128(image, layout, heaps, coded)) return -2;
+                if (coded <= 0 || cursor[0] >= end || !VectorLaneCount.IsVector128(image, layout, heaps, coded))
+                    return ExistingInstance(bundle, image, layout, heaps, owner, objects, cursor, at, end, substitutions,
+                        context, methodArguments);
                 int laneElement = image[cursor[0]];
                 if (laneElement != 7 && laneElement != 0x11 && laneElement != 0x13 && laneElement != 0x1e)
                     return -2;
@@ -527,6 +529,32 @@ namespace PortableCompiler
             if (symbol[0] == AssemblyBundle.ObjectOwner) return element == 0x12 ? ObjectLayouts.ObjectReference : -2;
             int known = ObjectLayouts.Find(objects, symbol[0], symbol[1], new int[0]);
             return known != 0 && ObjectLayouts.IsValueType(objects, known) == (element == 0x11) ? known : -2;
+        }
+
+        // #232 (Stage 786): a generic instance argument other than Vector128, such as Dictionary<,>.Enumerator's
+        // IEnumerator<KeyValuePair<TKey, TValue>> edge. The result is the closed layout already registered for that
+        // definition and those arguments, read without registering another one in this phase, or -2 when none exists.
+        private static int ExistingInstance(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int[] objects, int[] cursor, int at, int end, int[] substitutions, int context, int[] methodArguments)
+        {
+            if (at + 2 >= end || image[at + 1] != 0x11 && image[at + 1] != 0x12) return -2;
+            bool value = image[at + 1] == 0x11;
+            int definition = CompressedUnsigned(image, at + 2, end, cursor);
+            if (definition <= 0) return -2;
+            int count = CompressedUnsigned(image, cursor[0], end, cursor);
+            if (count < 1 || count > end - cursor[0]) return -2;
+            var arguments = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                int item = Argument(bundle, image, layout, heaps, owner, objects, cursor, end, substitutions, context, methodArguments);
+                if (item < 0) return item == -1 ? -1 : -2; // as before this lookup: an unproved edge, not an error
+                arguments[i] = item;
+            }
+            var symbol = new int[2];
+            int status = AssemblyBundle.ClassIdentity(bundle, image, layout, heaps, owner, definition, symbol);
+            if (status < 0) return status == -1 ? -1 : -2;
+            int known = ObjectLayouts.Find(objects, symbol[0], symbol[1], arguments);
+            return known != 0 && ObjectLayouts.IsValueType(objects, known) == value ? known : -2;
         }
 
         private static int Signature(byte[] image, int[] layout, int[] heaps, int row, int[] cursor)
