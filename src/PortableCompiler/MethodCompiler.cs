@@ -4044,6 +4044,20 @@ namespace PortableCompiler
                     if (status < 0) return status;
                     if (!checkReceiver)
                     {
+                        int createdSpan = FactorySpans.LocationSpanType(bundle, image, layout, heaps, counts, owner, context,
+                            methodArguments, objects, records[slot + 1]);
+                        if (createdSpan != 0)
+                        {
+                            // Lane D (#232, Stage 892): MemoryMarshal.CreateSpan<T>/CreateReadOnlySpan<T>(ref T, int) is exactly
+                            // `new Span<T>(ref reference, length)`, so it lowers to that constructor's LocationAsSpan. Typing
+                            // then admits a native address as the reference (a fixed buffer reached through a linear-memory
+                            // receiver, CsWin32's __char_32.AsSpan), which becomes the Span<T>(void*, int) native view.
+                            records[slot] = BranchIl.LocationAsSpan;
+                            records[slot + 1] = createdSpan;
+                            records[slot + 3] = 0;
+                            hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                            continue;
+                        }
                         if (Vector128Operations.IsWordExtraction(image, layout, heaps, spec, methodArguments))
                         {
                             int previous = RuntimeTypeRelations.Previous(records, slot, clauses);

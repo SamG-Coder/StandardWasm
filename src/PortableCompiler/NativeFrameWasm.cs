@@ -142,6 +142,17 @@ namespace PortableCompiler
                             continue;
                         }
                     }
+                    // Lane D (#232, Stage 892): any other `ldloca s` of a native struct cell (s's address also escapes) is the
+                    // slot's native address, because s lives there for the whole frame: CsWin32's `logFont.FaceName = name`
+                    // before CreateFontIndirect(&logFont) in WinForms' FontCache.Data.FromFont. Typing then decides each
+                    // consumer: a value method's receiver takes NativeReceiverCalls' linear-memory body, which reads and
+                    // writes the same bytes as on the CLR; a consumer with no native form is diagnosed there.
+                    if (cells[records[at + 1]] < 0)
+                    {
+                        records[at] = BranchIl.LoadFrameLocation;
+                        records[at + 3] = Native;
+                        continue;
+                    }
                     // #232: a read-only instance member called on the native struct local (rect.Size after DrawTextEx(&rect)):
                     // the receiver is the slot's current value, loaded from linear memory (ValueOperands.LowerNativeReceiver).
                     // Only an address consumed at once by the call (a getter or other argument-free member): any other
