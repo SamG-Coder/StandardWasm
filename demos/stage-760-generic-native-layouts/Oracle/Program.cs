@@ -1,6 +1,6 @@
 using System.Reflection;
 
-// Stage 668 (#329 lane C2, generic native layouts). Run on the 32-bit CLR: its runtime directory
+// Stage 760 (#329 lane C2, generic native layouts). Run on the 32-bit CLR: its runtime directory
 // supplies the CoreLib and facades the Wasm runner bundles, and its results, against the real ucrtbase, are
 // the expected values.
 OracleSupport.RequireX86();
