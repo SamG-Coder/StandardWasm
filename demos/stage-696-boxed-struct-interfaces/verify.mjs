@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { root, run } from "../../scripts/toolchain.mjs";
+import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
+import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
+
+// Stage 696 (#232, swarm G4): value types boxed to an interface dispatch to their own implementations on the boxed copy
+// (List<T>.Enumerator, HashSet<T>.Enumerator, user struct enumerators; argument, return, interface field, foreach,
+// root ToString/GetHashCode). The x86 CLR runs the same DLL as the oracle; Edge must return its values.
+const stage = join(root, "demos", "stage-696-boxed-struct-interfaces");
+const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
+if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
+const output = join(root, "artifacts", "boxed-struct-interfaces");
+mkdirSync(output, { recursive: true });
+const evidence = mkdtempSync(join(output, "run-"));
+
+run("dotnet", ["build", "-c", "Release", join(stage, "Fixture")]);
+const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "BoxedStructInterfaces.dll");
+runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
+    [evidence, fixture]);
+const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
+assert.equal(oracle.process, "X86");
+const files = [compiler, ...oracle.files].map(path => readFileSync(path));
+
+async function runCases(compiler, images, cases, hostSource) {
+    const createRuntimeHashHost = (0, eval)("(" + hostSource + ")");
+    const { instance: { exports: build } } = await WebAssembly.instantiate(compiler);
+    const capacity = 1 << 22;
+    const output = build.CreateBytes(capacity);
+    const location = build.CreateDiagnostic();
+    function upload(bytes) {
+        const array = build.CreateBytes(bytes.length);
+        for (let i = 0; i < bytes.length; i++) build.SetByte(array, i, bytes[i]);
+        return array;
+    }
+    const parts = images.map(image => new Uint8Array(image));
+    const packed = new Uint8Array(parts.reduce((size, part) => size + 4 + part.length, 0));
+    let offset = 0;
+    for (const part of parts) {
+        new DataView(packed.buffer).setUint32(offset, part.length, true);
+        packed.set(part, offset + 4);
+        offset += 4 + part.length;
+    }
+    const bundle = upload(packed);
+    const results = [];
+    for (const test of cases) {
+        const bytes = new Uint8Array(11);
+        new DataView(bytes.buffer).setUint32(0, test.row, true);
+        bytes[4] = 3;
+        bytes.set([0x72, 0x75, 0x6e], 8);
+        const status = build.CompileBundleDetailed(bundle, upload(bytes), output, location);
+        if (test.location) {
+            const at = [0, 1, 2].map(i => build.ReadDiagnostic(location, i));
+            if (status !== -2 || at.join() !== test.location.join())
+                throw Error(test.name + " must be diagnosed -2 at " + test.location + " but returned " + status + " at " + at);
+            results.push({ name: test.name, value: "diagnosed", location: at });
+            continue;
+        }
+        if (status < 1 || status > capacity)
+            throw Error(test.name + " returned " + status + " at " + [0, 1, 2].map(i => build.ReadDiagnostic(location, i)));
+        const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
+        const module = await WebAssembly.compile(code);
+        const hashes = createRuntimeHashHost({});
+        const runtime = {};
+        const imports = {};
+        for (const { module: owner, name, kind } of WebAssembly.Module.imports(module)) {
+            // Decision 0060: some CoreLib paths in the closure use the host-lent linear memory 0.
+            if (owner === "standardwasm:resources" && name === "memory" && kind === "memory") {
+                imports[owner] = { memory: new WebAssembly.Memory({ initial: 1 }) };
+                continue;
+            }
+            if (owner !== "standardwasm:runtime" || (name !== "identityHash" && name !== "stringHashSeed"))
+                throw Error(test.name + " requests an unexpected import " + owner + "/" + name);
+            runtime[name] = hashes[name];
+        }
+        if (Object.keys(runtime).length) imports["standardwasm:runtime"] = runtime;
+        const instance = await WebAssembly.instantiate(module, imports);
+        const value = String(instance.exports.run());
+        if (value !== test.expected) throw Error(test.name + " returned " + value + ", the CLR " + test.expected);
+        results.push({ name: test.name, value });
+    }
+    return results;
+}
+
+const browser = await chromium.launch({ channel: "msedge" });
+try {
+    const page = await browser.newPage();
+    await page.route("http://127.0.0.1/**", route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
+        return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
+    });
+    await page.goto("http://127.0.0.1/");
+    const edge = await page.evaluate(async ({ cases, count, source, hostSource }) => {
+        const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
+        return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, hostSource);
+    }, { cases: oracle.cases, count: files.length, source: runCases.toString(), hostSource: createRuntimeHashHost.toString() });
+    assert.equal(edge.length, oracle.cases.length);
+    writeFileSync(join(evidence, "results.json"), JSON.stringify({
+        runtime: oracle.runtime, clrProcess: oracle.process, edge: browser.version(), results: edge
+    }, null, 2) + "\n");
+    console.log("Edge " + browser.version() + " matched " + edge.length + " boxed value-type interface results from the x86 CLR " + oracle.runtime + " (List and HashSet enumerators, user struct enumerators as argument, return, interface field and foreach; root ToString and GetHashCode).");
+} finally { await browser.close(); }

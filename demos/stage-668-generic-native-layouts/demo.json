@@ -1,1 +1,0 @@
-{"runner": "demos/stage-668-generic-native-layouts/verify.mjs", "index": {"expected": "Native layouts with generic value fields (CsWin32's BITMAPINFO.bmiColors, VariableLengthInlineArray<RGBQUAD>): sizeof, nested generics and a native copy through the generic field, matching the x86 CLR in Edge"}}
