@@ -41,22 +41,15 @@ internal static class NativeVectorCases
                 expected = LinkedNativeVectors.Entry.FieldAlias(input)
             });
 
+        // Stage 636 (decision on native-word element addresses) made `ref cells[index]` over nint[] a
+        // supported managed location, so AddressGuard.ReadAddress now compiles. Stage 636 runs it against
+        // the CLR in Edge; here we only check that the strict compile succeeds and stays in bounds.
         var address = typeof(AddressGuard).GetMethod(nameof(AddressGuard.ReadAddress))!;
         int addressRow = address.MetadataToken & 0xffffff;
-        int addressIl = IlOffsets.Find(address.GetMethodBody()!.GetILAsByteArray()!, OpCodes.Ldelema);
-        int[] diagnostic = [0, addressRow, addressIl];
-        Array.Fill(output, (byte)0xa5);
         int[] actual = CompilerExports.CreateDiagnostic();
         int result = CompilerExports.CompileDetailed(library, addressRow, output, actual);
-        if (addressIl < 0 || result != -2 || !actual.SequenceEqual(diagnostic) || output.Any(value => value != 0xa5))
+        if (result <= 0 || result > output.Length)
             throw new InvalidOperationException($"Native element address returned {result} at [{string.Join(",", actual)}].");
-        cases.Add(new
-        {
-            module = "BootstrapLibrary", method = "Compile", fixture = "native element address",
-            inputs = new object[] { Encode(library), addressRow },
-            generated = new { capacity, arguments = Array.Empty<int>(), reject = true, diagnostic },
-            expected = result
-        });
 
         void Record(string name, int[] inputs, Func<int> oracle)
         {

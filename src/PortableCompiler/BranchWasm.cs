@@ -46,7 +46,7 @@ namespace PortableCompiler
             // Decision 0158: a call consuming a borrowed native-frame value writes it back.
             bool borrows = false;
             for (int at = 0; at < records.Length; at += Width)
-                if (records[at] == BorrowNativeValue) borrows = true;
+                if (records[at] == BorrowNativeValue || records[at] == BorrowConstructorField) borrows = true;
             // Decision 0106: a frame may skip root publishing while the module still tracks
             // finalizers; the managed cell layout follows the module, not the frame.
             bool rootLayout = finalizers != null;
@@ -1360,6 +1360,18 @@ namespace PortableCompiler
                     if (borrows && kind == Call)
                         for (int at = 0; at < records.Length; at += Width)
                         {
+                            if (records[at] == BorrowConstructorField && at + Width < records.Length && records[at + Width + 1] - 1 == pc)
+                            {
+                                // Stage 640: the lent field's current value replaces the field in the constructor's value.
+                                int lent = records[at + 3], lentAt = depths[at / Width] - 1;
+                                int lentCell = Spill(spills, maximum, spillFlags, ValueLocation(lent), lentAt);
+                                int lentCopy = Spill(spills, maximum, spillFlags, lent, lentAt);
+                                used = ManagedValueLocationWasm.ReadLocation(code, used, lentCell, lent);
+                                used = Local(code, used, 0x21, lentCopy);
+                                used = ValueFieldsWasm.Update(code, used, objects, frame[0], 0, temporaries + frame[0] - FirstClass,
+                                    records[at + 1], lentCopy, lent);
+                                continue;
+                            }
                             if (records[at] != BorrowNativeValue || at + Width >= records.Length ||
                                 records[at + Width + 1] - 1 != pc) continue;
                             int local = records[at + 1], value = records[at + 3], position = depths[at / Width] - 1;
@@ -2378,6 +2390,16 @@ namespace PortableCompiler
                     int address = Spill(spills, maximum, spillFlags, type, top - 1);
                     int source = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, operand, type, projections);
+                }
+                else if (kind == BorrowConstructorField)
+                {
+                    // Stage 640: a managed cell holding the constructor's own field F (records[slot + 3]'s type).
+                    int lent = records[slot + 3];
+                    used = ValueFieldsWasm.Materialize(code, used, frame[0], 0);
+                    used = Gc(code, used, FieldAccess.LoadInstruction(lent), frame[0]);
+                    used = WasmBinary.Unsigned(code, used, operand);
+                    used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(lent), depth));
                 }
                 else if (kind == BorrowNativeValue)
                 {
