@@ -4880,6 +4880,16 @@ namespace PortableCompiler
                         records[slot + 1] = primitiveFormat;
                         continue;
                     }
+                    if (!addressed && opcode == 0x28 && CoreStringJoin.IsConcatSpansReference(image, layout, heaps, member))
+                    {
+                        // #232: String.Concat(ReadOnlySpan<string?>) from any assembly, the separator-less join.
+                        int empty = StringLiterals.Empty(globals);
+                        if (empty < 0) return empty;
+                        records[slot] = BranchIl.JoinStringSpans;
+                        records[slot + 1] = empty;
+                        records[slot + 3] = CoreStringJoin.NoSeparator;
+                        continue;
+                    }
                     int stringMember = addressed ? 0 : StringMetadata.Member(image, heaps, layout, member);
                     if ((stringMember == StringMetadata.OrdinalEquals || stringMember == StringMetadata.OrdinalUnequal) &&
                         opcode == 0x28)

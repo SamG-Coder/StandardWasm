@@ -712,6 +712,8 @@ namespace PortableCompiler
                     if (!Match(stack, depth - i, String)) return -1;
                 return Push(stack, allocated, depth - extra, String);
             }
+            if (kind == JoinStringSpans && extra == CoreStringJoin.NoSeparator)
+                return Match(stack, depth, ReferenceSpan(String)) ? Push(stack, allocated, depth - 1, String) : -2;
             if (kind == JoinStringSpans)
                 return (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan)) &&
                     Match(stack, depth, ReferenceSpan(String)) ? Push(stack, allocated, depth - 2, String) : -2;
