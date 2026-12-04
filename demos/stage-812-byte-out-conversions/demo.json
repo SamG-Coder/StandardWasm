@@ -1,0 +1,1 @@
+{"runner": "demos/stage-812-byte-out-conversions/verify.mjs", "index": {"expected": "`byte.CreateTruncating` from int, long, ulong, char and short, plus library methods writing `out byte` through a conditional and `default` and a generic `out T` for T = byte, match the x86 CLR in Edge in a trapping build without reaching a trap"}}

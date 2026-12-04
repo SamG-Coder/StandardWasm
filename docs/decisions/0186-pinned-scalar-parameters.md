@@ -191,3 +191,51 @@ reads and writes through its pointer. The kernels cover:
 
 The x86 CLR runs them against the real kernel32. Node and Edge run them with host entries over
 memory 0, and all 16 results match.
+
+## Addendum: joined struct pins and optional pointers (lane D, #329, Stage 814)
+
+The struct amendment lent one pinned struct per P/Invoke call, on a straight path from the pin to the
+call. CsWin32's uxtheme overloads need two more shapes, both on the WinForms startup path (#232):
+
+- **Several struct pins on one call.** `PInvoke.GetThemeBackgroundContentRect(…, in RECT, out RECT)`
+  pins both rectangles.
+  - The first pin rewrites the call to `CallPinnedValueNative` as before.
+  - A later pin of the same call, at another argument, becomes a `JoinPinnedValue` record (785) in
+    place of its `conv.u`. Its operand is the call's record index, and its extra holds
+    `position | plan << 5`.
+  - **Typing:** `StackDepths` types each joined argument as `Native` at the call.
+  - **Sizing:** `MethodCompiler` sizes the shadow stack for every joined struct.
+  - **Emission:** `BranchWasm` lends every joined struct first, each with its own three scratch
+    locals after the scalar lends' locals. Then it lends the call's own pin, makes the host call,
+    publishes the call's own pin, and publishes the joined copies in reverse order. Each lend is a
+    shadow-stack block released last-in, first-out.
+- **An optional pointer argument.** `PInvoke.DrawThemeBackground(…, in RECT, RECT? clip)` passes
+  `clip.HasValue ? &clipValue : null` between the pinned pointer's load and the call.
+  - The thunk-mode argument walk accepts exactly one such ternary as one push: a `Conditional` whose
+    first arm is simple pushes then a `Branch` to the join, and whose second arm (the conditional's
+    target, right after that branch) is simple pushes up to the join. Each arm pushes one value.
+    Simple pushes are loads, constants, null, frame addresses and integer conversions.
+  - That ternary's conditional, branch and two targets are exempt from the no-branch rule between
+    the pin and the call. Any other branch still keeps the located -2.
+
+The lend is still exact. The copies are made at the call and published before managed IL resumes.
+Code between the pin and the call can't write through an `in` location, and only the native callee
+writes the copies.
+
+## Addendum: scalar managed lends (lane D, #329, Stage 813)
+
+The managed-lend amendment (Stage 667) lends a pinned struct `TLParam` across
+`SendMessage<THwnd, TLParam>`'s managed callee. WinForms also instantiates that stub with scalars:
+`SendMessage<TextBoxBase, int>`, `SendMessage<RichTextBox, int>`, and the `Point` and `Int32` forms.
+Their pinned local is a scalar cell (`PinnedLocals.Scalar`).
+
+- **The stub.** A stub of the same shape whose pinned local is an `Int32`, `Int64` or native int cell
+  lowers its pointer load to `LendScalarBegin` (786) in place of `LendValueBegin`.
+  - It takes a shadow-stack copy through decision 0186's scalar lend (`ScopedScalarPinWasm.Prepare`),
+    in the first scoped-pin scratch locals.
+  - The managed call two records later publishes the copy (`Finish`) when it returns, as for a
+    struct.
+- **Call sites.** The rule is unchanged: every call to a lending stub passes `ldloca L` of an exclusive
+  frame local, outside any protected region, and that local may now be a scalar `int`, `long` or
+  native int as well as a struct. A field argument, or a local whose address is taken elsewhere, keeps
+  the located -2.
