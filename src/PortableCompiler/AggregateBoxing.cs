@@ -134,6 +134,22 @@ namespace PortableCompiler
             return used;
         }
 
+        // #232: an aggregate box of this value type that inherits an interface default body runs it with the box itself
+        // (the dispatcher's receiver, local 0) as `this`, as ECMA-335 runs a default method on a boxed value.
+        internal static int DefaultBodyArm(byte[] code, int used, int box, int descriptor, int target, int arity)
+        {
+            used = TestCarrier(code, used, 0, box);
+            code[used++] = 0x04; code[used++] = 0x40; // if: an aggregate box
+            used = TestDescriptor(code, used, 0, box, descriptor);
+            code[used++] = 0x04; code[used++] = 0x40; // if: of this value type
+            for (int argument = 0; argument < arity; argument++) used = Local(code, used, 0x20, argument);
+            code[used++] = 0x12; // return_call
+            used = WasmBinary.Unsigned(code, used, target);
+            code[used++] = 0x0b;
+            code[used++] = 0x0b;
+            return used;
+        }
+
         internal static int Descriptor(byte[] code, int used, int source, int box) =>
             Field(code, used, source, box, DescriptorField);
 
