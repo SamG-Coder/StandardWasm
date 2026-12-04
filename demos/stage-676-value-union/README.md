@@ -11,7 +11,7 @@ Both are now a byte cell shared with every ordinary access to the parameter, sta
 
 `Value(object, ulong)` starts with `Unsafe.SkipInit(out _union)`. On a value type's own field, `ldarg.0; ldflda F; call SkipInit<T>` is now three no-ops: the field keeps its contents, and the address of a field of a never-null `this` has no effect.
 
-Struct-typed union members (`Value(Color)`'s `PackedColor`, and `TryGetValue`'s `ldflda Union::PackedColor` receiver) are not covered yet. Explicit layouts project only scalar and reference members.
+A struct member of exactly one scalar, like `Value(Color)`'s `PackedColor`, is that scalar at its offset ([decision 0225](../../docs/decisions/0225-single-scalar-union-members.md)). Its address as a call receiver, as in `TryGetValue`'s `ldflda Union::PackedColor; call Extract`, is not covered yet.
 
 This .NET 10 library mirrors `System.Value`: an object and a union of `bool`, `byte` and `int`, with constructors writing the union and `Create<T>` for `bool`, `byte`, `int` and `object`. It also writes through `ref` to a `bool` and a `byte` parameter. Every case matches the x86 CLR in Edge.
 

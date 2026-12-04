@@ -134,6 +134,16 @@ namespace PeLibrary
             return extent % alignment == 0 ? extent : 0;
         }
 
+        // The scalar storage of a value type whose layout is exactly one scalar field, or 0. As a member of an
+        // explicit layout it is that scalar at its offset (System.Value's Union.PackedColor, a uint; #232 G1b).
+        internal static int SingleScalar(int[] objects, int storage)
+        {
+            if (!ObjectLayouts.IsValueType(objects, storage) || ObjectLayouts.IsExplicitValue(objects, storage) ||
+                ObjectLayouts.FieldCount(objects, storage) != 1) return 0;
+            int field = ObjectLayouts.FieldTypeAt(objects, storage, 0);
+            return Width(field) != 0 ? field : 0;
+        }
+
         internal static int Width(int storage)
         {
             if (storage == NarrowStorage.Signed8 || storage == NarrowStorage.Unsigned8) return 1;

@@ -841,6 +841,14 @@ namespace PortableCompiler
                     kind == UnboxAggregate ? operand : ObjectReference;
                 return Push(stack, allocated, depth - 1, result);
             }
+            if (kind == UnboxNullableValue)
+            {
+                // [object] -> [Nullable<T>]; the auxiliary field is the Nullable<T> layout.
+                if (depth < 1) return -1;
+                int source = stack[depth - 1];
+                if (source != NullValue && !IsReference(source) || IsValueType(objects, source)) return -1;
+                return Push(stack, allocated, depth - 1, extra);
+            }
             if (kind == BoxValue || kind == UnboxValue || kind == TestBox)
             {
                 if (depth < 1) return -1;

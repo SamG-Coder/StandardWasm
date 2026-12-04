@@ -1,0 +1,1 @@
+{"runner": "demos/stage-773-uninitialized-arrays/verify.mjs", "index": {"expected": "GC.AllocateUninitializedArray<T> for large and pinned arrays (its AllocateNewArrayWorker becomes new T[length], decision 0219's body substitution) and a negative length match the x86 CLR in Edge"}}

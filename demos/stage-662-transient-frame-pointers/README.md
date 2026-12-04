@@ -12,3 +12,8 @@ The fixture is an ordinary net10.0 library with the same loop shape. `memcpy` st
 These stay a located -2:
 
 - **`RejectKeptPointer`:** a managed callee stores the pointer in a static, so a later borrow could leave it reading a stale slot.
+
+Decision 0215's native-forwarder amendment adds two kernels, from WinForms' `ComponentManager.FPushMessageLoop` and `ComponentThreadContext.GetMessageLoopInternal`:
+
+- **`NativeForwarderBorrow`:** `&msg` goes to a managed callee that keeps it, so not every pointer is transient. The `in msg` borrow reaches only a pin forwarder around memcpy, as CsWin32's `TranslateMessage(in MSG)` is, so no managed code runs during it and the borrow stays exact.
+- **`ScopeOutParameter`:** a CsWin32-shaped `ComScope<T>` is filled through its `T**` conversion by a managed virtual out-parameter, and disposed through `(T**)this` in a `finally`.

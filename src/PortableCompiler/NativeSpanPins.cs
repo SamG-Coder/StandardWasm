@@ -21,8 +21,17 @@ namespace PortableCompiler
     // becomes a native-int local and the pin needs no tracking. Other uses of S keep their existing
     // span lowering. Any other store of S, another use of P, or a span of another kind leaves the
     // method unchanged (the existing located diagnostic).
+    //
+    // #232 (System.Drawing FontFamily.GetName(Span<char>, ushort), JIT #2250): S may also be a Span<char>
+    // parameter, pinned through `ldarga.s S`. Its incoming value is the caller's, so nothing proves it native:
+    // the pointer record then checks the owner at run time (CheckedOwner). A native or empty view pins as
+    // above; a nonempty managed view (an array's Chars) has no linear-memory address the native code could
+    // write through, so it traps rather than passing a copy whose writes the CLR would have kept.
     internal static class NativeSpanPins
     {
+        // NativeSpanPointer's operand: the span is a parameter, so a managed owner is checked at run time.
+        internal const int CheckedOwner = 1;
+
         internal static void Lower(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int context,
             int[] methodArguments, int[] objects, int[] records, int[] pinned, int[] frame, int parameters, int locals,
             int[] clauses)
@@ -41,12 +50,13 @@ namespace PortableCompiler
                     int store = Next(records, call, clauses);
                     if (store < 0 || records[store] != Store || records[store + 1] != pin) continue;
                     int span = records[address + 1];
-                    if (!OnlyNativeStores(bundle, image, layout, heaps, owner, context, methodArguments, objects, records, span, clauses) ||
-                        !PointerUsesOnly(records, pin, store, clauses))
+                    bool parameter = span < parameters;
+                    int stores = NativeStores(bundle, image, layout, heaps, owner, context, methodArguments, objects, records, span, clauses);
+                    if (stores < 0 || stores == 0 && !parameter || !PointerUsesOnly(records, pin, store, clauses))
                         continue;
                     records[address] = Load;
                     records[call] = NativeSpanPointer;
-                    records[call + 1] = 0;
+                    records[call + 1] = parameter ? CheckedOwner : 0;
                     records[call + 3] = 0;
                     frame[pin] = Native;
                     pinned[i] = 0;
@@ -58,7 +68,8 @@ namespace PortableCompiler
         // Every store of the span local comes straight from `newobj Span<char>(void*, int)`, and every
         // address of it either initializes it to default, constructs a native view in place, or is
         // the receiver of an ordinary instance call (Length, Slice, the indexer, the pin itself).
-        private static bool OnlyNativeStores(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+        // The number of such stores, or -1 when any store or address has another shape.
+        private static int NativeStores(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int context, int[] methodArguments, int[] objects, int[] records, int span, int[] clauses)
         {
             int stores = 0, previous = -1;
@@ -67,16 +78,16 @@ namespace PortableCompiler
                 if ((records[slot] == FrameAddress || records[slot] == LoadFrameLocation) && records[slot + 1] == span)
                 {
                     int consumer = AddressConsumer(records, slot, clauses);
-                    if (consumer < 0) return false;
+                    if (consumer < 0) return -1;
                     if (records[consumer] == InitializeValue) stores++;
                     else if (records[consumer] == MemberCall && records[consumer + 3] == 0x28 &&
                         IsConstructor(image, heaps, layout, records[consumer + 1]))
                     {
                         if (SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[consumer + 1],
-                            context, methodArguments, objects, constructor: true) != NativeCharacterSpan) return false;
+                            context, methodArguments, objects, constructor: true) != NativeCharacterSpan) return -1;
                         stores++;
                     }
-                    else if (records[consumer] != MemberCall || records[consumer + 3] != 0x28) return false;
+                    else if (records[consumer] != MemberCall || records[consumer + 3] != 0x28) return -1;
                 }
                 if (records[slot] == Store && records[slot + 1] == span)
                 {
@@ -84,12 +95,12 @@ namespace PortableCompiler
                         records[previous + 3] != 0x73 ||
                         SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[previous + 1],
                             context, methodArguments, objects, constructor: true) != NativeCharacterSpan)
-                        return false;
+                        return -1;
                     stores++;
                 }
                 if (records[slot] != 0) previous = slot;
             }
-            return stores != 0;
+            return stores;
         }
 
         // The record that consumes the address pushed at `address`: the first record after a straight

@@ -31,6 +31,9 @@ namespace PortableCompiler
                 // Use the larger CLR pointer width to prove separation. The
                 // Wasm GC slot never stores or exposes the underlying address.
                 int width = traced ? ExplicitSlotWidth : ExplicitValueLayouts.Width(stored);
+                // A member struct of exactly one scalar field is that scalar's bytes (#232 G1b); wider nested
+                // values keep decision 0137's diagnosis.
+                if (width == 0 && !traced) width = ExplicitValueLayouts.Width(ExplicitValueLayouts.SingleScalar(objects, stored));
                 if (traced && (offsets[field] - 1) % width != 0) return -2;
                 if (width == 0 || reference[2] == 2)
                 {
@@ -65,6 +68,8 @@ namespace PortableCompiler
             {
                 int firstField = order[start], begin = offsets[firstField], end = begin + widths[firstField];
                 int physical = storage[firstField];
+                int single = ExplicitValueLayouts.SingleScalar(objects, physical);
+                if (single != 0) physical = single; // the slot holds the member struct's scalar
                 bool traced = IsTraced(objects, physical);
                 int limit = start + 1;
                 while (limit < count && offsets[order[limit]] < end)
