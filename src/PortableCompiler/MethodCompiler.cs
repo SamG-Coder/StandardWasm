@@ -3256,6 +3256,8 @@ namespace PortableCompiler
                     }
                     if (type == I32 && PrimitiveHashCalls.LowerFrame(bundle, image, layout, heaps, owner,
                         context, methodArguments, objects, records, clauses, slot)) continue;
+                    if (EnumBoxedEquals.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
+                        records, clauses, slot)) continue;
                     // #326: ldloca x; call {Int32,UInt32,Int64,UInt64}::ToString() formats the loaded value.
                     if ((type == I32 || type == I64 || IsNarrow(type)) &&
                         PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records, next, clauses, type))
@@ -3679,7 +3681,7 @@ namespace PortableCompiler
                         if (intrinsic != 0)
                         {
                             if (intrinsic == BranchIl.OffsetCharacterLocation &&
-                                !CharacterOffsetProof.IsAligned(records, slot, clauses)) return -2;
+                                !CharacterOffsetProof.IsAligned(records, slot, clauses, parameterCount)) return -2;
                             records[slot] = intrinsic;
                             continue;
                         }
@@ -4169,6 +4171,13 @@ namespace PortableCompiler
                     bool addressOf = kind == BranchIl.StaticFieldAddress;
                     bool write = kind == BranchIl.StoreStaticField || addressOf;
                     bool linked = records[slot + 3] != 0;
+                    if (!write && NativeWordMembers.IsZeroField(image, layout, heaps, field, linked))
+                    {
+                        records[slot] = BranchIl.NativeConstant; // IntPtr.Zero / UIntPtr.Zero
+                        records[slot + 1] = 0;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     if (!write && !linked && StaticByteIntrinsics.IsLittleEndian(image, layout, heaps, field))
                     {
                         records[slot] = BranchIl.Constant;
