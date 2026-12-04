@@ -63,7 +63,8 @@ namespace PortableCompiler
                 }
                 // Earlier span lowerings: `ldarga span; call get_Length` becomes Nop; SpanLength.
                 else if (kind == Nop) { }
-                else if (kind == SpanLength || kind == SpanIsEmpty || kind == PinString || kind == PinCharacterSpan)
+                else if (kind == SpanLength || kind == SpanIsEmpty || kind == PinString || kind == PinCharacterSpan ||
+                    kind == StringLength) // s.Length (UTF8Encoding.GetByteCount(string) passes it after the pointer)
                 {
                     if (depth < 2) return false; // above the pointer: one value in, one out
                     pushes[depth] = -1;
@@ -76,7 +77,8 @@ namespace PortableCompiler
                     depth = depth - shape[0] + shape[1];
                     pushes[depth] = -1;
                 }
-                else if (kind == Call && records[at + 3] == 0 || kind == MemberCall)
+                // A callvirt (operand 3 is 1) may run above the pointer, as s.Length does; only a plain call consumes it.
+                else if (kind == Call && (records[at + 3] == 0 || records[at + 3] == 1) || kind == MemberCall)
                 {
                     if (!CallShape(image, heaps, layout, counts, records, at, shape)) return false;
                     int arguments = shape[0];
@@ -91,7 +93,7 @@ namespace PortableCompiler
                     else
                     {
                         // This call consumes the pointer at argument index arguments - depth.
-                        if (kind != Call) return false;
+                        if (kind != Call || records[at + 3] != 0) return false;
                         int input = IsInput(image, heaps, layout, counts, records[at + 1], arguments - depth, 2);
                         if (input <= 0) return input == 0;
                         // A guarded input: the flags argument's position above the pointer.
@@ -170,9 +172,28 @@ namespace PortableCompiler
             return true;
         }
 
+        // #232 (G1b): CoreLib's own UTF-8 transcoding entries take the pinned string as a read-only `char*` source:
+        //   UTF8Encoding.GetByteCountCommon(char* pChars, int charCount)                         pChars (1)
+        //   UTF8Encoding.GetBytesCommon(char* pChars, int charCount, byte* pBytes, int byteCount) pChars (1)
+        // (argument 0 is `this`). They and the Utf8Utility transcoder they call only read the source, so the
+        // frame copy reads exactly what the CLR's pinned string holds, as for the ICU inputs above.
+        private static bool IsManagedInput(byte[] image, int[] heaps, int[] layout, int[] counts, int row, int index)
+        {
+            if (index != 1 || row < 1 || row > counts[6] || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts))
+                return false;
+            uint name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
+            if (!MatchesAscii(image, heaps, name, "GetByteCountCommon") && !MatchesAscii(image, heaps, name, "GetBytesCommon"))
+                return false;
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
+            int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            return first >= 0 && owner > 0 &&
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner, "System.Text", "UTF8Encoding");
+        }
+
         // -1 when the argument is not an allowlisted input, 0 when it is, or a guard: (flags argument + 1) | bit << 8.
         private static int IsInput(byte[] image, int[] heaps, int[] layout, int[] counts, int row, int index, int wrappers)
         {
+            if (IsManagedInput(image, heaps, layout, counts, row, index)) return 0;
             var map = new int[3];
             int found = NativeImports.ForMethod(image, heaps, layout, counts, row, map);
             if (found < 0) return -1;

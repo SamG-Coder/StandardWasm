@@ -5,6 +5,8 @@ namespace PortableCompiler
     internal static class ReferenceCastWasm
     {
         internal const int CheckedInterface = 1, ProvenInterface = 2;
+        // Decision 0217: castclass/isinst System.EventArgs (EmitEventArgs). Distinct from Reinterpret below.
+        internal const int EventArgsTest = 4;
         // Unsafe.As<T>(object) for a reference T (decision 0218): the CLR reinterprets without a check. The stack
         // value is re-typed with `ref.cast null` to T's representation (nothing for an eqref one), so a valid use
         // is exact (byte[] and bool[] share a vector, and no CLI test is needed); an object that is not a T, which
@@ -35,6 +37,44 @@ namespace PortableCompiler
             used = Local(code, used, 0x21, target);
             code[used++] = 0x0b;
             return used;
+        }
+
+        // Decision 0217: castclass/isinst System.EventArgs. An EventArgs value is eqref holding either the compiler-owned
+        // EventArgs struct (new EventArgs(), EventArgs.Empty) or an instance of a class layout deriving from CoreLib's
+        // EventArgs layout, whose heap every subclass extends. `eventArgsClass` is that layout, or 0 when no subclass
+        // was registered. Null passes castclass and stays null for isinst; anything else raises InvalidCastException
+        // (castclass) or gives null (isinst), as on the CLR.
+        internal static int EmitEventArgs(byte[] code, int used, int source, int target, int eventArgsClass, bool cast)
+        {
+            used = Local(code, used, 0x20, source);
+            code[used++] = 0xfb;
+            code[used++] = 21; // ref.test (ref null EventArgs): null passes
+            used = WasmBinary.Signed(code, used, WasmBinary.HeapType(PeLibrary.ObjectLayouts.EventArgsReference));
+            if (eventArgsClass != 0)
+            {
+                used = Local(code, used, 0x20, source);
+                code[used++] = 0xfb;
+                code[used++] = 20; // ref.test (ref EventArgs class): every subclass
+                used = WasmBinary.Signed(code, used, WasmBinary.HeapType(eventArgsClass));
+                code[used++] = 0x72; // i32.or
+            }
+            if (cast)
+            {
+                code[used++] = 0x45; // i32.eqz
+                used = ExceptionTagsWasm.ThrowIf(code, used, ExceptionTagsWasm.InvalidCastTag);
+                used = Local(code, used, 0x20, source);
+            }
+            else
+            {
+                code[used++] = 0x04; // if (result eqref)
+                code[used++] = 0x6d;
+                used = Local(code, used, 0x20, source);
+                code[used++] = 0x05; // else
+                code[used++] = 0xd0; // ref.null none
+                code[used++] = StackSpillWasm.NullRef;
+                code[used++] = 0x0b;
+            }
+            return Local(code, used, 0x21, target);
         }
 
         internal static int EmitInterface(byte[] code, int used, int source, int target, int type, bool cast,

@@ -137,5 +137,35 @@ namespace EventArgsSubclassEvents
             var mouse = control.Last as MouseArgs;
             return (mouse == null ? 0 : mouse.X + mouse.Y) + (control.Last is PaintArgs ? 1000 : 0);
         }
+
+        // castclass/isinst EventArgs on an object (#232: Control.InvokeMarshaledCallbackDo casts `_args[1]`).
+        public static int CastToEventArgs()
+        {
+            object subclass = new MouseArgs(2, 3), empty = EventArgs.Empty, text = "no", none = null;
+            int result = ((MouseArgs)(EventArgs)subclass).X * 1000 + (ReferenceEquals((EventArgs)empty, EventArgs.Empty) ? 100 : 0);
+            result += (subclass is EventArgs ? 10 : 0) + (text is EventArgs ? 5 : 0) + (none is EventArgs ? 3 : 0) +
+                ((EventArgs)none == null ? 1 : 0);
+            return result;
+        }
+
+        public static int CastToEventArgsFails()
+        {
+            object text = "no";
+            try { return ((EventArgs)text) == null ? 1 : 2; }
+            catch (InvalidCastException) { return -9; }
+        }
+
+        // The shape of InvokeMarshaledCallbackDo: an EventHandler raised with arguments taken back out of an object[].
+        public static int MarshaledArguments()
+        {
+            var control = new Control();
+            var recorder = new Recorder();
+            EventHandler handler = recorder.OnAny;
+            object[] args = { control, new PaintArgs(6) };
+            handler(args[0], (EventArgs)args[1]);
+            args[1] = EventArgs.Empty;
+            handler(args[0], (EventArgs)args[1]);
+            return recorder.Total;
+        }
     }
 }

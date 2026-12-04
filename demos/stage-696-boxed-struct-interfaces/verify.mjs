@@ -6,10 +6,10 @@ import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 
-// Stage 689 (#232, swarm G4): value types boxed to an interface dispatch to their own implementations on the boxed copy
+// Stage 696 (#232, swarm G4): value types boxed to an interface dispatch to their own implementations on the boxed copy
 // (List<T>.Enumerator, HashSet<T>.Enumerator, user struct enumerators; argument, return, interface field, foreach,
 // root ToString/GetHashCode). The x86 CLR runs the same DLL as the oracle; Edge must return its values.
-const stage = join(root, "demos", "stage-689-boxed-struct-interfaces");
+const stage = join(root, "demos", "stage-696-boxed-struct-interfaces");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
 const output = join(root, "artifacts", "boxed-struct-interfaces");
