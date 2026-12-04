@@ -691,6 +691,18 @@ namespace PortableCompiler
                         continue;
                     }
                 }
+                if (stub < 0 && IdentityHashWasm.IsTryGetHashCode(image, layout, heaps, source))
+                {
+                    // Lane A (Stage 799): the assigned identity hash, or 0, without assigning one.
+                    if (arities[current] != 1 || signatures[offsets[current]] != I32) return -2;
+                    hostUse[0] = hostUse[0] | WasmImports.IdentityHashPeek;
+                    if (moduleCode.Length - length < IdentityHashWasm.BodyCapacity) return -3;
+                    bodyOffsets[current] = length;
+                    length = IdentityHashWasm.WriteBody(moduleCode, length, WasmImports.IdentityHashPeekSlot(hostFeatures),
+                        hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
                 if (stub < 0 && IdentityHashWasm.IsIdentityHash(image, layout, heaps, source))
                 {
                     // Decision 0162: the identity hash comes from the host's table, not the object.
@@ -712,6 +724,36 @@ namespace PortableCompiler
                     bodyOffsets[current] = length;
                     length = StringHashWasm.WriteBody(moduleCode, length, WasmImports.StringHashSeedSlot(hostFeatures),
                         hostImports, initializerPrologue);
+                    sizes[current] = length - bodyOffsets[current];
+                    continue;
+                }
+                int dependentOperation = stub < 0 && initializerPrologue < 0 ? DependentHandles.Identify(image, layout, heaps, source) : 0;
+                if (dependentOperation != 0)
+                {
+                    // Decision 0220 amendment: dependent handles in the handle table, marked as ephemerons by a collection.
+                    if (!DependentHandles.Matches(dependentOperation, signatures, offsets[current], arities[current]))
+                        { methodFailure = -2; goto MethodFailed; }
+                    if (handleSlots < 0)
+                    {
+                        handleSlots = StaticFields.Register(globals, 0, GcHandleWasm.GlobalKey, I32);
+                        if (handleSlots < 0) { methodFailure = handleSlots; goto MethodFailed; }
+                    }
+                    int failureMethod = GcHandleBinding.FindFailure(image, layout, heaps, "ThrowInvalidOperationException_HandleIsNotInitialized");
+                    if (failureMethod == 0) { methodFailure = -2; goto MethodFailed; }
+                    int failureIndex = indices[bases[owner] + failureMethod] - 1;
+                    if (failureIndex < 0)
+                    {
+                        functions = Register(bundle, image, layout, heaps, owner, failureMethod, 0, owners, rows, contexts,
+                            bases, indices, arities, offsets, signatures, objects, functions);
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
+                        failureIndex = functions - 1;
+                    }
+                    int objectCells = ObjectLayouts.RegisterArray(objects, ObjectLayouts.ObjectReference);
+                    if (objectCells < 0) { methodFailure = objectCells; goto MethodFailed; }
+                    bodyOffsets[current] = length;
+                    length = DependentHandles.WriteBody(moduleCode, length, dependentOperation, handleSlots, hostImports + failureIndex,
+                        objectCells, arities[current] == 2 ? signatures[offsets[current] + 2] : 0, projections);
+                    if (length < 0) { methodFailure = length; goto MethodFailed; }
                     sizes[current] = length - bodyOffsets[current];
                     continue;
                 }
@@ -1372,6 +1414,9 @@ namespace PortableCompiler
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (location.Length != 0) location[2] = -1;
                     int maximum = body[2];
+                    // ElementCompareExchange keeps an element address's array and index as two stack slots up to its call.
+                    for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
+                        if (records[slot] == BranchIl.CompareExchangeElement) { maximum++; break; }
                     if (maximum > 0 && body[1] > int.MaxValue / maximum)
                         { methodFailure = -2; goto MethodFailed; }
                     var depths = new int[body[1]];
@@ -2254,7 +2299,7 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.IndexOutOfRange |
                                     ((hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0);
                             else if (kind == BranchIl.ArrayGet || kind == BranchIl.ArraySet || kind == BranchIl.StringCharacter ||
-                                kind == BranchIl.ObjectElementAddress)
+                                kind == BranchIl.ObjectElementAddress || kind == BranchIl.CompareExchangeElement)
                                 tags = ExceptionTypes.IndexOutOfRange | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition || kind == BranchIl.RuntimeTypeMemberType ||
@@ -3346,6 +3391,9 @@ namespace PortableCompiler
                         if (type > 0 && IsObjectReference(type) && !ObjectLayouts.IsValueType(objects, type) &&
                             !ObjectLayouts.IsEnumKey(type))
                         {
+                            int exchangeVector = ObjectLayouts.FindArray(objects, type);
+                            if (exchangeVector > 0 && ElementCompareExchange.Lower(bundle, image, layout, heaps, owner, context, objects, methodArguments,
+                                records, slot, exchangeVector, type, clauses) != 0) continue;
                             int folded = ConstrainedReferenceCalls.Lower(bundle, image, layout, heaps, owner, context,
                                 objects, methodArguments, records, slot, type, clauses, bases[owner + 1] - bases[owner]);
                             if (folded < 0) return folded;
@@ -3988,6 +4036,12 @@ namespace PortableCompiler
                         {
                             records[slot] = BranchIl.ReadStaticUInt16;
                             records[slot + 3] = 4; // byte width
+                            continue;
+                        }
+                        if (intrinsic == StaticByteIntrinsics.ReadNativeWord)
+                        {
+                            records[slot] = BranchIl.ReadStaticUInt16;
+                            records[slot + 3] = 5; // 4 bytes, read as a native word
                             continue;
                         }
                         if (intrinsic == StaticByteIntrinsics.WriteUInt16 || intrinsic == StaticByteIntrinsics.WriteUInt32)
@@ -6291,6 +6345,19 @@ namespace PortableCompiler
                     if (signatureStatus < 0) return signatureStatus;
                     if (!VirtualSignaturesMatch(arities, offsets, signatures, function, types, shape, arity, actual, objects)) return -2;
                 }
+                else if (declared == ObjectReference && IsArrayReceiver(objects, bound) &&
+                    IsRootObjectSlot(bundle, owner, row))
+                {
+                    // Lane A (Stage 797, #232 rows #1141/#1153: SharedArrayPool<T>.Rent/Return log buffer.GetHashCode()).
+                    // No array type overrides Object's ToString, Equals or GetHashCode, so the call on an array
+                    // receiver is exactly Object's own body, whatever the vector.
+                    function = BindVirtualBody(bundle, objects, ObjectReference, true, ObjectReference, owner, row,
+                        owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
+                    if (function < 0) return function;
+                    int signatureStatus = dispatch.BindShape(bundle, objects, types, shape, arity, signatures, offsets,
+                        owners, rows, contexts, function);
+                    if (signatureStatus < 0) return signatureStatus;
+                }
                 else
                 {
                     if (ObjectLayouts.IsValueType(objects, bound) ||
@@ -6396,6 +6463,21 @@ namespace PortableCompiler
         // subclass, so T[] itself is the only non-null match. Every T[] in the module is the one registered
         // T[] vector, so an exact heap test is the CLR's answer. Delegates, interfaces, value types and
         // nested arrays have other representations or covariance rules and stay diagnosed.
+        // Any CLI array value: a primitive vector (SignatureTypes.IsArray) or a registered vector layout.
+        private static bool IsArrayReceiver(int[] objects, int type) =>
+            SignatureTypes.IsArray(type) ||
+            type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] && ObjectLayouts.ArrayElement(objects, type) != 0;
+
+        // Whether (owner, row) is CoreLib's Object.ToString, Equals or GetHashCode slot.
+        private static bool IsRootObjectSlot(BundleImages bundle, int owner, int row)
+        {
+            byte[] source = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            return CompressedTables.FindWithHeaps(source, layout, heaps) >= 0 &&
+                RootObjectSlots.Identify(source, heaps, layout, row) != RootObjectSlots.None;
+        }
+
         // A vector of a reference element that a covariant array could view (ReferenceCastWasm.CovariantVector).
         private static bool IsUnsealedReferenceVector(int[] objects, int type)
         {

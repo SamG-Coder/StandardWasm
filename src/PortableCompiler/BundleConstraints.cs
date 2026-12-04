@@ -20,10 +20,14 @@ namespace PortableCompiler
                 if (marker != 0) continue;
 
                 int argument = arguments[parameter[0]];
-                if (parameter[1] != 0 && ConstraintMarkers.IsCoreEnumDefinition(image, layout, heaps, coded))
+                // Swarm G4 (#232): System.Enum as CoreLib's own definition or as a user assembly's platform TypeRef
+                // (`where T : struct, Enum` and `where T : Enum` in an application). Enum keys have no class layout to
+                // derive from System.Enum, so an enum argument satisfies it here. With the value-type flag only an enum
+                // does; otherwise any other argument (System.Enum itself) takes the class-constraint path below.
+                if (SpanMetadata.IsPlatformType(image, layout, heaps, coded, "System", "Enum"))
                 {
-                    if (!ObjectLayouts.IsEnumKey(argument)) return -2;
-                    continue;
+                    if (ObjectLayouts.IsEnumKey(argument)) continue;
+                    if (parameter[1] != 0) return -2;
                 }
                 int dependent = CheckTypeParameterConstraint(bundle, image, layout, heaps, owner, objects, coded,
                     argument, method ? null : arguments, context, method ? arguments : null, cursor, 0);

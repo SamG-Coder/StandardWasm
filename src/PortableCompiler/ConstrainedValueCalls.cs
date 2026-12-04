@@ -21,7 +21,10 @@ namespace PortableCompiler
             {
                 int coded = row << 2 | (table == 1 ? 1 : 0);
                 element = ArrayTypeRefs.PrimitiveElement(image, heaps, layout, coded);
-                type = BundleLayouts.RegisterType(bundle, image, layout, heaps, owner, coded, objects, true);
+                // Swarm G4 (#232): a direct enum token (`constrained. Mode` in a non-generic method) keeps its enum
+                // identity, as a generic argument's TypeSpec does, instead of collapsing to its underlying storage.
+                type = BundleLayouts.RegisterType(bundle, image, layout, heaps, owner, coded, objects, true,
+                    enumIdentity: element <= 0);
             }
             else return -2;
             if (type < 0) return type;

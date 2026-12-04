@@ -874,17 +874,32 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, Bytes, top));
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
                 }
+                else if (kind == ReadStaticUInt16 && records[slot + 3] == 5)
+                {
+                    used = ReadFourBytes(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top), frameShape[25] != 0);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, top));
+                }
                 else if (kind == ReadStaticUInt16 && records[slot + 3] == 4)
                 {
                     int pairType = states[state + top];
                     used = pairType == CharacterLocation || pairType == ReadOnlyCharacterLocation
                         ? NativeCharacterViewWasm.ReadPair(code, used, Spill(spills, maximum, spillFlags, pairType, top))
-                        : ManagedLocationWasm.ReadStaticUInt32(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
+                        : ReadFourBytes(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top), frameShape[25] != 0);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
                 else if (kind == ReadStaticUInt16)
                 {
-                    used = ManagedLocationWasm.ReadStaticUInt16(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
+                    int bytes = Spill(spills, maximum, spillFlags, StaticByteLocation, top);
+                    if (frameShape[25] != 0)
+                    {
+                        // A native byte view's location (null owner) reads two bytes from linear memory.
+                        used = NativeCharacterViewWasm.OpenByteLocation(code, used, bytes, I32);
+                        used = LinearMemoryWasm.Load(code, used, 0x49); // i32.load16_u, any alignment
+                        code[used++] = 0x05; // else
+                        used = ManagedLocationWasm.ReadStaticUInt16(code, used, bytes);
+                        code[used++] = 0x0b;
+                    }
+                    else used = ManagedLocationWasm.ReadStaticUInt16(code, used, bytes);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
                 else if (kind == LoadNativeMessage)
@@ -1323,6 +1338,16 @@ namespace PortableCompiler
                             AggregateBoxing.Test(code, used, source, box, descriptor);
                         used = Local(code, used, 0x21, target);
                     }
+                }
+                else if (kind == CompareExchangeElement)
+                {
+                    int type = records[slot + 3];
+                    int reference = Spill(spills, maximum, spillFlags, states[state + top - 3], top - 3);
+                    int index = Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2);
+                    int value = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    int comparand = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    used = ElementCompareExchange.Emit(code, used, operand, type, reference, index, value, states[state + top - 1],
+                        comparand, Spill(spills, maximum, spillFlags, type, top - 3));
                 }
                 else if (kind == UnboxNullableValue)
                 {
@@ -1948,6 +1973,11 @@ namespace PortableCompiler
                     used = Gc(code, used, 0, ObjectLocation);
                     used = Local(code, used, 0x21, location);
                 }
+                else if (kind == LocationCompare && records[slot + 3] == 2)
+                    used = UnsafeLocationWasm.Same(code, used,
+                        Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),
+                        Spill(spills, maximum, spillFlags, states[state + top], top),
+                        Spill(spills, maximum, spillFlags, I32, top - 1));
                 else if (kind == LocationCompare)
                     used = UnsafeLocationWasm.Compare(code, used,
                         Spill(spills, maximum, spillFlags, UnsafeCalls.ElementLocation(operand), top - 1),
@@ -2853,7 +2883,10 @@ namespace PortableCompiler
                     int type = states[state + top];
                     int address = Spill(spills, maximum, spillFlags, type, top);
                     bool packed = IsPacked16ReadLocation(type);
-                    bool nativeBytes = frameShape[25] != 0 && (type == WritableByteLocation || type == Int32Location);
+                    // Lane C3b (#232): a StaticByteLocation too, since GetReference of a native byte span is one (the
+                    // current culture's IcuLocaleData.SearchCultureName compares a stackalloc'd name byte by byte).
+                    bool nativeBytes = frameShape[25] != 0 &&
+                        (type == WritableByteLocation || type == StaticByteLocation || type == Int32Location);
                     if (frameShape[25] != 0 && packed)
                         used = NativeCharacterViewWasm.ReadLocation(code, used, address);
                     else if (nativeBytes)
@@ -3552,6 +3585,21 @@ namespace PortableCompiler
             if (target >= 0 && (frameCells == null || frameCells[target] == 0)) return Local(code, used, 0x21, target);
             used = Local(code, used, 0x21, spill);
             return target >= 0 ? InlineObjectStorageWasm.Set(code, used, frameCells[target], cellLocals[target], 0, spill) : used;
+        }
+
+        // ReadUnaligned<uint|nint|nuint>(ref byte): four little-endian bytes at the location. Lane C3b (#232): with native views
+        // in the module, a null owner is a native byte view's location (IcuLocaleData.SearchCultureName's stackalloc'd name
+        // compared through SpanHelpers.LoadNUInt), read from linear memory (address 0 throws NullReferenceException), as
+        // ldind.u1 through such a location already does. A managed location reads its owner's four bytes.
+        private static int ReadFourBytes(byte[] code, int used, int location, bool nativeViews)
+        {
+            if (!nativeViews) return ManagedLocationWasm.ReadStaticUInt32(code, used, location);
+            used = NativeCharacterViewWasm.OpenByteLocation(code, used, location, I32);
+            used = LinearMemoryWasm.Load(code, used, 0x4a); // i32.load, any alignment
+            code[used++] = 0x05; // else
+            used = ManagedLocationWasm.ReadStaticUInt32(code, used, location);
+            code[used++] = 0x0b;
+            return used;
         }
     }
 }
