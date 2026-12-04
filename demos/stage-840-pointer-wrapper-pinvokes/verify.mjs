@@ -6,10 +6,10 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 816: CsWin32's single-pointer wrapper structs (PCWSTR, HANDLE, HMODULE) passed and returned by value through
+// Stage 840: CsWin32's single-pointer wrapper structs (PCWSTR, HANDLE, HMODULE) passed and returned by value through
 // a LibraryImport-style P/Invoke (#232: PInvoke.LoadLibraryEx, the WinForms startup's first stop on 2172c31c). A
 // trapping build (decision 0180) runs Probe.All in Edge, which must return the x86 CLR's value without reaching a trap.
-const stageName = "stage-816-pointer-wrapper-pinvokes";
+const stageName = "stage-840-pointer-wrapper-pinvokes";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });
