@@ -53,6 +53,21 @@ namespace PortableCompiler
             0x00, 0x00, 0x00, 0x00,
         };
 
+        // System.GC.<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_0<T>(int length, bool pinned), MethodDef
+        // 0x06000618 in the .NET 10.0.10 x86 CoreLib (61 bytes, FNV-1a 0x916FDFE8). GC.AllocateUninitializedArray<T> calls
+        // it for large or pinned arrays; it allocates through the GC.AllocateNewArray QCall into an ObjectHandleOnStack
+        // local (its ldloca was #232's startup row). The replacement is `new T[length]`:
+        //
+        //     ldarg.0; newarr !!0 (TypeSpec 0x2B, MVAR 0); ret
+        //
+        // Exact: "uninitialized" contents are unspecified, and zeroed elements are a valid value; a Wasm GC array never
+        // moves, so the pinned heap's stable address needs nothing more. A negative length still throws
+        // OverflowException from newarr, as the QCall's own check does.
+        private const int AllocateNewArrayWorkerRow = 0x618;
+        private const uint AllocateNewArrayWorkerHash = 0x916FDFE8;
+        private const int AllocateNewArrayWorkerLength = 61;
+        private static readonly byte[] AllocateNewArrayWorker = { 0x1E, 0x02, 0x8D, 0x2B, 0x00, 0x00, 0x1B, 0x2A };
+
         internal static void Apply(byte[] image)
         {
             var layout = new int[4];
@@ -62,6 +77,8 @@ namespace PortableCompiler
             if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return;
             Substitute(image, layout, heaps, counts, SystemEventsEnsureRow, "EnsureSystemEvents", SystemEventsEnsureLength,
                 SystemEventsEnsureHash, SystemEventsEnsure);
+            Substitute(image, layout, heaps, counts, AllocateNewArrayWorkerRow, "<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_0",
+                AllocateNewArrayWorkerLength, AllocateNewArrayWorkerHash, AllocateNewArrayWorker);
         }
 
         // Replaces MethodDef `row` when its name and its original body's hash match; otherwise leaves the image unchanged.
