@@ -1118,8 +1118,14 @@ namespace PeLibrary
             {
                 uint at = (uint)(table + i * width);
                 if (ReadIndex(image, at + 6, typeIndex) != (uint)row) continue;
-                if (U16(image, at) != 0) return -2;
                 uint size = U32(image, at + 2);
+                uint packing = U16(image, at);
+                // Lane C2 (#329): Pack = n changes nothing when every instance field is a primitive no wider
+                // than n. Each field's alignment is then min(size, n) = size, so the offsets, the extent and the
+                // value's own alignment are those of the default layout. CsWin32's ICONDIR (three ushorts, Pack = 2)
+                // is one; System.Drawing's Icon.Initialize declares it as a local.
+                if (packing != 0 && (fields == 0 || size != 0 || !NaturalPacking(image, heaps, methods, fields, first, end, packing)))
+                    return -2;
                 if (size == 0) continue;
                 if (fields != 0 && size == allowedSize) continue;
                 // A managed empty sequential value may declare one byte of
@@ -1130,6 +1136,36 @@ namespace PeLibrary
                     if ((U16(image, (uint)fields + (field - 1) * (uint)fieldWidth) & 0x10) == 0) return -2;
             }
             return 0;
+        }
+
+        // True when Pack = packing (a power of two) leaves the sequential layout of fields [first, end) unchanged:
+        // at least one instance field, and every instance field a primitive (bool, char, integers, floats, native
+        // integers) of size at most packing, without custom modifiers.
+        private static bool NaturalPacking(byte[] image, int[] heaps, int[] methods, int fields, uint first, uint end, uint packing)
+        {
+            if (packing > 128 || (packing & (packing - 1)) != 0) return false;
+            int strings = methods[2], blobs = methods[3];
+            int width = 2 + strings + blobs;
+            bool any = false;
+            for (uint field = first; field < end; field++)
+            {
+                uint at = (uint)fields + (field - 1) * (uint)width;
+                if ((U16(image, at) & 0x10) != 0) continue; // static
+                uint sig = ReadIndex(image, at + (uint)(2 + strings), blobs);
+                if (sig == 0 || sig + 3 > (uint)heaps[1]) return false;
+                uint blob = (uint)heaps[0] + sig;
+                // FieldSig: length 2, FIELD (06), one primitive element.
+                if (image[blob] != 2 || image[blob + 1] != 0x06) return false;
+                int element = image[blob + 2];
+                // Native integers are 4 bytes on wasm32, as on the x86 CLR.
+                uint bytes = element == 0x02 || element == 0x04 || element == 0x05 ? 1u :
+                    element == 0x03 || element == 0x06 || element == 0x07 ? 2u :
+                    element == 0x08 || element == 0x09 || element == 0x0c || element == 0x18 || element == 0x19 ? 4u :
+                    element == 0x0a || element == 0x0b || element == 0x0d ? 8u : 0u;
+                if (bytes == 0 || bytes > packing) return false;
+                any = true;
+            }
+            return any;
         }
 
         // Zero for an ordinary value type, the element count for a valid [InlineArray(n)],
