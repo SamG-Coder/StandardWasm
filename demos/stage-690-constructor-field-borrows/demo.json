@@ -1,0 +1,1 @@
+{"runner":"demos/stage-690-constructor-field-borrows/verify.mjs","index":{"expected":"Value constructors lend their own struct fields to calls (CsWin32 BeginPaintScope out _paintStruct, ThreadBlockingInfo.Scope _info.Push) and see the callee writes, matching the x86 CLR in Node and Edge; a lend in a try region stays diagnosed"}}

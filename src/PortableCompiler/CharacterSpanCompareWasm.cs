@@ -16,8 +16,62 @@ namespace PortableCompiler
     {
         // SequenceCompareTo returns an int like SpanHelpers.SequenceCompareTo(ref char, ...): the first differing
         // units' difference (char.CompareTo is this - value), else the length difference.
-        internal const int SequenceEqual = 0, StartsWith = 1, EndsWith = 2, SequenceCompareTo = 3;
+        // IndexOf (#232, String.MakeSeparatorList's string separators) returns the first start of the right view
+        // inside the left one, 0 for an empty right view and -1 when it never occurs, as
+        // SpanHelpers.IndexOf(ref char, int, ref char, int) does with ordinal UTF-16 comparison.
+        internal const int SequenceEqual = 0, StartsWith = 1, EndsWith = 2, SequenceCompareTo = 3, IndexOf = 4;
         internal const int Capacity = 768; // the ordinal mode reads each view twice
+
+        // result is the candidate start, index the offset inside the right view, and length the left
+        // view's index result + index.
+        private static int Substring(byte[] code, int used, int left, int right, int result, int length, int index, bool nativeViews)
+        {
+            used = Local(code, Const(code, used, 0), 0x21, result);
+            code[used++] = 0x02; code[used++] = 0x40; // done
+            used = SpanWasm.Length(code, used, right);
+            code[used++] = 0x45; // i32.eqz: an empty value occurs at 0
+            code[used++] = 0x0d; code[used++] = 0;
+            code[used++] = 0x03; code[used++] = 0x40; // candidates
+            used = Local(code, used, 0x20, result);
+            used = SpanWasm.Length(code, used, left);
+            used = SpanWasm.Length(code, used, right);
+            code[used++] = 0x6b; // i32.sub: the last start, negative when the value is longer
+            code[used++] = 0x4a; // i32.gt_s
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Local(code, Const(code, used, -1), 0x21, result);
+            code[used++] = 0x0c; code[used++] = 2; // out of done
+            code[used++] = 0x0b;
+            used = Local(code, Const(code, used, 0), 0x21, index);
+            code[used++] = 0x02; code[used++] = 0x40; // mismatch
+            code[used++] = 0x03; code[used++] = 0x40; // units
+            used = Local(code, used, 0x20, index);
+            used = SpanWasm.Length(code, used, right);
+            code[used++] = 0x46; // i32.eq: every unit matched at result
+            code[used++] = 0x0d; code[used++] = 3; // out of done
+            used = Local(code, used, 0x20, result);
+            used = Local(code, used, 0x20, index);
+            code[used++] = 0x6a;
+            used = Local(code, used, 0x21, length);
+            used = CharacterSpanSearchWasm.Read(code, used, left, length, nativeViews);
+            used = CharacterSpanSearchWasm.Read(code, used, right, index, nativeViews);
+            code[used++] = 0x47; // i32.ne
+            code[used++] = 0x0d; code[used++] = 1; // out of units: try the next start
+            used = Local(code, used, 0x20, index);
+            used = Const(code, used, 1);
+            code[used++] = 0x6a;
+            used = Local(code, used, 0x21, index);
+            code[used++] = 0x0c; code[used++] = 0;
+            code[used++] = 0x0b; // units
+            code[used++] = 0x0b; // mismatch
+            used = Local(code, used, 0x20, result);
+            used = Const(code, used, 1);
+            code[used++] = 0x6a;
+            used = Local(code, used, 0x21, result);
+            code[used++] = 0x0c; code[used++] = 0;
+            code[used++] = 0x0b; // candidates
+            code[used++] = 0x0b; // done
+            return used;
+        }
 
         private static int Ordinal(byte[] code, int used, int left, int right, int result, int length, int index, bool nativeViews)
         {
@@ -66,6 +120,7 @@ namespace PortableCompiler
             bool nativeViews, int mode)
         {
             if (mode == SequenceCompareTo) return Ordinal(code, used, left, right, result, length, index, nativeViews);
+            if (mode == IndexOf) return Substring(code, used, left, right, result, length, index, nativeViews);
             used = Local(code, Const(code, used, 0), 0x21, result);
             used = Local(code, SpanWasm.Length(code, used, right), 0x22, length);
             used = SpanWasm.Length(code, used, left);
