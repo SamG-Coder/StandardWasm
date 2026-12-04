@@ -174,8 +174,23 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     // (standardwasm:resources, by owner index) must read those images; otherwise a framework assembly's
     // GetManifestResourceStream searches another assembly and returns null.
     if (prebuilt?.bundle) services.resourceImages = unpackBundleImages(prebuilt.bundle);
-    const { exports } = await instantiateManagedModule(module, compiler, [selection.entry, ...companions],
+    // #232 (lane C3b): platform.stopAtIdle (winforms:traps' "ran" check) ends the launch at the message loop's first
+    // idle with a visible top-level window: the guest is about to suspend in GetMessageW or WaitMessage with nothing
+    // queued, so every pending paint has been delivered. The result is state "ran" and that window's client pixels.
+    let idleFrame, reachedIdle;
+    const idle = new Promise(resolve => { reachedIdle = resolve; });
+    if (platform?.stopAtIdle) services.onMessageLoopIdle = adapter => {
+        if (idleFrame) return;
+        const hwnd = adapter.topLevelWindows().find(candidate => adapter.windowInfo(candidate)?.visible);
+        progress("message loop idle; top-level windows " + JSON.stringify(adapter.topLevelWindows().map(candidate =>
+            [candidate, adapter.windowInfo(candidate)?.visible ?? null])));
+        if (hwnd === undefined) return;
+        idleFrame = captureClientArea(adapter, hwnd);
+        reachedIdle();
+    };
+    const instance = await instantiateManagedModule(module, compiler, [selection.entry, ...companions],
         {}, selection.executablePath, undefined, undefined, services);
+    const { exports } = instance;
     progress("instantiated; running the entry point");
     if (typeof exports.run !== "function" || exports.run.length !== 0)
         throw Error("This entry host supports a parameterless managed entry point.");
@@ -186,7 +201,17 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     });
     let exitCode;
     try {
-        exitCode = exports.run();
+        if (platform?.stopAtIdle) {
+            // The message loop suspends the guest (JSPI), so the entry runs through WebAssembly.promising.
+            const run = typeof instance.promising === "function" ? instance.promising("run") : WebAssembly.promising(exports.run);
+            const outcome = await Promise.race([run().then(value => ({ value })), idle.then(() => ({ idle: true }))]);
+            if (outcome.idle) {
+                const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
+                return { ...result, state: "ran", frame: idleFrame, moduleBytes: length,
+                    moduleSha256: Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") };
+            }
+            exitCode = outcome.value;
+        } else exitCode = exports.run();
     } catch (error) {
         // Decision 0180: "\0trapMethod" holds the ordinal + 1 of the trap that fired last.
         const fired = trapWarnings || prebuilt?.traps ? exports["\0trapMethod"]?.value ?? 0 : 0;
@@ -243,4 +268,18 @@ function readTraps(compiler, warnings, messages) {
         traps.push({ ordinal: i + 1, assembly: field(0), methodDef: field(1), site: [field(2), field(3), field(4)], message });
     }
     return traps;
+}
+
+// #232 (lane C3b): a top-level window's client area at the message loop's idle: its text, rectangles and pixels (the
+// window surface's 32-bpp DIB values, 0x00RRGGBB with GDI's alpha byte, rows top-down), base64 little-endian.
+function captureClientArea(adapter, hwnd) {
+    const { outer, client } = adapter.windowInfo(hwnd);
+    const width = client[2] - client[0], height = client[3] - client[1];
+    const surface = adapter.windowSurface(hwnd);
+    const pixels = surface && width > 0 && height > 0
+        ? surface.read(client[0] - outer[0], client[1] - outer[1], width, height) : new Uint32Array(0);
+    let binary = "";
+    const bytes = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { hwnd: hwnd >>> 0, outer: [...outer], client: [...client], width, height, surface: !!surface, pixels: btoa(binary) };
 }
