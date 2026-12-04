@@ -41,10 +41,11 @@ verifier.
 
 - **Codes.** Read-only spans are `0x80000 + T` and writable spans `0x90000 + T`. Both lie below `EnumKeyBase`
   (0x100000) and clear of the 16-bit-range tags (`SimdVectors` 63800/64000, `WideTuples` 64200).
-  - `SignatureTypes.IsValueLocation` is today `type >= 65536`, so it is bounded first to
-    `[65536, 65536 + FirstClass + MaxClasses)`.
-  - Every `>= 65536`, `IsValueLocation` and `EnumKeyBase`-neighbour test is audited in the same change (about a dozen
-    sites).
+  - `SignatureTypes.IsValueLocation` stays `type >= 65536` except for these codes:
+    `type >= 65536 && !IsReferenceSpanCode(type)`. Value locations legitimately live far above 65536: class value
+    locations end at 65536 + FirstClass + MaxClasses = 81560, and an enum key's value location is
+    `65536 + key >= 0x110000`. Neither range meets `[0x80000, 0xA0000)`.
+  - `LocatedValue` is only reached behind `IsValueLocation`. The 53 `IsValueLocation` call sites keep their meaning.
   - `ReferenceSpan(String)` keeps its current code (32048) as an alias of the read-only `String` span, so decision
     0213's fixtures (`MemoryExtensions.Split`, `String.JoinCore`) are untouched.
   - The range above the reference locations (48792) was ruled out: it holds only about 15000 keys before the
