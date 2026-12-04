@@ -9,8 +9,9 @@ also has `DrawLines(Pen, ReadOnlySpan<PointF>)`. Decision 0222 gives `ReadOnlySp
 signature key, `StructByteSpan`, and member resolution compares parameter keys. So both overloads matched, and the
 resolver reported an ambiguity (-5).
 
-`BundleSignatures.MatchReference` now also requires the same element class (resolved assembly and TypeDef row) when
-both sides are `StructByteSpan`.
+Lane C2's 30c7e43d makes `BundleSignatures.MatchReference` also compare the span's element type when both sides are
+`StructByteSpan` (lane A reached the same fix independently). C2's test is in Stage 764. This stage adds the WinForms
+shape: the overloads live in another assembly and bind through MemberRefs.
 
 [Fixture](Fixture/Kernels.cs) calls [Lib](Lib/Canvas.cs)'s instance and static overloads on `ReadOnlySpan<Point>` and
 `ReadOnlySpan<PointF>` through MemberRefs:

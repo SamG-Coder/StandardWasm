@@ -207,7 +207,7 @@ namespace PortableCompiler
         }
 
         // `static ref T GetArrayDataReference<T>(T[])` declared by CoreLib's MemoryMarshal.
-        private static bool IsCoreArrayDataReference(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
+        internal static bool IsCoreArrayDataReference(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
         {
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
             return first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&

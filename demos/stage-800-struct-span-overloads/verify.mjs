@@ -8,8 +8,8 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
 // Stage 800 (#329 lane A, #232: the combined run's -5 at System.Windows.Forms MethodDef 11767 IL 0xD4, ToolStrip.PaintInsertionMark
 // calling Graphics.DrawLines(Pen, ReadOnlySpan<Point>)). Decision 0222 gives ReadOnlySpan<T> of every blittable struct T one
-// signature key, so member resolution matched both the ReadOnlySpan<Point> and ReadOnlySpan<PointF> overloads. It now compares
-// the span's element class. The x86 CLR runs the same DLLs; Node and Edge must match.
+// signature key, so member resolution matched both the ReadOnlySpan<Point> and ReadOnlySpan<PointF> overloads. C2's 30c7e43d
+// compares the span's element type; this stage checks it through MemberRefs to another assembly. The x86 CLR runs the same DLLs; Node and Edge must match.
 const stage = join(root, "demos", "stage-800-struct-span-overloads");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");

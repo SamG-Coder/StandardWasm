@@ -366,7 +366,8 @@ if (trapEntry != null)
                 t.Message.StartsWith("StandardWasm cannot dispatch", StringComparison.Ordinal) ? "dispatch" :
                 t.Method.Row == 0 ? "type" :
                 t.Message.Contains("(StandardWasm status -1)") ? "compiler -1" :
-                t.Message.Contains("(StandardWasm status -6)") ? "unresolved -6" : "method",
+                t.Message.Contains("(StandardWasm status -6)") ? "unresolved -6" :
+                t.Message.Contains("(StandardWasm status -5)") ? "ambiguous -5" : "method",
             site = t.Site is { } site ? set.Display(site) : null, offset = t.Offset,
             status = t.Message.Contains("(StandardWasm status -") ? int.Parse(t.Message.Split("(StandardWasm status ")[1].Split(')')[0]) : -2,
             category = t.Site is { } cs ? ClassifySite(cs, t.Offset, t.Method).Category : null,
