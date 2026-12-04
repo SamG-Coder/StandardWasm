@@ -429,7 +429,7 @@ namespace PortableCompiler
                 // Decision 0106: a direct call to a function that cannot reach a collection publishes nothing.
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
-                    kind == ResourceLookup || kind == InvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
+                    kind == ResourceLookup || kind == InvokeDelegate || kind == DynamicInvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
                     kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallPinnedValueNative ||
                     kind == CallUnmanagedIndirect ||
                     // #273: the overlap check may call ThrowHelper, which allocates the exception.
@@ -441,7 +441,7 @@ namespace PortableCompiler
                 {
                     int first = kind == Call || kind == NewObject || kind == ConstructValue
                         ? depth - arities[operand] + (kind == NewObject ? 1 : 0)
-                        : kind == InvokeDelegate ? depth - (operand == Delegate ? 1 : 3) : depth;
+                        : kind == InvokeDelegate ? depth - (operand == Delegate ? 1 : 3) : kind == DynamicInvokeDelegate ? depth - 2 : depth;
                     int frameStart = pc * (arguments + locals);
                     for (int local = 0; local < arguments + locals; local++) tracked += frameRoots[frameStart + local];
                     if (exceptionLocals > 1) tracked += RootStackWasm.CountExceptionRoots(catchRegion, pc);
@@ -570,7 +570,7 @@ namespace PortableCompiler
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top - 1));
                 }
                 else if (kind == RuntimeTypeIsGeneric || kind == RuntimeTypeGenericDefinition || kind == RuntimeTypeEnumUnderlying ||
-                    kind == RuntimeTypeGenericArguments || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
+                    kind == RuntimeTypeGenericArguments || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue || kind == RuntimeTypeIsInterface ||
                     kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode || kind == RuntimeTypeMemberType)
                 {
                     int receiver = Spill(spills, maximum, spillFlags, states[state + top], top);
@@ -578,7 +578,7 @@ namespace PortableCompiler
                     if (kind != RuntimeTypeCode) used = GuardNull(code, used, receiver);
                     used = Local(code, used, 0x20, receiver);
                     code[used++] = 0x10;
-                    bool predicate = kind == RuntimeTypeIsGeneric || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue ||
+                    bool predicate = kind == RuntimeTypeIsGeneric || kind == RuntimeTypeIsEnum || kind == RuntimeTypeIsValue || kind == RuntimeTypeIsInterface ||
                         kind == RuntimeTypeIsGenericDefinition || kind == RuntimeTypeCode || kind == RuntimeTypeMemberType;
                     int[] fixups = predicate ? reflection.TypePredicateFixups(kind) :
                         kind == RuntimeTypeGenericDefinition ? reflection.GenericDefinitions.Fixups :
@@ -1253,6 +1253,19 @@ namespace PortableCompiler
                     else used = Gc(code, used, 0, closureType); // struct.new scalar closure
                     used = Local(code, used, 0x21, destination);
                 }
+                else if (kind == DynamicInvokeDelegate)
+                {
+                    // Decision 0227: callvirt's null check, then the module's helper (list, args, check) -> object.
+                    int list = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    int argumentArray = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    used = GuardNull(code, used, list);
+                    used = LoadOperand(code, used, list, states[state + top - 1], DelegateReference);
+                    used = LoadOperand(code, used, argumentArray, states[state + top], operand);
+                    used = Const(code, used, records[slot + 3]);
+                    code[used++] = 0x10;
+                    used = WasmIndexFixups.Write(code, used, frameShape[7], reflection.DynamicInvokes.Fixups);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ObjectReference, top - 1));
+                }
                 else if (kind == DelegateEquality)
                 {
                     int left = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
@@ -1582,8 +1595,10 @@ namespace PortableCompiler
                         int argument = first + i - receiver;
                         int source = states[state + argument];
                         // #232 (G1b): a native address as a writable `ref byte` is the null-owner location (NativeByteArguments).
-                        if (IsNativeInteger(source) && signatures[shape + 1 + i] == WritableByteLocation)
-                            used = NativeCharacterViewWasm.NativeByteLocation(code, used, Spill(spills, maximum, spillFlags, source, argument));
+                        int parameterType = signatures[shape + 1 + i];
+                        if (IsNativeInteger(source) && (parameterType == WritableByteLocation || parameterType == Int32Location))
+                            used = NativeCharacterViewWasm.NativeByteLocation(code, used, Spill(spills, maximum, spillFlags, source, argument),
+                                parameterType);
                         else
                             used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
                     }
@@ -2319,6 +2334,14 @@ namespace PortableCompiler
                         if (IsReferenceLocation(type) || IsSpanLocation(type))
                             used = ManagedLocationWasm.CastCellValue(code, used, Representation(objects, CellValue(type)));
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, CellValue(type), top));
+                    }
+                    else if (kind == ClearManagedCell && type == WritableByteLocation)
+                    {
+                        // #232 (G1b): a byte initobj stores zero, to linear memory for a native view's location.
+                        // The I32 spill at this depth is free: the location occupies its own bank there.
+                        int zero = Spill(spills, maximum, spillFlags, I32, top);
+                        used = Local(code, Const(code, used, 0), 0x21, zero);
+                        used = StoreNarrowCell(code, used, frameShape[25] != 0, frameShape[7], address, zero, type, projections);
                     }
                     else
                     {

@@ -61,7 +61,8 @@ namespace PeLibrary
             EnumUnderlyingKind = 8, // Decision 0188: Type.GetEnumUnderlyingType()
             AssignableFromKind = 9, // Decision 0188: Type.IsAssignableFrom(Type)
             SubclassOfKind = 10, // Decision 0188: Type.IsSubclassOf(Type)
-            MemberTypeKind = 11; // Decision 0188: MemberInfo.MemberType on a Type descriptor (lane C2, #329)
+            MemberTypeKind = 11, // Decision 0188: MemberInfo.MemberType on a Type descriptor (lane C2, #329)
+            InterfaceKind = 12; // Lane A (Stage 811, #232 row #520): Type.IsInterface on a Type descriptor
 
         internal static bool IsValueKindCandidate(int flags) => (flags & 0x2857) == 0x0806;
 
@@ -76,6 +77,8 @@ namespace PeLibrary
             int operation;
             if (IsValueKindCandidate(flags) && MatchesAscii(image, heaps, name, "get_IsValueType"))
                 operation = ValueKind;
+            else if (IsValueKindCandidate(flags) && MatchesAscii(image, heaps, name, "get_IsInterface"))
+                operation = InterfaceKind;
             else if (IsTypeCodeCandidate(flags) && MatchesAscii(image, heaps, name, "GetTypeCode"))
                 operation = TypeCodeKind;
             else if (access != 0x0046) return 0;
@@ -131,7 +134,8 @@ namespace PeLibrary
             int end = SignatureReader.ReadInstance(image, heaps, blob, 0, cursor);
             if (end < 0) return 0;
             if (operation == GenericArguments && !SignatureReader.TakeElement(image, cursor, end, 0x1d)) return 0;
-            bool result = operation == GenericKind || operation == GenericDefinitionKind || operation == EnumKind || operation == ValueKind ?
+            bool result = operation == GenericKind || operation == GenericDefinitionKind || operation == EnumKind || operation == ValueKind ||
+                operation == InterfaceKind ?
                 SignatureReader.TakeElement(image, cursor, end, SignatureReader.Boolean) :
                 SignatureReader.ReadClass(image, cursor, end) == declaring << 2;
             return result && cursor[0] == end &&

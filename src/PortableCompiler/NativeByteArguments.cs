@@ -14,14 +14,21 @@ namespace PortableCompiler
     // parameters (StaticByteLocation) keep the verifier's PointerByrefMix -2 for a native argument.
     internal static class NativeByteArguments
     {
-        internal static void Bind(int[] signatures, int signature, int arity, long[] hostUse)
+        // `ref int` parameters are common (`out int`), so for those the caller must also hold a native pointer in a local or
+        // parameter, as Control.WmWindowPosChanging's WINDOWPOS* does when it passes `&pos->x` (#232 G1b).
+        internal static void Bind(int[] signatures, int signature, int arity, long[] hostUse, int[] frame, int slots)
         {
+            bool nativeFrame = false;
+            for (int i = 0; i < slots && i < frame.Length; i++) nativeFrame |= IsNativeInteger(frame[i]);
             for (int argument = 0; argument < arity; argument++)
-                if (signatures[signature + 1 + argument] == WritableByteLocation)
+            {
+                int parameter = signatures[signature + 1 + argument];
+                if (parameter == WritableByteLocation || parameter == Int32Location && nativeFrame)
                 {
                     hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
                     return;
                 }
+            }
         }
     }
 }

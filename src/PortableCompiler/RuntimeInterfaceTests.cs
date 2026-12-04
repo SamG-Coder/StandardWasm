@@ -12,6 +12,8 @@ namespace PortableCompiler
         private int[] heads, interfaceMatches;
         // Decision 0159: targets whose membership test also accepts variance conversions.
         private bool[] variantTargets;
+        // #232: ICollection<T> and IList<T> targets, which T[] also implements (WriteArrayTest).
+        private bool[] arrayTargets;
 
         // Bind's answer per interface layout in this pass (the plan is per pass). It depends only on the
         // layout's identity, which never changes once reserved, and on the images: the first call's layout
@@ -54,7 +56,15 @@ namespace PortableCompiler
             required[1] = row;
             for (int argument = 0; argument < arity; argument++) required[argument + 2] = Argument(objects, type, argument);
             bool variant = false;
-            if (arity != 0 && !HasExactMembership(image, layout, heaps, counts, first, row, objects, required))
+            // #232 (List<T>(IEnumerable<T>) and AddRange: `isinst ICollection<T>`): the invariant interfaces the runtime
+            // supplies on every T[] are tested exactly, with array arms (WriteArrayTest).
+            bool arrayInterface = IsInvariantVectorInterface(image, layout, heaps, counts, first, row);
+            if (arrayInterface)
+            {
+                if (arrayTargets == null) arrayTargets = new bool[MaxClasses];
+                arrayTargets[index] = true;
+            }
+            else if (arity != 0 && !HasExactMembership(image, layout, heaps, counts, first, row, objects, required))
             {
                 // Decision 0159: a variant slot whose argument is a plain class, interface or String
                 // reference is tested at run time with variance-aware matching against every source.
@@ -172,7 +182,8 @@ namespace PortableCompiler
                 bodyOffsets[functions] = used;
                 int matches = interfaceMatches == null ? 0 : interfaceMatches[index];
                 bool variant = variantTargets != null && variantTargets[index];
-                int end = WriteTest(bundle, code, used, objects, FirstClass + index, matches, aggregateBoxes, enumBoxes, variant);
+                bool arrays = arrayTargets != null && arrayTargets[index];
+                int end = WriteTest(bundle, code, used, objects, FirstClass + index, matches, aggregateBoxes, enumBoxes, variant, arrays);
                 if (end < 0) return end;
                 WasmIndexFixups.Resolve(code, heads[index], hostImports + functions);
                 sizes[functions++] = end - used;
@@ -183,7 +194,7 @@ namespace PortableCompiler
         }
 
         private static int WriteTest(BundleImages bundle, byte[] code, int used, int[] objects,
-            int target, int matches, AggregateBoxPlan aggregateBoxes, bool enumBoxes, bool variant)
+            int target, int matches, AggregateBoxPlan aggregateBoxes, bool enumBoxes, bool variant, bool arrays)
         {
             if (code.Length - used < 5) return -3;
             code[used++] = 0; // no additional locals
@@ -232,12 +243,65 @@ namespace PortableCompiler
                     if (used < 0) return used;
                 }
             }
+            if (arrays)
+            {
+                used = WriteArrayTest(code, used, objects, target);
+                if (used < 0) return used;
+            }
             // Null succeeds for castclass and remains null for isinst.
             if (code.Length - used < 4) return -3;
             used = Local(code, used, 0x20, 0);
             code[used++] = 0xd1;
             code[used++] = 0x0b;
             return used;
+        }
+
+        // #232: a T[] implements ICollection<T> and IList<T> (the runtime's SZArrayHelper). Each registered array layout
+        // the registry proves implements the target (ObjectLayouts.IsExactArrayList: an exact class element, or a String
+        // element) matches.
+        // Any other array, such as int[], a struct array or a covariant Derived[] for ICollection<Base>, may implement
+        // it on the CLR too, so it traps instead of answering (never a guessed false, as ReferenceCastWasm's covariant
+        // vector test).
+        private static int WriteArrayTest(byte[] code, int used, int[] objects, int target)
+        {
+            for (int type = FirstClass; type - FirstClass < objects[0]; type++)
+            {
+                // Swarm G4 (#232): also string[] (String has no class layout with interface edges) through the same exact
+                // element rule as SZArrayHelper's binding (SzArrayEnumeration.IsArrayInterface).
+                if (ArrayElement(objects, type) == 0 ||
+                    !Implements(objects, type, target) && !SzArrayEnumeration.IsArrayInterface(objects, type, target)) continue;
+                used = WriteHeapMatch(code, used, type);
+                if (used < 0) return used;
+            }
+            // Decision 0105: int[] and uint[] share the Int32 vector, and long[] and ulong[] the Int64 vector, as the CLR
+            // casts between them; float[] and double[] have their own. So ICollection<int> is exactly the Int32 vector.
+            int argument = ArgumentCount(objects, target) == 1 ? Argument(objects, target, 0) : 0;
+            int element = GenericScalar.IsScalar(argument) ? GenericScalar.Element(argument) : 0;
+            int vector = element == 8 || element == 9 ? Ints : element == 10 || element == 11 ? Longs :
+                element == 12 ? Singles : element == 13 ? Doubles : 0;
+            if (vector != 0)
+            {
+                used = WriteHeapMatch(code, used, vector);
+                if (used < 0) return used;
+            }
+            if (code.Length - used < 12) return -3;
+            used = Local(code, used, 0x20, 0);
+            code[used++] = 0xfb;
+            code[used++] = 20; // ref.test (ref array)
+            code[used++] = 0x6a;
+            code[used++] = 0x04; code[used++] = 0x40;
+            code[used++] = 0x00; // unreachable
+            code[used++] = 0x0b;
+            return used;
+        }
+
+        // ICollection`1 and IList`1, the invariant CoreLib interfaces every SZ array implements.
+        private static bool IsInvariantVectorInterface(byte[] image, int[] layout, int[] heaps, int[] counts, int first, int row)
+        {
+            const string space = "System.Collections.Generic";
+            return PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
+                (NamedDefinition(image, heaps, layout, counts, first, row, space, "ICollection`1") ||
+                 NamedDefinition(image, heaps, layout, counts, first, row, space, "IList`1"));
         }
 
         private static int WriteEnumTest(byte[] code, int used, int layout)

@@ -595,7 +595,7 @@ namespace PortableCompiler
                     if (StorageOfOpcode(records[slot + 1]) == vector || StorageOfOpcode(records[slot + 1]) == 0) return false;
                     continue;
                 }
-                if (kind == InvokeDelegate || kind == CallIndirect) return false;
+                if (kind == InvokeDelegate || kind == DynamicInvokeDelegate || kind == CallIndirect) return false;
                 if (kind == MemberCall)
                 {
                     if (records[slot + 3] == 0x6f) return false;

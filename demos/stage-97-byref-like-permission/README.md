@@ -7,9 +7,10 @@ The fixture returns 23 through an interface with the CLI
 
 The CLR comparison in `npm test` covers ordinary argument defaults,
 rejects a field reference with a different closed interface identity,
-and checks the explicit diagnostic for an actual byref-like struct
-argument. The latter is legal on the CLR. StandardWasm still requires
-byref-like lifetime analysis and managed address lowering for that case.
+and, since [Stage 807](../stage-807-ref-struct-generic-arguments/README.md),
+compiles an actual byref-like struct argument (`IMatch<Borrowed<int>>`)
+where the parameter declares `allows ref struct`, matching the CLR's
+value. A parameter without that permission still rejects one.
 Generic interface dispatch is separate.
 
 See the [runtime flag definition](https://github.com/dotnet/runtime/blob/v10.0.10/src/libraries/System.Private.CoreLib/src/System/Reflection/GenericParameterAttributes.cs)

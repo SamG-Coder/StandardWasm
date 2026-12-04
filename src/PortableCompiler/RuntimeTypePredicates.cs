@@ -15,13 +15,14 @@ namespace PortableCompiler
             bool generic = operation == BranchIl.RuntimeTypeIsGeneric || operation == BranchIl.RuntimeTypeIsGenericDefinition;
             bool typeCode = operation == BranchIl.RuntimeTypeCode;
             bool memberType = operation == BranchIl.RuntimeTypeMemberType;
+            bool isInterface = operation == BranchIl.RuntimeTypeIsInterface;
             int[] codes = null;
             if (typeCode)
             {
                 codes = RuntimeTypeCodes.Identities(bundle);
                 if (codes == null) return -1;
             }
-            if (!generic && !memberType)
+            if (!generic && !memberType && !isInterface)
             {
                 int status = RuntimeTypeTokens.FindCoreType(bundle, "Enum", enumIdentity);
                 if (status < 0) return status;
@@ -42,6 +43,7 @@ namespace PortableCompiler
                 // #315: IsGenericTypeDefinition holds only for a TypeDef descriptor that owns generic parameters
                 // (typeof(Nullable<>)); a closed instantiation's descriptor (ClosedTypeKey) is not a definition.
                 int result = memberType ? MemberKind(bundle, objects, module, row, layout, heaps) :
+                    isInterface ? InterfaceKind(bundle, objects, module, row, layout, heaps) :
                     typeCode ? RuntimeTypeCodes.Of(bundle, objects, module, row, layout, heaps, codes, enumIdentity, parent) :
                     operation == BranchIl.RuntimeTypeIsGenericDefinition ?
                     (row >= RuntimeTypeTokens.ClosedTypeKey ? 0 : RuntimeTypeGenericKind.Definition(bundle, objects, module, row, layout, heaps)) :
@@ -112,6 +114,33 @@ namespace PortableCompiler
             int flags = TypeDefinitionFlags(image, heaps, layout, row);
             if (flags < 0) return -2;
             return (flags & 7) <= 1 ? TypeInfo : NestedType;
+        }
+
+        // Lane A (Stage 811, #232 row #520): Type.IsInterface, RuntimeType's `(GetAttributeFlagsImpl() &
+        // ClassSemanticsMask) == Interface` (TypeAttributes 0x20). A closed generic has its definition's flags; arrays,
+        // primitive vectors and Object are classes. A descriptor not handled here (a synthesized row) gets no entry, and
+        // the helper traps rather than answer a default.
+        internal static int InterfaceKind(BundleImages bundle, int[] objects, int owner, int row, int[] layout, int[] heaps)
+        {
+            if (row >= RuntimeTypeTokens.PrimitiveVectorKey)
+                return owner == AssemblyBundle.ObjectOwner &&
+                    ArrayTypeRefs.Storage(row - RuntimeTypeTokens.PrimitiveVectorKey) != 0 ? 0 : -2;
+            if (row >= RuntimeTypeTokens.ClosedTypeKey)
+            {
+                int type = row - RuntimeTypeTokens.ClosedTypeKey;
+                if (type < FirstClass || type - FirstClass >= objects[0]) return -2;
+                if (ArrayElementKey(objects, type) != 0) return 0;
+                if (AssemblyOf(objects, type) != owner) return -2;
+                row = TypeDef(objects, type);
+            }
+            if (owner == AssemblyBundle.ObjectOwner) return row == 0 ? 0 : -2;
+            if (owner < 0 || owner >= bundle.Count) return -2;
+            byte[] image = bundle.Get(owner);
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            if (row < 2) return -2;
+            int flags = TypeDefinitionFlags(image, heaps, layout, row);
+            if (flags < 0) return -2;
+            return (flags & 0x20) != 0 ? 1 : 0;
         }
 
         internal static int ValueKind(BundleImages bundle, int[] objects, int owner, int row, int[] layout, int[] heaps,
