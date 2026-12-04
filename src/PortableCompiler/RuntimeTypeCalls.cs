@@ -43,8 +43,21 @@ namespace PortableCompiler
             return (flags & 0x2040) == 0 && Add(owner, row, ResultSlot, specialized ? ClosedBody : Body);
         }
 
+        // Decision 0110 amendment (#232, Stage 882): a virtual slot declared over a generic parameter keeps the nominal
+        // Type class (descriptor-capable, decision 0110's widening), so `T` locals, `ldobj/initobj !0` cells and the
+        // parameter share one representation in bodies such as ObjectEqualityComparer<Type>.GetHashCode.
         internal bool RequireVirtualArgument(BundleImages bundle, int owner, int row, int argument, int type, int[] objects) =>
-            RuntimeTypeLocals.IsLinkedSystemType(bundle, objects, type) && Add(owner, row, argument, Declaration);
+            RuntimeTypeLocals.IsLinkedSystemType(bundle, objects, type) && !DeclaresGenericParameter(bundle, owner, row, argument) &&
+            Add(owner, row, argument, Declaration);
+
+        private static bool DeclaresGenericParameter(BundleImages bundle, int owner, int row, int argument)
+        {
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            return CompressedTables.FindWithHeaps(image, layout, heaps) >= 0 &&
+                ManagedReferenceSignatures.IsGenericParameter(image, layout, heaps, row, argument);
+        }
 
         internal void ApplyVirtualArguments(BundleImages bundle, int owner, int row, int[] types, int offset, int[] objects)
         {
