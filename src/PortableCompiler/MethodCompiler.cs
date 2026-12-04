@@ -1204,7 +1204,8 @@ namespace PortableCompiler
                             methodArguments, objects, globals, records, catchRegion, frame, scopedCalls);
                     }
                     status = NativeFrameWasm.BindAddresses(bundle, image, layout, heaps, bases[owner + 1] - bases[owner],
-                        objects, nativePlans, records, catchRegion, frame, parameters, localElements, frameCells, location, scopedCalls);
+                        objects, nativePlans, records, catchRegion, frame, parameters, localElements, frameCells, location, scopedCalls,
+                        new TransientPointerScope(bundle, owner, source, context, methodArguments, objects));
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     if (frameRoots != null) NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
                     if (stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0)
@@ -1220,7 +1221,7 @@ namespace PortableCompiler
                         // Decision 0158: a borrowed native-frame value is written back by a direct call only.
                         for (int borrow = 0; functions >= 0 && borrow + BranchIl.Width < records.Length; borrow += BranchIl.Width)
                         {
-                            if (records[borrow] != BranchIl.BorrowNativeValue) continue;
+                            if (records[borrow] != BranchIl.BorrowNativeValue && records[borrow] != BranchIl.BorrowConstructorField) continue;
                             int consumer = (records[borrow + BranchIl.Width + 1] - 1) * BranchIl.Width;
                             if (consumer < 0 || consumer >= records.Length || records[consumer] != BranchIl.Call)
                             {
@@ -1671,6 +1672,15 @@ namespace PortableCompiler
                             // Native layout nesting is bounded to 16 levels. Each stored leaf
                             // needs at most one load or store sequence per level.
                             long bytes = 128L + 768L * NativeAggregates.Size(nativePlans.Plans, -frameCells[operation]);
+                            if (bytes > int.MaxValue - capacity) return -3;
+                            capacity += (int)bytes;
+                        }
+                        if (kind == BranchIl.BorrowConstructorField && depths[pc] != 0)
+                        {
+                            // Stage 640: the lent cell reads one field; the consuming call rebuilds the constructor's
+                            // value with it (one field load or store per field of each value).
+                            long bytes = 256L + 64L * (ObjectLayouts.FieldCount(objects, frame[0]) +
+                                ObjectLayouts.FieldCount(objects, records[slot + 3]));
                             if (bytes > int.MaxValue - capacity) return -3;
                             capacity += (int)bytes;
                         }
@@ -3941,6 +3951,32 @@ namespace PortableCompiler
                     {
                         int next = records[slot + 2];
                         int fieldOwner = FieldAccess.Owner(descriptor), fieldStorage = FieldAccess.Storage(descriptor);
+                        // Lane C3b (Stage 640): a value constructor lends one of its own struct fields to a direct call
+                        // (CsWin32's BeginPaintScope: `HDC = BeginPaint(hwnd, out _paintStruct)`; ThreadBlockingInfo.Scope:
+                        // `_info.Push(...)`). The receiver-in, value-out ABI (decision 0075) keeps `this` in the frame,
+                        // so the call gets a cell holding the field's value, and the cell is written back into the
+                        // constructor's value when the call returns. Nothing else can reach the field meanwhile: its
+                        // address exists only in that cell. The call must not be in a protected region, where a
+                        // handler in this constructor could observe the field after the callee wrote the cell and threw.
+                        if (valueConstructor && !linked && slot >= BranchIl.Width &&
+                            records[slot - BranchIl.Width] == BranchIl.LoadConstructorAddress &&
+                            !ValueOperands.Entry(records, slot / BranchIl.Width, clauses) && fieldOwner == frame[0] &&
+                            !ObjectLayouts.IsExplicitValue(objects, fieldOwner) && ObjectLayouts.IsValueType(objects, fieldStorage) &&
+                            !ObjectLayouts.IsExplicitValue(objects, fieldStorage) && !ObjectLayouts.IsByRefLikeValue(objects, fieldStorage))
+                        {
+                            int lending = NativeFrameWasm.ConstructorFieldCall(image, layout, heaps, bases[owner + 1] - bases[owner],
+                                records, slot, clauses);
+                            int ordinal = lending < 0 ? -1 : ObjectLayouts.FieldOrdinal(objects, fieldOwner, field);
+                            if (ordinal >= 0)
+                            {
+                                records[slot - BranchIl.Width] = BranchIl.Nop;
+                                records[slot] = BranchIl.BorrowConstructorField;
+                                records[slot + 1] = ordinal;
+                                records[slot + 3] = fieldStorage;
+                                records[slot + BranchIl.Width + 1] = lending / BranchIl.Width + 1;
+                                continue;
+                            }
+                        }
                         // #326: ldflda F; call {Int32,UInt32,Int64,UInt64}::ToString() only reads F.
                         if (PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records, next * BranchIl.Width,
                             clauses, fieldStorage))
@@ -4008,8 +4044,19 @@ namespace PortableCompiler
                         bool classField = fieldStorage == I32 || fieldStorage == I64 || fieldStorage == Unsigned8 || fieldStorage == Native;
                         int classScalar = !valueOwner && classField && !ObjectLayouts.IsInterface(objects, fieldOwner)
                             ? fieldStorage : 0;
+                        // Lane C3b (Stage 639): a ref struct's ordinary field (CsWin32's BeginPaintScope._paintStruct,
+                        // SetBkModeScope._hdc) projects like any value field when the receiver is the managed cell, not a
+                        // native-scoped receiver (scopedReceiver) and not a span field.
+                        // Not when the address is converted to a native pointer (`ldflda F; conv.u`, a scoped native
+                        // receiver's interior pointer, Stages 213 and 214): a projected location has no native address.
+                        // Only `this` of the ref struct's own instance method (ldarg.0 where `this` is the value receiver): a ref struct
+                        // reached through another byref, such as a static `Borrow(in Scope<T> owner)` that turns the field
+                        // into a pointer, keeps its scoped-receiver diagnosis.
+                        bool byRefLikeOwner = valueOwner && valueReceiver && !valueConstructor && ObjectLayouts.IsByRefLikeValue(objects, fieldOwner) &&
+                            slot >= BranchIl.Width && records[slot - BranchIl.Width] == BranchIl.Load && records[slot - BranchIl.Width + 1] == 0 &&
+                            !(nextSlot < records.Length && records[nextSlot] == BranchIl.ConvertInteger);
                         if (classScalar != 0 || valueOwner && !ObjectLayouts.IsExplicitValue(objects, fieldOwner) &&
-                            !ObjectLayouts.IsByRefLikeValue(objects, fieldOwner))
+                            (!byRefLikeOwner || scopedReceiver == 0 && !IsSpan(fieldStorage)))
                         {
                             // ECMA-335 II.16.1.2: an init-only field's address may be taken in
                             // an instance constructor of its own declaring type (SafeHandle's
@@ -4018,7 +4065,12 @@ namespace PortableCompiler
                                 ObjectLayouts.IsConstructor(image, heaps, layout, callerRow) &&
                                 ObjectLayouts.AssemblyOf(objects, fieldOwner) == owner &&
                                 ObjectLayouts.TypeDef(objects, fieldOwner) == ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
-                            int projected = ValueFieldProjections.Bind(bundle, objects, fieldOwner, field, classScalar, ownConstructor);
+                            // A readonly ref struct's fields are init-only, and C# takes their address outside the
+                            // constructor for readonly calls and `in` arguments (SetBkModeScope._hdc.IsNull,
+                            // EndPaint(HWND, in _paintStruct)). The projection is the field itself, not a copy, so any
+                            // access through it behaves as the CLR's (which does not block such writes either).
+                            int projected = ValueFieldProjections.Bind(bundle, objects, fieldOwner, field, classScalar,
+                                ownConstructor || byRefLikeOwner);
                             if (projected != -2)
                             {
                                 if (projected < 0) return projected;

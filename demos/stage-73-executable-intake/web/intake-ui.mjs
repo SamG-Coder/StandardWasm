@@ -54,6 +54,7 @@ run.addEventListener("click", async () => {
             drop.dispatchEvent(new CustomEvent("standardwasm-winevent", { bubbles: true, detail: data.winEvent }));
             return;
         }
+        if (data.progress) { console.log("StandardWasm launch: " + data.progress); return; }
         if (data.error) finish("error", data.error);
         else if (data.result) finish(data.result.state, JSON.stringify(data.result, null, 2));
         // Any other message is not this launch's outcome: name it instead of failing the handler.

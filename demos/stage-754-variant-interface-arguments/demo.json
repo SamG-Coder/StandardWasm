@@ -1,0 +1,1 @@
+{"runner":"demos/stage-754-variant-interface-arguments/verify.mjs","index":{"expected":"A List<IElement> passed as IEnumerable<object> through generic covariance, as WinForms' ToolStripItemCollection does, is a located -2 that traps instead of ending the build as malformed; exact interface arguments match the x86 CLR"}}

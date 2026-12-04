@@ -46,7 +46,7 @@ namespace PortableCompiler
             // Decision 0158: a call consuming a borrowed native-frame value writes it back.
             bool borrows = false;
             for (int at = 0; at < records.Length; at += Width)
-                if (records[at] == BorrowNativeValue) borrows = true;
+                if (records[at] == BorrowNativeValue || records[at] == BorrowConstructorField) borrows = true;
             // Decision 0106: a frame may skip root publishing while the module still tracks
             // finalizers; the managed cell layout follows the module, not the frame.
             bool rootLayout = finalizers != null;
@@ -550,6 +550,23 @@ namespace PortableCompiler
                         accumulator = Spill(spills, maximum, spillFlags, String, at);
                         used = Local(code, used, 0x21, accumulator);
                     }
+                }
+                else if (kind == SpanReference)
+                {
+                    // #232: MemoryMarshal.GetReference. A default (null) view gives a null reference, as the CLR's
+                    // null `_reference` of a default span.
+                    int type = records[slot + 3], location = ReferenceLocationType(type);
+                    int view = Spill(spills, maximum, spillFlags, type, top);
+                    used = Local(code, used, 0x20, view);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04;
+                    used = WasmBinary.ValueType(code, used, location);
+                    code[used++] = 0xd0; // ref.null
+                    used = WasmBinary.Signed(code, used, WasmBinary.HeapType(location));
+                    code[used++] = 0x05;
+                    used = NativeCharacterViewWasm.FirstLocation(code, used, view, ElementShift(type));
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, location, top));
                 }
                 else if (kind == JoinStringSpans)
                 {
@@ -1333,8 +1350,11 @@ namespace PortableCompiler
                     // With the same result type, the callee already normalizes its return value.
                     // An initializer must observe its callee's failure, so it never tail-calls.
                     // Decision 0106: pins copied back or released at ret also keep the frame (a tail call
-                    // would skip that cleanup).
+                    // would skip that cleanup). A value constructor's Wasm result is its receiver, not its IL
+                    // void, so a trailing void call there (WinForms' SuspendLayoutScope..ctor ending in
+                    // `_control?.SuspendLayout()`) is an ordinary call: return_call would not validate.
                     if (kind == Call && tracked == 0 && catchRegion.Length == 0 && guard < 0 && stackPointer < 0 && first == 0 && returned == result &&
+                        !valueConstructor &&
                         arrayPins == null && scopedValuePin < 0 && pins < 0 && !borrows &&
                         next < depths.Length && records[next * Width] == Return)
                     {
@@ -1350,6 +1370,18 @@ namespace PortableCompiler
                     if (borrows && kind == Call)
                         for (int at = 0; at < records.Length; at += Width)
                         {
+                            if (records[at] == BorrowConstructorField && at + Width < records.Length && records[at + Width + 1] - 1 == pc)
+                            {
+                                // Stage 640: the lent field's current value replaces the field in the constructor's value.
+                                int lent = records[at + 3], lentAt = depths[at / Width] - 1;
+                                int lentCell = Spill(spills, maximum, spillFlags, ValueLocation(lent), lentAt);
+                                int lentCopy = Spill(spills, maximum, spillFlags, lent, lentAt);
+                                used = ManagedValueLocationWasm.ReadLocation(code, used, lentCell, lent);
+                                used = Local(code, used, 0x21, lentCopy);
+                                used = ValueFieldsWasm.Update(code, used, objects, frame[0], 0, temporaries + frame[0] - FirstClass,
+                                    records[at + 1], lentCopy, lent);
+                                continue;
+                            }
                             if (records[at] != BorrowNativeValue || at + Width >= records.Length ||
                                 records[at + Width + 1] - 1 != pc) continue;
                             int local = records[at + 1], value = records[at + 3], position = depths[at / Width] - 1;
@@ -1670,9 +1702,23 @@ namespace PortableCompiler
                 else if (kind == OffsetLocation)
                 {
                     int location = Spill(spills, maximum, spillFlags, UnsafeCalls.ElementLocation(operand), top - 1);
+                    int count = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = ManagedLocationWasm.LoadField(code, used, location, 0);
                     used = ManagedLocationWasm.LoadField(code, used, location, 1);
-                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top], top));
+                    if (frameShape[25] != 0 && (operand == Ints || operand == Chars))
+                    {
+                        // #232: a null owner is a native view's byte address (stackalloc'd Int32 or char spans), moved
+                        // by the element size, as the CLR's pointer arithmetic is; a managed owner moves by elements.
+                        used = ManagedLocationWasm.LoadField(code, used, location, 0);
+                        code[used++] = 0xd1; // ref.is_null
+                        code[used++] = 0x04; code[used++] = 0x7f;
+                        used = Const(code, Local(code, used, 0x20, count), operand == Ints ? 2 : 1);
+                        code[used++] = 0x74; // i32.shl
+                        code[used++] = 0x05;
+                        used = Local(code, used, 0x20, count);
+                        code[used++] = 0x0b;
+                    }
+                    else used = Local(code, used, 0x20, count);
                     code[used++] = (byte)(records[slot + 3] == 1 ? 0x6b : 0x6a); // i32.sub (Subtract) or i32.add
                     used = Gc(code, used, 0, ObjectLocation);
                     used = Local(code, used, 0x21, location);
@@ -2371,6 +2417,16 @@ namespace PortableCompiler
                     int address = Spill(spills, maximum, spillFlags, type, top - 1);
                     int source = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, operand, type, projections);
+                }
+                else if (kind == BorrowConstructorField)
+                {
+                    // Stage 640: a managed cell holding the constructor's own field F (records[slot + 3]'s type).
+                    int lent = records[slot + 3];
+                    used = ValueFieldsWasm.Materialize(code, used, frame[0], 0);
+                    used = Gc(code, used, FieldAccess.LoadInstruction(lent), frame[0]);
+                    used = WasmBinary.Unsigned(code, used, operand);
+                    used = ManagedValueLocationWasm.CreateCell(code, used, tracksRoots);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, ValueLocation(lent), depth));
                 }
                 else if (kind == BorrowNativeValue)
                 {

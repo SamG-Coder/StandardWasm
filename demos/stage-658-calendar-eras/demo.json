@@ -1,0 +1,1 @@
+{"runner": "demos/stage-658-calendar-eras/verify.mjs", "index": {"expected": "TaiwanCalendar steps as an ordinary library: without the ICU sidecar (platform.icu) culture initialization throws DllNotFoundException, a host gap; strict builds stop at String.IndexOf(char) and Ordinal.EqualsIgnoreCase_Scalar"}}
