@@ -858,7 +858,8 @@ namespace PortableCompiler
                     int locationType = states[state + top - 1];
                     int target = Spill(spills, maximum, spillFlags, locationType, top - 1);
                     int offset = Spill(spills, maximum, spillFlags, states[state + top], top);
-                    used = !characters ? ManagedLocationWasm.OffsetStaticByte(code, used, target, offset) :
+                    used = !characters ? ManagedLocationWasm.OffsetStaticByte(code, used, target, offset,
+                        locationType == WritableByteLocation ? WritableByteLocation : StaticByteLocation) :
                         records[slot + 3] == StaticByteIntrinsics.CharacterElementOffset ||
                         records[slot + 3] == StaticByteIntrinsics.CharacterElementBack
                             ? ManagedLocationWasm.OffsetCharacterElements(code, used, target, offset,
@@ -1535,7 +1536,11 @@ namespace PortableCompiler
                     {
                         int argument = first + i - receiver;
                         int source = states[state + argument];
-                        used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
+                        // #232 (G1b): a native address as a writable `ref byte` is the null-owner location (NativeByteArguments).
+                        if (IsNativeInteger(source) && signatures[shape + 1 + i] == WritableByteLocation)
+                            used = NativeCharacterViewWasm.NativeByteLocation(code, used, Spill(spills, maximum, spillFlags, source, argument));
+                        else
+                            used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
                     }
                     int returned = signatures[shape];
                     // Preserve the current frame whenever it can handle an exception.
@@ -2952,6 +2957,12 @@ namespace PortableCompiler
                     if (kind == TakeReferenceFieldAddress) resultType = LocationFromIdentity(objects, resultType);
                     int destination = Spill(spills, maximum, spillFlags, resultType, top);
                     used = ReferenceFieldWasm.Emit(code, used, kind, descriptor, operand, vector, receiver, source, value, destination, resultType);
+                }
+                else if (kind == WriteUnalignedBytes)
+                {
+                    used = NativeCharacterViewWasm.WriteUnalignedBytes(code, used, frameShape[25] != 0,
+                        Spill(spills, maximum, spillFlags, WritableByteLocation, top - 1), Spill(spills, maximum, spillFlags, I32, top),
+                        records[slot + 3]);
                 }
                 else if (kind == LoadConstructorAddress)
                 {

@@ -3956,6 +3956,12 @@ namespace PortableCompiler
                             records[slot + 3] = 4; // byte width
                             continue;
                         }
+                        if (intrinsic == StaticByteIntrinsics.WriteUInt16 || intrinsic == StaticByteIntrinsics.WriteUInt32)
+                        {
+                            records[slot] = BranchIl.WriteUnalignedBytes;
+                            records[slot + 3] = intrinsic == StaticByteIntrinsics.WriteUInt16 ? 2 : 4; // byte width
+                            continue;
+                        }
                         if (intrinsic == StaticByteIntrinsics.AddCharacterElements)
                         {
                             records[slot] = BranchIl.OffsetCharacterLocation;
@@ -4957,9 +4963,21 @@ namespace PortableCompiler
                         if (span == BranchIl.LocationAsSpan && opcode == 0x73)
                         {
                             // #232: newobj Span<T>(ref T, int); the verifier checks the location against the span type.
-                            records[slot] = span;
-                            records[slot + 1] = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
+                            int locationSpan = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
                                 owner, member, context, methodArguments, objects);
+                            var nativeView = new int[1];
+                            int nativeSpan = NativeLocationSpans.Kind(records, clauses, frame, slot, locationSpan, nativeView);
+                            if (nativeSpan != 0)
+                            {
+                                // An unmanaged pointer passed as the ref T: Span<T>(void*, int)'s native view.
+                                records[slot] = nativeSpan;
+                                records[slot + 1] = nativeView[0];
+                                records[slot + 3] = 0;
+                                hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                                continue;
+                            }
+                            records[slot] = span;
+                            records[slot + 1] = locationSpan;
                             records[slot + 3] = 0;
                             continue;
                         }
@@ -5723,6 +5741,8 @@ namespace PortableCompiler
                     if (functions < 0) return functions;
                     index = functions - 1;
                 }
+                if (kind == BranchIl.Call)
+                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse);
                 if (fieldReceiver < 0)
                 {
                     if (!BindLocationCall(records, slot, index, -fieldReceiver, arities, offsets, signatures)) return -2;

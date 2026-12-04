@@ -27,6 +27,8 @@ namespace PortableCompiler
 
         // Identify's result for ReadUnaligned<uint>(byte&); the linker records ReadStaticUInt16 with width 4.
         internal const int ReadUInt32 = -1001;
+        // Identify's results for WriteUnaligned<ushort|uint>(byte&, T); the linker records WriteUnalignedBytes.
+        internal const int WriteUInt16 = -1002, WriteUInt32 = -1003;
 
         internal static int Identify(byte[] image, int[] layout, int[] heaps, int[] counts, int[] spec,
             int[] methodArguments)
@@ -114,6 +116,10 @@ namespace PortableCompiler
                 U32(image, (uint)start) == 0x1e010110 && image[start + 4] == 0 &&
                 U16(image, (uint)(start + 5)) == 0x0510)
                 return ReadUInt32;
+            // #232 (G1b): static void WriteUnaligned<T>(byte&, T) over ushort or uint (Utf8Utility's UTF-8 writers).
+            if ((key == 7 || key == 9) && size == 8 && MatchesAscii(image, heaps, (uint)name, "WriteUnaligned") &&
+                U32(image, (uint)start) == 0x01020110 && U32(image, (uint)(start + 4)) == 0x001e0510)
+                return key == 7 ? WriteUInt16 : WriteUInt32;
             // static T ReadUnaligned<T>(byte&)
             if (key == 7 && size == 7 && MatchesAscii(image, heaps, (uint)name, "ReadUnaligned") &&
                 U32(image, (uint)start) == 0x1e010110 && image[start + 4] == 0 &&

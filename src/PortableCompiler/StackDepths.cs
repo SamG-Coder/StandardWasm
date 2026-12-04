@@ -334,6 +334,10 @@ namespace PortableCompiler
                 // covers a byref to a pointer parameter and a byref of another element type.
                 int parameter = types[offset + 1 + i];
                 if (DescriptorAsClass(argument, parameter, objects)) return -2;
+                // #232 (G1b, Stage 678): an unmanaged pointer passed as a writable `ref byte` (Utf8Utility.TranscodeToUtf8's
+                // byte* output into its writers, Ascii.NarrowUtf16ToAscii's `pAsciiBuffer + i`). The call passes the byte
+                // location with a null owner, which is that native address (NativeByteArguments).
+                if (IsNativeInteger(argument) && parameter == WritableByteLocation) continue;
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
@@ -494,6 +498,8 @@ namespace PortableCompiler
                     return (source == CharacterLocation || source == ReadOnlyCharacterLocation || source == Int16Location) &&
                         ArrayIndex(stack, depth) ? depth - 1 : -2;
                 int location = kind == OffsetCharacterLocation ? CharacterLocation : StaticByteLocation;
+                // #232 (G1b): Add<byte> on a writable byte location (Utf8Utility's `ref byte` writers) stays writable.
+                if (kind == OffsetStaticByteLocation && source == WritableByteLocation) location = WritableByteLocation;
                 // Add(ref byte, int) sign-extends its int offset, the same i32 on wasm32. A byte offset keeps a
                 // read-only character location read-only (Ordinal.EqualsIgnoreCase_Scalar over string data), as the
                 // element forms above do: the carrier is the same, and the result stays the source's type.
@@ -501,6 +507,8 @@ namespace PortableCompiler
                     (IsNativeInteger(stack[depth - 1]) ||
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
+            if (kind == WriteUnalignedBytes)
+                return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
             if (kind == ReadStaticUInt16)
                 return Match(stack, depth, StaticByteLocation) ||
                     // ReadUnaligned<uint>(ref As<char, byte>(ref c)): two UTF-16 units (Ordinal.EqualsIgnoreCase_Scalar).
