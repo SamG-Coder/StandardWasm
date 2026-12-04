@@ -1,4 +1,4 @@
-import { appBaseDirectory, packEntry, readManagedCompanions, setHostAppContextData } from "./companions.mjs";
+import { appBaseDirectory, packEntry, readManagedCompanions, setHostAppContextData, unpackBundleImages } from "./companions.mjs";
 import { registerDesktopKernel32 } from "./desktop-kernel32.mjs";
 import { registerDesktopSystemModules } from "./desktop-system-modules.mjs";
 import { frameworkInventory, frameworkMissingExitCode, frameworkMissingMessage, resolveFrameworks } from "./frameworks.mjs";
@@ -169,6 +169,11 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
             registerDesktopSystemModules(registry);
         } } : {};
     const services = { win32FileSystem, win32Desktop, ...desktopLibraries, ...platform };
+    // #232 (lane C3b): a prebuilt module's bundle owners follow the bundle it was compiled from (Census order: the
+    // entry assembly, then the census pack), not this launch's asset order. Its embedded-resource lookups
+    // (standardwasm:resources, by owner index) must read those images; otherwise a framework assembly's
+    // GetManifestResourceStream searches another assembly and returns null.
+    if (prebuilt?.bundle) services.resourceImages = unpackBundleImages(prebuilt.bundle);
     const { exports } = await instantiateManagedModule(module, compiler, [selection.entry, ...companions],
         {}, selection.executablePath, undefined, undefined, services);
     progress("instantiated; running the entry point");
