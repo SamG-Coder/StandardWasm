@@ -26,6 +26,9 @@ self.addEventListener("message", async ({ data }) => {
             const [module, list] = await Promise.all(["/prebuilt/module.wasm", "/prebuilt/traps.json"].map(path => fetch(path)));
             if (!module.ok || !list.ok) throw Error("The prebuilt module or its trap list is unavailable.");
             prebuilt = { code: new Uint8Array(await module.arrayBuffer()), traps: await list.json() };
+            // #232 (lane C3b): the compiled bundle, when served, gives resource lookups the module's own image order.
+            const bundle = await fetch("/prebuilt/bundle.bin");
+            if (bundle.ok) prebuilt.bundle = new Uint8Array(await bundle.arrayBuffer());
             progress("prebuilt module: " + prebuilt.code.length + " bytes, " + prebuilt.traps.length + " traps");
             // Decision 0123: the ICU sidecar and its data, when the server offers them (winforms:traps does).
             const [sidecar, data] = await Promise.all(["/prebuilt/icu-sidecar.wasm", "/prebuilt/icudt.dat"].map(path => fetch(path)));
