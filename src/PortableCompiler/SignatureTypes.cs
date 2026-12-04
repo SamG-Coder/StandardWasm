@@ -190,8 +190,15 @@ namespace PortableCompiler
                 target == ObjectLayouts.DelegateReference && DelegateShapes.IsKey(source) ||
                 DelegateShapes.IsKey(source) && DelegateShapes.IsKey(expected) &&
                     DelegateVariance.Assignable(objects, source, expected) ||
-                ObjectLayouts.Inherits(objects, source, expected) || ObjectLayouts.Implements(objects, source, expected);
+                ObjectLayouts.Inherits(objects, source, expected) || ObjectLayouts.Implements(objects, source, expected) ||
+                // Decision 0218: every vector is a System.Array.
+                ObjectLayouts.IsArrayBase(objects, expected) && IsVectorValue(source, objects);
         }
+
+        // A CLI vector: a primitive vector heap or a registered T[] layout (decision 0218).
+        internal static bool IsVectorValue(int type, int[] objects) =>
+            IsArray(type) || type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] &&
+                ObjectLayouts.ArrayElementKey(objects, type) != 0;
 
         // T[] viewed as U[] where T is a reference type assignable to U (ECMA-335 I.8.7.1).
         private static bool CovariantArray(int source, int target, int[] objects)

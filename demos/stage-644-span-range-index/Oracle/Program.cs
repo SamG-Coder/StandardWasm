@@ -15,8 +15,8 @@ var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(), memory = run.Method.Name == "WritableRange",
     // `ref Span<char> r = ref buffer; r.Slice(1, r.Length - 2)` (C#'s constant-range lowering through a ref local)
-    // stays a located method-level -2: a span local's address held in a ref local is not bound.
-    rejection = run.Method.Name == "WritableRange" ? new { status = -2, location = new[] { 0, run.Method.MetadataToken & 0xffffff, -1 } } : null,
+    // now compiles: lane C2's Stage 665 reads the ref temporary as the span local's address.
+    rejection = (object)null,
 }).ToList();
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new

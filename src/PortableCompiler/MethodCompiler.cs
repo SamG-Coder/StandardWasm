@@ -1145,7 +1145,7 @@ namespace PortableCompiler
                         objects, records, catchRegion, literals, literalSize, location);
                     if (status < 0)
                         { methodFailure = status; goto MethodFailed; }
-                    status = ArrayInitializers.LowerRankTwo(image, heaps, layout, records, catchRegion, literals, literalSize, location);
+                    status = ArrayInitializers.LowerRankTwo(bundle, image, heaps, layout, records, catchRegion, literals, literalSize, location);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
                     // #273: before the static span passes, which would take a stackalloc initializer's field.
                     status = StackallocInitializers.Lower(image, layout, heaps, records, catchRegion, literals, literalSize, location);
@@ -1500,6 +1500,10 @@ namespace PortableCompiler
                     functions = AsciiCaseConversions.BindOverlapFailures(bundle, records, depths, owners, rows, contexts, bases,
                         indices, arities, offsets, signatures, objects, functions, location);
                     if (functions < 0) { methodFailure = functions; goto MethodFailed; }
+                    // Decision 0218: a copy into an Array-typed destination may raise CoreLib's ArrayTypeMismatchException.
+                    functions = reflection.ArrayCopies.BindFailures(bundle, records, depths, states, maximum, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, objects, functions, location);
+                    if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     if (virtualUsed[0] != 0)
                     {
                         functions = LinkVirtualCalls(bundle, records, depths, states, allocatedStates, maximum, virtualTypes,
@@ -1805,6 +1809,16 @@ namespace PortableCompiler
                             int allocated = signatures[offsets[operation] + 1];
                             if (allocated >= ObjectLayouts.FirstClass && !ObjectLayouts.IsValueType(objects, allocated))
                                 dispatch.AddAllocation(allocated);
+                        }
+                        if (kind == BranchIl.ArrayLength && ArrayValues.IsMember(operation) && depths[pc] != 0 &&
+                            reflection.ArrayValueRead[0] < 0)
+                            CompileLocation.Set(reflection.ArrayValueRead, owner, source, pc);
+                        if (kind == BranchIl.ArrayCopy && depths[pc] != 0 && reflection.ArrayValueRead[0] < 0 &&
+                            (records[slot + 3] & ArrayCopyMetadata.BlockCopy) == 0)
+                        {
+                            int start = pc * maximum + depths[pc] - 1 - operation; // depths[pc] is the depth plus one
+                            if (ArrayCopyInto.IsDynamic(objects, states[start], states[start + (operation == 3 ? 1 : 2)]))
+                                CompileLocation.Set(reflection.ArrayValueRead, owner, source, pc);
                         }
                         if (depths[pc] != 0)
                         {
@@ -2275,6 +2289,13 @@ namespace PortableCompiler
             }
             length = receiverDemand.WriteCarriers(moduleCode, length, functions, contexts, sizes, bodyOffsets);
             if (length < 0) return length;
+            // Decision 0218: a rank-2 array shares its element vector's representation, so Array.Length
+            // and Rank on an Array value are exact only in a module that builds no rank-2 array.
+            if (reflection.ArrayValueRead[0] >= 0 && bundle.RankTwoArrays)
+            {
+                CompileLocation.Set(location, reflection.ArrayValueRead[0], reflection.ArrayValueRead[1], reflection.ArrayValueRead[2]);
+                return -2;
+            }
             // Decision 0110: descriptor reads on Type-class values are exact only while every such
             // value is a descriptor or null.
             if (reflection.TypeClassRead[0] >= 0 && dispatch.AllocatesTypeSubclass(objects))
@@ -2343,6 +2364,24 @@ namespace PortableCompiler
                 length = reflection.GenericDefinitions.Write(bundle, moduleCode, length, objects, globals, hostImports);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.GenericDefinitions.Fixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            for (int chain = 0; chain < reflection.ArrayCopies.Count; chain++)
+            {
+                // Decision 0218: one Array.Copy helper per reference-element source vector.
+                exceptionTags |= ExceptionTypes.ArgumentNull | ExceptionTypes.ArgumentOutOfRange | ExceptionTypes.Argument |
+                    ExceptionTypes.InvalidCast;
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 5 >= signatures.Length) return -3;
+                ArrayCopyInto.WriteSignature(signatures, offset, reflection.ArrayCopies.Source(chain));
+                arities[functions] = 5;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = reflection.ArrayCopies.Write(moduleCode, length, objects, reflection.ArrayCopies.Source(chain), hostImports);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.ArrayCopies.Heads[chain], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
@@ -3479,6 +3518,30 @@ namespace PortableCompiler
                                 ValueOperands.Entry(records, slot / BranchIl.Width, clauses)) return -2;
                             records[slot] = BranchIl.Nop;
                             continue;
+                        }
+                        if (spec[MethodSpecifications.Arity] == 1 &&
+                            (SzArrayEnumeration.IsArrayCast(image, layout, heaps, counts, spec[MethodSpecifications.Target]) ||
+                            SzArrayEnumeration.IsUnsafeAsReference(image, layout, heaps, counts, spec[MethodSpecifications.Target])))
+                        {
+                            // Decision 0218: Unsafe.As<T>(object) with a reference T (SharedArrayPool<T>.Rent reads T[]
+                            // back from its Array-typed slot) re-types the reference without a CLI check.
+                            var reinterpreted = new int[1];
+                            status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
+                                context, objects, methodArguments, spec, reinterpreted);
+                            if (status < 0) return status;
+                            int retyped = reinterpreted[0];
+                            // A closed T[] over a primitive is its storage vector (as castclass T[] resolves it); a
+                            // reinterpretation needs no CLI distinction, so every primitive vector qualifies.
+                            if (GenericScalar.IsVector(retyped)) retyped = GenericScalar.Storage(retyped);
+                            if (IsObjectReference(retyped) && !ObjectLayouts.IsValueType(objects, retyped) &&
+                                !ObjectLayouts.IsEnumKey(retyped) && retyped != EventArgsReference && retyped != EventHandlerReference &&
+                                !DelegateShapes.IsKey(retyped) && !RuntimeTypeMetadata.IsReference(retyped))
+                            {
+                                records[slot] = BranchIl.CastClass;
+                                records[slot + 1] = retyped;
+                                records[slot + 3] = ReferenceCastWasm.Reinterpret;
+                                continue;
+                            }
                         }
                         int addressIntrinsic = NativeAddressIntrinsics.Identify(image, layout, heaps, counts, spec);
                         if (addressIntrinsic != 0)
@@ -4676,6 +4739,7 @@ namespace PortableCompiler
                     // Decision 0105: T T[,]::Get(int32, int32) on a rank-2 Int32/Int64 array (MdArrays).
                     int rankTwo = (opcode == 0x28 || opcode == 0x73) && !addressed ? MdArrays.MemberVector(image, heaps, layout, member) : 0;
                     int rankMember = rankTwo != 0 ? MdArrays.Member(image, heaps, layout, member) : 0;
+                    if (rankTwo != 0) bundle.RankTwoArrays = true; // decision 0218
                     // `Address(i, j)` read only by a primitive ToString() (#326 fold) is the same element read.
                     if (rankMember == 3 && PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records,
                         records[slot + 2] * BranchIl.Width, clauses, rankTwo == Longs ? I64 : I32)) rankMember = 2;
