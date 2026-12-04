@@ -3,8 +3,9 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 
 // Stage 681 (#329, swarm G4). Run on the 32-bit CLR: its runtime directory supplies the CoreLib and facades
-// the Wasm runner bundles, and its results are the expected values. Reject* kernels run on the CLR too, but
-// the compiler must diagnose them: -2 located at the kernel's own call named in `rejections`.
+// the Wasm runner bundles, and its results are the expected values. A kernel named in `rejections` runs on the
+// CLR too, but the compiler must diagnose it: -2 located at the kernel's own call to the named callee.
+// Decision 0217 removed the last two (an EventArgs subclass at an EventArgs parameter now passes unchanged).
 if (Environment.Is64BitProcess || IntPtr.Size != 4)
     throw new InvalidOperationException("Run the oracle on a 32-bit CLR.");
 string evidence = args[0], fixture = Path.GetFullPath(args[1]);
@@ -14,11 +15,7 @@ foreach (string name in new[] { "netstandard", "System.Runtime", "System.Private
     files.Add(Path.Combine(runtimeDirectory, name + ".dll"));
 Assembly assembly = Assembly.LoadFrom(fixture);
 Type kernels = assembly.GetType("EventArgsSubclassesFixture.Kernels", throwOnError: true)!;
-var rejections = new Dictionary<string, string>
-{
-    ["RejectSubclassArgument"] = "CloseWith",
-    ["RejectSubclassHandler"] = "Invoke"
-};
+var rejections = new Dictionary<string, string>();
 
 var cases = new List<object>();
 foreach (MethodInfo method in kernels.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.DeclaredOnly)

@@ -74,11 +74,12 @@ namespace EventArgsSubclassesFixture
         // A subclass passed where the subclass itself is expected is an ordinary class argument.
         public static int SubclassParameter() => new Form { Children = new Form[] { new Dialog() } }.ClosedBy(new ClosedArgs(4));
 
-        // An EventArgs subclass where EventArgs is expected: valid IL, diagnosed -2 at the call.
-        public static int RejectSubclassArgument() => new Form { Children = new Form[] { new Dialog() } }.CloseWith(new ClosedArgs(3));
+        // An EventArgs subclass where EventArgs is expected: valid IL. It was diagnosed -2 at the call until
+        // decision 0217 made EventArgs values eqref, so the instance now passes unchanged.
+        public static int SubclassArgument() => new Form { Children = new Form[] { new Dialog() } }.CloseWith(new ClosedArgs(3));
 
-        // The same through an EventHandler invocation: diagnosed -2 at the Invoke call.
-        public static int RejectSubclassHandler()
+        // The same through an EventHandler invocation (Stage 685 covers handlers that downcast).
+        public static int SubclassHandler()
         {
             EventHandler handler = OnFired;
             handler(null, new ClosedArgs(1));

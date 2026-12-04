@@ -330,13 +330,21 @@ namespace PortableCompiler
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
-                        DelegateAsClass(argument, parameter, objects) || EventArgsSubclass(argument, parameter, objects) ||
-                        VariantInterface(argument, parameter, objects) ? -2 : -1;
+                        DelegateAsClass(argument, parameter, objects) || VariantInterface(argument, parameter, objects) ||
+                        BoxedAsInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
+
+        // A boxed value type (its static type erased to ObjectReference by `box`) passed where an interface it implements
+        // is expected, as WinForms' ToolStripPanelRowControlCollection.GetEnumerator passes `box List<T>.Enumerator` to
+        // an IEnumerator parameter. Valid IL, but interface dispatch on a boxed struct is not represented: unsupported
+        // (-2), not malformed (-1).
+        private static bool BoxedAsInterface(int argument, int parameter, int[] objects) =>
+            argument == ObjectReference && parameter >= FirstClass && parameter - FirstClass < objects[0] &&
+            IsInterface(objects, parameter);
 
         // A class or interface reference passed where a closed generic interface it does not implement exactly is
         // expected, as WinForms' ToolStripItemCollection passes its List<IArrangedElement> to
@@ -346,13 +354,6 @@ namespace PortableCompiler
             argument >= FirstClass && argument - FirstClass < objects[0] && !IsValueType(objects, argument) &&
             parameter >= FirstClass && parameter - FirstClass < objects[0] && IsInterface(objects, parameter) &&
             PeLibrary.ObjectLayouts.Argument(objects, parameter, 0) >= 0;
-
-        // #329 (swarm G4): an instance of a class deriving from System.EventArgs where EventArgs is expected, as
-        // WinForms' Form.WmClose passes a FormClosedEventArgs to OnClosed(EventArgs). The IL is valid, but EventArgs
-        // values use the compiler-owned EventArgsReference (decision 0092), a final Wasm heap that no class layout
-        // extends, so the subclass cannot be passed: unsupported (-2), not malformed (-1).
-        private static bool EventArgsSubclass(int argument, int parameter, int[] objects) =>
-            parameter == EventArgsReference && DerivesFromEventArgs(objects, argument);
 
         // #401: a value-type constructor's own receiver (`ldarg.0`, ConstructorAddress) passed to an
         // instance method of its type after a branch join, as WinForms' CsWin32 HandleRef<T>::.ctor does
@@ -995,9 +996,10 @@ namespace PortableCompiler
                         Match(stack, depth - 1, WritableCharacterSpan) && Match(stack, depth - 2, CharacterSpanCallback)
                         ? depth - 3 : -2;
                 if (operand == EventHandlerReference)
-                    return Match(stack, depth, EventArgsReference) && depth >= 3 &&
+                    // Decision 0217: the arguments may be an EventArgs subclass, which passes unchanged as eqref.
+                    return depth >= 3 && Assignable(stack[depth - 1], EventArgsReference, objects) &&
                         Assignable(stack[depth - 2], ObjectReference, objects) && Match(stack, depth - 2, EventHandlerReference)
-                        ? depth - 3 : depth >= 1 && EventArgsSubclass(stack[depth - 1], EventArgsReference, objects) ? -2 : -1;
+                        ? depth - 3 : -1;
                 if (!Match(stack, depth, Delegate)) return -1;
                 return Push(stack, allocated, depth - 1, I32);
             }
