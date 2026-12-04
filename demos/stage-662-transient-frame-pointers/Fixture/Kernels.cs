@@ -122,18 +122,24 @@ namespace TransientPointers
         public T* Value => (T*)_value;
         public static implicit operator T**(in Scope<T> scope) =>
             (T**)System.Runtime.CompilerServices.Unsafe.AsPointer(ref System.Runtime.CompilerServices.Unsafe.AsRef(in scope._value));
-        public void Dispose() { }
+        // As ComScope<T>.Dispose: clear the slot through `(T**)this`, then release what it held.
+        public void Dispose()
+        {
+            nint value = _value;
+            *(T**)this = null;
+            if (value != 0) Released++;
+        }
+
+        public static int Released;
     }
 
     public unsafe class Manager
     {
-        internal static Msg Active = new Msg { Hwnd = 7, Message = 0x0113, WParam = 3 };
-
         // A managed out-parameter through a native pointer, as IMsoComponentManager.FGetActiveComponent fills ppic.
-        public virtual bool GetActive(int which, Msg** active)
+        public virtual bool GetActive(int which, Msg* current, Msg** active)
         {
             if (which != 0) return false;
-            fixed (Msg* current = &Active) *active = current;
+            *active = current;
             return true;
         }
     }
@@ -142,11 +148,11 @@ namespace TransientPointers
     // if (manager.FGetActiveComponent(..., component, ...)) return Wraps(component.Value);`
     public static unsafe class Components
     {
-        public static int ActiveMessage(Manager manager, int which)
+        public static int ActiveMessage(Manager manager, int which, Msg* current)
         {
             using (Scope<Msg> component = new Scope<Msg>(null))
             {
-                if (manager.GetActive(which, component)) return component.Value->Message + component.Value->Hwnd;
+                if (manager.GetActive(which, current, component)) return component.Value->Message + component.Value->Hwnd;
             }
             return -1;
         }
@@ -168,6 +174,13 @@ namespace TransientPointers
 
         public static int NativeForwarderBorrow() => Loop.PumpNativeTranslate(Queue());
 
-        public static int ScopeOutParameter() => Components.ActiveMessage(new Manager(), 0) * 10 + Components.ActiveMessage(new Manager(), 1);
+        public static unsafe int ScopeOutParameter()
+        {
+            Msg* current = stackalloc Msg[1];
+            *current = new Msg { Hwnd = 7, Message = 0x0113, WParam = 3 };
+            int first = Components.ActiveMessage(new Manager(), 0, current);
+            int second = Components.ActiveMessage(new Manager(), 1, current);
+            return (first * 10 + second) * 10 + Scope<Msg>.Released;
+        }
     }
 }
