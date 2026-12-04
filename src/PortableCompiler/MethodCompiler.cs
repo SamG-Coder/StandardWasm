@@ -4886,6 +4886,10 @@ namespace PortableCompiler
                         int primitiveReceiver = symbol[7];
                         if (primitiveReceiver != 0 && PrimitiveReceivers.IsNominalContext(objects, context, targetOwner, symbol[6]))
                             primitiveReceiver = 0;
+                        // Lane C3b (Stage 692): `call` (never callvirt) to a value type's virtual method, such as
+                        // Size.Equals(Size) implementing IEquatable<Size>: a direct call with the value receiver, as a
+                        // constrained call to the same method already registers it.
+                        int directValueReceiver = 0;
                         if (address < 0) targetContext = ~targetContext;
                         else if (opcode == 0x28 && !addressed && symbol[6] != 0 && primitiveReceiver == 0)
                         {
@@ -4900,6 +4904,8 @@ namespace PortableCompiler
                                 if (receiver < 0 && receiver != -2) return receiver;
                             }
                             if (receiver > 0 && UsesLocationReceiver(objects, receiver)) targetContext = ~targetContext;
+                            if (receiver > 0 && (symbol[4] & 0x40) != 0 && ObjectLayouts.IsValueType(objects, receiver))
+                                directValueReceiver = receiver;
                         }
                         int linked = Lookup(owners, rows, contexts, bases, indices, functions, targetOwner, targetRow, targetContext);
                         bool virtualMethod = (symbol[4] & 0x40) != 0;
@@ -4930,7 +4936,7 @@ namespace PortableCompiler
                             {
                                 functions = Register(bundle, targetImage, targetLayout, targetHeaps, targetOwner, targetRow,
                                     targetContext, owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
-                                    allowVirtual: virtualMethod, receiverOverride: primitiveReceiver);
+                                    allowVirtual: virtualMethod, receiverOverride: primitiveReceiver != 0 ? primitiveReceiver : directValueReceiver);
                                 if (functions < 0) return functions;
                                 linked = functions - 1;
                             }
@@ -5175,7 +5181,7 @@ namespace PortableCompiler
                     continue;
                 }
                 int fieldReceiver = kind == BranchIl.Call ? records[slot + BranchIl.Width + 1] : 0;
-                int key = fieldReceiver < 0 ? -1 : 0, localPrimitiveReceiver = 0;
+                int key = fieldReceiver < 0 ? -1 : 0, localPrimitiveReceiver = 0, localValueReceiver = 0;
                 bool valueTarget = false;
                 if (kind == BranchIl.Call && fieldReceiver == 0 && records[slot + 3] == 0 &&
                     (MethodDefinitions.ReadColumn(image, layout, target, 2) & 0x10) == 0 &&
@@ -5197,7 +5203,17 @@ namespace PortableCompiler
                         // Address scans that substituted a snapshot mark the call separately.
                         valueTarget = ObjectLayouts.IsValueType(objects, receiver);
                         if (UsesLocationReceiver(objects, receiver)) key = -1;
+                        // Stage 692: a direct `call` to the value type's own virtual method takes the value receiver.
+                        if (valueTarget && virtualMethodLocal) localValueReceiver = receiver;
                     }
+                }
+                // Stage 692: the same for a field or location receiver (`holder.Value.Equals(...)`).
+                if (kind == BranchIl.Call && virtualMethodLocal && localValueReceiver == 0 && fieldReceiver != 0 && records[slot + 3] == 0 &&
+                    (MethodDefinitions.ReadColumn(image, layout, target, 2) & 0x10) == 0)
+                {
+                    int declaring = ObjectLayouts.Owner(image, heaps, layout, target, false);
+                    int receiver = declaring < 1 ? 0 : ObjectLayouts.Find(objects, owner, declaring, new int[0]);
+                    if (receiver > 0 && ObjectLayouts.IsValueType(objects, receiver)) localValueReceiver = receiver;
                 }
                 // The clone shares the metadata identity and ABI. All ordinary
                 // calls, exports and function pointers still use the original index.
@@ -5211,7 +5227,7 @@ namespace PortableCompiler
                 {
                     functions = Register(bundle, image, layout, heaps, owner, target, key, owners, rows, contexts, bases, targetIndices,
                         arities, offsets, signatures, objects, functions, allowVirtual: virtualMethodLocal && kind == BranchIl.Call,
-                        receiverOverride: localPrimitiveReceiver);
+                        receiverOverride: localPrimitiveReceiver != 0 ? localPrimitiveReceiver : localValueReceiver);
                     if (functions < 0) return functions;
                     index = functions - 1;
                 }
