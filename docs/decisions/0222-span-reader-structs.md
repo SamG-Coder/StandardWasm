@@ -98,3 +98,23 @@ System.Drawing's paint path (Lane D's triage of Stage 852) reaches two shapes:
 [Stage 861](../../demos/stage-861-struct-span-pins/README.md) runs DrawLines/FillRectangles' array-overload shape, a partial view, a
 byte-owned view (SpanReader's producer) through the same pin, and element reads over cells. All match the x86 CLR in Edge.
 [Stage 860](../../demos/stage-860-paint-span-pins/README.md) keeps a pin whose pointer goes to a managed method as a located -2.
+
+### Amendment: read-only ReadOnlySpan<byte> pins into an allowlisted managed decoder (lane A, Stage 843)
+
+`Encoding.GetString(ReadOnlySpan<byte>)` pins its input with `MemoryMarshal.GetNonNullPinnableReference` and passes the pointer to
+`String.CreateStringFromEncoding(byte*, int, Encoding)`, a managed callee. Decision 0105's copy-back pin (PinnedArrays.LowerSpan)
+can't prove alias freedom across that callee's virtual `Encoding.GetCharCount`/`GetChars`. Stage 860's rule, that a pointer handed
+to an unproved managed callee stays a located -2, still holds. The change is the allowlist:
+- `NativeInputPins.IsManagedInput` now also allows `String.CreateStringFromEncoding` argument 0. It only reads `bytes`: it asks
+  the encoding for `GetCharCount(bytes, byteLength)` and `GetChars(bytes, byteLength, char*, int)`, and every Encoding's pointer
+  overloads decode their input without writing it (they write the output char buffer).
+- When the copy-back proof fails, a `ReadOnlySpan<byte>` pin whose pointer `ReadOnlyStringPins.ProveReadOnly` proves is only read
+  (read through, or passed to an allowlisted input) becomes a **read-only** `PinByteSpan` (`PinnedArrays.ReadOnlyPin`):
+  - the span's bytes are copied to a shadow-stack block, as before;
+  - the unpin frees the block **without copying it back**. Nothing wrote the copy, and a copy-back could overwrite writes that
+    managed code made to the array meanwhile.
+- `GetNonNullPinnableReference` pins are taken only this way. Its empty-span address is a dummy that the allowlisted reader is
+  given with length 0 and never dereferences, so the pin's null or block address for an empty view can't be observed.
+
+Anything not allowlisted stays a located -2. [Stage 843](../../demos/stage-843-encoding-span-decode/README.md) decodes Latin1 and
+UTF-16 from array-owned spans, including slices, odd offsets, empty views and a stackalloc buffer, and matches the x86 CLR.

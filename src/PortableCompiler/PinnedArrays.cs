@@ -184,6 +184,12 @@ namespace PortableCompiler
         // a default span and otherwise a valid (non-null, non-dereferenceable) address.
         internal const int ReferencePin = 1 << 30;
 
+        // Lane A (Stage 843, decision 0105/0222 amendment): a read-only span pin. The copy is a snapshot: the pointer reaches only
+        // what ReadOnlyStringPins.ProveReadOnly allows (read through, or passed to an allowlisted input that only reads it), so
+        // nothing writes the copy, and the unpin frees the block without copying it back (a copy-back could overwrite writes
+        // the managed code made to the array meanwhile).
+        internal const int ReadOnlyPin = 1 << 29;
+
         // Lane C3b (#232): whether LowerSpan would lower pinned local `local` as a span copy-pin. A dry run over copies of
         // the records and frame, so the caller (NativeSpanPins) can prefer the copy-pin without committing to it.
         internal static bool CopyPinProves(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
@@ -213,6 +219,7 @@ namespace PortableCompiler
             int[] methodArguments = null)
         {
             int spanType = 0, sawReference = -1;
+            bool sawNonNull = false;
             for (int slot = 0; slot < records.Length; slot += Width)
             {
                 if (records[slot] != Store || records[slot + 1] != local) continue;
@@ -229,7 +236,10 @@ namespace PortableCompiler
                 // ldloca/ldarga S; call GetPinnableReference (the C# `fixed` form), or
                 // ldloc/ldarg S; call MemoryMarshal.GetReference<byte> (CoreLib's form, a method
                 // spec call over the span value). One pinned local uses one form.
-                bool reference = records[address] == Load && IsByteSpanReference(image, layout, heaps, records, previous, methodArguments);
+                bool nonNull = records[address] == Load && IsNonNullByteSpanReference(image, layout, heaps, records, previous);
+                if (nonNull) sawNonNull = true;
+                bool reference = records[address] == Load &&
+                    (nonNull || IsByteSpanReference(image, layout, heaps, records, previous, methodArguments));
                 if (!reference && (records[previous] != MemberCall || records[previous + 3] != 0x28 ||
                     records[address] != FrameAddress)) return 0;
                 if (sawReference >= 0 && sawReference != (reference ? 1 : 0)) return 0;
@@ -259,9 +269,17 @@ namespace PortableCompiler
             for (int slot = 0; slot < records.Length && live != null; slot += Width)
                 if (records[slot] == Load && records[slot + 1] == local)
                     live = Union(live, Live(records, clauses, slot / Width, local));
-            if (!SpansStayOut(image, layout, heaps, records, frame, objects, clauses, live, local) ||
+            // A GetNonNullPinnableReference pin is taken only as a read-only pin: its empty-span address is a dummy no reader
+            // dereferences (an allowlisted input gets length 0), so the copy pin's null or block address cannot be observed.
+            bool readOnly = sawNonNull;
+            if (sawNonNull && !(spanType == ReadOnlyByteSpan && ReadOnlyPinProves(image, layout, heaps, records, local))) return 0;
+            if (!readOnly && (!SpansStayOut(image, layout, heaps, records, frame, objects, clauses, live, local) ||
                 !AliasFree(bundle, image, layout, heaps, owner, records, spanType == WritableCharacterSpan ? Chars : Bytes, 0,
-                    new int[VisitedCapacity], live))
+                    new int[VisitedCapacity], live)))
+                readOnly = spanType == ReadOnlyByteSpan && ReadOnlyPinProves(image, layout, heaps, records, local);
+            if (!readOnly && (!SpansStayOut(image, layout, heaps, records, frame, objects, clauses, live, local) ||
+                !AliasFree(bundle, image, layout, heaps, owner, records, spanType == WritableCharacterSpan ? Chars : Bytes, 0,
+                    new int[VisitedCapacity], live)))
             {
                 for (int slot = 0; slot < records.Length; slot += Width)
                     if (records[slot] == Load && records[slot + 1] == local && location.Length != 0) { location[2] = slot / Width; break; }
@@ -298,10 +316,30 @@ namespace PortableCompiler
                     int convert = records[slot + 2] * Width;
                     records[convert] = PinByteSpan;
                     records[convert + 1] = local;
-                    records[convert + 3] = heap | (sawReference == 1 ? ReferencePin : 0);
+                    records[convert + 3] = heap | (sawReference == 1 ? ReferencePin : 0) | (readOnly ? ReadOnlyPin : 0);
                 }
             }
             return 1;
+        }
+
+        // Lane A (Stage 843): a ReadOnlySpan<byte> pin whose pointer is only read: through it, or by an allowlisted input
+        // (NativeInputPins, which now includes CoreLib's String.CreateStringFromEncoding, a managed decoder that only reads its
+        // input). The pin sites are the calls whose result is stored to `local`.
+        private static bool ReadOnlyPinProves(byte[] image, int[] layout, int[] heaps, int[] records, int local)
+        {
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return false;
+            var pins = new int[records.Length / Width];
+            int count = 0;
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (records[slot] != Store || records[slot + 1] != local) continue;
+                int previous = Previous(records, slot);
+                if (previous < 0) return false;
+                if (records[previous] == ConvertInteger) continue; // the unpin
+                pins[count++] = previous;
+            }
+            return count != 0 && ReadOnlyStringPins.ProveReadOnly(image, heaps, layout, counts, records, local, pins, count, null);
         }
 
         // Decision 0105 amendment (#232): CoreLib's `fixed (byte* p = &MemoryMarshal.GetArrayDataReference(array))`, as
@@ -513,6 +551,38 @@ namespace PortableCompiler
                 MethodSpecifications.Read(image, heaps, layout, counts, records[call + 1], spec) < 0) return false;
             int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
             return intrinsic == TakeStaticByteLocation || intrinsic == TakeCharacterSpanLocation;
+        }
+
+        // Lane A (Stage 843): CoreLib's `!!0& MemoryMarshal.GetNonNullPinnableReference<uint8>(ReadOnlySpan<!!0>)`, as
+        // Encoding.GetString(ReadOnlySpan<byte>) pins its input.
+        private static bool IsNonNullByteSpanReference(byte[] image, int[] layout, int[] heaps, int[] records, int call)
+        {
+            if (records[call] != MethodSpecCall || records[call + 3] != 0) return false;
+            var counts = new int[45];
+            var spec = new int[MethodSpecifications.Width];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0 || MethodSpecifications.Read(image, heaps, layout, counts, records[call + 1], spec) < 0 ||
+                spec[MethodSpecifications.Arity] != 1 || spec[MethodSpecifications.End] != spec[MethodSpecifications.Arguments] + 1 ||
+                image[spec[MethodSpecifications.Arguments]] != 0x05) return false;
+            int target = spec[MethodSpecifications.Target];
+            if ((target & 1) != 0 || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts)) return false;
+            int row = target >> 1;
+            if (!MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3), "GetNonNullPinnableReference"))
+                return false;
+            int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            if (owner < 1 || !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner,
+                "System.Runtime.InteropServices", "MemoryMarshal")) return false;
+            // 10 01 01 10 1E 00 15 11 <ReadOnlySpan`1> 01 1E 00
+            int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            if (blob < 1 || blob >= heaps[1]) return false;
+            var next = new int[1];
+            int end = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, end, next);
+            int at = next[0];
+            if (size < 12 || U32(image, (uint)at) != 0x10010110 || U32(image, (uint)(at + 4)) != 0x1115001e) return false;
+            int span = CompressedUnsigned(image, at + 8, at + size, next);
+            return span > 0 && at + size - next[0] == 3 && image[next[0]] == 1 && image[next[0] + 1] == 0x1e &&
+                image[next[0] + 2] == 0 && SpanMetadata.IsDefinition(image, layout, heaps, span, false);
         }
 
         private static bool IsPinnableReference(byte[] image, int[] layout, int[] heaps, int member)

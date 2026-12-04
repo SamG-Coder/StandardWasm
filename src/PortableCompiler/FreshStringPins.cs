@@ -22,6 +22,12 @@ namespace PortableCompiler
     //      The stack copies are dropped: P holds the Chars, and the unpin rewraps them into the
     //      returned string. The original wrapper never escaped, so a new wrapper over the same
     //      array is indistinguishable.
+    //   C. (lane A, Stage 843) the string stays on the stack, pinned through its first character's field address:
+    //        call FastAllocateString; dup; ldflda _firstChar; stloc P; ldloc P; conv.u; ...; ldc.i4.0; conv.u; stloc P; ret
+    //      as String.CreateStringFromEncoding decodes into the new string through Encoding.GetChars(byte*, int, char*, int).
+    //      FastAllocateString never returns null, so there is no null test. The dup becomes StringChars and the field
+    //      address a Nop; the unpin copies the block back and rewraps the array, as in shape B. GetChars writes only
+    //      through the pointer, into the copy, which the unpin copies back; nothing else can reach the fresh string.
     // Any other pinned char& keeps PinnedStrings' read-only copy and its diagnostics.
     internal static class FreshStringPins
     {
@@ -42,8 +48,10 @@ namespace PortableCompiler
                 int pin = FindPin(image, heaps, layout, counts, first, records, local);
                 if (pin < 0) continue;
                 int source = Previous(records, Previous(records, pin));
-                bool stack = source >= 0 && records[source] == Branch;
-                if (stack ? !ProveStack(image, heaps, layout, counts, first, records, local, pin) :
+                bool field = records[Previous(records, pin)] == FieldAddress;
+                bool stack = field || source >= 0 && records[source] == Branch;
+                if (field ? !ProveField(image, heaps, layout, counts, first, records, local, pin) :
+                    stack ? !ProveStack(image, heaps, layout, counts, first, records, local, pin) :
                     !ProveLocal(image, heaps, layout, counts, first, records, frame, parameters, local, pin, source))
                     continue;
                 if (heap < 0)
@@ -51,7 +59,7 @@ namespace PortableCompiler
                     heap = StaticFields.Register(globals, NativeMemoryMembers.HeapOwner, 0, I32);
                     if (heap < 0) return heap;
                 }
-                Rewrite(records, local, pin, heap, stack);
+                Rewrite(records, local, pin, heap, stack, field ? 1 : 7);
                 frame[local] = Chars;
                 pinned[i] = 0;
                 if (stack && stackPin == 0) stackPin = pin / Width + 1;
@@ -155,13 +163,34 @@ namespace PortableCompiler
             return unpins == 1;
         }
 
-        private static void Rewrite(int[] records, int local, int pin, int heap, bool stack)
+        // Shape C: FastAllocateString; dup; ldflda String::_firstChar; stloc P, one unpin, and no return while pinned.
+        private static bool ProveField(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int[] records,
+            int local, int pin)
+        {
+            int address = Previous(records, pin), original = Previous(records, address), allocation = Previous(records, original);
+            if (allocation < 0 || records[address + 3] != 0 ||
+                !StringMetadata.IsFirstCodeUnitDefinition(image, heaps, layout, records[address + 1]) ||
+                records[original] != Dup || !IsFreshAllocation(image, heaps, layout, counts, first, records, allocation)) return false;
+            bool[] live = Reach(records, pin, local, true);
+            if (live == null) return false;
+            int unpins = 0;
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (live[slot / Width] && records[slot] == Return) return false;
+                if (records[slot] != Store || records[slot + 1] != local || slot == pin) continue;
+                if (++unpins > 1) return false;
+            }
+            return unpins == 1;
+        }
+
+        private static void Rewrite(int[] records, int local, int pin, int heap, bool stack, int steps)
         {
             int call = Previous(records, pin), chars = call;
             if (stack)
             {
-                // [FAS] dup -> StringChars; dup, brtrue, pop, ldc.i4.0, conv.u, br, call -> nop.
-                for (int step = 0; step < 7; step++)
+                // [FAS] dup -> StringChars; shape B: dup, brtrue, pop, ldc.i4.0, conv.u, br, call -> nop (7 steps);
+                // shape C: ldflda _firstChar -> nop (1 step).
+                for (int step = 0; step < steps; step++)
                 {
                     int previous = Previous(records, chars);
                     records[chars] = Nop;
@@ -230,6 +259,9 @@ namespace PortableCompiler
         // GetPinnableReference MemberRef that C# `fixed (char* p = s)` calls in user code.
         private static bool IsPinCall(byte[] image, int[] heaps, int[] layout, int[] counts, int first, int[] records, int slot)
         {
+            // Shape C: String's own `ldflda _firstChar`.
+            if (records[slot] == FieldAddress && records[slot + 3] == 0)
+                return StringMetadata.IsFirstCodeUnitDefinition(image, heaps, layout, records[slot + 1]);
             if (records[slot] == Call && records[slot + 3] == 0)
                 return IsRawStringData(image, heaps, layout, counts, first, records[slot + 1]);
             return records[slot] == MemberCall && records[slot + 3] == 0x28 &&

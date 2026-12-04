@@ -1,0 +1,1 @@
+{"runner":"demos/stage-843-encoding-span-decode/verify.mjs","index":{"expected":"Encoding.GetString(ReadOnlySpan<byte>) for Latin1 and UTF-16 over array-owned spans (slices, odd offsets, empty, default, stackalloc) matches the x86 CLR in Node and Edge"}}

@@ -224,6 +224,11 @@ namespace PortableCompiler
         // frame copy reads exactly what the CLR's pinned string holds, as for the ICU inputs above.
         private static bool IsManagedInput(byte[] image, int[] heaps, int[] layout, int[] counts, int row, int index)
         {
+            // Lane A (Stage 843): String.CreateStringFromEncoding(byte* bytes, int byteLength, Encoding encoding), argument 0, as
+            // Encoding.GetString(ReadOnlySpan<byte>) passes its pinned span. It only reads `bytes`: it asks the encoding for
+            // GetCharCount(bytes, byteLength) and GetChars(bytes, byteLength, char*, int) into a new string's characters, and
+            // every Encoding's pointer overloads decode their input without writing it (the output is the char buffer).
+            if (index == 0 && IsCreateStringFromEncoding(image, heaps, layout, counts, row)) return true;
             if (index != 1 || row < 1 || row > counts[6] || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts))
                 return false;
             uint name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
@@ -233,6 +238,26 @@ namespace PortableCompiler
             int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
             return first >= 0 && owner > 0 &&
                 ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner, "System.Text", "UTF8Encoding");
+        }
+
+        // CoreLib's `static string System.String::CreateStringFromEncoding(uint8*, int32, class System.Text.Encoding)`.
+        private static bool IsCreateStringFromEncoding(byte[] image, int[] heaps, int[] layout, int[] counts, int row)
+        {
+            if (row < 1 || row > counts[6] || !PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ||
+                !MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, row, 3), "CreateStringFromEncoding"))
+                return false;
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], new int[45]);
+            int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            if (first < 0 || owner < 1 || !ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner, "System", "String"))
+                return false;
+            int blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            if (blob < 1 || blob >= heaps[1]) return false;
+            var next = new int[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, heaps[0] + heaps[1], next);
+            int at = next[0];
+            // 00 03 0E 0F 05 08 12 <Encoding>: static string (uint8*, int32, class Encoding)
+            return size >= 7 && image[at] == 0 && image[at + 1] == 3 && image[at + 2] == 0x0e && image[at + 3] == 0x0f &&
+                image[at + 4] == 0x05 && image[at + 5] == 0x08 && image[at + 6] == 0x12;
         }
 
         // -1 when the argument is not an allowlisted input, 0 when it is, or a guard: (flags argument + 1) | bit << 8.

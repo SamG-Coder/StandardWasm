@@ -32,7 +32,7 @@ namespace PortableCompiler
         // GetPinnableReference returns a null reference for it.
         internal static int Pin(byte[] code, int used, int[] pins, int site, int source, int target, int[] s)
         {
-            int type = pins[site * 4 + 2], heap = pins[site * 4 + 3] & ~PinnedArrays.ReferencePin;
+            int type = pins[site * 4 + 2], heap = pins[site * 4 + 3] & ~(PinnedArrays.ReferencePin | PinnedArrays.ReadOnlyPin);
             int block = pins[site * 4 + 1];
             bool span = IsSpanPin(type), reference = (pins[site * 4 + 3] & PinnedArrays.ReferencePin) != 0;
             code[used++] = 0x02; code[used++] = 0x40; // block: done
@@ -123,7 +123,7 @@ namespace PortableCompiler
         internal static int Unpin(byte[] code, int used, int[] pins, int site, int[] s, bool clear)
         {
             int local = pins[site * 4], block = pins[site * 4 + 1], type = pins[site * 4 + 2];
-            int heap = pins[site * 4 + 3] & ~PinnedArrays.ReferencePin;
+            int heap = pins[site * 4 + 3] & ~(PinnedArrays.ReferencePin | PinnedArrays.ReadOnlyPin);
             used = Local(code, used, 0x20, local);
             code[used++] = 0xd1; code[used++] = 0x45;
             used = Local(code, used, 0x20, block);
@@ -147,7 +147,9 @@ namespace PortableCompiler
                 code[used++] = 0x0d; code[used++] = 1; // br_if shared: the other site owns the block now
                 code[used++] = 0x0b;
             }
-            used = Copy(code, used, type, local, block, s[NativeHeapWasm.Extra], false);
+            // A read-only pin (PinnedArrays.ReadOnlyPin) was a snapshot nothing wrote: no copy-back.
+            if ((pins[site * 4 + 3] & PinnedArrays.ReadOnlyPin) == 0)
+                used = Copy(code, used, type, local, block, s[NativeHeapWasm.Extra], false);
             used = NativeHeapWasm.Release(code, used, heap, block, s);
             code[used++] = 0x0b; // shared
             // This site no longer holds the block: a later store or exit must not copy it again.
