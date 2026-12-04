@@ -100,3 +100,28 @@ Stage 682 compares an ordinary C# library on the x86 CLR and in Edge (10 results
 - `SharedArrayPool<T>`'s store into an `Array` struct field and its `Unsafe.As<T[]>` load, over a class and `int`.
 
 A primitive source and an `Array.Length` in a module with a rank-2 array are diagnosed -2 at their exact IL offsets.
+
+## Amendment: only the rank-2 vectors are ambiguous (lane A, Stage 792)
+
+**Problem.** The module-wide -2 made every `Array`-value operation in WinForms a trap, because WinForms builds rank-2
+arrays. In the plain WinForms trapping build, all 28 instantiations of `List<T>.ICollection.CopyTo` became method
+traps (#232 startup row #2652), reference-element ones included.
+
+**Decision.** Decision 0105 builds rank-2 arrays only of `int`/`uint` (the Ints vector) and `long`/`ulong` (Longs).
+`BundleImages.MarkRankTwo` records which of those two vectors the module's bodies create or read rank-2 arrays in,
+and only `Array` values of exactly those vectors are ambiguous.
+- `Array.Length` and `Array.Rank` call the module's one `ArrayValueGuard` helper after the null check. The helper is
+  written at module end, once the rank-2 vectors are known. It is empty without rank-2 arrays. Otherwise it is
+  `ref.test` against each recorded vector and `unreachable` on a match.
+- The per-source `Array.Copy` helper runs the same tests on the destination, right after the null checks, where
+  CoreCLR checks rank.
+- The source of such a copy is a reference-element vector, which is never a rank-2 array.
+
+An ambiguous value therefore stops at an explicit trap, and is never read as a longer vector. A one-dimensional
+`int[]` or `long[]` seen as `Array` in such a module traps too, although the CLR would read it, so this is a trap and
+not an approximation. Every other vector is exact.
+
+**Evidence.**
+- Stage 792 compares nine `List<T>.ICollection.CopyTo` kernels with the x86 CLR in Node and Edge, including one in a
+  module that builds a rank-2 `int[,]`. A primitive source stays a located -2.
+- Stage 682's `WithRankTwoArray` (formerly a `Reject` kernel) now matches the CLR.

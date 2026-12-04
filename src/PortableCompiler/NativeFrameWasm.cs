@@ -142,6 +142,16 @@ namespace PortableCompiler
                             continue;
                         }
                     }
+                    // #232: a read-only instance member called on the native struct local (rect.Size after DrawTextEx(&rect)):
+                    // the receiver is the slot's current value, loaded from linear memory (ValueOperands.LowerNativeReceiver).
+                    // Only an address consumed at once by the call (a getter or other argument-free member): any other
+                    // consumer (a field store through a diamond, as Stage 379 checks) keeps its diagnosis.
+                    int receiverCall = records[at + 2] * BranchIl.Width;
+                    if (cells[records[at + 1]] < 0 && receiverCall < records.Length &&
+                        (records[receiverCall] == BranchIl.Call || records[receiverCall] == BranchIl.MemberCall) &&
+                        !ValueOperands.Entry(records, receiverCall / BranchIl.Width, clauses) &&
+                        ValueOperands.LowerNativeReceiver(image, layout, heaps, methodCount, records, at, records[at + 1], clauses) == 0)
+                        continue;
                     return At(location, at, -2);
                 }
                 int conversion = records[at + 2] * BranchIl.Width;

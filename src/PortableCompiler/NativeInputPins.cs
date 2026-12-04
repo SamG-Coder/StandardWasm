@@ -128,7 +128,7 @@ namespace PortableCompiler
         }
 
         // The shape of a generic method instantiation's target (MemoryMarshal.GetReference above the pointer).
-        private static bool SpecShape(byte[] image, int[] heaps, int[] layout, int[] counts, int spec, int[] shape)
+        internal static bool SpecShape(byte[] image, int[] heaps, int[] layout, int[] counts, int spec, int[] shape)
         {
             var reading = new int[MethodSpecifications.Width];
             if (MethodSpecifications.Read(image, heaps, layout, counts, spec, reading) < 0) return false;
@@ -140,7 +140,7 @@ namespace PortableCompiler
         }
 
         // shape[0] = arguments including `this`, shape[1] = 1 when a value is returned.
-        private static bool CallShape(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int slot, int[] shape)
+        internal static bool CallShape(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records, int slot, int[] shape)
         {
             int blob;
             if (records[slot] == Call)

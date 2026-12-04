@@ -53,6 +53,15 @@ namespace PortableCompiler
                 {
                     int converted = RecordWalk.Following(records, copy, clauses);
                     if (converted >= 0 && IsDirectMemberCall(records, converted)) copy = converted;
+                    // #232 (G1b): m_ChunkChars.AsSpan(m_ChunkLength), as StringBuilder.AppendWithExpansion copies into the
+                    // chunk's tail. The start is a local, a constant or a field of a loaded object: none can replace the
+                    // source span. The AsSpan call is lowered to ArrayTailSpan when it is visited.
+                    else
+                    {
+                        int tail = ArrayTailStart(records, converted, clauses);
+                        if (tail >= 0 && IsCharacterArrayTail(image, layout, heaps, records, tail))
+                            copy = RecordWalk.Following(records, tail, clauses);
+                    }
                 }
                 if (copy >= 0 && records[copy] == FieldAddress && !ints)
                 {
@@ -705,6 +714,30 @@ namespace PortableCompiler
         }
 
         private static bool IsPrimitive(byte element) => element >= 0x02 && element <= 0x0d || element == 0x18 || element == 0x19;
+
+        // The record after an AsSpan start value (`ldloc i`, `ldc i`, or `ldarg o; ldfld f`) that begins at `start`, or -1.
+        private static int ArrayTailStart(int[] records, int start, int[] clauses)
+        {
+            if (start < 0 || records[start] != Load && records[start] != Constant) return -1;
+            int next = RecordWalk.Following(records, start, clauses);
+            if (next >= 0 && records[start] == Load && records[next] == GetField)
+                next = RecordWalk.Following(records, next, clauses);
+            return next;
+        }
+
+        // MemoryExtensions.AsSpan<char>(char[], int), unlowered.
+        private static bool IsCharacterArrayTail(byte[] image, int[] layout, int[] heaps, int[] records, int slot)
+        {
+            if (records[slot] != MethodSpecCall || records[slot + 3] != 0) return false;
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return false;
+            var spec = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, records[slot + 1], spec) < 0 ||
+                spec[MethodSpecifications.Arity] != 1 ||
+                spec[MethodSpecifications.End] - spec[MethodSpecifications.Arguments] != 1 ||
+                image[spec[MethodSpecifications.Arguments]] != 3) return false;
+            return SpanMetadata.IsArrayTailAsSpan(image, layout, heaps, counts, spec[MethodSpecifications.Target]);
+        }
 
         private static bool IsDirectMemberCall(int[] records, int slot) =>
             records[slot] == MemberCall && records[slot + 3] == 0x28;
