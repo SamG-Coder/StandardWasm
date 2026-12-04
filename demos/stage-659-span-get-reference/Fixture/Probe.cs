@@ -109,6 +109,23 @@ namespace SpanReferences
             return total;
         }
 
+        // Span<T>.ToArray(): UTF8EncodingSealed.GetBytesForSmallInput copies its stackalloc'd byte buffer this way.
+        // Native (stackalloc) and managed owners, a slice, and the default span (an empty array).
+        private static char[] Copy(ReadOnlySpan<char> text) => text.ToArray();
+
+        public static int SpansToArrays()
+        {
+            Span<byte> stack = stackalloc byte[4];
+            stack[1] = 7;
+            stack[3] = 250;
+            byte[] bytes = stack.Slice(1).ToArray();
+            char[] chars = "hello".AsSpan(1, 3).ToArray();
+            int[] ints = new Span<int>(new[] { 5, 6, 7 }).Slice(1).ToArray();
+            char[] none = Copy(default);
+            ints[0] = 60;
+            return bytes.Length * 1000000 + bytes[0] * 10000 + bytes[2] + chars[2] * 1000 + ints[0] * 10 + ints[1] + none.Length;
+        }
+
         // GetReference<bool>: Span<bool> shares the byte span representation; `ref bool` reads and writes the array.
         public static int Bools()
         {

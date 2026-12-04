@@ -610,6 +610,39 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, accumulator);
                     }
                 }
+                else if (kind == SpanToArray)
+                {
+                    // #232: [view] -> [a fresh array of view.Length elements copied from it]. Each element is read the way
+                    // span[i] reads it, so a native (stackalloc) owner and a managed one both work; a default view gives
+                    // an empty array, as the CLR's ToArray of an empty span does.
+                    int type = records[slot + 3], vector = ToArrayVector(type);
+                    int view = Spill(spills, maximum, spillFlags, type, top);
+                    int copy = Spill(spills, maximum, spillFlags, vector, top);
+                    int index = scratch + 3, element = scratch + 4;
+                    used = SpanWasm.Length(code, used, view);
+                    used = Gc(code, used, 7, vector); // array.new_default
+                    used = Local(code, used, 0x21, copy);
+                    used = Local(code, Const(code, used, 0), 0x21, index);
+                    code[used++] = 0x02; code[used++] = 0x40; // block
+                    code[used++] = 0x03; code[used++] = 0x40; // loop
+                    used = Local(code, used, 0x20, index);
+                    used = SpanWasm.Length(code, used, view);
+                    code[used++] = 0x4f; // i32.ge_u
+                    code[used++] = 0x0d; code[used++] = 1; // br_if out
+                    used = Local(code, used, 0x20, copy);
+                    used = Local(code, used, 0x20, index);
+                    used = Local(code, Local(code, used, 0x20, index), 0x21, element); // the read consumes its index local
+                    used = frameShape[25] != 0 ? NativeCharacterViewWasm.Read(code, used, view, element, ElementShift(type))
+                        : SpanWasm.Read(code, used, vector, view, element);
+                    used = Gc(code, used, 0x0e, vector); // array.set
+                    used = Local(code, used, 0x20, index);
+                    used = Const(code, used, 1);
+                    code[used++] = 0x6a;
+                    used = Local(code, used, 0x21, index);
+                    code[used++] = 0x0c; code[used++] = 0; // continue
+                    code[used++] = 0x0b; // loop
+                    code[used++] = 0x0b; // block
+                }
                 else if (kind == SpanReference)
                 {
                     // #232: MemoryMarshal.GetReference. A default (null) view gives a null reference, as the CLR's

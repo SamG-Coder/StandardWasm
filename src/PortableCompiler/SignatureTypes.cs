@@ -122,6 +122,12 @@ namespace PortableCompiler
             span == ReadOnlyByteSpan && location == StaticByteLocation ||
             (span == ReadOnlyInt32Span || span == WritableInt32Span) && location == Int32Location;
 
+        // #232: the array vector Span<T>.ToArray() creates for a char, byte/bool or Int32 span, or 0.
+        internal static int ToArrayVector(int type) =>
+            type == CharacterSpan || type == WritableCharacterSpan ? Chars :
+            type == ReadOnlyByteSpan || type == WritableByteSpan ? Bytes :
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Ints : 0;
+
         // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
         internal static int ReferenceLocationType(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :

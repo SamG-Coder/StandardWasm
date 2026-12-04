@@ -61,3 +61,10 @@ through `ulong.TryFormat`. Two things now compile there. First, its byte table i
 an index argument. Second, `GetReference` over its static `ReadOnlySpan<ulong>` gives an `Int64Location` that
 `Unsafe.Add` and `ldind.i8` read. The case then stops in `Number.TryUInt64ToDecStr` [6969, IL_0022], which pins
 the span's reference into a `char*`; that row belongs to the `Number` formatting work.
+
+**SpansToArrays:** `Span<T>.ToArray()` on char, byte/bool and Int32 spans (`SpanToArray`) makes a fresh array of
+the span's length and copies each element the way `span[i]` reads it. That works for a native (stackalloc)
+owner and for a managed one, and a default span gives an empty array.
+`UTF8EncodingSealed.GetBytesForSmallInput` [CoreLib 19464, IL_003a] copies its stackalloc'd byte buffer this
+way; it's `Encoding.UTF8.GetBytes(string)`'s next stop (G1b's Stage 678). The case copies a `stackalloc`
+byte slice, a string's characters, an `int[]` slice and a default span, and it matches the x86 CLR in Edge.
