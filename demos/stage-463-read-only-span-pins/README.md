@@ -19,6 +19,6 @@ The cases:
   string, a string slice that starts at offset 1, and a `stackalloc` buffer.
 - **TwoBlocks:** two `fixed` blocks that share one pinned slot, with the span kept on the stack between them.
 - **DefaultSpan** and **EmptyString** pin a default and an empty view without reading.
-- **WritesThrough** writes through the pointer, so the read-only pin doesn't apply. It was a located -2 until Stage 808's copy-pin with write-back for a writable `Span<char>`.
+- **WritesThrough** writes through the pointer, so the read-only pin doesn't apply. It was a located -2 until Stage 830's copy-pin with write-back for a writable `Span<char>`.
 
 All seven results match the CLR.

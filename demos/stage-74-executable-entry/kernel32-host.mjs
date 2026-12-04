@@ -363,7 +363,7 @@ export function createKernel32Registry({ windows, initialErrorMode = 0, culture 
         // `GetLocaleInfoEx(_sRealName, LOCALE_SNAME, buffer, 85) > 0`, checking that Windows also knows the culture.
         // For the launch culture's own name (matched without case, as Windows does) the answer is that culture's name,
         // as for the user default.
-        // Stage 809: for the user default culture CoreLib reads number, currency, sign and separator data from NLS
+        // Stage 831: for the user default culture CoreLib reads number, currency, sign and separator data from NLS
         // even in ICU mode (CultureData.ShouldUseUserOverrideNlsData). A named locale's other LCTypes are answered only
         // from the Windows recording in nls-locale-data.mjs, exactly as recorded (text, value, count or Win32 error).
         // A locale or LCType (with its flags) that was not recorded is diagnosed; no locale answers for another.
@@ -379,13 +379,13 @@ export function createKernel32Registry({ windows, initialErrorMode = 0, culture 
             const recorded = Object.keys(nlsLocaleData).find(key => key.toLowerCase() === name.toLowerCase());
             if (recorded === undefined)
                 throw new Error("StandardWasm: kernel32 GetLocaleInfoEx has no recorded Windows NLS data for locale \"" + name +
-                    "\" (LCType 0x" + lcType.toString(16) + "); recorded: " + Object.keys(nlsLocaleData).join(", ") + " (Stage 809).");
+                    "\" (LCType 0x" + lcType.toString(16) + "); recorded: " + Object.keys(nlsLocaleData).join(", ") + " (Stage 831).");
             const number = (lcType & localeReturnNumber) !== 0;
             const key = "0x" + (number ? lcType & ~localeReturnNumber : lcType).toString(16);
             const table = number ? nlsLocaleData[recorded].numbers : nlsLocaleData[recorded].strings;
             if (!Object.hasOwn(table, key))
                 throw new Error("StandardWasm: kernel32 GetLocaleInfoEx has no recorded " + recorded + " answer for LCType 0x" +
-                    lcType.toString(16) + "; record it with STANDARDWASM_RECORD_NLS=1 (Stage 809).");
+                    lcType.toString(16) + "; record it with STANDARDWASM_RECORD_NLS=1 (Stage 831).");
             const entry = table[key];
             if (entry.error !== undefined) { state.system = entry.error; return 0; }
             if (!number) return writeUnits(state, entry.text + "\0", data, length);

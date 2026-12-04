@@ -53,7 +53,7 @@ namespace NativeSpanPins
             }
         }
 
-        // An array-backed span (Stage 808's copy-pin): the writes through the pointer are copied back at the unpin.
+        // An array-backed span (Stage 830's copy-pin): the writes through the pointer are copied back at the unpin.
         public static int ArrayBackedPin()
         {
             Span<char> managed = new char[4];

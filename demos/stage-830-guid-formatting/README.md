@@ -1,4 +1,4 @@
-# Stage 808 · Guid formatting
+# Stage 830 · Guid formatting
 
 `Guid.ToString` and `Guid.TryFormat` go through `Guid.TryFormatCore<TChar>`, which the WinForms startup trace JIT-compiles early (#232, first JIT 179). It trapped at IL 0xF7, `Vector128.Widen` over bytes. Behind that was a second stop at IL 0x1F.
 
@@ -20,5 +20,5 @@ A trapping build (decision 0180) runs `Probe.All` in Edge. It must return the x8
 - **`TryFormat` destinations:** a `stackalloc`'d destination (a native view), a destination one character too short (false, 0 written), and the UTF-8 form into a `byte[]`, which is `TryFormatCore<byte>`.
 
 ```sh
-npm run demo -- stage-808-guid-formatting
+npm run demo -- stage-830-guid-formatting
 ```

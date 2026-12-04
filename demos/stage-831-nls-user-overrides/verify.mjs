@@ -7,7 +7,7 @@ import { createWindowState } from "../stage-74-executable-entry/window-state.mjs
 import { prepareOracle, verifyInEdge } from "../stage-390-kernel32-process-services/platform-cases.mjs";
 import { writeNlsLocaleData } from "./record-nls.mjs";
 
-// Stage 809 (#232, lane C3b): the Windows NLS locale data CoreLib reads with user overrides in ICU mode, answered in
+// Stage 831 (#232, lane C3b): the Windows NLS locale data CoreLib reads with user overrides in ICU mode, answered in
 // the browser from this machine's recording (nls-locale-data.mjs). STANDARDWASM_RECORD_NLS=1 re-records it.
 {
     const memory = new WebAssembly.Memory({ initial: 1 });
@@ -31,7 +31,7 @@ import { writeNlsLocaleData } from "./record-nls.mjs";
     assert.throws(() => kernel["kernel32!GetLocaleInfoEx"](state, 0, 0x14, 256, 64), /only for LOCALE_NAME_USER_DEFAULT/);
 }
 
-const stage = join(root, "demos", "stage-809-nls-user-overrides");
+const stage = join(root, "demos", "stage-831-nls-user-overrides");
 const prepared = prepareOracle(stage, "Fixture", "NlsUserOverridesFixture", "nls-user-overrides");
 const table = join(root, "demos", "stage-74-executable-entry", "nls-locale-data.mjs");
 if (process.env.STANDARDWASM_RECORD_NLS === "1") {

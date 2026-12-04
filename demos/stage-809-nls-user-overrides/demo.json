@@ -1,1 +1,0 @@
-{"runner": "demos/stage-809-nls-user-overrides/verify.mjs", "index": {"expected": "GetLocaleInfoEx answers for every LCType CoreLib's CultureData reads with user overrides (strings, groupings, LOCALE_RETURN_NUMBER values and the buffer protocol) match Windows x86 in Edge from the recorded en-US table; an unrecorded locale or LCType is diagnosed"}}

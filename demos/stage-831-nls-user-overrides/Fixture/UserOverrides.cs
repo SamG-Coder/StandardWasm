@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace NlsUserOverridesFixture
 {
-    // Stage 809 (#232, lane C3b): the Windows NLS locale data CoreLib reads with user overrides. In ICU mode on
+    // Stage 831 (#232, lane C3b): the Windows NLS locale data CoreLib reads with user overrides. In ICU mode on
     // Windows, CultureData answers the user default culture's number, currency, separator and sign data from
     // NLS rather than ICU (ShouldUseUserOverrideNlsData), through two call shapes taken from CoreLib's IL:
     //   strings (LocaleStringData, LocaleGroupingData): GetLocaleInfoEx(name, type, char[530], 530), the text up
