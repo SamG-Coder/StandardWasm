@@ -1,6 +1,6 @@
 # 0230 · GDI+ grid-fitted text drawing
 
-Status: proposed by lane D of #329 (Claude), Stages 526 and 527. It builds on decision 0205 (GDI+ text
+Status: proposed by lane D of #329 (Claude), Stages 526, 527 and 528. It builds on decision 0205 (GDI+ text
 measurement) and lane D2's font model (decision 0149).
 
 ## Problem
@@ -63,6 +63,32 @@ faces at 11, 12, 13 and 16 px.
   Everything else is a named error, including the other hints, among them the default
   `SystemDefault`.
 
+## Spaces (Stage 528)
+
+The rule for spaces comes from controlled lines (`l l l …` with 1 to 10 spaces at em sizes 9 to 32)
+and the 852 measured strings.
+
+- **Order:** after the last glyph's 1 px, the excess goes to the spaces before it, then to the
+  glyphs from the end.
+- **Cap per space:** each space may give up its hinted width less half its ideal width, rounded
+  up. That is 1 px for Segoe UI 11 px and 2 px for Tahoma 12 px, where a space loses 2 px.
+- **How many:** the spaces take k = min(excess, cap × m) cuts, where m is the number of spaces.
+- **Spreading:** an accumulator starts at 0.5. At each space it adds the step k/m, rounded to
+  float32, and cuts that space while the sum exceeds 1, subtracting 1 each time. The step is
+  rounded to float32, but the sum is kept in higher precision (x87 on x86).
+  - That precision is what puts the single cut for 6 spaces at the third space, and for 8 spaces
+    at the fifth.
+  - The rule reproduced all 28 controlled (spaces, cuts) patterns.
+- **Tail:** the glyph-from-the-end pass also skips a glyph whose following space was cut.
+- **Default format:** lines with an excess of 2 or more fit to a larger target than the
+  typographic rule. The extra width is neither proportional to the em nor constant, so these
+  lines stay a named error.
+- **Capture:** the tool checks the full rule per record and mode, with space-heavy test strings
+  added. Where any string fails, the record keeps the basic rule, which declines lines with spaces
+  and an excess of 2 or more. The record says which (`monoSpaces`, `clearTypeSpaces`). Segoe UI
+  13 px (regular and bold), Microsoft Sans Serif 13 px mono and Tahoma bold 12 px ClearType keep
+  the basic rule.
+
 ## ClearType and SystemDefault (Stage 527)
 
 These were measured through an HDC-backed Graphics, which is how WinForms paints.
@@ -103,10 +129,14 @@ These were measured through an HDC-backed Graphics, which is how WinForms paints
 - SystemDefault after another hint (mono for the rest of the process), AntiAlias and AntiAliasGridFit.
 - Text on a Graphics over an image (`GdipGetImageGraphicsContext`).
 - Layout rectangles and alignment.
-- The space-distribution and widening rules.
-- The default format's excess rule.
+- The widening rule and the default format's excess rule.
+- The records that keep the basic rule (Segoe UI 13 px among them).
 
 ## Verification
+
+Stage 528 compares five line-fitting kernels with the x86 CLR pixel for pixel in Edge, and all of
+them match: lines with several spaces in mono and ClearType, in Segoe UI (regular and bold, four
+sizes), Tahoma and Microsoft Sans Serif.
 
 Stage 527 compares three ClearType kernels with the x86 CLR pixel for pixel in Edge, and all of them
 match: Segoe UI in three styles and five sizes with both hints, colors and the default format with
