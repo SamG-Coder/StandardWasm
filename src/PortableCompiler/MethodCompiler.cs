@@ -3288,6 +3288,26 @@ namespace PortableCompiler
                             records[slot + 3] = type;
                             continue;
                         }
+                        // Lane A (Stage 795, #232 row #2672): `[readonly.] ldelema T; args; constrained. T callvirt M` with
+                        // a reference T dereferences the element at the call (ECMA-335 III.2.1). The arguments between
+                        // are loads and boxes that cannot change the array, so the address folds to ldelem T, as
+                        // ConstrainedReferenceCalls folds a local's address (ObjectEqualityComparer<T>.IndexOf).
+                        if (type > 0 && IsObjectReference(type) && !ObjectLayouts.IsValueType(objects, type) &&
+                            !ObjectLayouts.IsEnumKey(type))
+                        {
+                            int folded = ConstrainedReferenceCalls.Lower(bundle, image, layout, heaps, owner, context,
+                                objects, methodArguments, records, slot, type, clauses, bases[owner + 1] - bases[owner]);
+                            if (folded < 0) return folded;
+                            if (folded > 0)
+                            {
+                                int vector = ObjectLayouts.RegisterArray(objects, type);
+                                if (vector < 0) return vector;
+                                records[slot] = BranchIl.ArrayGet;
+                                records[slot + 1] = vector;
+                                records[slot + 3] = type;
+                                continue;
+                            }
+                        }
                         // Lane C3b (#232): `ref keys[i]` on a T[] of a class T is an (owner, index) location over the T[]
                         // vector itself (ClassElementLocations).
                         if (type != ObjectReference && ClassElementLocations.IsElementClass(objects, type))
