@@ -1299,6 +1299,13 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, target);
                     }
                 }
+                else if (kind == UnboxNullableValue)
+                {
+                    int local = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    int nullable = records[slot + 3];
+                    used = NullableBoxing.Unbox(code, used, local, operand, nullable, PrimitiveBoxing.FindLayout(objects));
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, nullable, top));
+                }
                 else if (kind == BoxValue || kind == UnboxValue || kind == TestBox)
                 {
                     int local = Spill(spills, maximum, spillFlags, states[state + top], top);

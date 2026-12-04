@@ -1,0 +1,1 @@
+{"runner":"demos/stage-781-nested-ref-struct-fields/verify.mjs","index":{"title":"Ref struct fields of ref structs","command":"npm run demo -- stage-781-nested-ref-struct-fields","expected":"a ref struct holding another ref struct (WinForms' GdiCache.ScreenGraphicsScope) and a ref struct nested in a generic class, used as locals, match the x86 CLR in Edge"}}
