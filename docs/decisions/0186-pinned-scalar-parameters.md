@@ -192,7 +192,7 @@ reads and writes through its pointer. The kernels cover:
 The x86 CLR runs them against the real kernel32. Node and Edge run them with host entries over
 memory 0, and all 16 results match.
 
-## Addendum: joined struct pins and optional pointers (lane D, #329, Stage 812)
+## Addendum: joined struct pins and optional pointers (lane D, #329, Stage 814)
 
 The struct amendment lent one pinned struct per P/Invoke call, on a straight path from the pin to the
 call. CsWin32's uxtheme overloads need two more shapes, both on the WinForms startup path (#232):

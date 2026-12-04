@@ -221,7 +221,7 @@ namespace PortableCompiler
                 else if (kind == JoinPinnedValue) next = depth;
                 else
                 {
-                    // Stage 812: a call's joined struct pins (JoinPinnedValue) pass their value cells as native
+                    // Stage 814: a call's joined struct pins (JoinPinnedValue) pass their value cells as native
                     // addresses too; the call's own pinned argument is checked by Transition.
                     next = kind == CallPinnedValueNative ? JoinedArguments(records, slot, stack, depth, arities[operand]) : 0;
                     if (next >= 0) next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,

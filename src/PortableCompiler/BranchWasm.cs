@@ -49,7 +49,7 @@ namespace PortableCompiler
             // Decision 0186: a call with several pinned scalar arguments needs one lend per argument.
             int scalarPins = scopedPinScratch ? ScopedScalarPinWasm.MaxPins(records) : 0;
             int scopedPinWidth = scopedPinScratch ? 8 + ScopedScalarPinWasm.ExtraLocalsPerPin * (scalarPins > 1 ? scalarPins - 1 : 0) : 0;
-            // Stage 812: each struct pin joined to a CallPinnedValueNative lends with its own address, saved stack pointer
+            // Stage 814: each struct pin joined to a CallPinnedValueNative lends with its own address, saved stack pointer
             // and scratch locals, after the scalar lends' locals.
             int joinedValueLocals = scopedPinWidth;
             if (scopedPinScratch) scopedPinWidth += JoinedValueLocals * MaxJoinedValues(records);
@@ -1772,7 +1772,7 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, scopedPinLocals + 3);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, depth));
                 }
-                else if (kind == JoinPinnedValue) { } // Stage 812: lent and published by its call
+                else if (kind == JoinPinnedValue) { } // Stage 814: lent and published by its call
                 else if (kind == LendScalarBegin)
                 {
                     // Stage 813: the pinned scalar cell's shadow-stack copy lives until its managed call publishes it.
@@ -1798,7 +1798,7 @@ namespace PortableCompiler
                     int cell = states[state + pinnedAt], value = LocatedValue(cell);
                     int location = Spill(spills, maximum, spillFlags, cell, pinnedAt);
                     int address = scopedPinLocals + 3, saved = scopedPinLocals + 6, pinScratchLocal = scopedPinLocals + 7;
-                    // Stage 812: each joined pin lends its own copy first (the outer lends), with its own locals.
+                    // Stage 814: each joined pin lends its own copy first (the outer lends), with its own locals.
                     int[] joined = JoinedValues(records, slot);
                     for (int j = 0; j < joined.Length; j++)
                     {
@@ -3658,7 +3658,7 @@ namespace PortableCompiler
             return used;
         }
 
-        // Stage 812: scratch locals per joined struct pin (address, saved stack pointer, copy scratch).
+        // Stage 814: scratch locals per joined struct pin (address, saved stack pointer, copy scratch).
         private const int JoinedValueLocals = 3;
 
         // The most JoinPinnedValue records naming one call.
