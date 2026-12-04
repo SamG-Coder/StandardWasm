@@ -85,7 +85,9 @@ namespace PortableCompiler
             int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets,
             int[] signatures, int functions, MethodInstantiations instantiations)
         {
-            if (instantiations == null || !IsExactArrayEnumerable(objects, vector, declared) || AssemblyOf(objects, declared) != owner)
+            bool enumerable = IsExactArrayEnumerable(objects, vector, declared);
+            if (instantiations == null || !enumerable && !IsExactArrayList(objects, vector, declared) ||
+                AssemblyOf(objects, declared) != owner)
                 return -2;
             byte[] image = bundle.Get(owner);
             var heaps = new int[8];
@@ -93,11 +95,12 @@ namespace PortableCompiler
             if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
             uint name = (uint)MethodDefinitions.ReadColumn(image, layout, row, 3);
             if (Owner(image, heaps, layout, row, false) != TypeDef(objects, declared) ||
-                !MatchesAscii(image, heaps, name, "GetEnumerator")) return -2;
+                enumerable && !MatchesAscii(image, heaps, name, "GetEnumerator")) return -2;
 
             var identity = new int[2];
             int found = RuntimeTypeTokens.FindCoreType(bundle, "SZArrayHelper", identity);
-            if (found == -6) found = RuntimeTypeTokens.FindCoreType(bundle, "Array", identity);
+            if (found == -6 && enumerable) found = RuntimeTypeTokens.FindCoreType(bundle, "Array", identity);
+            if (found == -6) return -2;
             if (found < 0 || identity[0] != owner) return found < 0 ? found : -2;
             var range = new int[2];
             int status = VirtualSlotMetadata.ReadMethodRange(image, heaps, layout, identity[1], range);
@@ -105,7 +108,14 @@ namespace PortableCompiler
             int factory = 0;
             for (int candidate = range[0]; candidate < range[1]; candidate++)
             {
-                if (!IsFactory(image, layout, heaps, candidate)) continue;
+                // #232 (List<T>(IEnumerable<T>) calls ICollection<T>.Count and CopyTo on the source): SZArrayHelper supplies
+                // ICollection<T> and IList<T> members as generic instance methods of the same names, which read the
+                // array through Unsafe.As<T[]>(this), the bridge the enumerator factory already uses.
+                bool matches = enumerable ? IsFactory(image, layout, heaps, candidate) :
+                    (MethodDefinitions.ReadColumn(image, layout, candidate, 2) & 0x10) == 0 &&
+                    AssemblyReferences.SameString(image, heaps, (int)name, image, heaps,
+                        MethodDefinitions.ReadColumn(image, layout, candidate, 3));
+                if (!matches) continue;
                 if (factory != 0) return -5;
                 factory = candidate;
             }
