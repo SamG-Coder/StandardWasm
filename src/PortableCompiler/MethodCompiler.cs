@@ -5428,8 +5428,8 @@ namespace PortableCompiler
                         records[slot] = BranchIl.SuppressFinalizer;
                         continue;
                     }
-                    if (records[slot + 3] == 0 && ReflectionMembers.CoreEntryAssemblyMember(image, heaps, layout, target) ==
-                        ReflectionMembers.MonoEntryLeaf)
+                    int entryCall = records[slot + 3] == 0 ? ReflectionMembers.CoreEntryAssemblyMember(image, heaps, layout, target) : 0;
+                    if (entryCall == ReflectionMembers.MonoEntryLeaf || entryCall == ReflectionMembers.CoreClrEntryInternal)
                     {
                         int token = PeLocator.ReadManagedEntryToken(bundle.Get(0));
                         if (token < 0 || (token & 0xffffff) > bases[1])
