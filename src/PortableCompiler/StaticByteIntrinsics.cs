@@ -27,6 +27,11 @@ namespace PortableCompiler
 
         // Identify's result for ReadUnaligned<uint>(byte&); the linker records ReadStaticUInt16 with width 4.
         internal const int ReadUInt32 = -1001;
+        // Lane C3b (#232): ReadUnaligned<nint|nuint>(byte&), SpanHelpers.LoadNUInt's word reads in SequenceEqual. A native
+        // word is 4 bytes on wasm32 (as on the x86 CLR), so it is the same little-endian 4-byte read, typed native int.
+        internal const int ReadNativeWord = -1004;
+        // Identify's results for WriteUnaligned<ushort|uint>(byte&, T); the linker records WriteUnalignedBytes.
+        internal const int WriteUInt16 = -1002, WriteUInt32 = -1003;
 
         internal static int Identify(byte[] image, int[] layout, int[] heaps, int[] counts, int[] spec,
             int[] methodArguments)
@@ -44,7 +49,8 @@ namespace PortableCompiler
                 key = 3;
             }
             else if (end != argument + 1) return 0;
-            if (key != 3 && key != 5 && key != 7 && key != 9) return 0; // Char, Byte, UInt16 or UInt32 (ReadUnaligned only).
+            // Char, Byte, UInt16 or UInt32, and (ReadUnaligned only) UInt32 and the native words.
+            if (key != 3 && key != 5 && key != 7 && key != 9 && key != 0x18 && key != 0x19) return 0;
 
             int target = spec[MethodSpecifications.Target], row = target >> 1;
             int signature, name;
@@ -109,11 +115,21 @@ namespace PortableCompiler
                 U32(image, (uint)start) == 0x10020110 && U32(image, (uint)(start + 4)) == 0x1e10001e &&
                 image[start + 8] == 0 && (image[start + 9] == 0x18 || image[start + 9] == 0x19))
                 return key == 3 ? OffsetCharacterLocation : OffsetStaticByteLocation;
+            // static T ReadUnaligned<T>(byte&) over nint or nuint (SpanHelpers.LoadNUInt).
+            if ((key == 0x18 || key == 0x19) && size == 7 && MatchesAscii(image, heaps, (uint)name, "ReadUnaligned") &&
+                U32(image, (uint)start) == 0x1e010110 && image[start + 4] == 0 &&
+                U16(image, (uint)(start + 5)) == 0x0510)
+                return ReadNativeWord;
+            if (key == 0x18 || key == 0x19) return 0;
             // static T ReadUnaligned<T>(byte&) over uint (Marvin's block reads): ReadStaticUInt16, width 4.
             if (key == 9 && size == 7 && MatchesAscii(image, heaps, (uint)name, "ReadUnaligned") &&
                 U32(image, (uint)start) == 0x1e010110 && image[start + 4] == 0 &&
                 U16(image, (uint)(start + 5)) == 0x0510)
                 return ReadUInt32;
+            // #232 (G1b): static void WriteUnaligned<T>(byte&, T) over ushort or uint (Utf8Utility's UTF-8 writers).
+            if ((key == 7 || key == 9) && size == 8 && MatchesAscii(image, heaps, (uint)name, "WriteUnaligned") &&
+                U32(image, (uint)start) == 0x01020110 && U32(image, (uint)(start + 4)) == 0x001e0510)
+                return key == 7 ? WriteUInt16 : WriteUInt32;
             // static T ReadUnaligned<T>(byte&)
             if (key == 7 && size == 7 && MatchesAscii(image, heaps, (uint)name, "ReadUnaligned") &&
                 U32(image, (uint)start) == 0x1e010110 && image[start + 4] == 0 &&

@@ -38,13 +38,40 @@ namespace ByteCompare
                 (bytes[1].Equals(local) ? 10 : 0) + bytes[2].GetHashCode() % 7;
         }
 
-        // Runs in Edge today: the byte receivers. The span comparisons are in the oracle but not in All: generic
-        // MemoryExtensions.SequenceCompareTo<byte> reaches MemoryMarshal.GetReference<byte>, whose `ref byte` result
-        // has no writable form for a byte span yet (Stage 659 keeps byte span references read-only).
+        // Lane C3b (#232, the current culture's IcuLocaleData.SearchCultureName): a stackalloc'd span, a native view whose
+        // GetReference is a read-only byte location with no owner, compared with an array's span.
+        public static int NativeSpan()
+        {
+            Span<byte> native = stackalloc byte[4];
+            native[0] = 1; native[1] = 2; native[2] = 3; native[3] = 4;
+            return Math.Sign(native.SequenceCompareTo(new ReadOnlySpan<byte>(new byte[] { 1, 2, 3, 5 }))) * 10 +
+                Math.Sign(((ReadOnlySpan<byte>)native).SequenceCompareTo(new ReadOnlySpan<byte>(Abc)));
+        }
+
+        // SequenceEqual: a span against itself (Unsafe.AreSame), equal and unequal spans long enough for the
+        // native-word loop (SpanHelpers.LoadNUInt reads Unsafe.ReadUnaligned<nuint>), and a native span.
+        public static int Equality()
+        {
+            var left = new byte[19];
+            var right = new byte[19];
+            for (int i = 0; i < left.Length; i++) left[i] = right[i] = (byte)(i * 13);
+            ReadOnlySpan<byte> span = left;
+            int result = (span.SequenceEqual(span) ? 1000 : 0) + (span.SequenceEqual(right) ? 100 : 0);
+            right[17] = 1;
+            result += span.SequenceEqual(right) ? 10 : 0;
+            Span<byte> native = stackalloc byte[19];
+            for (int i = 0; i < native.Length; i++) native[i] = left[i];
+            return result + (span.SequenceEqual(native) ? 1 : 0);
+        }
+
+        // Runs in Edge: the byte receivers and every span comparison. Lane C3b enabled the comparisons: GetReference<byte>'s
+        // writable byte location narrows to `ref byte`'s read-only StaticByteLocation, Byte's receiver is that read-only
+        // location, and Unsafe.AreSame and ReadUnaligned<nuint> are lowered.
         public static int All()
         {
             int hash = 17;
-            foreach (int value in new[] { ByteReceiver() })
+            foreach (int value in new[] { ByteReceiver(), Equal(), FirstDiffers(), LastDiffers(), ShorterPrefix(), LongerPrefix(),
+                Empty(), Long(), NativeSpan(), Equality() })
                 hash = unchecked(hash * 31 + value);
             return hash;
         }

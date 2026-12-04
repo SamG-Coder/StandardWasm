@@ -21,6 +21,13 @@ namespace PortableCompiler
     //     proof, since every other use on the cycle is checked).
     // `ldarga p`, `starg p`, a store of the location to a local, a conversion to a pointer, dup, or any other
     // consumer keeps the parameter writable, so a read-only argument stays -2 as before.
+    //
+    // Byte mode (#232 G1b, Stage 678): the mirror image for `ref byte`, which is the read-only StaticByteLocation by
+    // default. CoreLib's Utf8Utility writers (WriteTwoUtf16CharsAsTwoUtf8ThreeByteSequences(ref byte, uint)) store
+    // through theirs. A `ref byte` parameter becomes WritableByteLocation when every `ldarg p` flows only into
+    // ldind.u1, stind.i1 (as the address), Unsafe.Add/AddByteOffset<byte> (followed) or WriteUnaligned<ushort|uint>(ref
+    // byte, T), and at least one of them writes. Calls are not followed. A read-only argument (string or RVA bytes) is
+    // then not assignable, so writing through read-only memory stays -2.
     internal static class ReadOnlyCharacterParameters
     {
         private const int MaxBody = 4096, MaxSteps = 24, MaxNesting = 4;
@@ -35,10 +42,29 @@ namespace PortableCompiler
             var counts = new int[45];
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
             if (first < 0) return;
-            var proof = new Proof(bundle, image, layout, heaps, counts, first, assembly, objects);
+            var proof = new Proof(bundle, image, layout, heaps, counts, first, assembly, objects, false);
             for (int i = 1; i <= arity; i++)
                 if (types[offset + i] == CharacterLocation && proof.IsReadOnly(row, i - 1, 0))
                     types[offset + i] = ReadOnlyCharacterLocation;
+        }
+
+        internal static void ApplyBytes(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int assembly,
+            int row, int[] types, int offset, int arity, int[] objects)
+        {
+            if (arity <= 0 || (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x40) != 0) return;
+            bool any = false;
+            for (int i = 1; i <= arity; i++) any |= types[offset + i] == StaticByteLocation;
+            if (!any) return;
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0) return;
+            var proof = new Proof(bundle, image, layout, heaps, counts, first, assembly, objects, true);
+            for (int i = 1; i <= arity; i++)
+            {
+                proof.Wrote = false;
+                if (types[offset + i] == StaticByteLocation && proof.IsReadOnly(row, i - 1, 0) && proof.Wrote)
+                    types[offset + i] = WritableByteLocation;
+            }
         }
 
         private sealed class Proof
@@ -47,13 +73,16 @@ namespace PortableCompiler
             private readonly byte[] image;
             private readonly int[] layout, heaps, counts, objects;
             private readonly int first, assembly;
+            private readonly bool bytes;
+            internal bool Wrote;
             // (row, argument) pairs whose proof is in progress: a cycle back to one assumes it.
             private readonly int[] pending = new int[MaxNesting * 2];
             private int pendingCount;
 
             internal Proof(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int[] counts, int first,
-                int assembly, int[] objects)
+                int assembly, int[] objects, bool bytes)
             {
+                this.bytes = bytes;
                 this.bundle = bundle; this.image = image; this.layout = layout; this.heaps = heaps;
                 this.counts = counts; this.first = first; this.assembly = assembly; this.objects = objects;
             }
@@ -110,13 +139,34 @@ namespace PortableCompiler
                     if (kind == Nop) continue;
                     if (kind == Load || kind == Constant || kind == WideConstant || kind == NullLiteral || kind == LoadString)
                         depth++;
+                    else if (kind == LoadStaticField) depth++;
+                    // Arithmetic on values above the location (the value a writer stores); never on the location itself.
+                    else if (kind == Binary || kind == CheckedInteger)
+                    {
+                        if (depth < 3) return false;
+                        depth--;
+                    }
+                    else if (kind == Unary || kind == Narrow)
+                    {
+                        if (depth == 1) return false;
+                    }
                     else if (kind == ConvertInteger || kind == GetField)
                     {
                         if (depth == 1) return false; // the location itself would become a pointer or a receiver
                     }
                     else if (kind == LoadIndirect)
                     {
-                        if (depth == 1) return records[at + 1] == 0x49; // ldind.u2 reads the character
+                        if (depth == 1) return records[at + 1] == (bytes ? 0x47 : 0x49); // ldind.u1 / ldind.u2 reads it
+                    }
+                    else if (kind == StoreIndirect && bytes)
+                    {
+                        if (depth < 2) return false; // the location itself as the stored value
+                        if (depth == 2)
+                        {
+                            Wrote = true;
+                            return records[at + 1] == 0x52; // stind.i1 through the location
+                        }
+                        depth -= 2;
                     }
                     else if (kind == Store || kind == Pop)
                     {
@@ -128,12 +178,33 @@ namespace PortableCompiler
                         if (!NativeInputPins.SpecShape(image, heaps, layout, counts, records[at + 1], shape)) return false;
                         if (shape[0] < depth) { depth = depth - shape[0] + shape[1]; continue; }
                         int index = shape[0] - depth;
+                        if (bytes)
+                        {
+                            if (index != 0) return false;
+                            int intrinsic = ByteIntrinsic(records[at + 1]);
+                            if (intrinsic == StaticByteIntrinsics.WriteUInt16 || intrinsic == StaticByteIntrinsics.WriteUInt32)
+                            {
+                                Wrote = true;
+                                return true;
+                            }
+                            if (intrinsic != OffsetStaticByteLocation || depth != 2) return false;
+                            depth = 1; // Add/AddByteOffset<byte>: follow the derived location
+                            continue;
+                        }
                         if (index == 1 && CoreStringRange.IsCharacterMemmove(image, layout, heaps, counts, first,
                             0x2b000000u | (uint)records[at + 1])) return true;
                         // Unsafe.Add<char>(ref location, int): follow the derived location.
                         if (index != 0 || depth != 2 ||
                             !FreshStringMoves.IsAddCharacters(image, layout, heaps, counts, first, records[at + 1])) return false;
                         depth = 1;
+                    }
+                    else if ((kind == Call || kind == MemberCall || kind == NewObject) && bytes)
+                    {
+                        if (!NativeInputPins.CallShape(image, heaps, layout, counts, records, at, shape)) return false;
+                        bool construct = kind == NewObject || kind == MemberCall && records[at + 3] == 0x73;
+                        int arguments = construct ? shape[0] - 1 : shape[0];
+                        if (arguments >= depth) return false; // calls are not followed in byte mode
+                        depth = depth - arguments + (construct ? 1 : shape[1]);
                     }
                     else if (kind == Call || kind == MemberCall || kind == NewObject)
                     {
@@ -151,6 +222,13 @@ namespace PortableCompiler
                     else return false;
                 }
                 return false;
+            }
+
+            private int ByteIntrinsic(int spec)
+            {
+                var reading = new int[MethodSpecifications.Width];
+                return MethodSpecifications.Read(image, heaps, layout, counts, spec, reading) < 0 ? 0 :
+                    StaticByteIntrinsics.Identify(image, layout, heaps, counts, reading, new int[0]);
             }
 
             // newobj ReadOnlySpan<char>::.ctor(!0&, int32).

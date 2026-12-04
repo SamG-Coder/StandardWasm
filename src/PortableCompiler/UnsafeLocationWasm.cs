@@ -29,6 +29,33 @@ namespace PortableCompiler
             return Local(code, used, 0x21, result);
         }
 
+        // Unsafe.AreSame (lane C3b): 1 when both locations are null, or both are non-null with the same owner (ref.eq) and
+        // the same index; 0 otherwise. Locations of one element type share decision 0042's (owner, index) carrier, and a
+        // location's pair names its storage, so different owners or indices are different storage.
+        internal static int Same(byte[] code, int used, int left, int right, int result)
+        {
+            used = Local(code, used, 0x20, left);
+            code[used++] = 0xd1; // ref.is_null
+            used = Local(code, used, 0x20, right);
+            code[used++] = 0xd1; // ref.is_null
+            code[used++] = 0x72; // i32.or: either is null
+            code[used++] = 0x04; // if (result i32)
+            code[used++] = 0x7f;
+            used = Local(code, used, 0x20, left);
+            used = Local(code, used, 0x20, right);
+            code[used++] = 0xd3; // ref.eq: both null
+            code[used++] = 0x05; // else
+            used = Field(code, used, left, 0, ObjectLocation);
+            used = Field(code, used, right, 0, ObjectLocation);
+            code[used++] = 0xd3; // ref.eq: the same owner
+            used = Field(code, used, left, 1, ObjectLocation);
+            used = Field(code, used, right, 1, ObjectLocation);
+            code[used++] = 0x46; // i32.eq: the same index
+            code[used++] = 0x71; // i32.and
+            code[used++] = 0x0b;
+            return Local(code, used, 0x21, result);
+        }
+
         private static int Field(byte[] code, int used, int location, byte field, int type)
         {
             used = Local(code, used, 0x20, location);

@@ -110,6 +110,10 @@ namespace PortableCompiler
             return used;
         }
 
+        // The token check shared with DependentHandles (decision 0220 amendment): `slot` receives the pair index.
+        internal static int DecodeToken(byte[] code, int used, int slot, int count, int invalid) =>
+            Decode(code, used, slot, count, invalid);
+
         private static int Decode(byte[] code, int used, int slot, int count, int invalid)
         {
             const int token = 0;

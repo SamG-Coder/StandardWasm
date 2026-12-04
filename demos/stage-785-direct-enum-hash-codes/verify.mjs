@@ -4,25 +4,29 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
+import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 
-// Stage 698 (#329 lane C3b): out and ref span parameters, reached by ldloca of a span local.
-// The x86 CLR runs the same DLL; Node and Edge must return its values, and an escaping location stays -2.
-const stage = join(root, "demos", "stage-698-span-out-parameters");
+// Stage 785 (#232, swarm G4): `constrained. Mode callvirt Object::GetHashCode` with an enum's own TypeDef token (a
+// non-generic method) hashes the underlying integer, as Stage 683 does for `constrained. !!T`; `where T : Enum` and
+// `where T : struct, Enum` admit enum arguments. The x86 CLR runs the same DLL as the oracle; Edge must return its
+// values.
+const stage = join(root, "demos", "stage-785-direct-enum-hash-codes");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
-const output = join(root, "artifacts", "span-out-parameters");
+const output = join(root, "artifacts", "direct-enum-hash-codes");
 mkdirSync(output, { recursive: true });
 const evidence = mkdtempSync(join(output, "run-"));
 
 run("dotnet", ["build", "-c", "Release", join(stage, "Fixture")]);
-const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "SpanOutParameters.dll");
+const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "DirectEnumHashCodes.dll");
 runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
     [evidence, fixture]);
 const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
 assert.equal(oracle.process, "X86");
 const files = [compiler, ...oracle.files].map(path => readFileSync(path));
 
-async function runCases(compiler, images, cases) {
+async function runCases(compiler, images, cases, hostSource) {
+    const createRuntimeHashHost = (0, eval)("(" + hostSource + ")");
     const { instance: { exports: build } } = await WebAssembly.instantiate(compiler);
     const capacity = 1 << 22;
     const output = build.CreateBytes(capacity);
@@ -48,32 +52,39 @@ async function runCases(compiler, images, cases) {
         bytes[4] = 3;
         bytes.set([0x72, 0x75, 0x6e], 8);
         const status = build.CompileBundleDetailed(bundle, upload(bytes), output, location);
-        if (test.rejected) {
-            if (status !== -2) throw Error(test.name + " must be diagnosed (-2) but returned " + status);
-            results.push({ name: test.name, value: "diagnosed" });
+        if (test.location) {
+            const at = [0, 1, 2].map(i => build.ReadDiagnostic(location, i));
+            if (status !== -2 || at.join() !== test.location.join())
+                throw Error(test.name + " must be diagnosed -2 at " + test.location + " but returned " + status + " at " + at);
+            results.push({ name: test.name, value: "diagnosed", location: at });
             continue;
         }
         if (status < 1 || status > capacity)
             throw Error(test.name + " returned " + status + " at " + [0, 1, 2].map(i => build.ReadDiagnostic(location, i)));
         const code = Uint8Array.from({ length: status }, (_, i) => build.ReadByte(output, i));
         const module = await WebAssembly.compile(code);
-        // A module that needs linear memory imports it; nothing else may be imported.
+        const hashes = createRuntimeHashHost({});
+        const runtime = {};
         const imports = {};
-        for (const entry of WebAssembly.Module.imports(module)) {
-            if (entry.kind !== "memory") throw Error(test.name + " imports " + entry.module + "!" + entry.name);
-            (imports[entry.module] ??= {})[entry.name] = new WebAssembly.Memory({ initial: 1 });
+        for (const { module: owner, name, kind } of WebAssembly.Module.imports(module)) {
+            // Decision 0060: some CoreLib paths in the closure use the host-lent linear memory 0.
+            if (owner === "standardwasm:resources" && name === "memory" && kind === "memory") {
+                imports[owner] = { memory: new WebAssembly.Memory({ initial: 1 }) };
+                continue;
+            }
+            if (owner !== "standardwasm:runtime" || (name !== "identityHash" && name !== "stringHashSeed"))
+                throw Error(test.name + " requests an unexpected import " + owner + "/" + name);
+            runtime[name] = hashes[name];
         }
+        if (Object.keys(runtime).length) imports["standardwasm:runtime"] = runtime;
         const instance = await WebAssembly.instantiate(module, imports);
-        let value;
-        try { value = String(instance.exports.run()); }
-        catch (error) { throw Error(test.name + " trapped: " + error.message); }
+        const value = String(instance.exports.run());
         if (value !== test.expected) throw Error(test.name + " returned " + value + ", the CLR " + test.expected);
         results.push({ name: test.name, value });
     }
     return results;
 }
 
-const node = await runCases(files[0], files.slice(1), oracle.cases);
 const browser = await chromium.launch({ channel: "msedge" });
 try {
     const page = await browser.newPage();
@@ -83,15 +94,13 @@ try {
         return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
     });
     await page.goto("http://127.0.0.1/");
-    const edge = await page.evaluate(async ({ cases, count, source }) => {
+    const edge = await page.evaluate(async ({ cases, count, source, hostSource }) => {
         const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
-        return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases);
-    }, { cases: oracle.cases, count: files.length, source: runCases.toString() });
-    assert.deepEqual(edge, node);
+        return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, hostSource);
+    }, { cases: oracle.cases, count: files.length, source: runCases.toString(), hostSource: createRuntimeHashHost.toString() });
+    assert.equal(edge.length, oracle.cases.length);
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
-        runtime: oracle.runtime, clrProcess: oracle.process, node: process.version, edge: browser.version(), results: node
+        runtime: oracle.runtime, clrProcess: oracle.process, edge: browser.version(), results: edge
     }, null, 2) + "\n");
-    console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
-        " span out-parameter results from the x86 CLR " + oracle.runtime +
-        " (out and ref span parameters through a span local's cell).");
+    console.log("Edge " + browser.version() + " matched " + edge.length + " direct enum GetHashCode results from the x86 CLR " + oracle.runtime + " (int, uint and long enums through their own TypeDef token; `where T : Enum` and `where T : struct, Enum`).");
 } finally { await browser.close(); }

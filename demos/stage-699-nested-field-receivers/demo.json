@@ -1,0 +1,1 @@
+{"runner": "demos/stage-699-nested-field-receivers/verify.mjs", "index": {"expected": "A readonly struct calling a method on a struct inside an explicit-layout field (System.Value's `_union.PackedColor.Extract()`) and two sequential fields deep, including default values, matches the x86 CLR in Edge in a trapping build without reaching a trap"}}
