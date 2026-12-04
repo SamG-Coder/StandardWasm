@@ -30,7 +30,7 @@ namespace PortableCompiler
     // then not assignable, so writing through read-only memory stays -2.
     internal static class ReadOnlyCharacterParameters
     {
-        private const int MaxBody = 4096, MaxSteps = 24, MaxNesting = 4;
+        private const int MaxBody = 4096, MaxSteps = 24, MaxNesting = 4, MaxPaths = 16;
 
         internal static void Apply(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int assembly,
             int row, int[] types, int offset, int arity, int[] objects)
@@ -127,16 +127,48 @@ namespace PortableCompiler
             }
 
             // The location pushed by the record at `push` reaches only a reading consumer.
+            // Every path from the push, through value-only work above it and both arms of any branch (a conditional
+            // expression computing the stored value: Byte.TryConvertFromTruncating's `result = v >= 255m ? 255 : ...`),
+            // ends in an accepted use. `pending` holds (record, depth) pairs still to walk.
             private bool OnlyRead(int[] records, int push, int nesting)
             {
-                var shape = new int[2];
-                int depth = 1, at = push;
-                for (int steps = 0; steps < MaxSteps; steps++)
+                var pending = new int[2 * MaxPaths];
+                int count = 0, walked = 0;
+                pending[count++] = RecordWalk.Successor(records, push);
+                pending[count++] = 1;
+                while (count > 0)
                 {
-                    at = RecordWalk.Successor(records, at);
+                    int depth = pending[--count], start = pending[--count];
+                    if (start < 0 || ++walked > MaxPaths || !Path(records, start, depth, nesting, pending, ref count)) return false;
+                }
+                return true;
+            }
+
+            private bool Path(int[] records, int at, int depth, int nesting, int[] pending, ref int count)
+            {
+                var shape = new int[2];
+                for (int steps = 0; steps < MaxSteps; steps++, at = RecordWalk.Successor(records, at))
+                {
                     if (at < 0) return false;
                     int kind = records[at];
                     if (kind == Nop) continue;
+                    if (kind == Branch || kind == Conditional)
+                    {
+                        // Only branches over values above the location, never its consumer; a cycle exhausts MaxPaths.
+                        int consumed = kind == Branch ? 0 : records[at + 3] == 0 || records[at + 3] == 0x45 ? 1 : 2;
+                        int target = records[at + 1] * Width;
+                        if (depth <= consumed || target < 0 || target >= records.Length || count + 4 > pending.Length) return false;
+                        pending[count++] = target;
+                        pending[count++] = depth - consumed;
+                        if (kind == Branch) return true;
+                        depth -= consumed;
+                        continue;
+                    }
+                    if (kind == BoxValue || kind == UnboxValue)
+                    {
+                        if (depth == 1) return false; // the location itself boxed
+                        continue;
+                    }
                     if (kind == Load || kind == Constant || kind == WideConstant || kind == NullLiteral || kind == LoadString)
                         depth++;
                     else if (kind == LoadStaticField) depth++;
@@ -198,9 +230,31 @@ namespace PortableCompiler
                             !FreshStringMoves.IsAddCharacters(image, layout, heaps, counts, first, records[at + 1])) return false;
                         depth = 1;
                     }
+                    // A closed byte ldobj/stobj (Int32.TryConvertToTruncating<byte>'s `stobj !!0`) is ldind.u1/stind.i1 after
+                    // linking; any other type there fails verification, so accepting it here admits nothing else.
+                    else if (kind == LoadObject && bytes)
+                    {
+                        if (depth == 1) return true;
+                    }
+                    else if (kind == InitializeValue && bytes)
+                    {
+                        if (depth != 1) return false;
+                        Wrote = true; // initobj of a closed byte T stores zero through the location
+                        return true;
+                    }
+                    else if (kind == StoreObject && bytes)
+                    {
+                        if (depth < 2) return false;
+                        if (depth == 2)
+                        {
+                            Wrote = true;
+                            return true;
+                        }
+                        depth -= 2;
+                    }
                     else if ((kind == Call || kind == MemberCall || kind == NewObject) && bytes)
                     {
-                        if (!NativeInputPins.CallShape(image, heaps, layout, counts, records, at, shape)) return false;
+                        if (!Shape(records, at, shape)) return false;
                         bool construct = kind == NewObject || kind == MemberCall && records[at + 3] == 0x73;
                         int arguments = construct ? shape[0] - 1 : shape[0];
                         if (arguments >= depth) return false; // calls are not followed in byte mode
@@ -208,7 +262,7 @@ namespace PortableCompiler
                     }
                     else if (kind == Call || kind == MemberCall || kind == NewObject)
                     {
-                        if (!NativeInputPins.CallShape(image, heaps, layout, counts, records, at, shape)) return false;
+                        if (!Shape(records, at, shape)) return false;
                         bool construct = kind == NewObject || kind == MemberCall && records[at + 3] == 0x73;
                         int arguments = construct ? shape[0] - 1 : shape[0];
                         int pushed = construct ? 1 : shape[1];
@@ -222,6 +276,16 @@ namespace PortableCompiler
                     else return false;
                 }
                 return false;
+            }
+
+            // CallShape reads a MethodDef row only for Call; a newobj of a MethodDef constructor is read the same way.
+            private bool Shape(int[] records, int at, int[] shape)
+            {
+                if (records[at] != NewObject) return NativeInputPins.CallShape(image, heaps, layout, counts, records, at, shape);
+                var probe = new int[Width];
+                probe[0] = Call;
+                probe[1] = records[at + 1];
+                return NativeInputPins.CallShape(image, heaps, layout, counts, probe, 0, shape);
             }
 
             private int ByteIntrinsic(int spec)

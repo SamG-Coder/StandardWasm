@@ -53,22 +53,53 @@ namespace NativeSpanPins
             }
         }
 
-        public static int RejectArrayBackedPin()
+        // CultureInfo.GetUserDefaultUICulture's shape (#232, swarm G1): the pinned span is a copy of a temporary that
+        // holds either a stackalloc view or an array's, so the pin checks the owner at run time. A native view pins at
+        // its address; an array-backed one would trap, since native code can't write into it.
+        public static int CopiedCulturePin()
         {
-            Span<char> managed = new char[4];
-            fixed (char* p = managed)
-            {
-                return Fill(p, managed.Length);
-            }
-        }
-
-        public static int RejectMixedPin()
-        {
-            Span<char> buffer = flag > 0 ? stackalloc char[4] : new char[4];
+            int length = flag + 2;
+            Span<char> buffer = length <= 256 ? stackalloc char[length] : new char[length];
             fixed (char* p = buffer)
             {
-                return Fill(p, buffer.Length);
+                Fill(p, buffer.Length);
             }
+            return buffer.ToString().Length * 1000 + buffer[0] * 3 + buffer[2]; // 3345
+        }
+
+        // An array-backed span (Stage 850's copy-pin): the writes through the pointer are copied back at the unpin.
+        public static int ArrayBackedPin()
+        {
+            Span<char> managed = new char[4];
+            int count;
+            fixed (char* p = managed)
+            {
+                count = Fill(p, managed.Length);
+            }
+            return count * 1000 + managed[0] + managed[2] * 2;
+        }
+
+        // A span that is native here (stackalloc, pinned in place) and one that is array-backed (copied back).
+        public static int MixedPin()
+        {
+            Span<char> buffer = flag > 0 ? stackalloc char[4] : new char[4];
+            int count;
+            fixed (char* p = buffer)
+            {
+                count = Fill(p, buffer.Length);
+            }
+            return count * 1000 + buffer[1];
+        }
+
+        public static int MixedArrayPin()
+        {
+            Span<char> buffer = flag > 5 ? stackalloc char[4] : new char[4];
+            int count;
+            fixed (char* p = buffer)
+            {
+                count = Fill(p, buffer.Length);
+            }
+            return count * 1000 + buffer[2];
         }
     }
 }

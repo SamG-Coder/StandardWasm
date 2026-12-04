@@ -465,6 +465,7 @@ namespace PortableCompiler
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
             if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
+            reflection.GenericTypes.Trapping = stubs.Trapping; // decision 0196: the generic type factories
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);
@@ -1211,7 +1212,7 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, stubs, globals);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = PinnedArrays.Lower(bundle, image, layout, heaps, owner, records, pinned, frame,
-                            parameters, locals, catchRegion, globals, location, objects);
+                            parameters, locals, catchRegion, globals, location, objects, methodArguments);
                         if (status < 0)
                         {
                             if (location.Length != 0) { location[0] = owner; location[1] = source; }
@@ -1940,8 +1941,8 @@ namespace PortableCompiler
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
-                            kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue ||
+                            kind == BranchIl.LendScalarBegin || kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1967,12 +1968,14 @@ namespace PortableCompiler
                             int allocationBytes = kind == BranchIl.PinString ? Utf16MemoryWasm.PinCapacity :
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
                                 kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
+                                kind == BranchIl.LendScalarBegin ? ScopedScalarPinWasm.Capacity :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
-                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin)
+                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                                kind == BranchIl.JoinPinnedValue)
                             {
                                 // Both directions walk the verified native aggregate.
                                 int size = NativeAggregates.Size(nativePlans.Plans,
-                                    kind == BranchIl.CallPinnedValueNative ? records[slot + 3] >> 5 : records[slot + 3]);
+                                    kind == BranchIl.CallPinnedValueNative || kind == BranchIl.JoinPinnedValue ? records[slot + 3] >> 5 : records[slot + 3]);
                                 if (size > (int.MaxValue - allocationBytes) / 32) return -3;
                                 allocationBytes += size * 32;
                             }
@@ -2439,7 +2442,7 @@ namespace PortableCompiler
                             kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
                             kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue || kind == BranchIl.LendScalarBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive || kind == BranchIl.FormatDecimalIntoSpan ||
                             kind == BranchIl.FormatHexIntoSpan ||
@@ -2494,8 +2497,12 @@ namespace PortableCompiler
                 // Decision 0221 amendment: in a trapping build a located -1 (a compiler gap on valid IL) or -6 (an
                 // unresolved member) also becomes the method's trap, so instruction traps exposing new callees never end
                 // the build. Its message keeps the status, and the census reports it distinctly. Strict builds still fail.
-                // Coordinator amendment: a located -5 (an ambiguous member binding) is the same kind of compiler gap.
-                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -5 || methodFailure == -6) ||
+                // Coordinator amendment: a located -5 (an ambiguous member binding) is the same kind of compiler gap, and so is
+                // a -4 (an unresolved assembly or generic instantiation) located in this method (#232, the combined run at
+                // bcacd393 stopped at -4 [System.Text.Encodings.Web 31, IL 0x08]).
+                bool locatedHere = location.Length >= CompileLocation.Size && location[0] == owner && location[1] == source;
+                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -5 || methodFailure == -6 ||
+                    methodFailure == -4 && locatedHere) ||
                     stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
                 // Decision 0221: a -2 located at an instruction of this method traps that instruction instead, and the
                 // method compiles again with the trap in place, so its other paths run as on the CLR. A retry that still
@@ -2506,7 +2513,8 @@ namespace PortableCompiler
                     location[0] == owner && location[1] == source &&
                     location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
                     stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
-                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -5 || methodFailure == -6) &&
+                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -5 || methodFailure == -6 ||
+                    methodFailure == -4 && locatedHere) &&
                     stubs.HasInstructionTraps(owner, source))
                 {
                     int firstSite = stubs.FirstInstructionTrap(owner, source);
@@ -2617,7 +2625,11 @@ namespace PortableCompiler
                 // The GetType() table is whole-program output, not part of any method body. A failure here
                 // must not report the last compiled method's site (decision 0196), so it reports no site.
                 CompileLocation.Clear(location);
+                reflection.ObjectTypes.FailedType = 0;
                 length = reflection.ObjectTypes.Write(bundle, moduleCode, length, objects, globals, primitiveArrays, reflection.AggregateBoxes);
+                // #232 (swarm G1): no method site, but the failing class's assembly (method row 0, as type traps report).
+                if (length < 0 && reflection.ObjectTypes.FailedType != 0)
+                    CompileLocation.Set(location, ObjectLayouts.AssemblyOf(objects, reflection.ObjectTypes.FailedType), 0, -1);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ObjectTypes.Fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -2627,7 +2639,11 @@ namespace PortableCompiler
             if (reflection.GenericTypes.HasFactories)
             {
                 exceptionTags |= ExceptionTypes.ArgumentNull | ExceptionTypes.Argument;
+                reflection.GenericTypes.FailedOwner = -1;
                 length = reflection.GenericTypes.Write(bundle, moduleCode, length, objects, globals, bodyOffsets, sizes);
+                // #232 (swarm G1): whole-program output, so no method site; the generic definition's assembly instead.
+                if (length < 0 && reflection.GenericTypes.FailedOwner >= 0)
+                    CompileLocation.Set(location, reflection.GenericTypes.FailedOwner, 0, -1);
                 if (length < 0) return length;
             }
             if (reflection.GenericDefinitions.Fixups[0] != 0)
@@ -3789,13 +3805,14 @@ namespace PortableCompiler
                     }
                     // #232 (G1b): a bool or byte parameter's address (System.Value.Create<bool>'s
                     // Unsafe.As<T, bool>(ref Unsafe.AsRef(in value))) shares one byte cell with every ordinary
-                    // access, as the 16-bit parameters above do; the cell starts as the argument.
-                    if (type == Unsigned8 && local < parameterCount && !nativeAddress)
+                    // access, as the 16-bit parameters above do; the cell starts as the argument. A byte local's
+                    // address does the same (Byte.CreateTruncating<T>'s `out byte result`), its cell starting at zero.
+                    if (type == Unsigned8 && !nativeAddress)
                     {
                         frameCells[local] = Bytes;
                         records[slot] = BranchIl.LoadFrameLocation;
-                        records[slot + 3] = ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps, callerRow, local,
-                            context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
+                        records[slot + 3] = local < parameterCount && ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps,
+                            callerRow, local, context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
                         continue;
                     }
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))
@@ -3876,7 +3893,7 @@ namespace PortableCompiler
                         continue;
                     }
                     int dereferenced = ConstrainedReferenceCalls.LowerDereference(bundle, image, layout, heaps, owner,
-                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner]);
+                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner], clauses);
                     if (dereferenced < 0) return dereferenced;
                     if (dereferenced > 0) continue;
                     var overrideSymbol = new int[4];
@@ -4327,6 +4344,15 @@ namespace PortableCompiler
                             bool load = kind == BranchIl.LoadObject;
                             records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
                             records[slot + 1] = load ? locationType == Int16Location ? 0x48 : 0x49 : 0x53;
+                            continue;
+                        }
+                        if (locationType == StaticByteLocation && kind == BranchIl.InitializeValue)
+                        {
+                            // #232 (G1b): a closed byte initobj (Int32.TryConvertToTruncating<byte>'s `result = default`)
+                            // stores zero through a writable byte location, managed or native (StoreNarrowCell).
+                            records[slot] = BranchIl.ClearManagedCell;
+                            records[slot + 1] = Bytes;
+                            records[slot + 3] = WritableByteLocation;
                             continue;
                         }
                         if (locationType == StaticByteLocation && kind != BranchIl.InitializeValue)
@@ -6538,6 +6564,24 @@ namespace PortableCompiler
                     if (ObjectLayouts.IsValueType(objects, bound) ||
                         !Assignable(bound, declared, objects)) return -2;
                     int rootSlot = RootObjectSlots.None;
+                    // #232 (startup rows 459, 862, 1024: EqualityComparer<Type> over WinForms' Dictionary<Type, …> keys):
+                    // `constrained. !0 callvirt Object.GetHashCode/Equals` on a Type descriptor (decision 0110). RuntimeType's
+                    // overrides are exactly Object's bodies (reference equality, the identity hash), which the root-slot
+                    // dispatcher's descriptor arm runs (decision 0163, VirtualDispatch.Write). So the receiver is dispatched
+                    // as an Object; ToString keeps the descriptor's own path, and any other slot stays the diagnostic below. A Type-class layout that holds descriptors (MayHoldDescriptor) is
+                    // widened the same way for these slots: the root dispatcher also keeps the overrides of any allocated
+                    // Type subclass (TypeDelegator), so either kind of receiver runs its own body.
+                    if (declared == ObjectReference && bound != ObjectReference &&
+                        (bound == RuntimeTypeMetadata.Type || ObjectLayouts.MayHoldDescriptor(objects, bound)))
+                    {
+                        byte[] slotImage = bundle.Get(owner);
+                        var slotLayout = new int[4];
+                        var slotHeaps = new int[8];
+                        if (CompressedTables.FindWithHeaps(slotImage, slotLayout, slotHeaps) < 0) return -1;
+                        int slotKind = RootObjectSlots.Identify(slotImage, slotHeaps, slotLayout, row);
+                        // ToString on a descriptor keeps its own display-text path (decision 0053).
+                        if (slotKind == RootObjectSlots.Equals || slotKind == RootObjectSlots.GetHashCode) bound = ObjectReference;
+                    }
                     if (bound < ObjectLayouts.FirstClass)
                     {
                         // Decision 0163: an Object-typed receiver dispatches CoreLib's ToString, Equals

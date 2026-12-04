@@ -60,12 +60,21 @@ namespace PortableCompiler
                     if (store < 0 || records[store] != Store || records[store + 1] != pin) continue;
                     int span = records[address + 1];
                     bool parameter = span < parameters;
-                    int stores = NativeStores(bundle, image, layout, heaps, owner, context, methodArguments, objects, records, span, clauses);
-                    if (stores < 0 || stores == 0 && !parameter || !PointerUsesOnly(records, pin, store, clauses))
+                    var counted = new int[2];
+                    int stores = NativeStores(bundle, image, layout, heaps, owner, context, methodArguments, objects, records, span,
+                        clauses, frame, counted, 1);
+                    if (stores < 0 || counted[0] == 0 && !parameter || !PointerUsesOnly(records, pin, store, clauses))
                         continue;
+                    // Lane C3b (#232): a local span with an unproven store is left to PinnedArrays' copy-pin with write-back
+                    // when that pin's proof holds: it pins a native view in place and copies an array's back, where this
+                    // run-time check would trap on the array. Otherwise (GetUserDefaultUICulture) the check stays.
+                    if (!parameter && counted[1] != 0 && PinnedArrays.CopyPinProves(bundle, image, layout, heaps, owner, records,
+                        frame, pin, clauses, objects, methodArguments)) continue;
                     records[address] = Load;
                     records[call] = NativeSpanPointer;
-                    records[call + 1] = parameter ? CheckedOwner : 0;
+                    // #232 (swarm G1, CultureInfo.GetUserDefaultUICulture @0x4B): a store not proven native (a copy of a span
+                    // local that is a stackalloc view or an array's) checks the owner at run time, as for a parameter.
+                    records[call + 1] = parameter || counted[1] != 0 ? CheckedOwner : 0;
                     records[call + 3] = 0;
                     frame[pin] = Native;
                     pinned[i] = 0;
@@ -217,8 +226,13 @@ namespace PortableCompiler
         // address of it either initializes it to default, constructs a native view in place, or is
         // the receiver of an ordinary instance call (Length, Slice, the indexer, the pin itself).
         // The number of such stores, or -1 when any store or address has another shape.
+        // counted[0]: stores proven native (the native constructor, or a copy of a span local that has one); counted[1]:
+        // other stores (#232 swarm G1: a copy of a span local, as GetUserDefaultUICulture's `stackalloc or new char[]`
+        // temporary). A pin with an unproven store checks the owner at run time; one with no native store at all keeps
+        // its diagnostic. `follow` bounds the copies followed.
         private static int NativeStores(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
-            int context, int[] methodArguments, int[] objects, int[] records, int span, int[] clauses)
+            int context, int[] methodArguments, int[] objects, int[] records, int span, int[] clauses, int[] frame,
+            int[] counted, int follow)
         {
             int stores = 0, previous = -1;
             for (int slot = 0; slot < records.Length; slot += Width)
@@ -227,23 +241,43 @@ namespace PortableCompiler
                 {
                     int consumer = AddressConsumer(records, slot, clauses);
                     if (consumer < 0) return -1;
-                    if (records[consumer] == InitializeValue) stores++;
+                    // initobj: the default (empty) span, which pins to null as a native view does.
+                    if (records[consumer] == InitializeValue) { stores++; counted[0]++; }
                     else if (records[consumer] == MemberCall && records[consumer + 3] == 0x28 &&
                         IsConstructor(image, heaps, layout, records[consumer + 1]))
                     {
                         if (SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[consumer + 1],
                             context, methodArguments, objects, constructor: true) != NativeCharacterSpan) return -1;
                         stores++;
+                        counted[0]++;
                     }
-                    else if (records[consumer] != MemberCall || records[consumer + 3] != 0x28) return -1;
+                    // A non-constructor instance call on the address (a Span<char> method, or GetUserDefaultUICulture's
+                    // `constrained. callvirt Object::ToString`) can't replace the span's owner; only a constructor or
+                    // initobj stores through it.
+                    else if (records[consumer] != MemberCall && records[consumer] != ConstrainedInstance) return -1;
                 }
                 if (records[slot] == Store && records[slot + 1] == span)
                 {
-                    if (previous < 0 || Next(records, previous, clauses) != slot || records[previous] != MemberCall ||
-                        records[previous + 3] != 0x73 ||
+                    bool native = previous >= 0 && Next(records, previous, clauses) == slot && records[previous] == MemberCall &&
+                        records[previous + 3] == 0x73 &&
                         SpanMetadata.ClassifySpanCall(bundle, image, layout, heaps, owner, records[previous + 1],
-                            context, methodArguments, objects, constructor: true) != NativeCharacterSpan)
-                        return -1;
+                            context, methodArguments, objects, constructor: true) == NativeCharacterSpan;
+                    if (native) counted[0]++;
+                    else
+                    {
+                        // `ldloc T; stloc S`: S takes whatever T holds. Any other store of a Span<char> value (an array's
+                        // view) is unproven: the pin then checks the owner at run time, and needs a proven native store.
+                        int source = previous >= 0 && Next(records, previous, clauses) == slot && records[previous] == Load
+                            ? records[previous + 1] : -1;
+                        if (source >= 0 && source != span && follow != 0 && frame[source] == WritableCharacterSpan)
+                        {
+                            var copied = new int[2];
+                            if (NativeStores(bundle, image, layout, heaps, owner, context, methodArguments, objects, records,
+                                source, clauses, frame, copied, follow - 1) < 0) return -1;
+                            if (copied[0] != 0) counted[0]++;
+                        }
+                        counted[1]++;
+                    }
                     stores++;
                 }
                 if (records[slot] != 0) previous = slot;
@@ -261,7 +295,7 @@ namespace PortableCompiler
             {
                 int kind = records[at];
                 if (kind == InitializeValue) return depth == 1 ? at : -1;
-                if (kind == MemberCall) return at;
+                if (kind == MemberCall || kind == ConstrainedInstance) return at;
                 if (kind == Load || kind == Constant || kind == WideConstant) depth++;
                 else if (kind == Binary) { if (depth < 3) return -1; depth--; }
                 else if (kind != ConvertInteger && kind != Unary && kind != Nop) return -1;

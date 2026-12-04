@@ -89,3 +89,14 @@ A boxed enum in reach no longer makes the whole site trap. Only enum receivers r
 - **Root `Object` sites:** the site keeps its root arm. `VirtualDispatch` sets `EnumGuard`, and the dispatcher starts with a test that stores the trap's ordinal and runs `unreachable` for an enum box. That test runs ahead of the root arm, which would otherwise print the integer where the CLR prints the name.
 
 Strict mode is unchanged: each such site is a located -2.
+
+## Amendment (#232, swarm G1): generic type factories and unnamed layouts
+
+The combined run at bcacd393 ended with an unlocated -2 after every method had compiled. A runtime generic type factory
+(RuntimeGenericTypes) offers every reachable descriptor as a candidate argument. One of them had no closed runtime type
+identity, and that one argument failed the whole build. In a trapping build such an argument now gets no case: asking the
+factory for it reaches the factory's existing `unreachable` (no linked canonical descriptor) at run time. A strict build
+still fails, now located at the generic definition's assembly (method row 0, IL -1).
+
+A class whose name the trap formatter can't write still gets its GetType() trap, named by its assembly, TypeDef row and
+compiler layout, instead of no trap. A strict build's GetType() table failure is located at the class's assembly.

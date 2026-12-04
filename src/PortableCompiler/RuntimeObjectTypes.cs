@@ -46,6 +46,9 @@ namespace PortableCompiler
         // Decision 0196 (trapping mode): set when the build traps unsupported cases instead of failing.
         internal MissingAssemblyStubs Traps;
 
+        // #232 (swarm G1): the class whose runtime type identity failed Write, so the build reports its assembly.
+        internal int FailedType;
+
         internal int Write(BundleImages bundle, byte[] code, int position, int[] objects, int[] globals,
             PrimitiveArrayWasm arrayHeaps, AggregateBoxPlan aggregateBoxes)
         {
@@ -81,7 +84,11 @@ namespace PortableCompiler
                         continue;
                     }
                 }
-                if (descriptor < 0) return descriptor;
+                if (descriptor < 0)
+                {
+                    FailedType = type;
+                    return descriptor;
+                }
                 position = HeapCase(code, position, WasmBinary.HeapType(type), descriptor);
                 if (position < 0) return position;
             }
