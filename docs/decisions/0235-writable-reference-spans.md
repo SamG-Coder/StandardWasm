@@ -1,7 +1,9 @@
-# 0235 · Writable reference spans and CoreLib's introsort over reference arrays
+# 0235 · Reference-element spans (read-only and writable) and CoreLib's introsort over reference arrays
 
-Status: proposed in #232 (swarm G4, Claude), at the coordinator's request. Nothing is implemented yet. The combined
-WinForms run on 2172c31c decides whether startup needs it; if so, swarm G4 implements it.
+Status: proposed in #232, one design agreed between swarm G4 and swarm G1 (Claude) at the coordinator's request. It
+generalizes decision 0213 (`ReadOnlySpan<string>`) to every reference element type and adds writable spans. Nothing is
+implemented yet. G1 implements the read-only half and G4 the writable half and the sort, once a run shows that startup
+needs them (registration of `ReadOnlySpan<T>.op_Implicit(T[])` for about 10 element types does not prove execution).
 
 ## Problem
 
@@ -32,24 +34,34 @@ correct one, would change observable results, so the sort must run CoreLib's own
 
 ## Rule
 
-### Writable reference spans
+### Reference-element spans
 
 `Span<T>` and `ReadOnlySpan<T>` of a reference type `T` (String or a class or interface layout) keep `T` in the
 verifier.
 
-- **Codes.** A new range starts right above the reference locations (32768 + FirstClass + MaxClasses = 48792): writable
-  spans are `48792 + T`. Read-only spans of class `T` go in the same family as decision 0213, moved to a range that has
-  room for class ids, with `ReferenceSpan(String)` kept as it is for existing fixtures. The exact bases are checked free
-  when this is implemented.
+- **Codes.** Read-only spans are `0x80000 + T` and writable spans `0x90000 + T`. Both lie below `EnumKeyBase`
+  (0x100000) and clear of the 16-bit-range tags (`SimdVectors` 63800/64000, `WideTuples` 64200).
+  - `SignatureTypes.IsValueLocation` is today `type >= 65536`, so it is bounded first to
+    `[65536, 65536 + FirstClass + MaxClasses)`.
+  - Every `>= 65536`, `IsValueLocation` and `EnumKeyBase`-neighbour test is audited in the same change (about a dozen
+    sites).
+  - `ReferenceSpan(String)` keeps its current code (32048) as an alias of the read-only `String` span, so decision
+    0213's fixtures (`MemoryExtensions.Split`, `String.JoinCore`) are untouched.
+  - The range above the reference locations (48792) was ruled out: it holds only about 15000 keys before the
+    `SimdVectors` tags, and class ids need 16024.
 - **Descriptor.** Every span's `(owner, start, length)`. The owner is `T[]`'s registered vector, which decision 0195
   makes exactly `T[]`.
-- **From an array.** `new Span<T>(T[])`, `new Span<T>(T[], int, int)` and `op_Implicit(T[])` take the whole-array view
-  and slice it with the CLR's range checks (decision 0211's `ValueArrayAsSpan`/`ValueArrayRangeSpan` records, with the
-  new span type as the operand). The CLR's covariance check is kept exactly:
-  - `Span<T>(T[])` throws `ArrayTypeMismatchException` when the array is a covariant `Derived[]`.
-  - Here the owner is `ref.test`ed against `T[]`'s exact Wasm array type. A mismatch throws that exception (a tagged
-    throw, decision 0054), never a reinterpretation.
+- **Exact owners.** One owner type per `T` keeps element reads cast-free.
+  - **Writable.** `new Span<T>(T[])` keeps the CLR's covariance check: the owner is `ref.test`ed against `T[]`'s exact
+    Wasm array type, and a covariant `Derived[]` throws `ArrayTypeMismatchException` (a tagged throw, decision 0054), as
+    on the CLR.
+  - **Read-only.** `new ReadOnlySpan<T>(T[])` has no such check on the CLR, so a `ReadOnlySpan<Base>` over a `Derived[]`
+    is legal there. Here the same `ref.test` makes that case a located trap. It is diagnosed, never cast per element,
+    and is widened only if a real path needs it.
   - A null array gives the default span, as on the CLR.
+- **From an array.** `new Span<T>(T[])`, `new Span<T>(T[], int, int)`, `op_Implicit(T[])` and their `ReadOnlySpan<T>`
+  forms take the whole-array view and slice it with the CLR's range checks. They reuse decision 0211's
+  `ValueArrayAsSpan`/`ValueArrayRangeSpan` records with the reference-span operand.
 - **CoreLib's array-data form.** `new Span<T>(ref Unsafe.Add(ref GetArrayDataReference(array), index), length)`, as in
   `Array.Sort` and `List<T>.Sort`, is fused to `new Span<T>(array, index, length)`:
   - The fusion applies only after the method's own argument checks, where `index` and `length` are already proven in
@@ -58,8 +70,10 @@ verifier.
 
 ### Element locations
 
-`span[i]` (`get_Item`, returning `ref T`) gives decision 0042's `(owner, index)` location over the owner array, at
-`start + i`, after the CLR's `(uint)i < (uint)Length` check (IndexOutOfRangeException).
+`span[i]` (`get_Item`, returning `ref T`; `ref readonly T` for read-only spans) gives decision 0042's `(owner, index)`
+location over the owner array, at `start + i`, after the CLR's `(uint)i < (uint)Length` check
+(IndexOutOfRangeException). Decision 0213's read-only `SpanRead` fusion (`get_Item` then `ldind.ref`) stays the fast path
+for reads.
 
 - **Location type.** `T`'s reference location (`ReferenceLocationBase + T`, or `StringLocation`/`ObjectLocation`), the
   same location `ldelema` gives for that array. `ldobj`/`stobj`/`ldind.ref`/`stind.ref` through it read and write the
@@ -102,7 +116,8 @@ A stage compares the x86 CLR with Node and Edge on:
 - `Array.Sort` with an index and a length;
 - `List<T>.Sort()`;
 - a comparer that throws midway, so the partially sorted array is observable;
-- a covariant `Derived[]` sorted as `Base[]`.
+- a covariant `Derived[]` sorted as `Base[]` (ArrayTypeMismatchException on both);
+- a read-only span over `string[]` and over a class array, read and sliced.
 
 ## Not covered
 
