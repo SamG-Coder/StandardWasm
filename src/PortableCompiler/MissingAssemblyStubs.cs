@@ -136,7 +136,7 @@ namespace PortableCompiler
         // Lane A (#232): `receiverOwner`/`receiverTypeRow` name the first receiver type whose case failed, when the failure
         // is per receiver, so a later run's report says which class to fix ("…, first 'NS.Type' (Assembly, TypeDef …)").
         internal int AddSiteTrap(BundleImages bundle, int callerOwner, int callerRow, int offset, int declaredOwner, int declaredRow,
-            int receiverOwner = -1, int receiverTypeRow = 0)
+            int receiverOwner = -1, int receiverTypeRow = 0, int category = 0)
         {
             if (!Trapping) return 0;
             for (int i = 0; i < Count; i++)
@@ -150,6 +150,7 @@ namespace PortableCompiler
             if (offset >= 0) { Hex(offset, 4); Text(" of "); }
             if (!MethodName(bundle, callerOwner, callerRow)) { UnitCount = start; return 0; }
             Text(" for some receiver types");
+            if (category != 0) { Text(": "); Text(SiteTrapKinds.Text(category)); }
             if (receiverOwner >= 0 && receiverTypeRow > 0)
             {
                 int beforeReceiver = UnitCount;
