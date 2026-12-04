@@ -28,3 +28,4 @@ The same rules as the compile milestone:
 | 364861bf | C3b | Invalid module at `RegionScope::.ctor` (`struct.new` needs 2 args, got 1): lent constructor and native-frame cells now use the module's cell layout (decision 0106) rather than the frame's root tracking. |
 | cc3e2b46 | G1 | Stage 677: Unsafe.Add/Subtract<T>(ref T, nuint) over ushort and short locations (CoreLib 33651, reached by String.Replace and IndexOf(char) on G1b's run) |
 | 1bb47a58 | C3b | TableLayout `SorterObjectArray.QuickSort` @136 (`ldelema LayoutInfo`, Stage 695): `ref T` into a T[] of a class. ldind.ref/stind.ref test the owner, and a body that lets such a location escape stays a located -2. |
+| 98dd48db | C3b | CsWin32 `RegionScope(Rectangle)` ctor: its setter argument calls getters on `ldarga` (Stage 694 `SetterArgumentGetters`). |

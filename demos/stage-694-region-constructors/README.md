@@ -29,7 +29,11 @@ The setter was compiled read-only and its store was -2 (`RegionScope.set_Region`
   - Nothing else can reach `this` during the call: decision 0075 keeps every other address of it inside the frame.
   - A call inside a protected region stays diagnosed.
   - Other calls on `this` keep decision 0049's snapshot receiver.
-- **Argument shapes:** the borrow's straight-line scan (`NativeFrameWasm.BorrowingCall`) now also passes a `ldloca t; initobj T` pair, a construction over temporary operands, and arithmetic on two temporaries, such as `default`, `new HRGN(v)` and `left * 100 + right` as arguments. None of these can reach the lent address.
+- **Argument shapes:** the borrow's straight-line scan (`NativeFrameWasm.BorrowingCall`) now also passes:
+  - a `ldloca t; initobj T` pair, a construction over temporary operands, and arithmetic on two temporaries, such as `default`, `new HRGN(v)` and `left * 100 + right` as arguments;
+  - for constructor lends, a call over temporaries only, such as `rect.X` on `ldarga`.
+
+  None of these can reach the lent address.
 
 ## Checks
 
@@ -41,6 +45,6 @@ The fixture is an ordinary net10.0 library. The x86 CLR runs it as the oracle, a
   - The module then gives every managed cell an owner slot (decision 0106), while a constructor that can't collect still publishes no roots.
   - The lent cell must use the module's layout: before the fix, WinForms' `RegionScope::.ctor` failed validation (`struct.new` needs 2 arguments, got 1).
   - `SetterLocalAndDefault` is CsWin32's `RegionScope(Region, HWND)` shape: a local handle, an early return, and `Region = default` through an `initobj` temporary.
-
-This stays a located -2:
-- **`RejectSetterArgumentGetters`:** CsWin32's `RegionScope(Rectangle)` shape. The setter's argument calls getters on the address of a struct parameter (`ldarga`), which the lend's straight-line scan does not pass yet.
+- **`SetterArgumentGetters`:** CsWin32's `RegionScope(Rectangle)` shape, `Region = CreateRectRgn(rect.X, rect.Y, rect.Right, rect.Bottom)`. The setter's argument calls getters on the address of a struct parameter (`ldarga`).
+  - The lend's straight-line scan now passes a call whose receiver and arguments all lie above the lent address.
+  - It still stops at any other use of the constructor's `this`.

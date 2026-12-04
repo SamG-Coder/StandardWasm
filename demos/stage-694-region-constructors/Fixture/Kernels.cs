@@ -130,7 +130,7 @@ namespace RegionConstructors
             return (int)scope.Region.Value * 10 + tracked.Value;
         }
 
-        public static int RejectSetterArgumentGetters()
+        public static int SetterArgumentGetters()
         {
             var tracked = new Finalizable();
             GC.SuppressFinalize(tracked);
