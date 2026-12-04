@@ -17,13 +17,10 @@ representation here and which the CLR never runs for that `T`.
 
 - **ListOfItems:** the control. A `List<Item>` of a class from this assembly, without a search, matches the
   x86 CLR in Edge.
-- **StringSearch, SearchChecks:** `string` isn't bitwise-equatable, so the search uses
-  `GenericEqualityComparer<string>`. A plain build now stop at the next located -2s:
-  - `CompareInfo.NlsCompareStringOrdinalIgnoreCase` [5, 13365, 1], which the string closure reaches;
-  - `GenericEqualityComparer<string>.IndexOf` [5, 41685, 71], its `constrained. callvirt
-    IEquatable<string>.Equals` after Stage 795's `readonly. ldelema` (G4's row on #232).
-
-  A trapping build of StringSearch returns the CLR's 2311 in Edge.
+- **SearchChecks:** `string` isn't bitwise-equatable, so the search uses `GenericEqualityComparer<string>`.
+  Its argument checks and searches match the x86 CLR in Edge.
+- **StringSearch:** the same comparer. Its closure also reaches `CompareInfo.NlsCompareStringOrdinalIgnoreCase`
+  [5, 13365, 1], which a plain build stops at. A trapping build returns the CLR's 2311 in Edge.
 - **ItemSearch:** a class from this assembly, like WinForms' `Form`. `List<Item>.IndexOf` and
   `Array.IndexOf<Item>` reach `ObjectEqualityComparer<Item>.IndexOf` (Stage 795) and match the x86 CLR in Edge.
   In a plain build, the pruned `GetArrayDataReference<Item>` path would otherwise stop the module.

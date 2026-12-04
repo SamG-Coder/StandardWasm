@@ -1268,6 +1268,8 @@ namespace PortableCompiler
             if (kind == MultiplyHighUInt64)
                 return Match(stack, depth, Int64Location) && Match(stack, depth - 1, I64) && Match(stack, depth - 2, I64)
                     ? Push(stack, allocated, depth - 3, I64) : -2;
+            if (kind == OverlayValue)
+                return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, operand) : -2;
             if (kind == ArrayDataReference)
                 return Match(stack, depth, operand) ? Push(stack, allocated, depth - 1, UnsafeCalls.ElementLocation(operand)) : -2;
             if (kind == OffsetLocation)
