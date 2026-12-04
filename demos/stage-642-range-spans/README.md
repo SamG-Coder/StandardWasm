@@ -34,8 +34,10 @@ The other cases still stop at a located -2 that isn't about value spans, and the
   [Stage 647](../stage-647-string-spans/README.md), and past the separator `ProbabilisticMap` with
   [Stage 655](../stage-655-split-separator-sets/README.md), and past the span substring search with
   [Stage 665](../stage-665-span-substring-search/README.md), and past `SharedArrayPool<int>.Return`. It stops at
-  `MemoryMarshal.GetArrayDataReference<T>` [CoreLib, MethodDef 31670, IL_0001], which the branch's later merges
-  reach first.
+  the `MemoryMarshal.GetArrayDataReference` body [CoreLib, MethodDef 31670, IL_0001], a span-internals body
+  (#232, G1's row). Until Stage 801 (2cfa26e0) it stopped earlier, at the `Unsafe.As<TFrom, TTo>` placeholder
+  [33647, IL_0000]. Stage 801 compiled SharedArrayPool's `Interlocked.Exchange<bool>`, so the strict build now
+  gets further before its first -2.
 - **FrameworkNameParse, FrameworkNameProfile:** `FrameworkName..ctor` now compiles its whole body:
   its `Span<Range>` (IL_0029), the element reads and, with Stage 644, `span[ranges[i]]` (IL_006c).
   It gets past `MemoryExtensions.Contains` with [Stage 652](../stage-652-span-contains/README.md) and

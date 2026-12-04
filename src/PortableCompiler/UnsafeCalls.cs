@@ -145,7 +145,38 @@ namespace PortableCompiler
             // static bool AreSame<T>(ref T, ref T): flag 2 (lane C3b, #232: SpanHelpers.SequenceEqual's fast path).
             if (kind == 0 && CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, Space, "Unsafe",
                 "AreSame", compareSignature, true)) { kind = LocationCompare; flag = 2; }
+            // static nint ByteOffset<T>(ref T origin, ref T target): flag 3 (#232 G1b: BitmapCharSearchValues.IndexOfAny).
+            if (kind == 0 && CoreStringRange.IsMethod(image, layout, heaps, counts, first, row, Space, "Unsafe",
+                "ByteOffset", ByteOffsetSignature, true)) { kind = LocationCompare; flag = 3; }
             return kind != 0 && LowerLocationCall(image, layout, heaps, spec, context, records, slot, kind, flag);
+        }
+
+        // static nint ByteOffset<T>(ref T, ref T)
+        internal static readonly byte[] ByteOffsetSignature = { 0x10, 1, 2, 0x18, 0x10, 0x1e, 0, 0x10, 0x1e, 0 };
+        // static bool AreSame<T>(ref T, ref T)
+        internal static readonly byte[] AreSameSignature = { 0x10, 1, 2, 2, 0x10, 0x1e, 0, 0x10, 0x1e, 0 };
+
+        // static ref T Add<T>(ref T, int32 | native int | native uint)
+        internal static byte[] AddSignature(byte offset) => new byte[] { 0x10, 1, 2, 0x10, 0x1e, 0, 0x10, 0x1e, 0, offset };
+
+        // #232 (G1b): MethodSpec `row` closes System.Runtime.CompilerServices.Unsafe's `name`<char> with method signature
+        // `signature`: CoreLib's own MethodDef, or another assembly's MemberRef into the Unsafe assembly (#616's form).
+        internal static bool IsCharacterCall(byte[] image, int[] layout, int[] heaps, int[] counts, int first, int row,
+            string name, byte[] signature)
+        {
+            if (CoreStringRange.IsClosedMethod(image, layout, heaps, counts, first, 0x2b000000u | (uint)row,
+                "System.Runtime.CompilerServices", "Unsafe", name, new byte[] { 3 }, signature)) return true;
+            var spec = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, row, spec) < 0) return false;
+            int target = spec[MethodSpecifications.Target], at = spec[MethodSpecifications.Arguments];
+            if ((target & 1) == 0 || spec[MethodSpecifications.Arity] != 1 || spec[MethodSpecifications.End] - at != 1 ||
+                image[at] != 0x03) return false;
+            var member = new int[AssemblyReferences.SymbolWidth];
+            return AssemblyReferences.ReadMember(image, heaps, layout, target >> 1, member) >= 0 &&
+                member[AssemblyReferences.Depth] == 0 && MatchesAscii(image, heaps, (uint)member[2], "Unsafe") &&
+                MatchesAscii(image, heaps, (uint)member[3], "System.Runtime.CompilerServices") &&
+                PlatformAssemblyIdentity.IsUnsafeAssembly(image, heaps, layout, counts, member[AssemblyReferences.AssemblyRow]) &&
+                MatchesAscii(image, heaps, (uint)member[4], name) && SignatureIs(image, heaps, member[5], signature);
         }
 
         // The rewrite CoreLocationCall and MemberLocationCall share: OffsetLocation (flag 1: Subtract) or
@@ -160,10 +191,13 @@ namespace PortableCompiler
             // SpanHelpers.SequenceEqual(ref byte, ref byte, nuint)'s `if (Unsafe.AreSame(ref first, ref second))`. Two
             // locations name the same storage exactly when both are null, or both have the same owner and index.
             // The operand is T's location type; value locations (a different carrier) keep the placeholder's trap.
-            if (kind == LocationCompare && flag == 2)
+            if (kind == LocationCompare && flag >= 2)
             {
                 int location = ManagedReferenceSignatures.ElementLocation(context.Objects, types[0]);
                 if (!SignatureTypes.IsManagedLocation(location)) return false;
+                // ByteOffset only over 16-bit elements, whose locations always pair a Chars owner with an element index
+                // (or a null owner with a byte address); other carriers may index fields (UnsafeLocationWasm.ByteOffset).
+                if (flag == 3 && !SignatureTypes.IsPacked16ReadLocation(location)) return false;
                 records[slot] = kind;
                 records[slot + 1] = location;
                 records[slot + 3] = flag;
@@ -680,6 +714,11 @@ namespace PortableCompiler
                 if (MatchesAscii(image, heaps, name, "IsAddressLessThan")) kind = LocationCompare;
                 else if (MatchesAscii(image, heaps, name, "IsAddressGreaterThan")) { kind = LocationCompare; flag = 1; }
                 else if (MatchesAscii(image, heaps, name, "AreSame")) { kind = LocationCompare; flag = 2; }
+            }
+            if (kind == 0 && MatchesAscii(image, heaps, name, "ByteOffset") && SignatureIs(image, heaps, member[5], ByteOffsetSignature))
+            {
+                kind = LocationCompare;
+                flag = 3;
             }
             return kind != 0 && LowerLocationCall(image, layout, heaps, spec, context, records, slot, kind, flag);
         }

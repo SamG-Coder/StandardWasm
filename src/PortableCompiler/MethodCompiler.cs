@@ -2638,8 +2638,9 @@ namespace PortableCompiler
             // Stage 900: the enum formatters the dispatcher's arms call.
             var formatterPosition = new[] { length };
             functions = reflection.EnumFormatters.WriteBodies(moduleCode, formatterPosition, objects, literals, offsets, signatures,
-                sizes, bodyOffsets, arities, functions, hostImports);
+                sizes, bodyOffsets, arities, functions, hostImports, (hostFeatures & WasmImports.NativeCharacterViews) != 0, projections);
             if (functions < 0) return functions;
+            if (reflection.EnumFormatters.ThrowsManagedObject) exceptionTags |= ExceptionTypes.Supported | ExceptionTypes.Object;
             length = formatterPosition[0];
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
@@ -3517,7 +3518,19 @@ namespace PortableCompiler
                         records[slot + 3] = 0;
                         continue;
                     }
-                    if (ObjectLayouts.IsEnumKey(type) || (!ObjectLayouts.IsValueType(objects, type) && !IsObjectReference(type)))
+                    if (ObjectLayouts.IsEnumKey(type))
+                    {
+                        // Swarm G4 (#232, List<TEnum>.Add/get_Item, SZArrayHelper<TEnum>.get_Item): `ldelem/stelem T` with an enum T
+                        // is the underlying integer's ldelem.*/stelem.*. The enum array keeps its own heap, whose storage
+                        // EnumArrayStorage gives StackDepths and BranchWasm exactly as for the opcode forms.
+                        int underlying = EnumElement(ObjectLayouts.SignatureStorage(objects, type));
+                        int enumOpcode = underlying == 0 ? 0 : PrimitiveArrayAccess(underlying, kind == BranchIl.ArrayGet);
+                        if (enumOpcode == 0) return -2;
+                        records[slot + 1] = enumOpcode;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
+                    if (!ObjectLayouts.IsValueType(objects, type) && !IsObjectReference(type))
                         return -2;
                     int vector = ObjectLayouts.RegisterArray(objects, type);
                     if (vector < 0) return vector;
@@ -4069,6 +4082,20 @@ namespace PortableCompiler
                     if (status < 0) return status;
                     if (!checkReceiver)
                     {
+                        int createdSpan = FactorySpans.LocationSpanType(bundle, image, layout, heaps, counts, owner, context,
+                            methodArguments, objects, records[slot + 1]);
+                        if (createdSpan != 0)
+                        {
+                            // Lane D (#232, Stage 892): MemoryMarshal.CreateSpan<T>/CreateReadOnlySpan<T>(ref T, int) is exactly
+                            // `new Span<T>(ref reference, length)`, so it lowers to that constructor's LocationAsSpan. Typing
+                            // then admits a native address as the reference (a fixed buffer reached through a linear-memory
+                            // receiver, CsWin32's __char_32.AsSpan), which becomes the Span<T>(void*, int) native view.
+                            records[slot] = BranchIl.LocationAsSpan;
+                            records[slot + 1] = createdSpan;
+                            records[slot + 3] = 0;
+                            hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                            continue;
+                        }
                         if (Vector128Operations.IsWordExtraction(image, layout, heaps, spec, methodArguments))
                         {
                             int previous = RuntimeTypeRelations.Previous(records, slot, clauses);
@@ -4910,7 +4937,12 @@ namespace PortableCompiler
                     // readonly aggregate: once addressed, every load and store of the field goes through the cell (a new
                     // cell re-emits the pass). Other mutable structs keep their native or unsupported paths, because a
                     // blittable static may be used through a pointer.
-                    bool valueCell = (readOnly || ObjectLayouts.IsNullableValueType(objects, symbol[1])) && fieldContext == 0 &&
+                    // #232 (lane G): a mutable struct that holds a managed reference takes the value cell too, such as WinForms'
+                    // [ThreadStatic] ControlPaint.t_focusPenColor (a System.Drawing.Color, whose name is a string), addressed by
+                    // `ldsflda; call Color::GetBrightness`. It has no native layout and no pointer can reach it, so the cell is its
+                    // only storage. A thread-static is an ordinary static on this one-thread target (decision 0236).
+                    bool valueCell = (readOnly || ObjectLayouts.IsNullableValueType(objects, symbol[1]) ||
+                        ReferenceContainment.Check(objects, symbol[1]) == 1) && fieldContext == 0 &&
                         ObjectLayouts.IsValueType(objects, symbol[1]) && !ObjectLayouts.IsByRefLikeValue(objects, symbol[1]);
                     if (addressOf && readOnly && !valueCell && !(!linked &&
                         StaticFields.IsDeclaringInitializer(image, layout, heaps, field, callerRow))) return -2;
@@ -6638,7 +6670,7 @@ namespace PortableCompiler
                     if (ObjectLayouts.IsValueType(objects, bound) ||
                         !Assignable(bound, declared, objects)) return -2;
                     int rootSlot = RootObjectSlots.None;
-                    // #232 (startup rows 459, 862, 1024: EqualityComparer<Type> over WinForms' Dictionary<Type, …> keys):
+                    // #232 (startup rows 459, 862, 1024: EqualityComparer<Type> over WinForms' Dictionary<Type, ...> keys):
                     // `constrained. !0 callvirt Object.GetHashCode/Equals` on a Type descriptor (decision 0110). RuntimeType's
                     // overrides are exactly Object's bodies (reference equality, the identity hash), which the root-slot
                     // dispatcher's descriptor arm runs (decision 0163, VirtualDispatch.Write). So the receiver is dispatched
@@ -6756,6 +6788,13 @@ namespace PortableCompiler
         // T[] vector, so an exact heap test is the CLR's answer. Delegates, interfaces, value types and
         // nested arrays have other representations or covariance rules and stay diagnosed.
         // Any CLI array value: a primitive vector (SignatureTypes.IsArray) or a registered vector layout.
+        // The CLI element of an enum's underlying storage (I32: int, I64: long, the narrow cells: sbyte, byte, short, ushort),
+        // or 0. Signedness of int/uint and long/ulong does not change an element load or store.
+        private static int EnumElement(int storage) =>
+            storage == I32 ? 8 : storage == I64 ? 0x0a :
+            storage == NarrowStorage.Signed8 ? 4 : storage == NarrowStorage.Unsigned8 ? 5 :
+            storage == NarrowStorage.Signed16 ? 6 : storage == NarrowStorage.Unsigned16 ? 7 : 0;
+
         private static bool IsArrayReceiver(int[] objects, int type) =>
             SignatureTypes.IsArray(type) ||
             type >= ObjectLayouts.FirstClass && type - ObjectLayouts.FirstClass < objects[0] && ObjectLayouts.ArrayElement(objects, type) != 0;

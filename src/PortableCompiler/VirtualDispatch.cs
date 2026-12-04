@@ -12,7 +12,7 @@ namespace PortableCompiler
             DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, StringArm = 16, ScannedArrays = 17, EnumState = 18, SiteWidth = 19;
         // EnumState: 0 until a site has been checked against boxed enums; EnumUnderlying when an enum box answers the slot
         // through its underlying primitive's body (BoxedEnums.DelegatesToUnderlying); EnumChecked otherwise.
-        private const int EnumUnderlying = 1, EnumChecked = 2;
+        private const int EnumUnderlying = 1, EnumChecked = 2, EnumFormatted = 3;
         // EnumGuard: EnumGuardOnly sends every enum box to the site's trap; EnumGuardWithFormatters first sends each
         // formatted enum box to its formatter (Stage 900, root ToString), and any other enum box to the trap.
         private const int EnumGuardOnly = 1, EnumGuardWithFormatters = 2;
@@ -287,7 +287,20 @@ namespace PortableCompiler
                         : 0;
                     if (delegates < 0) return delegates;
                     if (delegates > 0) sites[site + EnumState] = EnumUnderlying;
-                    else if (implements > 0 && sites[site + EnumState] != EnumUnderlying)
+                    // Stage 901: ISpanFormattable.TryFormat on an enum box runs the enum formatters' TryFormat entry.
+                    int formats = implements > 0 && delegates == 0 && sites[site + EnumState] != EnumFormatted &&
+                        EnumFormatters != null && EnumFormatters.Covers
+                        ? BoxedEnums.IsSpanTryFormat(bundle, objects, sites[site + Declared], sites[site + Owner], sites[site + Row])
+                        : 0;
+                    if (formats < 0) return formats;
+                    if (formats > 0)
+                    {
+                        int required = EnumFormatters.RequireTryFormat(bundle, objects, sites[site + Function], owners, rows,
+                            contexts, bases, indices, arities, offsets, signatures, ref functions);
+                        if (required < 0 && required != -2) return required;
+                        if (required == 0) sites[site + EnumState] = EnumFormatted;
+                    }
+                    if (implements > 0 && sites[site + EnumState] != EnumUnderlying && sites[site + EnumState] != EnumFormatted)
                     {
                         CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
                         if (!TrapSite(bundle, site)) return -2;
@@ -842,12 +855,18 @@ namespace PortableCompiler
                     if (enumLayout == 0) return -1; // an enum box always registers the primitive box layout
                     if (sites[site + EnumGuard] == EnumGuardWithFormatters)
                     {
-                        length = EnumFormatters.WriteArms(code, length, enumLayout);
+                        length = EnumFormatters.WriteToStringArm(code, length, enumLayout);
                         if (length < 0) return length;
                     }
                     if (code.Length - length < 48) return -3;
                     int guardOrdinal = site / SiteWidth < trapOrdinals.Length ? trapOrdinals[site / SiteWidth] : 0;
                     length = VirtualDispatchWasm.EnumGuard(code, length, enumLayout, guardOrdinal, trapGlobal);
+                }
+                // Stage 901: an enum box at ISpanFormattable.TryFormat runs the enum formatters' entry.
+                if (sites[site + EnumState] == EnumFormatted)
+                {
+                    length = EnumFormatters.WriteTryFormatArm(code, length, PrimitiveBoxing.FindLayout(objects), arity);
+                    if (length < 0) return length;
                 }
                 if (sites[site + DescriptorText] != 0)
                 {

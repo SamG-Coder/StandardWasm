@@ -13,8 +13,8 @@ Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.S
     Probe.RangeConstructor, Probe.RangeChecks, Probe.ValueRangeConstructor, Probe.JoinStrings, Probe.JoinEdges, Probe.ConcatSpans, Probe.ConcatOperands,
     Probe.SplitRanges, Probe.SplitStrings, Probe.SplitChar];
 // The Split routes get past every span site, the separator ProbabilisticMap (Stage 655, decision 0216) and the span
-// substring search (Stage 665). MemoryExtensions.Split then stops at MemoryMarshal.GetArrayDataReference<T> (CoreLib
-// MethodDef 31670, IL 1), which the branch's later merges reach first (the Unsafe.As placeholder before);
+// substring search (Stage 665). MemoryExtensions.Split then stops at the MemoryMarshal.GetArrayDataReference body
+// (CoreLib MethodDef 31670, IL 1; the Unsafe.As placeholder 33647 until Stage 801's Interlocked.Exchange<bool>);
 // String.Split stops at CompareInfo.NlsCompareStringOrdinalIgnoreCase (MethodDef 13365,
 // IL 0x01), the non-ASCII fallback past Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333, IL 0x0e until Stage 668).
 var rejections = new Dictionary<string, (int Status, int[] Location)>

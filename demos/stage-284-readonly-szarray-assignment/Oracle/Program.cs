@@ -13,12 +13,12 @@ var cases = inputs.Select(run =>
 {
     int row = run.Method.MetadataToken & 0xffffff;
     object? rejection = null;
-    if (run.Method.Name is nameof(Probe.RequiresDispatch) or nameof(Probe.RequiresVariance))
+    // RequiresDispatch (a struct array's IReadOnlyCollection<T>.Count) runs SZArrayHelper<T> since Stage 822.
+    if (run.Method.Name is nameof(Probe.RequiresVariance))
     {
-        bool dispatch = run.Method.Name == nameof(Probe.RequiresDispatch);
         byte[] code = run.Method.GetMethodBody()!.GetILAsByteArray()!;
-        // Each control is a straight-line allocation followed by its single call.
-        int call = Array.IndexOf(code, dispatch ? (byte)0x6f : (byte)0x28);
+        // The control is a straight-line allocation followed by its single call.
+        int call = Array.IndexOf(code, (byte)0x28);
         if (call < 0 || code.Length != call + 6 || code[^1] != 0x2a)
             throw new InvalidDataException("Expected a call immediately before ret.");
         // RequiresVariance passes a Reference[] to covariant parameters: valid IL, unsupported (-2)

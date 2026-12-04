@@ -82,8 +82,8 @@ namespace FrameStructFieldStores
         }
 
         // The stored value is computed across branches, so the address is not consumed by a
-        // straight-line store: still a located diagnostic.
-        public static long RejectConditionalStore()
+        // straight-line store. Stage 892: the address is the slot's own, so the store is exact.
+        public static long ConditionalStore()
         {
             Pair p;
             p.A = flag > 0 ? 1 : 2;
