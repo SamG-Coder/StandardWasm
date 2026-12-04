@@ -67,23 +67,39 @@ namespace NativeSpanPins
             return buffer.ToString().Length * 1000 + buffer[0] * 3 + buffer[2]; // 3345
         }
 
-        public static int RejectArrayBackedPin()
+        // An array-backed span (Stage 850's copy-pin): the writes through the pointer are copied back at the unpin.
+        public static int ArrayBackedPin()
         {
             Span<char> managed = new char[4];
+            int count;
             fixed (char* p = managed)
             {
-                return Fill(p, managed.Length);
+                count = Fill(p, managed.Length);
             }
+            return count * 1000 + managed[0] + managed[2] * 2;
         }
 
-        // A stackalloc-or-array span pins with a run-time owner check (#232): the native branch runs here.
+        // A span that is native here (stackalloc, pinned in place) and one that is array-backed (copied back).
         public static int MixedPin()
         {
             Span<char> buffer = flag > 0 ? stackalloc char[4] : new char[4];
+            int count;
             fixed (char* p = buffer)
             {
-                return Fill(p, buffer.Length);
+                count = Fill(p, buffer.Length);
             }
+            return count * 1000 + buffer[1];
+        }
+
+        public static int MixedArrayPin()
+        {
+            Span<char> buffer = flag > 5 ? stackalloc char[4] : new char[4];
+            int count;
+            fixed (char* p = buffer)
+            {
+                count = Fill(p, buffer.Length);
+            }
+            return count * 1000 + buffer[2];
         }
     }
 }

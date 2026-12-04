@@ -19,7 +19,7 @@ export function launchAssets(compiler, route) {
             "window-state", "window-adapter", "window-rect", "window-messages", "window-events", "window-send", "window-paint",
             "thread-handle-host", "window-station-host", "user32-host", "window-geometry", "keyboard-layout", "keyboard-input",
             "mouse-input", "message-waits", "window-caret", "dpi-metrics", "system-metrics-dpi", "window-text", "window-relations", "system-menu", "window-cursor", "icon-host", "system-metrics", "window-activation", "window-show", "window-frame",
-            "window-surfaces", "window-clipping", "platform-services", "kernel32-host", "ole-host", "advapi-host", "file-host", "comctl-host", "imm-host", "system-messages", "wtsapi-host", "globalization-host", "eventpipe-host", "shell-host", "accessibility-host", "time-zone-host", "system-classes", "edit-class", "control-colors", "ui-state", "window-class-queries", "code-page-host"].map(name => [
+            "window-surfaces", "window-clipping", "platform-services", "kernel32-host", "ole-host", "advapi-host", "file-host", "comctl-host", "imm-host", "system-messages", "nls-locale-data", "wtsapi-host", "globalization-host", "eventpipe-host", "shell-host", "accessibility-host", "time-zone-host", "system-classes", "edit-class", "control-colors", "ui-state", "window-class-queries", "code-page-host"].map(name => [
             route + "/" + name + ".mjs", ["text/javascript", join(stage, name + ".mjs")]
         ]),
         ...gdiAssets(route, stage),

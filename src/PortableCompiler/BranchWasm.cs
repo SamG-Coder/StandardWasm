@@ -49,6 +49,10 @@ namespace PortableCompiler
             // Decision 0186: a call with several pinned scalar arguments needs one lend per argument.
             int scalarPins = scopedPinScratch ? ScopedScalarPinWasm.MaxPins(records) : 0;
             int scopedPinWidth = scopedPinScratch ? 8 + ScopedScalarPinWasm.ExtraLocalsPerPin * (scalarPins > 1 ? scalarPins - 1 : 0) : 0;
+            // Stage 814: each struct pin joined to a CallPinnedValueNative lends with its own address, saved stack pointer
+            // and scratch locals, after the scalar lends' locals.
+            int joinedValueLocals = scopedPinWidth;
+            if (scopedPinScratch) scopedPinWidth += JoinedValueLocals * MaxJoinedValues(records);
             bool enumScratch = (frameShape[5] & 4) != 0;
             int scopedValuePin = -1;
             if ((frameShape[5] & ScopedValuePins.FrameFlag) != 0)
@@ -75,7 +79,7 @@ namespace PortableCompiler
             for (int at = 0; at < records.Length; at += Width)
             {
                 if (records[at] == BorrowNativeValue || records[at] == BorrowConstructorField || records[at] == BorrowConstructorThis) borrows = true;
-                if (records[at] == LendValueBegin) lends = true;
+                if (records[at] == LendValueBegin || records[at] == LendScalarBegin) lends = true;
             }
             // Decision 0106: a frame may skip root publishing while the module still tracks
             // finalizers; the managed cell layout follows the module, not the frame.
@@ -1628,6 +1632,17 @@ namespace PortableCompiler
                     if (lends && kind == Call)
                         for (int at = 0; at < records.Length; at += Width)
                         {
+                            if (records[at] == LendScalarBegin && ManagedValueLends.PublishingCall(records, at) == slot)
+                            {
+                                int scalarLent = records[at + 1], scalarCell = frame[scalarLent];
+                                var lend = new int[ScopedScalarPinWasm.ExtraLocalsPerPin];
+                                ScopedScalarPinWasm.PinLocals(scopedPinLocals, 0, lend);
+                                used = ScopedScalarPinWasm.Finish(code, used, scalarLent, scalarCell,
+                                    Spill(spills, maximum, spillFlags, CellValue(scalarCell), depths[at / Width] - 1), lend[0], lend[1], lend[2],
+                                    scopedPinLocals + 4,
+                                    lend[3], stackPointer, stackLimit, frameShape[7], projections);
+                                continue;
+                            }
                             if (records[at] != LendValueBegin || ManagedValueLends.PublishingCall(records, at) != slot) continue;
                             int lent = records[at + 1];
                             used = ScopedValuePinWasm.Publish(code, used, nativePlans, records[at + 3], LocatedValue(frame[lent]), lent,
@@ -1757,6 +1772,21 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, scopedPinLocals + 3);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, depth));
                 }
+                else if (kind == JoinPinnedValue) { } // Stage 814: lent and published by its call
+                else if (kind == LendScalarBegin)
+                {
+                    // Stage 813: the pinned scalar cell's shadow-stack copy lives until its managed call publishes it.
+                    int lent = operand, lentCell = frame[lent];
+                    var lend = new int[ScopedScalarPinWasm.ExtraLocalsPerPin];
+                    ScopedScalarPinWasm.PinLocals(scopedPinLocals, 0, lend);
+                    // The cell's value passes through the spill slot of this record's depth, free here and at the publish
+                    // (the managed call has consumed it before its result is stored).
+                    used = ScopedScalarPinWasm.Prepare(code, used, lent, lentCell, Spill(spills, maximum, spillFlags, CellValue(lentCell), depth),
+                        lend[0], lend[1], lend[2], scopedPinLocals + 4, scopedPinLocals + 5, lend[3], scopedPinLocals + 7,
+                        stackPointer, stackBase, stackLimit, frameShape[7], projections);
+                    used = Local(code, used, 0x20, lend[2]);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, Native, depth));
+                }
                 else if (kind == CallPinnedValueNative)
                 {
                     // Decision 0186 (struct amendment): argument records[slot + 3] & 31 is a pinned value
@@ -1768,6 +1798,17 @@ namespace PortableCompiler
                     int cell = states[state + pinnedAt], value = LocatedValue(cell);
                     int location = Spill(spills, maximum, spillFlags, cell, pinnedAt);
                     int address = scopedPinLocals + 3, saved = scopedPinLocals + 6, pinScratchLocal = scopedPinLocals + 7;
+                    // Stage 814: each joined pin lends its own copy first (the outer lends), with its own locals.
+                    int[] joined = JoinedValues(records, slot);
+                    for (int j = 0; j < joined.Length; j++)
+                    {
+                        int joinedAt = first + (joined[j] & 31), joinedCell = states[state + joinedAt];
+                        int joinedLocals = scopedPinLocals + joinedValueLocals + JoinedValueLocals * j;
+                        used = ScopedValuePinWasm.Lend(code, used, objects, nativePlans, joined[j] >> 5, LocatedValue(joinedCell),
+                            Spill(spills, maximum, spillFlags, joinedCell, joinedAt), joinedLocals, joinedLocals + 1, joinedLocals + 2,
+                            temporaries, stackPointer, stackBase, stackLimit, spills, maximum, spillFlags, joinedAt, projections,
+                            frameShape[7]);
+                    }
                     used = ScopedValuePinWasm.Lend(code, used, objects, nativePlans, plan, value, location, address, saved,
                         pinScratchLocal, temporaries, stackPointer, stackBase, stackLimit, spills, maximum, spillFlags, pinnedAt,
                         projections, frameShape[7]);
@@ -1779,6 +1820,13 @@ namespace PortableCompiler
                             used = Local(code, used, 0x20, address);
                             continue;
                         }
+                        int joinedIndex = -1;
+                        for (int j = 0; j < joined.Length; j++) if ((joined[j] & 31) == i) joinedIndex = j;
+                        if (joinedIndex >= 0)
+                        {
+                            used = Local(code, used, 0x20, scopedPinLocals + joinedValueLocals + JoinedValueLocals * joinedIndex);
+                            continue;
+                        }
                         int source = states[state + argument];
                         used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
                     }
@@ -1786,6 +1834,15 @@ namespace PortableCompiler
                     used = WasmBinary.Unsigned(code, used, hostImports + operand);
                     used = ScopedValuePinWasm.Publish(code, used, nativePlans, plan, value, location, address, saved,
                         stackPointer, stackLimit, projections, frameShape[7]);
+                    // The joined copies are published and released in reverse order of their lends.
+                    for (int j = joined.Length - 1; j >= 0; j--)
+                    {
+                        int joinedAt = first + (joined[j] & 31), joinedCell = states[state + joinedAt];
+                        int joinedLocals = scopedPinLocals + joinedValueLocals + JoinedValueLocals * j;
+                        used = ScopedValuePinWasm.Publish(code, used, nativePlans, joined[j] >> 5, LocatedValue(joinedCell),
+                            Spill(spills, maximum, spillFlags, joinedCell, joinedAt), joinedLocals, joinedLocals + 1, stackPointer,
+                            stackLimit, projections, frameShape[7]);
+                    }
                     int returned = signatures[shape];
                     if (returned != Void)
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackType(returned), first));
@@ -3628,6 +3685,31 @@ namespace PortableCompiler
                 tracksRoots ? rootCount : -1, failure);
             code[used++] = 0x0b;
             return used;
+        }
+
+        // Stage 814: scratch locals per joined struct pin (address, saved stack pointer, copy scratch).
+        private const int JoinedValueLocals = 3;
+
+        // The most JoinPinnedValue records naming one call.
+        private static int MaxJoinedValues(int[] records)
+        {
+            int most = 0;
+            for (int call = 0; call < records.Length; call += Width)
+                if (records[call] == CallPinnedValueNative && JoinedValues(records, call).Length > most) most = JoinedValues(records, call).Length;
+            return most;
+        }
+
+        // The `position | plan << 5` of every JoinPinnedValue naming the call at record `call`, in record order.
+        private static int[] JoinedValues(int[] records, int call)
+        {
+            int count = 0;
+            for (int slot = 0; slot < records.Length; slot += Width)
+                if (records[slot] == JoinPinnedValue && records[slot + 1] == call / Width) count++;
+            var joined = new int[count];
+            count = 0;
+            for (int slot = 0; slot < records.Length; slot += Width)
+                if (records[slot] == JoinPinnedValue && records[slot + 1] == call / Width) joined[count++] = records[slot + 3];
+            return joined;
         }
 
         private static int InvokeCharacterSpanCallback(byte[] code, int used, int callback, int span, int state)
