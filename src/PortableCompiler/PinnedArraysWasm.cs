@@ -23,6 +23,9 @@ namespace PortableCompiler
 
         internal static bool IsSpanPin(int type) => IsSpan(type);
 
+        // The vector a pinned span's owner is: Chars for a writable Span<char> (lane C3b), else Bytes.
+        private static int SpanVector(int type) => type == WritableCharacterSpan || type == CharacterSpan ? Chars : Bytes;
+
         // [] -> [] with `target` = the native address of the pinned copy of `source` (pin site
         // `site`). A live pin of the same array (or of the same span local) in this frame lends its
         // block, so both pointers alias as on the CLR. An empty span pins to null, as
@@ -54,7 +57,7 @@ namespace PortableCompiler
                 code[used++] = 0x0b;
                 code[used++] = 0x0b;
             }
-            int size = span ? 1 : ElementBytes(type);
+            int size = ElementBytes(span ? SpanVector(type) : type);
             // A GetArrayDataReference pin (PinnedArrays.LowerArrayReference) of a null array raises
             // NullReferenceException, as the call does; an empty array still gets a one-byte block (non-null).
             if (!span && reference) used = GuardNull(code, used, source);
@@ -83,6 +86,20 @@ namespace PortableCompiler
                 used = Local(code, used, 0x21, target);
                 used = Const(code, used, 0);
                 used = Local(code, used, 0x21, block);
+                code[used++] = 0x0c; code[used++] = 1; // br done
+                code[used++] = 0x0b;
+            }
+            if (span)
+            {
+                // Lane C3b: a native view (null owner) already lives in linear memory at its start address, so it pins in
+                // place: no block, so the unpin copies nothing back.
+                used = SpanWasm.LoadField(code, used, source, 0);
+                code[used++] = 0xd1; // ref.is_null
+                code[used++] = 0x04; code[used++] = 0x40;
+                used = Const(code, used, 0);
+                used = Local(code, used, 0x21, block);
+                used = SpanWasm.LoadField(code, used, source, 1);
+                used = Local(code, used, 0x21, target);
                 code[used++] = 0x0c; code[used++] = 1; // br done
                 code[used++] = 0x0b;
             }
@@ -172,7 +189,7 @@ namespace PortableCompiler
         private static int Copy(byte[] code, int used, int type, int source, int address, int index, bool toBlock)
         {
             bool span = IsSpanPin(type);
-            int vector = span ? Bytes : type;
+            int vector = span ? SpanVector(type) : type;
             int size = ElementBytes(vector);
             used = Const(code, used, 0);
             used = Local(code, used, 0x21, index);
@@ -216,8 +233,8 @@ namespace PortableCompiler
                 return Local(code, used, 0x20, index);
             }
             used = SpanWasm.LoadField(code, used, source, 0);
-            code[used++] = 0xfb; code[used++] = 0x17; // ref.cast (ref null $bytes)
-            used = WasmBinary.Signed(code, used, WasmBinary.HeapType(Bytes));
+            code[used++] = 0xfb; code[used++] = 0x17; // ref.cast (ref null $bytes or $chars)
+            used = WasmBinary.Signed(code, used, WasmBinary.HeapType(SpanVector(type)));
             used = SpanWasm.LoadField(code, used, source, 1);
             used = Local(code, used, 0x20, index);
             code[used++] = 0x6a;

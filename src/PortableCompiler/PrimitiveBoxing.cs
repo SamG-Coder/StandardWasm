@@ -156,6 +156,17 @@ namespace PortableCompiler
             return used;
         }
 
+        // The box's element, or an enum box's underlying element (BoxedEnums: tag & ElementMask), equals `element`.
+        internal static int TestUnderlyingElement(byte[] code, int used, int local, int type, int element)
+        {
+            used = Field(code, used, local, type, 0);
+            used = Const(code, used, BoxedEnums.ElementMask);
+            code[used++] = 0x71; // i32.and
+            used = Const(code, used, element);
+            code[used++] = 0x46; // i32.eq
+            return used;
+        }
+
         internal static int TestEnum(byte[] code, int used, int local, int type)
         {
             used = Field(code, used, local, type, 0);

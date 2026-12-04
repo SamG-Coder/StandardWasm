@@ -16,8 +16,8 @@ var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
     // The string closure reaches CompareInfo.NlsCompareStringOrdinalIgnoreCase (a pinned char& local).
     ["StringSearch"] = (-2, [5, 13365, 1]),
-    // The fold is true for int: Unsafe.As<int, int>'s placeholder body after GetArrayDataReference<int>.
-    ["IntSearch"] = (-2, [5, 33647, 0]),
+    // IntSearch (the fold is true for int) runs since Stage 821: Unsafe.BitCast<int, int> no longer compiles CoreLib's
+    // body, whose Unsafe.As<int, byte> placeholder was the stop [5, 33647, 0].
 };
 var cases = checks.Select(run => new
 {

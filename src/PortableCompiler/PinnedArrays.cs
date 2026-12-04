@@ -45,7 +45,7 @@ namespace PortableCompiler
         // pinned array local's pin cannot be proved alias-free, 0 otherwise.
         internal static int Lower(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int[] records, int[] pinned, int[] frame, int parameters, int locals, int[] clauses, int[] globals,
-            int[] location, int[] objects)
+            int[] location, int[] objects, int[] methodArguments = null)
         {
             bool any = false;
             for (int i = 0; i < locals; i++)
@@ -65,6 +65,21 @@ namespace PortableCompiler
                     int characters = LowerArrayReference(bundle, image, layout, heaps, owner, records, frame, parameters + i,
                         clauses, location, heap, objects);
                     if (characters < 0) return characters;
+                    // Lane C3b (#232, Guid.TryFormatCore<char>): `fixed (char* p = &MemoryMarshal.GetReference(destination))`
+                    // over a writable Span<char> is the byte-span pin over the Chars vector.
+                    if (characters == 0)
+                    {
+                        characters = LowerSpan(bundle, image, layout, heaps, owner, records, frame, parameters + i,
+                            clauses, location, heap, objects, methodArguments);
+                        if (characters < 0) return characters;
+                        if (characters > 0)
+                        {
+                            // A span pin, as a byte-span pin is: no later character-pin pass may take it for a string pin.
+                            spanPins += characters;
+                            pinned[i] = PinnedLocals.Byte;
+                            continue;
+                        }
+                    }
                     // Now an array pin: no later character-pin pass may treat it as a read-only string pin.
                     if (characters > 0) pinned[i] = PinnedLocals.Array;
                     continue;
@@ -77,7 +92,7 @@ namespace PortableCompiler
                         if (heap < 0) return heap;
                     }
                     int lowered = LowerSpan(bundle, image, layout, heaps, owner, records, frame, parameters + i,
-                        clauses, location, heap, objects);
+                        clauses, location, heap, objects, methodArguments);
                     if (lowered < 0) return lowered;
                     if (lowered == 0)
                     {
@@ -169,6 +184,22 @@ namespace PortableCompiler
         // a default span and otherwise a valid (non-null, non-dereferenceable) address.
         internal const int ReferencePin = 1 << 30;
 
+        // Lane C3b (#232): whether LowerSpan would lower pinned local `local` as a span copy-pin. A dry run over copies of
+        // the records and frame, so the caller (NativeSpanPins) can prefer the copy-pin without committing to it.
+        internal static bool CopyPinProves(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int[] records, int[] frame, int local, int[] clauses, int[] objects, int[] methodArguments)
+        {
+            return LowerSpan(bundle, image, layout, heaps, owner, Copy(records), Copy(frame), local, clauses,
+                new int[0], 0, objects, methodArguments) == 1;
+        }
+
+        private static int[] Copy(int[] values)
+        {
+            var copy = new int[values.Length];
+            for (int i = 0; i < values.Length; i++) copy[i] = values[i];
+            return copy;
+        }
+
         // `fixed (byte* p = span)` over an array-backed ReadOnlySpan<byte> or Span<byte>:
         //   ldloca/ldarga S; call !0& GetPinnableReference(); stloc P (pinned uint8&)
         //   or ldloc/ldarg S; call !!0& MemoryMarshal.GetReference(ReadOnlySpan<!!0>); stloc P
@@ -178,7 +209,8 @@ namespace PortableCompiler
         // Spans backed by module data keep PinnedByteSpans' immutable path. Returns 1 when P was
         // lowered, 0 when the shape is not this one, or -2 (located) when it cannot be proved.
         private static int LowerSpan(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
-            int[] records, int[] frame, int local, int[] clauses, int[] location, int heap, int[] objects)
+            int[] records, int[] frame, int local, int[] clauses, int[] location, int heap, int[] objects,
+            int[] methodArguments = null)
         {
             int spanType = 0, sawReference = -1;
             for (int slot = 0; slot < records.Length; slot += Width)
@@ -197,15 +229,18 @@ namespace PortableCompiler
                 // ldloca/ldarga S; call GetPinnableReference (the C# `fixed` form), or
                 // ldloc/ldarg S; call MemoryMarshal.GetReference<byte> (CoreLib's form, a method
                 // spec call over the span value). One pinned local uses one form.
-                bool reference = records[address] == Load && IsByteSpanReference(image, layout, heaps, records, previous);
+                bool reference = records[address] == Load && IsByteSpanReference(image, layout, heaps, records, previous, methodArguments);
                 if (!reference && (records[previous] != MemberCall || records[previous + 3] != 0x28 ||
                     records[address] != FrameAddress)) return 0;
                 if (sawReference >= 0 && sawReference != (reference ? 1 : 0)) return 0;
                 sawReference = reference ? 1 : 0;
                 int type = frame[records[address + 1]];
-                if (type != ReadOnlyByteSpan && type != WritableByteSpan || spanType != 0 && spanType != type) return 0;
+                // Lane C3b: a writable Span<char> too. A read-only char span keeps decision 0112's proved read-only pin,
+                // since copying back could write into a string.
+                if (type != ReadOnlyByteSpan && type != WritableByteSpan && type != WritableCharacterSpan ||
+                    spanType != 0 && spanType != type) return 0;
                 if (!reference && !IsPinnableReference(image, layout, heaps, records[previous + 1])) return 0;
-                if (PinnedByteSpans.FindStaticBacking(records, address, clauses) >= 0) return 0;
+                if (type != WritableCharacterSpan && PinnedByteSpans.FindStaticBacking(records, address, clauses) >= 0) return 0;
                 spanType = type;
             }
             if (spanType == 0) return 0;
@@ -225,7 +260,8 @@ namespace PortableCompiler
                 if (records[slot] == Load && records[slot + 1] == local)
                     live = Union(live, Live(records, clauses, slot / Width, local));
             if (!SpansStayOut(image, layout, heaps, records, frame, objects, clauses, live, local) ||
-                !AliasFree(bundle, image, layout, heaps, owner, records, Bytes, 0, new int[VisitedCapacity], live))
+                !AliasFree(bundle, image, layout, heaps, owner, records, spanType == WritableCharacterSpan ? Chars : Bytes, 0,
+                    new int[VisitedCapacity], live))
             {
                 for (int slot = 0; slot < records.Length; slot += Width)
                     if (records[slot] == Load && records[slot + 1] == local && location.Length != 0) { location[2] = slot / Width; break; }
@@ -465,14 +501,18 @@ namespace PortableCompiler
 
         // `call !!0& MemoryMarshal.GetReference<uint8>(ReadOnlySpan<!!0>)`, the record the
         // intrinsic pass would later turn into TakeStaticByteLocation.
-        private static bool IsByteSpanReference(byte[] image, int[] layout, int[] heaps, int[] records, int call)
+        // MemoryMarshal.GetReference over a byte span, or (lane C3b) over a writable Span<char>, including a generic
+        // `GetReference<TChar>` that the method's arguments close.
+        private static bool IsByteSpanReference(byte[] image, int[] layout, int[] heaps, int[] records, int call,
+            int[] methodArguments = null)
         {
             if (records[call] != MethodSpecCall || records[call + 3] != 0) return false;
             var counts = new int[45];
             var spec = new int[MethodSpecifications.Width];
-            return MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) >= 0 &&
-                MethodSpecifications.Read(image, heaps, layout, counts, records[call + 1], spec) >= 0 &&
-                StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, null) == TakeStaticByteLocation;
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0 ||
+                MethodSpecifications.Read(image, heaps, layout, counts, records[call + 1], spec) < 0) return false;
+            int intrinsic = StaticByteIntrinsics.Identify(image, layout, heaps, counts, spec, methodArguments);
+            return intrinsic == TakeStaticByteLocation || intrinsic == TakeCharacterSpanLocation;
         }
 
         private static bool IsPinnableReference(byte[] image, int[] layout, int[] heaps, int member)

@@ -465,6 +465,7 @@ namespace PortableCompiler
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
             if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
+            reflection.GenericTypes.Trapping = stubs.Trapping; // decision 0196: the generic type factories
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);
@@ -577,6 +578,21 @@ namespace PortableCompiler
                             bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
                         if (expanded < 0) return expanded;
                     }
+                    expanded = reflection.DefaultActivations.Expand(bundle, objects, globals, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
+                    if (expanded < 0) return expanded;
+                    // Decisions 0227 and 0228: exceptions the synthesized helpers construct are allocations too, so virtual
+                    // dispatch (Message, ToString) includes their overrides.
+                    if (reflection.DynamicInvokes.Bound)
+                    {
+                        DelegateDynamicInvoke.Plan invokes = reflection.DynamicInvokes;
+                        if (invokes.WrapConstructor >= 0) dispatch.AddAllocation(invokes.WrapClass);
+                        if (invokes.CountConstructor >= 0) dispatch.AddAllocation(invokes.CountClass);
+                        for (int i = 0; i < invokes.Fixed.Length; i += 2)
+                            if (invokes.Fixed[i] >= 0) dispatch.AddAllocation(invokes.Fixed[i + 1]);
+                    }
+                    if (reflection.DefaultActivations.WrapConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.WrapClass);
+                    if (reflection.DefaultActivations.MissingConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.MissingClass);
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
                     if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
@@ -1176,6 +1192,8 @@ namespace PortableCompiler
                     // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
                     if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                         records, catchRegion, nativePlans);
+                    // #232 (G1b): fixed-buffer elements of `this` (BitVector256.Set and Contains).
+                    if (status >= 0) FixedBufferElements.Lower(image, layout, heaps, objects, frame, records, catchRegion);
                     // #232 (G1b): a blittable struct read as Int32 words through a `ref int` alias (Guid.GetHashCode, EqualsCore).
                     if (status >= 0) StructWordReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
                         records, catchRegion, nativePlans);
@@ -1211,7 +1229,7 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, stubs, globals);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = PinnedArrays.Lower(bundle, image, layout, heaps, owner, records, pinned, frame,
-                            parameters, locals, catchRegion, globals, location, objects);
+                            parameters, locals, catchRegion, globals, location, objects, methodArguments);
                         if (status < 0)
                         {
                             if (location.Length != 0) { location[0] = owner; location[1] = source; }
@@ -1940,8 +1958,8 @@ namespace PortableCompiler
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
-                            kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue ||
+                            kind == BranchIl.LendScalarBegin || kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1967,12 +1985,14 @@ namespace PortableCompiler
                             int allocationBytes = kind == BranchIl.PinString ? Utf16MemoryWasm.PinCapacity :
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
                                 kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
+                                kind == BranchIl.LendScalarBegin ? ScopedScalarPinWasm.Capacity :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
-                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin)
+                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                                kind == BranchIl.JoinPinnedValue)
                             {
                                 // Both directions walk the verified native aggregate.
                                 int size = NativeAggregates.Size(nativePlans.Plans,
-                                    kind == BranchIl.CallPinnedValueNative ? records[slot + 3] >> 5 : records[slot + 3]);
+                                    kind == BranchIl.CallPinnedValueNative || kind == BranchIl.JoinPinnedValue ? records[slot + 3] >> 5 : records[slot + 3]);
                                 if (size > (int.MaxValue - allocationBytes) / 32) return -3;
                                 allocationBytes += size * 32;
                             }
@@ -2439,7 +2459,7 @@ namespace PortableCompiler
                             kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
                             kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue || kind == BranchIl.LendScalarBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive || kind == BranchIl.FormatDecimalIntoSpan ||
                             kind == BranchIl.FormatHexIntoSpan ||
@@ -2622,7 +2642,11 @@ namespace PortableCompiler
                 // The GetType() table is whole-program output, not part of any method body. A failure here
                 // must not report the last compiled method's site (decision 0196), so it reports no site.
                 CompileLocation.Clear(location);
+                reflection.ObjectTypes.FailedType = 0;
                 length = reflection.ObjectTypes.Write(bundle, moduleCode, length, objects, globals, primitiveArrays, reflection.AggregateBoxes);
+                // #232 (swarm G1): no method site, but the failing class's assembly (method row 0, as type traps report).
+                if (length < 0 && reflection.ObjectTypes.FailedType != 0)
+                    CompileLocation.Set(location, ObjectLayouts.AssemblyOf(objects, reflection.ObjectTypes.FailedType), 0, -1);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ObjectTypes.Fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -2632,7 +2656,11 @@ namespace PortableCompiler
             if (reflection.GenericTypes.HasFactories)
             {
                 exceptionTags |= ExceptionTypes.ArgumentNull | ExceptionTypes.Argument;
+                reflection.GenericTypes.FailedOwner = -1;
                 length = reflection.GenericTypes.Write(bundle, moduleCode, length, objects, globals, bodyOffsets, sizes);
+                // #232 (swarm G1): whole-program output, so no method site; the generic definition's assembly instead.
+                if (length < 0 && reflection.GenericTypes.FailedOwner >= 0)
+                    CompileLocation.Set(location, reflection.GenericTypes.FailedOwner, 0, -1);
                 if (length < 0) return length;
             }
             if (reflection.GenericDefinitions.Fixups[0] != 0)
@@ -2812,6 +2840,13 @@ namespace PortableCompiler
             {
                 exceptionTags |= ExceptionTypes.NullReference;
                 length = reflection.Activations[index].Write(moduleCode, length, bodyOffsets, sizes, hostImports, rootCount);
+                if (length < 0) return length;
+            }
+            if (reflection.DefaultActivations.Function >= 0)
+            {
+                exceptionTags |= ExceptionTypes.Object;
+                length = reflection.DefaultActivations.Write(bundle, objects, literals, literalSize, moduleCode, length, bodyOffsets, sizes,
+                    hostImports, rootCount);
                 if (length < 0) return length;
             }
             if (reflection.RuntimeTypeCastFixups[0] != 0)
@@ -4136,10 +4171,12 @@ namespace PortableCompiler
                             // #232: the UTF-16 digit writers only; TChar = byte keeps its body.
                             if (character[0] == GenericScalar.Key(3))
                             {
-                                bool hex = integerWriter >= IntegerSpanFormatting.HexWriter;
+                                bool padded = integerWriter >= IntegerSpanFormatting.PaddedDecimalWriter;
+                                bool hex = !padded && integerWriter >= IntegerSpanFormatting.HexWriter;
                                 records[slot] = hex ? BranchIl.FormatHexIntoSpan : BranchIl.FormatDecimalIntoSpan;
-                                records[slot + 1] = integerWriter - (hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
-                                records[slot + 3] = 0;
+                                records[slot + 1] = integerWriter - (padded ? IntegerSpanFormatting.PaddedDecimalWriter :
+                                    hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
+                                records[slot + 3] = padded ? IntegerSpanFormatting.Padded : 0;
                                 continue;
                             }
                         }
@@ -5833,6 +5870,15 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.Call && records[slot + 3] == 0)
                 {
+                    // Decision 0228: CoreLib's Activator.CreateInstance(Type, bool, bool) becomes the module's descriptor activation.
+                    if (RuntimeDefaultActivation.IsCore(image, layout, heaps, target))
+                    {
+                        functions = BindDefaultActivation(bundle, owners, rows, contexts, bases, indices, arities, offsets,
+                            signatures, objects, functions, reflection.DefaultActivations);
+                        if (functions < 0) return functions;
+                        records[slot + 1] = reflection.DefaultActivations.Function;
+                        continue;
+                    }
                     if (GenericActivationMetadata.IsCoreWrapper(image, layout, heaps, target))
                     {
                         int template = RuntimeGenericActivation.Template(records, slot, clauses);

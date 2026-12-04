@@ -347,7 +347,20 @@ namespace PortableCompiler
                 }
                 Append(')');
             }
-            else if (!TypeName(bundle, owner, typeRow)) { UnitCount = start; return 0; }
+            else if (!TypeName(bundle, owner, typeRow))
+            {
+                // #232 (swarm G1): a definition whose name the formatter can't write (the combined run at bcacd393) still
+                // gets its trap, named by its assembly, TypeDef row and compiler layout. Returning 0 here left the build
+                // with an unlocated -2 from the GetType() table.
+                UnitCount = start;
+                Text("StandardWasm cannot give the type at TypeDef row ");
+                Number(typeRow);
+                Text(" of assembly ");
+                Number(owner);
+                Text(" (compiler layout ");
+                Number(layout);
+                Append(')');
+            }
             Text(" a runtime type identity (StandardWasm status -2). GetType() on such an object fails.");
             Owners[Count] = owner;
             Rows[Count] = 0;

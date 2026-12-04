@@ -237,6 +237,17 @@ namespace PortableCompiler
         // cell; records[slot + 3]: its native aggregate plan. Lends a shadow-stack copy until the managed call two
         // records later returns and publishes it (ManagedValueLends).
         internal const int LendValueBegin = 781;
+        // Decision 0186, joined struct pins (lane D, #329, Stage 814): [] -> [], in place of a second pinned value's conv.u.
+        // A P/Invoke may take several pinned blittable structs (PInvoke.GetThemeBackgroundContentRect pins `in RECT` and
+        // `out RECT`). The first pin rewrites the call to CallPinnedValueNative; each further pin of the same call records
+        // here the call (operand: the call's record index) and its argument (records[slot + 3]: position | plan << 5).
+        // The call lends every joined cell, with its own scratch locals, before its own lend and publishes them after it.
+        internal const int JoinPinnedValue = 785;
+        // Decision 0186 managed-lend amendment, scalar form (lane D, #329, Stage 813): [] -> [Native]. As LendValueBegin for a
+        // pinned Int32, Int64 or native int cell (SendMessage<TextBoxBase, int>(…, ref int lParam)). Operand: the local holding
+        // the pinned scalar cell. Lends a shadow-stack copy (ScopedScalarPinWasm) until the managed call two records later
+        // returns and publishes it.
+        internal const int LendScalarBegin = 786;
         // Decision 0222: [ReadOnlySpan<byte>] -> [T], Unsafe.ReadUnaligned<T>(ref As<byte, byte>(ref GetReference(span))) for a
         // blittable struct T (operand: T's native aggregate plan; records[slot + 3]: T). Decoded from the byte owner, or from linear
         // memory for a native view.
@@ -289,6 +300,9 @@ namespace PortableCompiler
         // #232 (G1b): an Int32 word of a blittable struct argument read through a `ref int` alias (StructWordReads):
         // [] -> [I32]. Operand: the argument (the struct, or a `ref S` location); extra: native plan << 8 | byte offset.
         internal const int LoadStructWord = 834;
+        // #232 (G1b): an element address of a fixed buffer in `this` (FixedBufferElements): [byte offset] ->
+        // [FixedElementLocation]; extra: the location tag.
+        internal const int FixedElementAddress = 835;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;
