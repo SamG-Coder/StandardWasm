@@ -9,7 +9,7 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 // Stage 707: a readonly struct's own primitive fields as receivers of primitive instance calls (#232,
 // System.Drawing.Color.GetHashCode and Name). A trapping build (decision 0180) runs Probe.All in Edge, which must return
 // the x86 CLR's value without reaching a trap.
-const stageName = "stage-707-primitive-field-receivers";
+const stageName = "stage-805-primitive-field-receivers";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });

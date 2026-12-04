@@ -1,4 +1,4 @@
-# Stage 707 · Primitive field receivers
+# Stage 805 · Primitive field receivers
 
 `System.Drawing.Color`'s `GetHashCode` and `Name` call primitive instance methods on the struct's own init-only fields: `value.GetHashCode()`, `state.GetHashCode()`, `knownColor.GetHashCode()`, and `value.ToString("x")` for a color without a name. C# compiles each call as `ldarg.0; ldflda F; [one argument;] call Prim::M`.
 
@@ -23,5 +23,5 @@ A trapping build (decision 0180) runs `Probe.All` in Edge. It must return the x8
 The oracle also records `NamedBlue` (`Color.FromName("Blue").Name`), which is not in `All` yet. `ColorTable.TryGetNamedColor`'s named-color lookup throws in Edge, which is a separate gap from the `ldflda` row. `Color.Name` of an unnamed color reaches `Int64.ToString("x")`, whose CoreLib formatting (`FormattingHelpers.CountDigits`) is also a separate stop.
 
 ```sh
-npm run demo -- stage-707-primitive-field-receivers
+npm run demo -- stage-805-primitive-field-receivers
 ```
