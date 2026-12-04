@@ -9,8 +9,9 @@ import { runGdiPlusStage } from "../stage-450-gdiplus-graphics-state/gdiplus-sta
 // The image kernels don't compile yet. Their first stop is recorded below, so the stage fails when it moves:
 // update it, or drop it once the kernel runs. The filter kernels (Filters.cs) run and must match.
 const firstStop = {
-    assembly: "System.Drawing.Common.dll", methodDef: 962, il: 0x42,
-    reason: "Image.GetAnimatedGifRawData: ldloca of a BufferScope<Guid> over stackalloc, address-taken locals and span views (#273)"
+    assembly: "System.Drawing.Common.dll", methodDef: 962, il: 0x53,
+    // Lane C3b: the BufferScope<Guid> constructor call at IL 0x42 compiles since Stage 639 (ref struct field receivers).
+    reason: "Image.GetAnimatedGifRawData: stloc of the pinned ref Guid from BufferScope<Guid>.GetPinnableReference (`fixed`), pinned locals"
 };
 const imageKernels = ["ImageFromStreamPngRgba8", "ImageFromStreamPngPalette8", "ImageFromStreamPngGray8", "ImageFromStreamBmp24",
     "BitmapFromStreamPngRgba8", "BitmapFromStreamBmp8"];

@@ -32,7 +32,42 @@ namespace PortableCompiler
         // clause mask in IL order (0 past the last). The returned clause mask holds every alternative's
         // fixed-tag bits and, when an alternative catches objects, the object tag with the guard's class
         // (System.Exception): a bound handler receives that type, never the first alternative's.
+        // The disjunction above, or else (Stage 691) any filter ExceptionFilterFormulas reduces to a formula over the
+        // exception's type tests (filter[slot + 2] = FormulaMode).
         internal static int Bind(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int start, int end, int[] objects, int[] filter, int slot, int callerType = 0)
+        {
+            int disjunction = BindDisjunction(bundle, image, layout, heaps, owner, start, end, objects, filter, slot);
+            if (disjunction != -2) return disjunction;
+            for (int i = slot; i < slot + Width; i++) filter[i] = 0;
+            int formula = ExceptionFilterFormulas.Bind(bundle, image, layout, heaps, owner, callerType, start, end, objects,
+                filter, slot, slot + Alternatives);
+            if (formula < 0)
+            {
+                for (int i = slot; i < slot + Width; i++) filter[i] = 0;
+                return -2;
+            }
+            filter[slot + 2] = FormulaMode;
+            return formula;
+        }
+
+        internal const int FormulaMode = 1;
+
+        internal static bool IsFormula(int[] filters, int slot) =>
+            filters != null && filters.Length > slot + 2 && filters[slot] != 0 && filters[slot + 2] == FormulaMode;
+
+        internal static int FormulaAt(int slot) => slot + Alternatives;
+
+        // The dispatch code the formula filters add (MethodCompiler's handler budget).
+        internal static int FormulaBytes(int[] filters)
+        {
+            int bytes = 0;
+            for (int slot = 0; slot + Width <= filters.Length; slot += Width)
+                if (IsFormula(filters, slot)) bytes += ExceptionFilterFormulas.Bytes(filters, slot + Alternatives);
+            return bytes;
+        }
+
+        private static int BindDisjunction(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int start, int end, int[] objects, int[] filter, int slot)
         {
             var cursor = new int[] { start };
@@ -114,7 +149,7 @@ namespace PortableCompiler
         // A clause without a recognized filter (exception local 0) returns null.
         internal static int[] ObjectClasses(int[] filters, int slot)
         {
-            if (filters == null || filters.Length == 0 || filters[slot] == 0) return null;
+            if (filters == null || filters.Length == 0 || filters[slot] == 0 || IsFormula(filters, slot)) return null;
             int count = 0;
             for (int i = Alternatives; i < Width && filters[slot + i] != 0; i++)
                 if (ManagedExceptionClauses.CatchesObjects(filters[slot + i])) count++;
@@ -175,8 +210,9 @@ namespace PortableCompiler
 
         // Up to MaximumTypes alternatives per filter; a longer disjunction stays -2 (located at the filter).
         internal const int MaximumTypes = 8;
-        private const int Alternatives = 2;
-        internal const int Width = Alternatives + MaximumTypes;
+        // [exception local + 1, decision local + 1, mode, then the alternatives or the formula]
+        private const int Alternatives = 3;
+        internal const int Width = Alternatives + (MaximumTypes > ExceptionFilterFormulas.Space ? MaximumTypes : ExceptionFilterFormulas.Space);
 
         private static bool IsExceptionSubtype(int[] objects, int mask, int root)
         {
