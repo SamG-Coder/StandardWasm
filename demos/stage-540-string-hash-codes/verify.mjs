@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
+import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 
 // Stage 540 (#329 lane A): String.GetHashCode. CoreLib hashes Unsafe.As<char, byte>(ref _firstChar) with Marvin; the
 // compiler gives Marvin's own IL a read-only byte view over a little-endian copy of the characters. The host answers
@@ -24,7 +25,13 @@ const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
 assert.equal(oracle.process, "X86");
 const files = [compiler, ...oracle.files].map(path => readFileSync(path));
 
-async function runCases(compiler, images, cases, seed) {
+async function runCases(compiler, images, cases, seed, hostSource) {
+    const createRuntimeHashHost = (0, eval)("(" + hostSource + ")");
+    // Decisions 0162/0163: String.GetHashCode is Marvin with the host's `standardwasm:runtime` seed. CoreCLR builds
+    // Marvin.DefaultSeed from the first eight random bytes as a little-endian ulong, so the host returns exactly the
+    // seed the oracle hashed with (the same bytes this runner gives BCryptGenRandom).
+    let marvinSeed = 0n;
+    for (let i = 7; i >= 0; i--) marvinSeed = marvinSeed << 8n | BigInt(seed[i % seed.length] & 0xff);
     const { instance: { exports: build } } = await WebAssembly.instantiate(compiler);
     const capacity = 1 << 22;
     const output = build.CreateBytes(capacity);
@@ -63,6 +70,7 @@ async function runCases(compiler, images, cases, seed) {
         // per-process seed is the one the oracle hashed with.
         const memory = new WebAssembly.Memory({ initial: 1 });
         const imports = {};
+        const runtime = createRuntimeHashHost({ stringSeed: marvinSeed });
         for (const entry of WebAssembly.Module.imports(module)) {
             if (entry.kind === "memory") (imports[entry.module] ??= {})[entry.name] = memory;
             else if (entry.module === "standardwasm:win32" && entry.name === "bCryptGenRandom")
@@ -71,6 +79,8 @@ async function runCases(compiler, images, cases, seed) {
                     for (let i = 0; i < length; i++) view[buffer + i] = seed[i % seed.length];
                     return 0;
                 };
+            else if (entry.module === "standardwasm:runtime" && (entry.name === "stringHashSeed" || entry.name === "identityHash"))
+                (imports[entry.module] ??= {})[entry.name] = runtime[entry.name];
             else throw Error(test.name + " imports " + entry.module + "!" + entry.name);
         }
         const instance = await WebAssembly.instantiate(module, imports);
@@ -83,7 +93,7 @@ async function runCases(compiler, images, cases, seed) {
     return results;
 }
 
-const node = await runCases(files[0], files.slice(1), oracle.cases, oracle.seed);
+const node = await runCases(files[0], files.slice(1), oracle.cases, oracle.seed, createRuntimeHashHost.toString());
 const browser = await chromium.launch({ channel: "msedge" });
 try {
     const page = await browser.newPage();
@@ -93,10 +103,10 @@ try {
         return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
     });
     await page.goto("http://127.0.0.1/");
-    const edge = await page.evaluate(async ({ cases, count, source, seed }) => {
+    const edge = await page.evaluate(async ({ cases, count, source, seed, hostSource }) => {
         const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
-        return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, seed);
-    }, { cases: oracle.cases, count: files.length, source: runCases.toString(), seed: oracle.seed });
+        return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, seed, hostSource);
+    }, { cases: oracle.cases, count: files.length, source: runCases.toString(), seed: oracle.seed, hostSource: createRuntimeHashHost.toString() });
     assert.deepEqual(edge, node);
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
         runtime: oracle.runtime, clrProcess: oracle.process, node: process.version, edge: browser.version(), results: node
