@@ -746,8 +746,11 @@ namespace PortableCompiler
                 else if (kind == TakeFreshCharacterLocation)
                 {
                     // [fresh String] -> [CharacterLocation (Chars, 0)]. The string came from
-                    // FastAllocateString in this method, so it is not null.
-                    used = StringWasm.FreshCharacters(code, used, Spill(spills, maximum, spillFlags, String, top));
+                    // FastAllocateString in this method, so it is not null. Any other string (#502,
+                    // CheckedStringCharacters) is null-checked first, as ldflda _firstChar does.
+                    int stringSlot = Spill(spills, maximum, spillFlags, String, top);
+                    if (operand == CheckedStringCharacters) used = GuardNull(code, used, stringSlot);
+                    used = StringWasm.FreshCharacters(code, used, stringSlot);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, CharacterLocation, top));
                 }
                 else if (kind == MoveCharacters)

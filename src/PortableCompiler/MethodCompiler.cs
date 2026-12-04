@@ -3910,6 +3910,22 @@ namespace PortableCompiler
                     int field = records[slot + 1];
                     bool readOnlyAddress = false;
                     bool linked = records[slot + 3] != 0;
+                    // #502 (G1b): CoreLib's own `ldflda String::_firstChar` that no string lowering claimed
+                    // (String.GetRawStringData, GetPinnableReference). The CLR address is the string's first unit, and
+                    // reads and writes through it act on the string itself: here a CharacterLocation over the
+                    // string's Chars array at index 0, which aliases the string exactly. A null string throws
+                    // NullReferenceException at the ldflda, as the CLR does (the checked operand).
+                    // The CLR string also ends in a '\0' at index Length, which the Chars array lacks: reading that
+                    // terminator through the location throws IndexOutOfRangeException instead of returning 0 (decision
+                    // 0112's pins copy the terminator; reads through a managed location fail loudly, never with a value).
+                    if (kind == BranchIl.FieldAddress && !linked &&
+                        StringMetadata.IsFirstCodeUnitDefinition(image, heaps, layout, field))
+                    {
+                        records[slot] = BranchIl.TakeFreshCharacterLocation;
+                        records[slot + 1] = BranchIl.CheckedStringCharacters;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     int nextSlot = records[slot + 2] * BranchIl.Width;
                     bool initializesField = kind == BranchIl.FieldAddress && nextSlot < records.Length &&
                         records[nextSlot] == BranchIl.InitializeValue && !ValueOperands.Entry(records, nextSlot / BranchIl.Width, clauses);
