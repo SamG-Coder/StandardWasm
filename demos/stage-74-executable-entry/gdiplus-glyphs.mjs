@@ -82,6 +82,11 @@ export function fitLine(codes, record, idealUnits, em, emHeight, typographic) {
     const ideal = idealOf.reduce((sum, value) => sum + value, 0);
     const target = (Math.floor(16 * ideal) + 7) >> 4;
     let excess = advance.reduce((sum, value) => sum + value, 0) - target;
+    // How far the hinted line falls short of its target (0 when it is fitted down): GDI+ aligns
+    // text in a layout rectangle by its ideal width plus this shortfall (decision 0230). Outside the
+    // typographic layout that target rounds half up (measured over 72 aligned lines).
+    const hintedWidth = advance.reduce((sum, value) => sum + value, 0);
+    const shortfall = Math.max(0, (typographic ? target : (Math.floor(16 * ideal) + 8) >> 4) - hintedWidth);
     const spaces = [];
     for (let i = 0; i < n - 1; i++) if (codes[i] === 0x20) spaces.push(i);
     if (-excess >= 12) return null;                                   // GDI+ may widen the line
@@ -111,6 +116,7 @@ export function fitLine(codes, record, idealUnits, em, emHeight, typographic) {
     }
     const pen = [0];
     for (let i = 1; i < n; i++) pen.push(pen[i - 1] + advance[i - 1]);
+    pen.shortfall = shortfall;
     return pen;
 }
 

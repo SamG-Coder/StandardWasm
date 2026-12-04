@@ -377,6 +377,17 @@ namespace PortableCompiler
             return left == leftEnd && right == rightEnd ? 1 : 0;
         }
 
+        // The element type of a one-argument GENERICINST at `at` (ReadOnlySpan<T>'s T), or a negative status.
+        private static int SpanElement(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner, int at, int end,
+            int context, int[] objects)
+        {
+            if (at + 2 >= end || image[at] != 0x15) return -1;
+            var next = new int[1];
+            if (CompressedUnsigned(image, at + 2, end, next) <= 0 || next[0] >= end || image[next[0]] != 1) return -1;
+            next[0]++;
+            return ManagedReferenceSignatures.Read(bundle, image, layout, heaps, owner, next, end, context, objects, 1);
+        }
+
         private static int MatchReference(BundleImages bundle, byte[] caller, int[] callerLayout,
             int[] callerHeaps, int callerOwner, byte[] target, int[] targetLayout, int[] targetHeaps, int targetOwner,
             int left, int leftEnd, int right, int rightEnd, int[] objects, int[] next, int context, int targetContext)
@@ -393,6 +404,12 @@ namespace PortableCompiler
             right = next[0];
             next[0] = left;
             if (leftType != rightType) return 0;
+            // Decision 0222: every ReadOnlySpan<T> of a blittable struct shares the StructByteSpan key, so overloads such as
+            // Graphics.DrawLines(Pen, ReadOnlySpan<Point>) and (Pen, ReadOnlySpan<PointF>) also compare their element types.
+            if (leftType == SignatureTypes.StructByteSpan &&
+                SpanElement(bundle, caller, callerLayout, callerHeaps, callerOwner, leftStart, leftEnd, context, objects) !=
+                SpanElement(bundle, target, targetLayout, targetHeaps, targetOwner, rightStart, rightEnd, targetContext, objects))
+                return 0;
 
             // Layout canonicalizes named primitives. Member linkage still
             // requires the primitive spelling used by the definition.

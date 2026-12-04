@@ -1,0 +1,1 @@
+{"runner":"demos/stage-799-conditional-weak-table/verify.mjs","index":{"expected":"ConditionalWeakTable Add, TryGetValue, Remove and AddOrUpdate over dependent handles (RuntimeHelpers.TryGetHashCode: the assigned identity hash or 0), as SharedArrayPool and WinForms use it, match the x86 CLR in Node and Edge"}}
