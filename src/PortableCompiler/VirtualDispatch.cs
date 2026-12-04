@@ -11,6 +11,10 @@ namespace PortableCompiler
             Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
             DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, SiteWidth = 16;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
+        // BoxElement: 0 for a class, a primitive box's element (2..31), -1 - descriptor for an aggregate box whose own
+        // body takes its payload cell, or DefaultBoxBase + descriptor for an aggregate box running an inherited
+        // interface default body with the box itself as `this`.
+        private const int DefaultBoxElement = 0x10000;
 
         private readonly byte[] known = new byte[MaxClasses];
         private readonly int[] allocations = new int[MaxClasses];
@@ -566,10 +570,25 @@ namespace PortableCompiler
                     if (registered < 0) return registered;
                 }
                 var method = new int[3];
+                var inherits = new int[1];
                 int selected = root
                     ? VirtualSlots.SelectVirtualBody(bundle, objects, type, true, declared, sites[site + Owner], sites[site + Row],
                         method, exactValue: true)
-                    : InterfaceSlots.SelectBody(bundle, objects, type, declared, sites[site + Owner], sites[site + Row], method);
+                    : InterfaceSlots.SelectBody(bundle, objects, type, declared, sites[site + Owner], sites[site + Row], method,
+                        valueInherits: inherits);
+                if (selected == -2 && inherits[0] != 0)
+                {
+                    // #232 (CsWin32's HWND inherits IHandle<HWND>'s `object? Wrapper => this`): the value type inherits the
+                    // interface's default body, which the CLR runs with the box itself as `this`. Bind it as a class
+                    // receiver binds a default (InterfaceSlots.SelectBody: context = the declaring interface).
+                    int inherited = BindDefaultBody(bundle, objects, owners, rows, contexts, bases, indices, arities, offsets,
+                        signatures, ref functions, site, declared, dispatcher);
+                    if (inherited == -2) { TrapSite(bundle, site); continue; }
+                    if (inherited < 0) return inherited;
+                    int inheritedCase = AddCase(site, type, inherited, DefaultBoxElement + aggregates.Descriptor(index));
+                    if (inheritedCase < 0) return inheritedCase;
+                    continue;
+                }
                 if (selected == -2) { TrapSite(bundle, site); continue; }
                 if (selected < 0) return selected;
                 if (root && (method[0] != valueOwner || Owner(valueImage, valueHeaps, valueLayout, method[1], false) != TypeDef(objects, type)))
@@ -616,6 +635,35 @@ namespace PortableCompiler
             }
             sites[site + ScannedAggregates] = aggregates.Count;
             return functions;
+        }
+
+        // The interface's own default body for the site's slot, registered with the declaring interface as its context
+        // and receiver, as a class receiver's selected default is: the function index, or -2 when its signature cannot
+        // serve the site.
+        private int BindDefaultBody(BundleImages bundle, int[] objects, int[] owners, int[] rows, int[] contexts,
+            int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, ref int functions, int site,
+            int declared, int dispatcher)
+        {
+            int owner = sites[site + Owner], row = sites[site + Row];
+            int target = MethodCompiler.Lookup(owners, rows, contexts, bases, indices, functions, owner, row, declared);
+            if (target < 0)
+            {
+                byte[] image = bundle.Get(owner);
+                var layout = new int[4];
+                var heaps = new int[8];
+                if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+                int registered = MethodCompiler.Register(bundle, image, layout, heaps, owner, row, declared,
+                    owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions, allowVirtual: true);
+                if (registered < 0) return registered;
+                target = functions;
+                functions = registered;
+            }
+            int shape = offsets[dispatcher];
+            int result = BindShape(bundle, objects, signatures, shape, arities[dispatcher], signatures, offsets,
+                owners, rows, contexts, target);
+            if (result < 0) return result;
+            return MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target, signatures, shape,
+                arities[dispatcher], declared, objects) ? target : -2;
         }
 
         private int AddCase(int site, int type, int target, int element)
@@ -677,7 +725,7 @@ namespace PortableCompiler
                         length = VirtualDispatchWasm.TrapArm(code, length, type, trapOrdinals[site / SiteWidth], trapGlobal);
                         continue;
                     }
-                    int element = cases[entry + BoxElement], armBytes = element == 0 ? 26 : element < 0 ? 64 : 96;
+                    int element = cases[entry + BoxElement], armBytes = element == 0 ? 26 : element < 0 || element >= DefaultBoxElement ? 64 : 96;
                     if (code.Length - length < 2 || arity > (code.Length - length - 2) / 6 ||
                         code.Length - length - 2 - arity * 6 < armBytes) return -3;
                     int receiver = Representation(objects, signatures[offsets[target] + 1]);
@@ -685,6 +733,9 @@ namespace PortableCompiler
                         ? VirtualDispatchWasm.Arm(code, length, type, receiver, hostImports + target, arity)
                         : element < 0
                         ? AggregateBoxing.DispatchArm(code, length, AggregateBoxing.FindLayout(objects), -1 - element, hostImports + target, arity)
+                        : element >= DefaultBoxElement
+                        ? AggregateBoxing.DefaultBodyArm(code, length, AggregateBoxing.FindLayout(objects), element - DefaultBoxElement,
+                            hostImports + target, arity)
                         : VirtualDispatchWasm.BoxArm(code, length, boxLayout, element, type, hostImports + target, arity);
                 }
 
