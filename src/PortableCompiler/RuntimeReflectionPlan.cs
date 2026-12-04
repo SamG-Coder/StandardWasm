@@ -26,11 +26,14 @@ namespace PortableCompiler
         internal readonly int[] ArrayValueRead = { -1, 0, 0 };
         // Decision 0218 (amended, Stage 792): calls to the module's one ArrayValueGuard helper.
         internal readonly int[] ArrayValueGuardFixups = new int[1];
+        // Decision 0227 (Stage 810): the module's one Delegate.DynamicInvoke helper.
+        internal readonly DelegateDynamicInvoke.Plan DynamicInvokes = new DelegateDynamicInvoke.Plan();
         // Decision 0218: the per-source helpers of Array.Copy into an Array-typed destination.
         internal readonly ArrayCopyInto ArrayCopies = new ArrayCopyInto();
         internal readonly int[] TypeGenericKindFixups = new int[1];
         internal readonly int[] TypeEnumKindFixups = new int[1];
         internal readonly int[] TypeValueKindFixups = new int[1];
+        internal readonly int[] TypeInterfaceKindFixups = new int[1];
         internal readonly int[] TypeGenericDefinitionKindFixups = new int[1];
         internal readonly int[] TypeCodeFixups = new int[1];
         internal readonly int[] TypeMemberKindFixups = new int[1];
@@ -39,7 +42,8 @@ namespace PortableCompiler
             operation == BranchIl.RuntimeTypeIsEnum ? TypeEnumKindFixups :
             operation == BranchIl.RuntimeTypeIsGenericDefinition ? TypeGenericDefinitionKindFixups :
             operation == BranchIl.RuntimeTypeCode ? TypeCodeFixups :
-            operation == BranchIl.RuntimeTypeMemberType ? TypeMemberKindFixups : TypeValueKindFixups;
+            operation == BranchIl.RuntimeTypeMemberType ? TypeMemberKindFixups :
+            operation == BranchIl.RuntimeTypeIsInterface ? TypeInterfaceKindFixups : TypeValueKindFixups;
         internal readonly RuntimeGenericArguments GenericArguments = new RuntimeGenericArguments();
         internal readonly RuntimeGenericDefinitions GenericDefinitions = new RuntimeGenericDefinitions();
         internal readonly RuntimeEnumUnderlyingTypes EnumUnderlyingTypes = new RuntimeEnumUnderlyingTypes();

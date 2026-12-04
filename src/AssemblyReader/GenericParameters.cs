@@ -35,9 +35,11 @@ namespace PeLibrary
                 if (Index(image, at + 4, ownerWidth) != owner) break;
                 if (low - first >= arity || (int)U16(image, at) != low - first) return -2;
                 uint flags = U16(image, at + 2);
-                // Permission widens the CLR's allowed argument set. The compiler
-                // keeps scoped value layouts out of generic specialization for now.
-                if (ObjectLayouts.IsByRefLikeValue(objects, arguments[low - first])) return -2;
+                // A byref-like argument needs the parameter's `allows ref struct` permission (AllowByRefLike), which C#
+                // also enforces; without it the CLR rejects the instantiation. With it, the body is compiled like any
+                // value instantiation, and whatever it does with a scoped T that has no lowering stays diagnosed
+                // (#232: CsWin32's PInvoke wrappers instantiated with HandleRef<HWND>).
+                if (ObjectLayouts.IsByRefLikeValue(objects, arguments[low - first]) && (flags & AllowByRefLike) == 0) return -2;
                 if ((flags & ~(Variance | Reference | NonNullableValue | DefaultConstructor | AllowByRefLike)) != 0 ||
                     invariant && (flags & Variance) != 0)
                     return -2;
