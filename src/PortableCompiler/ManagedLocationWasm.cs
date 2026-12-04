@@ -219,6 +219,29 @@ namespace PortableCompiler
             return used;
         }
 
+        // Lane A (Stage 840): eight little-endian bytes of a byte location as an i64, at any alignment.
+        internal static int ReadStaticUInt64(byte[] code, int used, int location)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                used = AccessElement(code, used, location, Bytes);
+                if (i != 0)
+                {
+                    used = Const(code, used, i);
+                    code[used++] = 0x6a;
+                }
+                used = Gc(code, used, 0x0d, Bytes); // array.get_u
+                code[used++] = 0xad; // i64.extend_i32_u
+                if (i != 0)
+                {
+                    code[used++] = 0x42; code[used++] = (byte)(8 * i); // i64.const 8i (below 64: one LEB byte)
+                    code[used++] = 0x86; // i64.shl
+                    code[used++] = 0x84; // i64.or
+                }
+            }
+            return used;
+        }
+
         internal static int ReadStaticUInt16(byte[] code, int used, int location)
         {
             // Wasm is little-endian. Read two adjacent bytes at any alignment

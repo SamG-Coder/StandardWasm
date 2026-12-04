@@ -20,5 +20,7 @@ including its `EventHandler` fast path.
 
 The fixture is an ordinary net10.0 library. The x86 CLR runs it as the oracle:
 - **`DirectInvocation`** calls an `Action` and an `EventHandler` directly, and must match the CLR in Node and Edge.
-- **`RejectDynamicInvoke` and `RejectEventHandlerThroughInvoke`** reach SystemEvents' shape. Each must be -2 in a
-  strict build, and in a trapping build it must yield a trap naming `Kernels::Invoke` at its `DynamicInvoke` site.
+- **`ThroughDynamicInvoke` and `EventHandlerThroughInvoke`** reach SystemEvents' shape. Until Stage 810 they were
+  `Reject*` kernels, which had to be a located -2 naming `Kernels::Invoke` at its `DynamicInvoke` site.
+  [Stage 810](../stage-810-delegate-dynamic-invoke/README.md) (decision 0227) lowers `Delegate.DynamicInvoke` over
+  invocation lists, so both now compile and must match the CLR in Node and Edge.
