@@ -1,0 +1,177 @@
+using PeLibrary;
+using static PortableCompiler.BranchIl;
+using static PortableCompiler.SignatureTypes;
+
+namespace PortableCompiler
+{
+    // #232 (G1b): a `ref char` parameter that the method body provably never writes through is typed
+    // ReadOnlyCharacterLocation, so a caller may pass a read-only location (a ReadOnlySpan<char>'s
+    // GetReference, or string data) where the CLR passes the same managed pointer. CoreLib's
+    // StringBuilder.Append(ReadOnlySpan<char>) passes `ref MemoryMarshal.GetReference(value)` to the private
+    // Append(ref char, int) and AppendWithExpansion(ref char, int), which only read it.
+    //
+    // A CharacterLocation is still assignable to the parameter (SignatureTypes.Assignable), and both types
+    // share one carrier, so writable callers are unchanged. The proof is exact and local: every `ldarg p` in
+    // the body must flow, through instructions that leave it untouched on the stack, into one of
+    //   ldind.u2 (a read);
+    //   Unsafe.Add<char>(ref, int) as the location, whose result is then followed the same way;
+    //   Buffer.Memmove<char>(dest, src, count) as the source;
+    //   newobj ReadOnlySpan<char>(ref char, int) (a read-only view, decision LocationAsSpan);
+    //   a non-virtual same-image method whose matching parameter is proven the same way (a cycle assumes the
+    //     proof, since every other use on the cycle is checked).
+    // `ldarga p`, `starg p`, a store of the location to a local, a conversion to a pointer, dup, or any other
+    // consumer keeps the parameter writable, so a read-only argument stays -2 as before.
+    internal static class ReadOnlyCharacterParameters
+    {
+        private const int MaxBody = 4096, MaxSteps = 24, MaxNesting = 4;
+
+        internal static void Apply(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int assembly,
+            int row, int[] types, int offset, int arity, int[] objects)
+        {
+            if (arity <= 0 || (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x40) != 0) return;
+            bool any = false;
+            for (int i = 1; i <= arity; i++) any |= types[offset + i] == CharacterLocation;
+            if (!any) return;
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            if (first < 0) return;
+            var proof = new Proof(bundle, image, layout, heaps, counts, first, assembly, objects);
+            for (int i = 1; i <= arity; i++)
+                if (types[offset + i] == CharacterLocation && proof.IsReadOnly(row, i - 1, 0))
+                    types[offset + i] = ReadOnlyCharacterLocation;
+        }
+
+        private sealed class Proof
+        {
+            private readonly BundleImages bundle;
+            private readonly byte[] image;
+            private readonly int[] layout, heaps, counts, objects;
+            private readonly int first, assembly;
+            // (row, argument) pairs whose proof is in progress: a cycle back to one assumes it.
+            private readonly int[] pending = new int[MaxNesting * 2];
+            private int pendingCount;
+
+            internal Proof(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int[] counts, int first,
+                int assembly, int[] objects)
+            {
+                this.bundle = bundle; this.image = image; this.layout = layout; this.heaps = heaps;
+                this.counts = counts; this.first = first; this.assembly = assembly; this.objects = objects;
+            }
+
+            internal bool IsReadOnly(int row, int argument, int nesting)
+            {
+                for (int i = 0; i < pendingCount; i++)
+                    if (pending[2 * i] == row && pending[2 * i + 1] == argument) return true;
+                if (nesting >= MaxNesting || row < 1 || row > counts[6]) return false;
+                int attributes = MethodDefinitions.ReadColumn(image, layout, row, 2);
+                if ((attributes & 0x40) != 0 || (attributes & 0x2400) != 0) return false; // virtual, abstract, P/Invoke
+                var body = new int[6];
+                uint rva = unchecked((uint)MethodDefinitions.ReadColumn(image, layout, row, 0));
+                if (MethodBodies.Read(image, rva, body) != 0 || body[1] < 1 || body[1] > MaxBody || body[5] != 0) return false;
+                var shape = new int[2];
+                var probe = new int[Width];
+                probe[0] = Call;
+                probe[1] = row;
+                if (!NativeInputPins.CallShape(image, heaps, layout, counts, probe, 0, shape) || argument >= shape[0]) return false;
+                int locals = 0;
+                if (body[3] != 0)
+                {
+                    int blob = StandaloneSignatures.BlobIndex(image, heaps, layout, counts[6], body[3]);
+                    if (blob < 0) return false;
+                    locals = LocalCount(image, heaps, blob);
+                }
+                var records = new int[body[1] * Width];
+                if (Decode(image, body[0], body[1], shape[0], locals, records, new int[0], false) != 0) return false;
+
+                pending[2 * pendingCount] = row;
+                pending[2 * pendingCount + 1] = argument;
+                pendingCount++;
+                bool proven = true;
+                for (int slot = 0; proven && slot < records.Length; slot += Width)
+                {
+                    int kind = records[slot];
+                    if ((kind == Store || kind == FrameAddress) && records[slot + 1] == argument) proven = false;
+                    else if (kind == Load && records[slot + 1] == argument) proven = OnlyRead(records, slot, nesting);
+                }
+                pendingCount--;
+                return proven;
+            }
+
+            // The location pushed by the record at `push` reaches only a reading consumer.
+            private bool OnlyRead(int[] records, int push, int nesting)
+            {
+                var shape = new int[2];
+                int depth = 1, at = push;
+                for (int steps = 0; steps < MaxSteps; steps++)
+                {
+                    at = RecordWalk.Successor(records, at);
+                    if (at < 0) return false;
+                    int kind = records[at];
+                    if (kind == Nop) continue;
+                    if (kind == Load || kind == Constant || kind == WideConstant || kind == NullLiteral || kind == LoadString)
+                        depth++;
+                    else if (kind == ConvertInteger || kind == GetField)
+                    {
+                        if (depth == 1) return false; // the location itself would become a pointer or a receiver
+                    }
+                    else if (kind == LoadIndirect)
+                    {
+                        if (depth == 1) return records[at + 1] == 0x49; // ldind.u2 reads the character
+                    }
+                    else if (kind == Store || kind == Pop)
+                    {
+                        if (depth == 1) return false;
+                        depth--;
+                    }
+                    else if (kind == MethodSpecCall)
+                    {
+                        if (!NativeInputPins.SpecShape(image, heaps, layout, counts, records[at + 1], shape)) return false;
+                        if (shape[0] < depth) { depth = depth - shape[0] + shape[1]; continue; }
+                        int index = shape[0] - depth;
+                        if (index == 1 && CoreStringRange.IsCharacterMemmove(image, layout, heaps, counts, first,
+                            0x2b000000u | (uint)records[at + 1])) return true;
+                        // Unsafe.Add<char>(ref location, int): follow the derived location.
+                        if (index != 0 || depth != 2 ||
+                            !FreshStringMoves.IsAddCharacters(image, layout, heaps, counts, first, records[at + 1])) return false;
+                        depth = 1;
+                    }
+                    else if (kind == Call || kind == MemberCall || kind == NewObject)
+                    {
+                        if (!NativeInputPins.CallShape(image, heaps, layout, counts, records, at, shape)) return false;
+                        bool construct = kind == NewObject || kind == MemberCall && records[at + 3] == 0x73;
+                        int arguments = construct ? shape[0] - 1 : shape[0];
+                        int pushed = construct ? 1 : shape[1];
+                        if (arguments < depth) { depth = depth - arguments + pushed; continue; }
+                        int index = arguments - depth;
+                        if (construct)
+                            return kind == MemberCall && index == 0 && arguments == 2 && IsReadOnlyCharacterView(records[at + 1]);
+                        return kind == Call && (records[at + 3] == 0 || records[at + 3] == 1) &&
+                            IsReadOnly(records[at + 1], index, nesting + 1);
+                    }
+                    else return false;
+                }
+                return false;
+            }
+
+            // newobj ReadOnlySpan<char>::.ctor(!0&, int32).
+            private bool IsReadOnlyCharacterView(int member)
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0 ||
+                    !ImageBytes.MatchesAscii(image, heaps, (uint)reference[4], ".ctor")) return false;
+                int blob = reference[5];
+                if (blob < 1 || blob >= heaps[1]) return false;
+                var next = new int[1];
+                int end = heaps[0] + heaps[1];
+                int size = ImageBytes.CompressedUnsigned(image, heaps[0] + blob, end, next);
+                int start = next[0];
+                if (size != 7 || size > end - start || image[start] != 0x20 || image[start + 1] != 2 || image[start + 2] != 1 ||
+                    image[start + 3] != 0x10 || image[start + 4] != 0x13 || image[start + 5] != 0 || image[start + 6] != 8)
+                    return false;
+                int parent = reference[AssemblyReferences.GenericParent];
+                return parent != 0 && ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps,
+                    assembly, parent, objects, 0, new int[0]) == CharacterSpan;
+            }
+        }
+    }
+}
