@@ -551,6 +551,23 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, accumulator);
                     }
                 }
+                else if (kind == SpanReference)
+                {
+                    // #232: MemoryMarshal.GetReference. A default (null) view gives a null reference, as the CLR's
+                    // null `_reference` of a default span.
+                    int type = records[slot + 3], location = ReferenceLocationType(type);
+                    int view = Spill(spills, maximum, spillFlags, type, top);
+                    used = Local(code, used, 0x20, view);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04;
+                    used = WasmBinary.ValueType(code, used, location);
+                    code[used++] = 0xd0; // ref.null
+                    used = WasmBinary.Signed(code, used, WasmBinary.HeapType(location));
+                    code[used++] = 0x05;
+                    used = NativeCharacterViewWasm.FirstLocation(code, used, view, ElementShift(type));
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, location, top));
+                }
                 else if (kind == JoinStringSpans)
                 {
                     int vector = PeLibrary.ObjectLayouts.FindArray(objects, String);
@@ -1675,9 +1692,23 @@ namespace PortableCompiler
                 else if (kind == OffsetLocation)
                 {
                     int location = Spill(spills, maximum, spillFlags, UnsafeCalls.ElementLocation(operand), top - 1);
+                    int count = Spill(spills, maximum, spillFlags, states[state + top], top);
                     used = ManagedLocationWasm.LoadField(code, used, location, 0);
                     used = ManagedLocationWasm.LoadField(code, used, location, 1);
-                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top], top));
+                    if (frameShape[25] != 0 && (operand == Ints || operand == Chars))
+                    {
+                        // #232: a null owner is a native view's byte address (stackalloc'd Int32 or char spans), moved
+                        // by the element size, as the CLR's pointer arithmetic is; a managed owner moves by elements.
+                        used = ManagedLocationWasm.LoadField(code, used, location, 0);
+                        code[used++] = 0xd1; // ref.is_null
+                        code[used++] = 0x04; code[used++] = 0x7f;
+                        used = Const(code, Local(code, used, 0x20, count), operand == Ints ? 2 : 1);
+                        code[used++] = 0x74; // i32.shl
+                        code[used++] = 0x05;
+                        used = Local(code, used, 0x20, count);
+                        code[used++] = 0x0b;
+                    }
+                    else used = Local(code, used, 0x20, count);
                     code[used++] = (byte)(records[slot + 3] == 1 ? 0x6b : 0x6a); // i32.sub (Subtract) or i32.add
                     used = Gc(code, used, 0, ObjectLocation);
                     used = Local(code, used, 0x21, location);

@@ -42,6 +42,8 @@ namespace PortableCompiler
                 int primitive = declared == ObjectReference
                     ? PrimitiveReceivers.ResolveConstrainedScalarObjectSlot(bundle, objects, declarationOwner, declarationRow, target, scalar)
                     : PrimitiveReceivers.ResolveConstrainedScalarCompare(bundle, objects, declared, declarationOwner, declarationRow, target, scalar);
+                if (primitive == -2 && declared != ObjectReference)
+                    primitive = PrimitiveReceivers.ResolveConstrainedScalarInterface(bundle, objects, declared, declarationOwner, declarationRow, target, scalar);
                 if (primitive != -2) return primitive;
             }
             if (!valueReceiver) return -2;

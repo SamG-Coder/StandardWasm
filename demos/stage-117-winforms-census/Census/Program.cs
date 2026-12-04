@@ -23,6 +23,15 @@ for (int i = 4; i < args.Length; i++)
     if (args[i] == "--trap-entry") { trapEntry = args[++i]; continue; }
     // Decision 0180 amendment: with --trap-entry, also record -1 and other stops as traps (discovery only).
     if (args[i] == "--collect-stops") { collectStops = true; continue; }
+    // Diagnostics: append the opt-in Wasm "name" section (Type::Method per function), so an engine's
+    // stack trace names the generated functions. Names carry no semantics.
+    if (args[i] == "--function-names")
+    {
+        typeof(BootstrapLibrary.CompilerExports).Assembly.GetType("PortableCompiler.FunctionNames")!
+            .GetField("EmitNames", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .SetValue(null, true);
+        continue;
+    }
     if (args[i] == "--limit") limit = int.Parse(args[++i]);
     else if (args[i] == "--parallel") parallel = int.Parse(args[++i]);
     else if (args[i] == "--no-compile") compile = false;

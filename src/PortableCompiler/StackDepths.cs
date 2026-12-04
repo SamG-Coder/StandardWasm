@@ -330,12 +330,22 @@ namespace PortableCompiler
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
-                        DelegateAsClass(argument, parameter, objects) || EventArgsSubclass(argument, parameter, objects) ? -2 : -1;
+                        DelegateAsClass(argument, parameter, objects) || EventArgsSubclass(argument, parameter, objects) ||
+                        VariantInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
+
+        // A class or interface reference passed where a closed generic interface it does not implement exactly is
+        // expected, as WinForms' ToolStripItemCollection passes its List<IArrangedElement> to
+        // Enumerable.Contains<object>(IEnumerable<object>, object). Valid IL through generic variance (ECMA-335
+        // II.9.11), which the layouts do not represent: unsupported (-2), not malformed (-1).
+        private static bool VariantInterface(int argument, int parameter, int[] objects) =>
+            argument >= FirstClass && argument - FirstClass < objects[0] && !IsValueType(objects, argument) &&
+            parameter >= FirstClass && parameter - FirstClass < objects[0] && IsInterface(objects, parameter) &&
+            PeLibrary.ObjectLayouts.Argument(objects, parameter, 0) >= 0;
 
         // #329 (swarm G4): an instance of a class deriving from System.EventArgs where EventArgs is expected, as
         // WinForms' Form.WmClose passes a FormClosedEventArgs to OnClosed(EventArgs). The IL is valid, but EventArgs
@@ -596,6 +606,9 @@ namespace PortableCompiler
             if (kind == SpanAddress)
                 return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
+            if (kind == SpanReference)
+                return ReferenceLocationType(extra) != 0 && Match(stack, depth, extra)
+                    ? Push(stack, allocated, depth - 1, ReferenceLocationType(extra)) : -2;
             if (kind == SpanLength || kind == SpanIsEmpty)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == SpanFill)
@@ -1005,6 +1018,10 @@ namespace PortableCompiler
                 // `fixed (T* p = &byrefParameter)` stores a managed byref into a pinned local; pinning
                 // a general managed location needs native-backed byrefs, like the call case.
                 if (Assignable(source, frame[operand], objects)) return depth - 1;
+                // A value constructor's own receiver (ldarg.0, ConstructorAddress) stored to a byref local, as
+                // CoreLib's TIME_ZONE_INFORMATION..ctor pins it (`fixed (TIME_ZONE_INFORMATION* to = &this)`): valid
+                // IL, but the receiver has no addressable representation, so it is a located -2, not malformed.
+                if (source == ConstructorAddress) return -2;
                 return PointerByrefMix(source, frame[operand]) ? -2 : -1;
             }
             if (kind == CheckedConversion)
