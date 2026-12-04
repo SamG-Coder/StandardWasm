@@ -14,6 +14,7 @@ The fixture is an ordinary net10.0 library. The x86 CLR runs it, and Edge must r
 
 - **`NegatedPredicate`:** `SystemFonts`' own shape over five failures. The listed types are caught by the filter, and the others reach an outer handler.
 - **`PlainPredicate`:** a non-negated predicate in the filter.
+- **`InlineSix`:** the same six types tested inline, the existing form, which must give the same results as the predicate.
 
 These stay a located -2:
 

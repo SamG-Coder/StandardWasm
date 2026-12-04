@@ -154,27 +154,23 @@ namespace PortableCompiler
             if (count < 1) return -2;
 
             int combined = 0;
+            bool objectsCaught = false;
             for (int i = 0; i < count; i++)
             {
                 int mask = ManagedExceptionClauses.ClauseMask(bundle, image, layout, heaps, owner, tokens[i], objects);
                 if (mask <= 0) return -2;
                 filter[slot + Alternatives + i] = mask;
                 combined |= ManagedExceptionClauses.FixedBits(mask);
-                if (ManagedExceptionClauses.CatchesObjects(mask)) combined = -1;
-                if (combined < 0) break;
+                objectsCaught |= ManagedExceptionClauses.CatchesObjects(mask);
             }
-            if (combined < 0)
+            if (objectsCaught)
             {
-                // Some alternative catches managed objects: they must all derive from the guard's class.
+                // Every object alternative must derive from the guard's class, the type a handler receives.
                 int baseMask = ManagedExceptionClauses.ClauseMask(bundle, image, layout, heaps, owner, guard, objects);
                 if (!ManagedExceptionClauses.CatchesObjects(baseMask)) return -2;
                 int root = ManagedExceptionClauses.CaughtClass(baseMask);
-                combined = 0;
                 for (int i = 0; i < count; i++)
-                {
                     if (!IsExceptionSubtype(objects, filter[slot + Alternatives + i], root)) return -2;
-                    combined |= ManagedExceptionClauses.FixedBits(filter[slot + Alternatives + i]);
-                }
                 combined |= ExceptionTypes.Object | root << ExceptionTypes.ClassShift;
             }
             filter[slot] = PredicateLocal;

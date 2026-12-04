@@ -74,6 +74,29 @@ namespace FilterPredicates
             return result;
         }
 
+        public static int Inline(int kind)
+        {
+            int result = 10;
+            try
+            {
+                try
+                {
+                    Fail(kind);
+                    result = 1;
+                }
+                catch (Exception ex) when (ex is ExternalException || ex is ArgumentException || ex is OutOfMemoryException ||
+                    ex is InvalidOperationException || ex is NotImplementedException || ex is FileNotFoundException)
+                {
+                    result = 2;
+                }
+            }
+            catch (Exception)
+            {
+                result = 3;
+            }
+            return result;
+        }
+
         // The complement (catch everything except the listed types) is not a type-test disjunction.
         public static int Complement(int kind)
         {
@@ -102,6 +125,13 @@ namespace FilterPredicates
         {
             int packed = 0;
             for (int kind = 4; kind <= 7; kind++) packed = packed * 10 + Filters.Plain(kind);
+            return packed;
+        }
+
+        public static int InlineSix()
+        {
+            int packed = 0;
+            for (int kind = 0; kind <= 4; kind++) packed = packed * 10 + Filters.Inline(kind);
             return packed;
         }
 
