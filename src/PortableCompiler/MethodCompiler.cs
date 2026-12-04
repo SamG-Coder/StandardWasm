@@ -544,7 +544,7 @@ namespace PortableCompiler
                     // Newly selected overrides can allocate additional runtime
                     // classes. Compile them and revisit only the new allocations.
                     expanded = dispatch.Expand(bundle, objects, owners, rows, contexts, bases, indices,
-                        arities, offsets, signatures, expanded, location, instantiations);
+                        arities, offsets, signatures, expanded, location, instantiations, reflection.AggregateBoxes);
                     if (expanded < 0) return expanded;
                     dispatch.ObserveReceiverDemand(receiverDemand, contexts);
                     for (int i = 0; i < exports.Length; i++) receiverDemand.Require(exports[i], contexts);
@@ -1352,7 +1352,8 @@ namespace PortableCompiler
                     }
                     if (hasAggregateBox)
                     {
-                        status = AggregateBoxAssignments.Bind(bundle, objects, records, frame, result, catchRegion, location);
+                        status = AggregateBoxAssignments.Bind(bundle, objects, records, frame, result, catchRegion, location,
+                            arities, offsets, signatures);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                     }
                     if (hasReferenceBox)
@@ -2190,7 +2191,7 @@ namespace PortableCompiler
                                     ? ExceptionTypes.ArgumentNull : ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.StringFromSpan)
                                 tags = (hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0;
-                            else if (kind == BranchIl.SpanRead || kind == BranchIl.SpanAddress)
+                            else if (kind == BranchIl.SpanRead || kind == BranchIl.SpanAddress || kind == BranchIl.SpanToArray)
                                 tags = ExceptionTypes.IndexOutOfRange |
                                     ((hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0);
                             else if (kind == BranchIl.ArrayGet || kind == BranchIl.ArraySet || kind == BranchIl.StringCharacter ||
@@ -2284,7 +2285,7 @@ namespace PortableCompiler
                             kind == BranchIl.TryCopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
-                            kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
+                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
@@ -3276,6 +3277,8 @@ namespace PortableCompiler
                             records[slot + 3] = ReferenceCastWasm.CheckedInterface;
                         }
                     }
+                    else if (type == EventArgsReference)
+                        records[slot + 3] = ReferenceCastWasm.EventArgsTest; // decision 0217 (#232: InvokeMarshaledCallbackDo)
                     else if (type != String && type != Ints && type != Longs && type != Singles && type != Doubles &&
                         (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
                         ObjectLayouts.ArrayElement(objects, type) != 0 && !IsSealedReferenceVector(objects, type))) return -2;

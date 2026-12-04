@@ -642,6 +642,8 @@ namespace PortableCompiler
             if (kind == SpanAddress)
                 return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
+            if (kind == SpanToArray)
+                return ToArrayVector(extra) != 0 && Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, ToArrayVector(extra)) : -2;
             if (kind == SpanReference)
                 return ReferenceLocationType(extra) != 0 && Match(stack, depth, extra)
                     ? Push(stack, allocated, depth - 1, operand == BooleanLocation ? BooleanLocation : ReferenceLocationType(extra)) : -2;
@@ -857,7 +859,9 @@ namespace PortableCompiler
                 if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, source) && operand != ObjectReference &&
                     operand != PeLibrary.RuntimeTypeMetadata.Type && operand != PeLibrary.RuntimeTypeMetadata.Module &&
                     !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand) &&
-                    !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand))) return -2;
+                    !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand)) &&
+                    // Decision 0217: the EventArgs test matches only EventArgs heaps, never a descriptor's.
+                    extra != ReferenceCastWasm.EventArgsTest) return -2;
                 // Closed interface casts without a runtime test require
                 // existing nominal assignability in the CLI stack state.
                 if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;
@@ -1330,7 +1334,9 @@ namespace PortableCompiler
                     Push(stack, allocated, depth, StaticInt32Wasm.StackType(extra));
             if (kind == LoadStaticField || kind == LoadNativeStatic) return Push(stack, allocated, depth, StackType(extra));
             if (kind == StoreStaticField || kind == StoreNativeStatic)
-                return depth > 0 && Assignable(stack[depth - 1], extra, objects) ? depth - 1 : -1;
+                return depth > 0 && Assignable(stack[depth - 1], extra, objects) ? depth - 1 :
+                    // Swarm G4 (#232): a box that reaches an interface static only after a join (unverified): unsupported.
+                    depth > 0 && BoxedAsInterface(stack[depth - 1], extra, objects) ? -2 : -1;
             if (kind == TakeProjectedFieldAddress)
             {
                 int owner = FieldAccess.Owner(extra);

@@ -6,14 +6,14 @@ namespace PortableCompiler
     internal static class AggregateBoxAssignments
     {
         internal static int Bind(BundleImages bundle, int[] objects, int[] records,
-            int[] frame, int result, int[] clauses, int[] diagnostic)
+            int[] frame, int result, int[] clauses, int[] diagnostic, int[] arities = null, int[] offsets = null, int[] signatures = null)
         {
             for (int slot = 0; slot < records.Length; slot += Width)
             {
                 if (records[slot] != BoxAggregate) continue;
                 int next = records[slot + 2];
                 if (next >= records.Length / Width) continue;
-                int target = Target(records, next * Width, frame, result);
+                int target = Target(records, next * Width, frame, result, arities, offsets, signatures);
                 if (!ObjectLayouts.IsInterface(objects, target) || ValueOperands.Entry(records, next, clauses)) continue;
 
                 // The store or return receives this exact box on its only
@@ -41,12 +41,22 @@ namespace PortableCompiler
             return 0;
         }
 
-        private static int Target(int[] records, int slot, int[] frame, int result)
+        private static int Target(int[] records, int slot, int[] frame, int result, int[] arities, int[] offsets, int[] signatures)
         {
             int kind = records[slot];
+            // Swarm G4 (#232): the box is the last argument of a linked call or newobj, as WinForms'
+            // ToolStripPanelRowControlCollection.GetEnumerator passes its boxed List<T>.Enumerator to a constructor taking
+            // IEnumerator (Stage 755). Its type is that parameter's (CallShape: parameters start at offset + 1).
+            if ((kind == Call || kind == NewObject) && arities != null)
+            {
+                int function = records[slot + 1];
+                if (function < 0 || function >= arities.Length || arities[function] < (kind == NewObject ? 2 : 1)) return 0;
+                return signatures[offsets[function] + arities[function]];
+            }
             if (kind == SetField || kind == SetReferenceField || kind == UpdateConstructorField)
                 return FieldAccess.Storage(records[slot + 3]);
             if (kind == Store) return frame[records[slot + 1]];
+            if (kind == StoreStaticField) return records[slot + 3]; // swarm G4: a static interface field
             return kind == Return ? result : 0;
         }
     }

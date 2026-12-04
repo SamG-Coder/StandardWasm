@@ -122,11 +122,19 @@ namespace PortableCompiler
             span == ReadOnlyByteSpan && location == StaticByteLocation ||
             (span == ReadOnlyInt32Span || span == WritableInt32Span) && location == Int32Location;
 
+        // #232: the array vector Span<T>.ToArray() creates for a char, byte/bool or Int32 span, or 0.
+        internal static int ToArrayVector(int type) =>
+            type == CharacterSpan || type == WritableCharacterSpan ? Chars :
+            type == ReadOnlyByteSpan || type == WritableByteSpan ? Bytes :
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Ints : 0;
+
         // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
         internal static int ReferenceLocationType(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? CharacterLocation :
             type == ReadOnlyByteSpan || type == WritableByteSpan ? WritableByteLocation :
-            type == ReadOnlyInt32Span || type == WritableInt32Span ? Int32Location : 0;
+            type == ReadOnlyInt32Span || type == WritableInt32Span ? Int32Location :
+            // CountDigits' static ulong table (RuntimeHelpers.CreateSpan<ulong>): always a managed Longs owner.
+            type == ReadOnlyInt64Span ? Int64Location : 0;
 
         // The managed location that a writable span's element address gives.
         internal static int ElementLocationType(int type) =>

@@ -1,0 +1,1 @@
+{"runner": "demos/stage-761-natural-pack-layouts/verify.mjs", "index": {"expected": "Sequential values with [StructLayout(Pack = n)] whose primitive fields are no wider than n (CsWin32's ICONDIR): fields, sizeof, native views and arrays matching the x86 CLR in Edge; a Pack that changes the layout stays diagnosed"}}

@@ -526,10 +526,22 @@ namespace PortableCompiler
             bool empty = MatchesAscii(image, heaps, name, "get_IsEmpty");
             bool clear = MatchesAscii(image, heaps, name, "Clear");
             bool fill = MatchesAscii(image, heaps, name, "Fill");
-            if (!length && !empty && !clear && !fill && !MatchesAscii(image, heaps, name, "get_Item")) return 0;
+            bool toArray = MatchesAscii(image, heaps, name, "ToArray");
+            if (!length && !empty && !clear && !fill && !toArray && !MatchesAscii(image, heaps, name, "get_Item")) return 0;
             if (ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps,
                 owner, parent, objects, context, methodArguments) != spanType) return 0;
             int blob = reference[5];
+            if (toArray)
+            {
+                // #232: instance !0[] ToArray() (20 00 1d 13 00) on a char, byte/bool or Int32 span.
+                if (ToArrayVector(spanType) == 0 || blob < 1 || blob >= heaps[1]) return 0;
+                var arrayCursor = new int[1];
+                int arrayLimit = heaps[0] + heaps[1];
+                int arraySize = CompressedUnsigned(image, heaps[0] + blob, arrayLimit, arrayCursor);
+                int arrayAt = arrayCursor[0];
+                return arraySize == 5 && arraySize <= arrayLimit - arrayAt && image[arrayAt] == 0x20 && image[arrayAt + 1] == 0 &&
+                    image[arrayAt + 2] == 0x1d && image[arrayAt + 3] == 0x13 && image[arrayAt + 4] == 0 ? BranchIl.SpanToArray : 0;
+            }
             if (fill)
             {
                 // Swarm G1 (#329): instance void Fill(!0), only on the writable spans SpanFillWasm emits.
