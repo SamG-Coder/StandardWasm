@@ -2998,6 +2998,25 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, address);
                     }
                 }
+                else if (kind == LoadIndirect && FixedBufferElements.IsLocation(states[state + top]))
+                {
+                    int location = states[state + top];
+                    int receiverType = frame[0], valueType = IsValueLocation(receiverType) ? receiverType - ValueLocation(0) : receiverType;
+                    used = FixedBufferElements.Read(code, used, objects, receiverType, location, Spill(spills, maximum, spillFlags, I32, top),
+                        Temporary(temporaries, valueType, spillFlags),
+                        Temporary(temporaries, FixedBufferElements.BufferType(objects, valueType, FixedBufferElements.Ordinal(location)), spillFlags),
+                        projections, frameShape[7]);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StackDepths.IndirectType(operand), top));
+                }
+                else if (kind == StoreIndirect && FixedBufferElements.IsLocation(states[state + top - 1]))
+                {
+                    int location = states[state + top - 1];
+                    int receiverType = frame[0], valueType = IsValueLocation(receiverType) ? receiverType - ValueLocation(0) : receiverType;
+                    used = FixedBufferElements.Write(code, used, objects, receiverType, location, Spill(spills, maximum, spillFlags, I32, top - 1),
+                        Spill(spills, maximum, spillFlags, states[state + top], top), Temporary(temporaries, valueType, spillFlags),
+                        Temporary(temporaries, FixedBufferElements.BufferType(objects, valueType, FixedBufferElements.Ordinal(location)), spillFlags),
+                        projections, frameShape[7]);
+                }
                 else if (kind == LoadIndirect)
                 {
                     int type = states[state + top];
@@ -3194,6 +3213,16 @@ namespace PortableCompiler
                     used = Local(code, ValueFieldsWasm.Materialize(code, used, type, value), 0x21, value);
                     used = StructWordWasm.Read(code, used, objects, nativePlans, records[slot + 3] >> 8, records[slot + 3] & 0xff, value);
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, depth));
+                }
+                else if (kind == FixedElementAddress)
+                {
+                    // #232 (G1b): the element location is its byte offset, in the I32 bank at this depth.
+                    int offsetType = states[state + top];
+                    if (offsetType != I32)
+                    {
+                        used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, offsetType, top));
+                        used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
+                    }
                 }
                 else if (kind == WriteUnalignedBytes)
                 {

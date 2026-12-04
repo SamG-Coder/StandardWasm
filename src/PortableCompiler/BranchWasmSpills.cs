@@ -87,7 +87,7 @@ namespace PortableCompiler
         private static int SpillBank(int type, int flags, SpillLayout layout) =>
             // NativeZero already spills as Native. Use its otherwise vacant bank
             // for native arrays without increasing the engine's local pressure.
-            type == ConstructorAddress || FlatInlineArrays.IsLocation(type) ? I32 - 1 :
+            type == ConstructorAddress || FlatInlineArrays.IsLocation(type) || FixedBufferElements.IsLocation(type) ? I32 - 1 :
             PeLibrary.RuntimeTypeMetadata.IsStorage(type) || IsValueLocation(type) ? ObjectReference - 1 :
             // A base Delegate slot currently accepts EventHandler lists only.
             // Both types have the same physical storage but distinct CLI stack identities.
