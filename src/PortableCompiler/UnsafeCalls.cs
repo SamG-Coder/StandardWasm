@@ -25,6 +25,22 @@ namespace PortableCompiler
                     "Unsafe", "AsRef", new byte[] { 0x10, 1, 1, 0x10, 0x1e, 0, 0x10, 0x1e, 0 }, true);
         }
 
+        // CoreLib's Unsafe.As<char, byte>(ref char) whose result feeds ReadUnaligned<uint>(ref byte) directly, with
+        // nothing entering between them: the pair reads two UTF-16 units from the character location (#232 G1b).
+        internal static bool IsCharacterPairCast(byte[] image, int[] layout, int[] heaps, int[] counts, int[] spec,
+            int[] records, int slot, int[] clauses, int[] methodArguments)
+        {
+            int target = spec[MethodSpecifications.Target], at = spec[MethodSpecifications.Arguments];
+            if (spec[MethodSpecifications.Arity] != 2 || (target & 1) != 0 || spec[MethodSpecifications.End] - at != 2 ||
+                image[at] != 0x03 || image[at + 1] != 0x05 || !IsCoreAsLocation(image, layout, heaps, counts, target >> 1))
+                return false;
+            int next = RecordWalk.Forward(records, slot, clauses);
+            if (next < 0 || records[next] != MethodSpecCall || records[next + 3] != 0) return false;
+            var read = new int[MethodSpecifications.Width];
+            return MethodSpecifications.Read(image, heaps, layout, counts, records[next + 1], read) >= 0 &&
+                StaticByteIntrinsics.Identify(image, layout, heaps, counts, read, methodArguments) == StaticByteIntrinsics.ReadUInt32;
+        }
+
         // `static ref TTo As<TFrom, TTo>(ref TFrom)` declared by CoreLib's Unsafe.
         internal static bool IsCoreAsLocation(byte[] image, int[] layout, int[] heaps, int[] counts, int row)
         {

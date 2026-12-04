@@ -21,18 +21,15 @@ namespace CharacterByteOffsets
         public static int NotLetters() => Equal("a@", "A`");
         public static int DifferentLengths() => Equal("abc", "abcd");
 
-        // The cases that never read two units at once: no units, one unit, or lengths that differ (String.Equals
-        // returns before comparing). Each case folded in order, so one result checks all of them.
+        // Every case folded in order, so one result checks all of them: two-unit reads (ReadUnaligned<uint> over
+        // Unsafe.As<char, byte>), the last unit, one unit, no units and different lengths.
         public static int All()
         {
             int bits = 0;
-            int[] values = { OneUnit(), Empty(), DifferentLengths() };
+            int[] values = { EqualEvenLength(), EqualOddLength(), DifferAtPair(), DifferAtTail(), OneUnit(), Empty(),
+                NotLetters(), DifferentLengths() };
             for (int i = 0; i < values.Length; i++) bits |= values[i] << i;
             return bits;
         }
-
-        // Two or more units: EqualsIgnoreCase_Scalar reads them in pairs with ReadUnaligned<uint>(ref As<char, byte>(...)),
-        // which is not lowered over character locations yet, so the call reaches the located Unsafe.As trap.
-        public static int Pairs() => EqualEvenLength() + EqualOddLength() + DifferAtPair() + DifferAtTail() + NotLetters();
     }
 }
