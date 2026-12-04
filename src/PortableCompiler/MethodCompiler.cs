@@ -2027,6 +2027,13 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - CharacterSpanCopyWasm.Capacity) return -3;
                                 capacity += CharacterSpanCopyWasm.Capacity;
                             }
+                            else if (kind == BranchIl.FormatDecimalIntoSpan)
+                            {
+                                // #232: as TryCopyTo, a shortfall returns false; a native view with a null base throws.
+                                if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags = ExceptionTypes.NullReference;
+                                if (capacity > int.MaxValue - DecimalSpanFormatting.Capacity) return -3;
+                                capacity += DecimalSpanFormatting.Capacity;
+                            }
                             else if (kind == BranchIl.CopyCharacterSpan)
                             {
                                 tags = ExceptionTypes.Argument;
@@ -2209,7 +2216,7 @@ namespace PortableCompiler
                             kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
-                        if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive ||
+                        if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive || kind == BranchIl.FormatDecimalIntoSpan ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
                             kind == BranchIl.NativeMemoryCall || kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) frameShape[5] |= 5;
@@ -3523,6 +3530,23 @@ namespace PortableCompiler
                             {
                                 records[slot] = BranchIl.CompareCharacterSpans; // #273
                                 records[slot + 1] = comparison - 1;
+                                records[slot + 3] = 0;
+                                continue;
+                            }
+                        }
+                        int decimalWriter = spec[MethodSpecifications.Arity] == 1
+                            ? DecimalSpanFormatting.Identify(image, layout, heaps, counts, spec) : 0;
+                        if (decimalWriter != 0)
+                        {
+                            var character = new int[1];
+                            status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
+                                context, objects, methodArguments, spec, character);
+                            if (status < 0) return status;
+                            // #232: the UTF-16 digit writer only; TChar = byte keeps its body.
+                            if (character[0] == GenericScalar.Key(3))
+                            {
+                                records[slot] = BranchIl.FormatDecimalIntoSpan;
+                                records[slot + 1] = decimalWriter - 1;
                                 records[slot + 3] = 0;
                                 continue;
                             }
