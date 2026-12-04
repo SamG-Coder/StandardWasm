@@ -160,7 +160,8 @@ namespace PortableCompiler
             }
             // #593: ldloca span; ldloc array; start; length; call .ctor(!0[], int, int) on a value or string span
             // local initializes it in place. The argument reads cannot reach the span's address.
-            if (!field && SignatureTypes.IsVectorSpan(spanType) && records[call] == Load)
+            if (!field && (SignatureTypes.IsVectorSpan(spanType) || SignatureTypes.PrimitiveArrayVector(spanType) != 0) &&
+                records[call] == Load)
             {
                 int start = RecordWalk.Following(records, call, clauses);
                 int length = start >= 0 && (records[start] == Load || records[start] == Constant)
@@ -187,7 +188,11 @@ namespace PortableCompiler
             {
                 records[address] = field ? GetField : Load;
                 records[call] = SpanReference;
-                records[call + 1] = 0;
+                // Span<bool> shares the byte span type; its `ref bool` is a BooleanLocation over the same Bytes cell
+                // (MemoryMarshal.GetReference<bool>, a startup trap on #232). Operand 1 holds that location type.
+                bool booleans = SignatureTypes.ReferenceLocationType(spanType) == SignatureTypes.WritableByteLocation &&
+                    methodArguments != null && methodArguments.Length == 1 && methodArguments[0] == GenericScalar.Key(2);
+                records[call + 1] = booleans ? SignatureTypes.BooleanLocation : 0;
                 records[call + 3] = spanType;
                 return 1;
             }
