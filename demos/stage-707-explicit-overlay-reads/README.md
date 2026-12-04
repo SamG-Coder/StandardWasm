@@ -39,11 +39,9 @@ zero, as switch tables keep their targets.
 - **WideGap:** `GapResult` stores no member at bytes 9 to 14. Its `ToWide()` is refused at the `ldobj` [IL 0x0B].
 - **WideRef:** the same as WideCopy with a `ref struct` result. The constructor's explicit `ref struct` local
   fails as a whole while its local signature is read [IL -1].
-- **GuidParse, GuidFormats:** still a located -2 in `Guid(string)`. The `ldloca.s 0` at IL 0x19 passes `ref
-  GuidResult` to `TryParseGuid<char>`, which writes its fields and calls `SetFailure` through it. That needs a
-  managed location of an explicit-layout value, which doesn't exist yet. `ValueOperands` gives explicit values no
-  location. The linker reports the stop at the constructor's `stobj` [IL 0x29], after
-  `NativeFrameWasm.BorrowConsumedAt` remaps it.
+- **GuidParse, GuidFormats:** still a located -2 in `Guid(string)`. Its `ref GuidResult` now has a managed
+  location ([decision 0238](../../docs/decisions/0238-explicit-values-at-locations.md), Stage 862), so the plain build
+  stops later, at `TryParseExactX`'s generic `ldobj TChar` [CoreLib MethodDef 5199, IL 425].
 
 ## Run
 

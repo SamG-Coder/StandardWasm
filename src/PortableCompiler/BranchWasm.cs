@@ -2102,6 +2102,11 @@ namespace PortableCompiler
                     used = Gc(code, used, 0, ObjectLocation);
                     used = Local(code, used, 0x21, location);
                 }
+                else if (kind == LocationCompare && records[slot + 3] == 3)
+                    used = UnsafeLocationWasm.ByteOffset(code, used,
+                        Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),
+                        Spill(spills, maximum, spillFlags, states[state + top], top),
+                        Spill(spills, maximum, spillFlags, Native, top - 1));
                 else if (kind == LocationCompare && records[slot + 3] == 2)
                     used = UnsafeLocationWasm.Same(code, used,
                         Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),
@@ -3395,7 +3400,14 @@ namespace PortableCompiler
                     int address = kind == GetField ? top : top - 1;
                     int reference = states[state + address] == ConstructorAddress ? 0 :
                         Spill(spills, maximum, spillFlags, states[state + address], address);
-                    if (IsValueLocation(states[state + address]) && kind == SetField)
+                    if (IsValueLocation(states[state + address]) && kind == SetField && IsExplicitValue(objects, type))
+                    {
+                        used = GuardNull(code, used, reference);
+                        used = ExplicitValueWasm.UpdateAtLocation(code, used, objects, type, reference,
+                            Temporary(temporaries, type, spillFlags), operand, storage,
+                            Spill(spills, maximum, spillFlags, states[state + top], top), states[state + top], projections, frameShape[7]);
+                    }
+                    else if (IsValueLocation(states[state + address]) && kind == SetField)
                     {
                         used = GuardNull(code, used, reference);
                         used = ValueFieldsWasm.Update(code, used, objects, type, reference,
@@ -3494,6 +3506,11 @@ namespace PortableCompiler
                     int replacement = Spill(spills, maximum, spillFlags, source, top);
                     if (inlineLocations[local] != 0)
                         used = InlineObjectStorageWasm.Set(code, used, inlineLocations[local], local, operand, replacement);
+                    else if (IsExplicitValue(objects, type) && (IsValueLocation(frameCells[local]) || IsValueLocation(frame[local])))
+                        // Stage 862: an explicit-layout local whose address escaped lives in a frame cell (or is a `ref` argument).
+                        used = ExplicitValueWasm.UpdateAtLocation(code, used, objects, type,
+                            IsValueLocation(frameCells[local]) ? cellLocals[local] : local, Temporary(temporaries, type, spillFlags),
+                            operand, FieldAccess.Storage(descriptor), replacement, source, projections, frameShape[7]);
                     else if (UsesPackedExplicitValue(objects, type))
                         used = ExplicitValueWasm.Update(code, used, objects, type, local, operand, FieldAccess.Storage(descriptor), replacement, source);
                     else if (HasExplicitSlots(objects, type))

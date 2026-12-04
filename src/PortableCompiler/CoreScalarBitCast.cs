@@ -8,15 +8,21 @@ namespace PortableCompiler
     {
         // Equal-width non-reference primitives satisfy all three guards in
         // Unsafe.BitCast. Reinterpret their Wasm bits with no numeric conversion.
+        // #232 (Claude, swarm G1; Stage 862): BitCast<T, T> over one closed span or non-nullable value type T (Number.SpanTrim<char>'s
+        // BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>> on Guid(string)'s path) is the identity: the sizes are equal and T's
+        // default is not null, so the CLR's guards pass and ReadUnaligned returns the same value. `parameter` is the body's
+        // resolved parameter type. A reference or Nullable<T> argument keeps the body (the CLR throws NotSupportedException).
         internal static bool Lower(byte[] image, int[] layout, int[] heaps, int method,
-            int[] arguments, int[] body, int[] records)
+            int[] arguments, int[] body, int[] records, int parameter = 0, int[] objects = null)
         {
-            if (arguments == null || arguments.Length != 2 || body[1] < 3 || body[5] != 0 ||
-                !GenericScalar.IsScalar(arguments[0]) || !GenericScalar.IsScalar(arguments[1])) return false;
-            int from = GenericScalar.Storage(arguments[0]), to = GenericScalar.Storage(arguments[1]);
+            if (arguments == null || arguments.Length != 2 || body[1] < 3 || body[5] != 0) return false;
+            bool spanIdentity = arguments[0] == arguments[1] && (IsSpan(parameter) || objects != null &&
+                ObjectLayouts.IsValueType(objects, parameter) && !ObjectLayouts.IsNullableValueType(objects, parameter));
+            if (!spanIdentity && (!GenericScalar.IsScalar(arguments[0]) || !GenericScalar.IsScalar(arguments[1]))) return false;
+            int from = spanIdentity ? 0 : GenericScalar.Storage(arguments[0]), to = spanIdentity ? 0 : GenericScalar.Storage(arguments[1]);
             // Swarm G4 (#232, Array.IndexOf<int>'s BitCast<T, int>(value)): one storage on both sides (int and uint, long
             // and ulong, nint and nuint, bool and byte) already holds the same bits, so the body returns its argument.
-            bool same = from == to || IsUnsigned16(from) && IsUnsigned16(to);
+            bool same = spanIdentity || from == to || IsUnsigned16(from) && IsUnsigned16(to);
             // Equal-width narrow integers (Array.IndexOf<char>'s BitCast<char, short>): the CLI conversion of the same
             // width reinterprets the low bits exactly (conv.i1/conv.i2 sign-extend, conv.u1/conv.u2 zero-extend).
             int narrow = same ? 0 : NarrowOpcode(from, to);
