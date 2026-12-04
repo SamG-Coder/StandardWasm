@@ -132,9 +132,39 @@ namespace PortableCompiler
                 !SignatureReader.TakeElement(image, cursor, end, 0x13) || // VAR 0
                 CompressedUnsigned(image, cursor[0], end, cursor) != 0 || cursor[0] != end) return -2;
 
-            // Prove the closed InterfaceImpl with the primitive's original TypeDef.
-            // Its nominal layout selects the real slot while the call uses the scalar's cell.
-            int implements = BundleConstraints.Implements(bundle, objects, key, new[] { owner, declaring, key }, 0);
+            return SelectInterfaceCellBody(bundle, objects, image, layout, heaps, declared, owner, declaration, target,
+                element, cell, new[] { owner, declaring, key });
+        }
+
+        // constrained. int32|uint32|int64|uint64|nint|nuint callvirt a method of a non-generic CoreLib interface the
+        // primitive implements, e.g. ISpanFormattable.TryFormat, which StringBuilder.AppendSpanFormattable<int> (and so
+        // StringBuilder.Append(int)) calls through `constrained. !!0` (#232). The selected CoreLib body must take its
+        // receiver as the scalar's cell; Int32.TryFormat reads `this` only with ldind.i4.
+        internal static int ResolveConstrainedScalarInterface(BundleImages bundle, int[] objects, int declared,
+            int owner, int declaration, int[] target, int element)
+        {
+            int cell = ConstrainedCell(element);
+            if (cell == 0 || ArgumentCount(objects, declared) != 0 || AssemblyOf(objects, declared) != owner) return -2;
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            var counts = new int[45];
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0) return -1;
+            int declaring = TypeDef(objects, declared);
+            if (!PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) ||
+                Owner(image, heaps, layout, declaration, false) != declaring) return -2;
+            return SelectInterfaceCellBody(bundle, objects, image, layout, heaps, declared, owner, declaration, target,
+                element, cell, new[] { owner, declaring });
+        }
+
+        // The primitive's CoreLib body for interface method `declaration`, called on the scalar's cell. `required` is the
+        // closed interface [owner, TypeDef, arguments...] whose InterfaceImpl is proven on the primitive's original TypeDef;
+        // its nominal layout selects the real slot while the call uses the cell. Returns the cell, or -2.
+        private static int SelectInterfaceCellBody(BundleImages bundle, int[] objects, byte[] image, int[] layout,
+            int[] heaps, int declared, int owner, int declaration, int[] target, int element, int cell, int[] required)
+        {
+            int implements = BundleConstraints.Implements(bundle, objects, GenericScalar.Key(element), required, 0);
             if (implements <= 0) return implements < 0 ? implements : -2;
             int definition = CoreDefinitions.Find(bundle, image, heaps, layout, element);
             if (definition <= 0) return definition < 0 ? definition : -2;

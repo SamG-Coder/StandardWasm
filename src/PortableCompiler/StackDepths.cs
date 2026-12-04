@@ -1254,7 +1254,7 @@ namespace PortableCompiler
                 return depth > 0 && stack[depth - 1] >= FirstClass && !IsInterface(objects, stack[depth - 1]) &&
                     !IsValueType(objects, stack[depth - 1]) ? depth - 1 : -1;
             if (kind == StaticFieldAddress) return Push(stack, allocated, depth, Native);
-            if (kind == BorrowNativeValue) return Push(stack, allocated, depth, ValueLocation(extra));
+            if (kind == BorrowNativeValue || kind == BorrowConstructorField) return Push(stack, allocated, depth, ValueLocation(extra));
             if (kind == StaticInt32)
                 return StaticInt32Wasm.Action(extra) == StaticInt32Wasm.Write ?
                     Match(stack, depth, StaticInt32Wasm.StackType(extra)) ? depth - 1 : -1 :

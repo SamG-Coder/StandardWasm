@@ -210,6 +210,10 @@ namespace PortableCompiler
         // records[slot + 3] & 31 is a pinned value cell of a blittable struct; records[slot + 3] >> 5 is
         // the struct's native aggregate plan. The thunk receives the address of a shadow-stack copy.
         internal const int CallPinnedValueNative = 780;
+        // Lane C3b (Stage 640): `ldarg.0; ldflda F` in a value constructor, lent to one direct call: [struct F's value in a
+        // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
+        // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
+        internal const int BorrowConstructorField = 790;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;
