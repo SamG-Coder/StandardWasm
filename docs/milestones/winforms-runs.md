@@ -18,3 +18,5 @@ The same rules as the compile milestone:
 | Commit | Lane | Startup row or Edge stop cleared |
 |---|---|---|
 | 706ce345 | C3b | Stage 663 red after Stage 691: `RejectComplement` (a complement filter) now compiles exactly. It is now `ComplementPredicate`, compared with the x86 CLR (13332). |
+| c49d6907 | G1 | #616, Stage 677 (on the compiles branch, merged here): Unsafe.AsRef / same-location As / Add / Subtract / address comparisons lowered for any assembly's MemberRefs, which ran CoreLib's throwing placeholders |
+| 86711f4e | G1 | #616, Stage 677: unlowered Unsafe placeholder bodies (AsPointer, As between locations, AreSame, ...) are located traps at IL 0, not run-time PlatformNotSupportedExceptions; Edge names the trap |
