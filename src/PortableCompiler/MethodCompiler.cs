@@ -6512,6 +6512,19 @@ namespace PortableCompiler
                     if (signatureStatus < 0) return signatureStatus;
                     if (!VirtualSignaturesMatch(arities, offsets, signatures, function, types, shape, arity, actual, objects)) return -2;
                 }
+                else if (SzArrayEnumeration.IsExactArrayType(objects, bound) &&
+                    SzArrayEnumeration.IsArrayInterface(objects, bound, declared))
+                {
+                    // Swarm G4 (#232): an interface call on a receiver statically an exact SZ array (int[] or string[] as
+                    // IList<T>, Array.AsReadOnly's ReadOnlyCollection over it) runs SZArrayHelper's member for that array.
+                    function = BindVirtualBody(bundle, objects, bound, true, declared, owner, row,
+                        owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
+                    if (function < 0) return function;
+                    int signatureStatus = dispatch.BindShape(bundle, objects, types, shape, arity, signatures, offsets,
+                        owners, rows, contexts, function);
+                    if (signatureStatus < 0) return signatureStatus;
+                    if (!VirtualSignaturesMatch(arities, offsets, signatures, function, types, shape, arity, bound, objects)) return -2;
+                }
                 else if (declared == ObjectReference && IsArrayReceiver(objects, bound) &&
                     IsRootObjectSlot(bundle, owner, row))
                 {
@@ -6577,12 +6590,11 @@ namespace PortableCompiler
             int declared, int owner, int row, int[] owners, int[] rows, int[] contexts, int[] bases,
             int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, MethodInstantiations instantiations = null)
         {
-            if (IsExactArrayEnumerable(objects, actual, declared))
+            // The runtime supplies the generic collection interfaces on an SZ array through SZArrayHelper's bodies;
+            // a member SZArrayHelper does not supply stays -2.
+            if (SzArrayEnumeration.IsArrayInterface(objects, actual, declared))
                 return SzArrayEnumeration.Bind(bundle, objects, actual, declared, owner, row,
                     owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
-            // The array is a valid interface argument even when this profile
-            // cannot yet bind a VM-supplied mutable or readonly collection method.
-            if (IsExactArrayList(objects, actual, declared)) return -2;
             var symbol = new int[3];
             int status = VirtualSlots.SelectVirtualBody(bundle, objects, actual, allocated, declared, owner, row, symbol);
             if (status < 0) return status;

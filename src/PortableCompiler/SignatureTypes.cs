@@ -234,6 +234,9 @@ namespace PortableCompiler
             return source == NullValue && IsReference(expected) ||
                 source == NativeZero && (target == Native || target == NullPointer) ||
                 target == ObjectLayouts.ObjectReference && IsObjectReference(source) ||
+                // Swarm G4 (#232): an SZ array where a generic collection interface it implements with its own element is
+                // expected (C# converts T[] to IList<T> without a cast).
+                SzArrayEnumeration.IsArrayInterface(objects, source, expected) ||
                 // Swarm G4 (#232): a string where an interface String implements is expected. Interface dispatch has a
                 // String arm for it (VirtualDispatch.ExpandString).
                 source == String && ObjectLayouts.IsStringInterface(objects, expected) ||
