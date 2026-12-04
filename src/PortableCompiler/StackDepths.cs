@@ -330,12 +330,21 @@ namespace PortableCompiler
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
-                        DelegateAsClass(argument, parameter, objects) || VariantInterface(argument, parameter, objects) ? -2 : -1;
+                        DelegateAsClass(argument, parameter, objects) || VariantInterface(argument, parameter, objects) ||
+                        BoxedAsInterface(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
             return result == Void ? start : Push(stack, allocated, start, StackType(result), freshClass);
         }
+
+        // A boxed value type (its static type erased to ObjectReference by `box`) passed where an interface it implements
+        // is expected, as WinForms' ToolStripPanelRowControlCollection.GetEnumerator passes `box List<T>.Enumerator` to
+        // an IEnumerator parameter. Valid IL, but interface dispatch on a boxed struct is not represented: unsupported
+        // (-2), not malformed (-1).
+        private static bool BoxedAsInterface(int argument, int parameter, int[] objects) =>
+            argument == ObjectReference && parameter >= FirstClass && parameter - FirstClass < objects[0] &&
+            IsInterface(objects, parameter);
 
         // A class or interface reference passed where a closed generic interface it does not implement exactly is
         // expected, as WinForms' ToolStripItemCollection passes its List<IArrangedElement> to
