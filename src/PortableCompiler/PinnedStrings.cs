@@ -91,6 +91,16 @@ namespace PortableCompiler
                         records[slot + 1] = 0;
                         records[slot + 3] = 1; // the CLR dereferences a null receiver
                     }
+                    // Lane C2 (#329): CoreLib's Utf16StringMarshaller through a MemberRef (Microsoft.Win32.SystemEvents'
+                    // LibraryImport stubs). Like the in-CoreLib form below, it passes null as a null char pointer.
+                    else if (character && next < length &&
+                        IsLocal(records, next * BranchIl.Width, BranchIl.Store, pinned, arguments, locals, PinnedLocals.Character) &&
+                        ResourceNativeMetadata.IsTrustedUtf16PinnableReferenceRef(image, heaps, layout, member))
+                    {
+                        records[slot] = BranchIl.PinString;
+                        records[slot + 1] = 0;
+                        records[slot + 3] = 0;
+                    }
                 }
                 else if (character && kind == BranchIl.Call && records[slot + 3] == 0 && next < length &&
                     IsLocal(records, next * BranchIl.Width, BranchIl.Store, pinned, arguments, locals, PinnedLocals.Character) &&

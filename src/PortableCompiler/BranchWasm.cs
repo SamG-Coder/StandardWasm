@@ -893,6 +893,38 @@ namespace PortableCompiler
                     // The Boolean result replaces the two views on the evaluation stack.
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top - 1));
                 }
+                else if (kind == FormatDecimalIntoSpan)
+                {
+                    // #232 (DecimalSpanFormatting): [value, destination, charsWritten] -> [Boolean]. The decimal text
+                    // goes to this depth's String and span slots, then a TryCopyTo into the destination; charsWritten is
+                    // the text's length on success and 0 otherwise. Every slot used here is free at its depth: the
+                    // value's bank is I32/I64, the destination's the span bank, charsWritten's the location bank.
+                    bool decimalWide = operand == DecimalSpanFormatting.Wide;
+                    int decimalValue = Spill(spills, maximum, spillFlags, decimalWide ? I64 : I32, top - 2);
+                    int decimalDestination = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1);
+                    int decimalWritten = Spill(spills, maximum, spillFlags, Int32Location, top);
+                    int decimalText = Spill(spills, maximum, spillFlags, String, top - 2);
+                    int decimalView = Spill(spills, maximum, spillFlags, CharacterSpan, top - 2);
+                    int decimalResult = Spill(spills, maximum, spillFlags, I32, top - 2);
+                    int decimalCount = Spill(spills, maximum, spillFlags, I32, top);
+                    used = Local(code, used, 0x20, decimalValue);
+                    if (!decimalWide) code[used++] = 0xad; // i64.extend_i32_u: the writers take uint and ulong
+                    used = Local(code, used, 0x21, enumLocals);
+                    used = EnumFormattingWasm.FormatDecimal(code, used, false, scratch, scratch + 3, scratch + 4,
+                        enumLocals, enumLocals + 1);
+                    used = Local(code, used, 0x21, decimalText);
+                    used = SpanWasm.FromOwner(code, used, decimalText, CharacterSpan, true);
+                    used = Local(code, used, 0x21, decimalView);
+                    used = CharacterSpanCopyWasm.Copy(code, used, decimalView, decimalDestination, scratch + 3, scratch + 4,
+                        frameShape[25] != 0, 1, tryCopy: true);
+                    used = Local(code, used, 0x21, decimalResult);
+                    used = SpanWasm.Length(code, used, decimalView);
+                    used = Const(code, used, 0);
+                    used = Local(code, used, 0x20, decimalResult);
+                    code[used++] = 0x1b; // select: the length if copied, else 0
+                    used = Local(code, used, 0x21, decimalCount);
+                    used = StoreNarrowCell(code, used, frameShape[25] != 0, frameShape[7], decimalWritten, decimalCount, Int32Location, projections);
+                }
                 else if (kind == CopyCharacterSpan)
                 {
                     bool ints = records[slot + 3] == WritableInt32Span; // #273: Int32 span copies
@@ -2571,15 +2603,7 @@ namespace PortableCompiler
                     if (frameShape[25] != 0 && IsPacked16Location(type))
                         used = NativeCharacterViewWasm.WriteLocation(code, used, address, source);
                     else if (frameShape[25] != 0 && (type == WritableByteLocation || type == Int32Location))
-                    {
-                        // #273: a null owner is a native byte or Int32 view's location.
-                        bool ints = type == Int32Location;
-                        used = NativeCharacterViewWasm.OpenByteLocation(code, used, address, Void);
-                        used = LinearMemoryWasm.Store(code, Local(code, used, 0x20, source), ints ? 0x54 : 0x52); // stind.i4 or stind.i1
-                        code[used++] = 0x05;
-                        used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, ints ? Ints : Bytes, type, projections);
-                        code[used++] = 0x0b;
-                    }
+                        used = StoreNarrowCell(code, used, true, frameShape[7], address, source, type, projections);
                     else if (IsPacked16Location(type) || type == BooleanLocation || type == WritableByteLocation ||
                         type == Int32Location || type == Int64Location || type == NativeIntLocation ||
                         type == SingleLocation || type == DoubleLocation)

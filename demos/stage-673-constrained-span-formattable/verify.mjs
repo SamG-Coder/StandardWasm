@@ -8,7 +8,7 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
 // Stage 673 (#329 milestone, #232): `constrained. T callvirt ISpanFormattable::TryFormat` with a primitive T, as
 // StringBuilder.AppendSpanFormattable<int> calls it. The receiver address is passed as the primitive's cell to
-// CoreLib's own TryFormat, which reads `this` only with ldind.
+// CoreLib's own TryFormat, which reads `this` only with ldind; its digit writers lower to Stage 686's contract.
 // Every kernel compiles strictly and must match the x86 CLR in Edge.
 const stageName = "stage-673-constrained-span-formattable";
 const stage = join(root, "demos", stageName);
@@ -96,24 +96,20 @@ try {
         const { instantiateManagedModule } = await import("/launch/resource-host.mjs");
         return (0, eval)("(" + source + ")")(kernels, instantiateManagedModule);
     }, { kernels: kernels.map(({ name, module }) => ({ name, module })), source: runInPage.toString() });
-    // Past the constrained. call, CoreLib's own Int32/UInt32/Int64 TryFormat runs. Its digit writers
-    // (Number.TryUInt32ToDecStr, TryUInt64ToDecStr) are still trapped by another lane's site, so a kernel either
-    // matches the CLR or stops at exactly that trap, never at the fixture's TryFormat call.
-    const digitWriter = /^StandardWasm cannot compile 'System\.Number::TryU?Int(32|64)ToDecStr'/u;
+    // Past the constrained. call, CoreLib's own Int32/UInt32/Int64 TryFormat runs, and its digit writers lower to
+    // FormatDecimalIntoSpan (Stage 686), so every kernel must match the CLR without reaching a trap.
     kernels.forEach((kernel, i) => {
         const fired = edge[i].trap ? kernel.traps[edge[i].trap - 1] : "";
         console.log(kernel.name + " in Edge: " + (edge[i].trap ? "stopped at trap " + edge[i].trap + ": " + fired : edge[i].value) +
             " (CLR " + kernel.expected + ")");
-        if (edge[i].trap) assert.match(fired, digitWriter, kernel.name + " stops only at a Number digit-writer trap");
-        else assert.equal(edge[i].value, kernel.expected, kernel.name + " matches the CLR");
+        assert.deepEqual(edge[i], { value: kernel.expected, trap: 0 }, kernel.name + " matches the CLR without reaching a trap");
     });
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
         runtime: oracle.runtime, clrProcess: oracle.process, edge: browser.version(),
         kernels: kernels.map((kernel, i) => ({ name: kernel.name, clr: kernel.expected, edge: edge[i].value,
             trap: edge[i].trap ? kernel.traps[edge[i].trap - 1] : null }))
     }, null, 2) + "\n");
-    console.log("Edge " + browser.version() + " ran " + kernels.length + " constrained ISpanFormattable.TryFormat kernels into CoreLib's own TryFormat " +
-        "(x86 CLR " + oracle.runtime + "); each matched the CLR or stopped at a Number digit-writer trap.");
+    console.log("Edge " + browser.version() + " matched the x86 CLR " + oracle.runtime + " for " + kernels.length + " constrained ISpanFormattable.TryFormat kernels.");
 } finally {
     await browser.close();
     await server.close();

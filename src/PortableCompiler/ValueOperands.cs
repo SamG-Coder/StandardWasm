@@ -232,6 +232,19 @@ namespace PortableCompiler
                     return 0;
                 }
                 bool construction = kind == NewObject || kind == MemberCall && records[next + 3] == 0x73;
+                // Lane C3b (Stage 693): a callvirt on a temporary receiver computing an argument, as in WinForms'
+                // `new Point(x + a.Width / 2, …)` written in place (Form.OnVisibleChanged, LayoutUtils.Stretch). Like a
+                // temporary instance call, it consumes only operands above the pending address and cannot name it.
+                bool temporaryVirtual = kind == Call && records[next + 3] == 1 || kind == MemberCall && records[next + 3] == 0x6f;
+                if (temporaryVirtual)
+                {
+                    int afterVirtual = TemporaryCallDepth(image, layout, heaps, methodCount,
+                        kind, records[next + 1], depth, false, temporaryReceiver: true);
+                    if (afterVirtual < 0) return -2;
+                    depth = afterVirtual;
+                    next = records[next + 2] * Width;
+                    continue;
+                }
                 if (construction || kind == Call && records[next + 3] == 0 || kind == MemberCall && records[next + 3] == 0x28)
                 {
                     int after = TemporaryCallDepth(image, layout, heaps, methodCount,
