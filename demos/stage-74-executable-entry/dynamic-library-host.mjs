@@ -84,9 +84,11 @@ export function createDynamicLibraryHost(errors) {
         return 0;
     }
 
+    // An empty export map registers a module that loads but exports nothing the browser implements:
+    // GetProcAddress on it fails with ERROR_PROC_NOT_FOUND, as Windows does for a missing export (#232, Stage 891).
     function registerLibrary(name, entries, resident = false) {
         const key = libraryKey(name);
-        if (key === undefined || libraries.has(key) || !(entries instanceof Map) || entries.size === 0)
+        if (key === undefined || libraries.has(key) || !(entries instanceof Map))
             throw new TypeError("StandardWasm: invalid dynamic library registration");
 
         const exports = new Map();
