@@ -1,0 +1,1 @@
+{"runner": "demos/stage-771-native-int-ref-values/verify.mjs", "index": {"expected": "Dictionary-shaped TryGetValue with TValue = nint or nuint (ldobj, stobj and initobj !TValue through FindValue's returned ref) matches the x86 CLR in Edge, as Dictionary<TKey, IntPtr>.TryGetValue needs on the WinForms path"}}
