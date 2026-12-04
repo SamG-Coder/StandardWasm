@@ -8,7 +8,7 @@ import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
 // Stage 813: fixed-buffer elements of this (#232, BitVector256.Set @0x1c). A trapping
 // build (decision 0180) runs Probe.All in Edge, which must return the x86 CLR's value without reaching a trap.
-const stageName = "stage-813-fixed-buffer-elements";
+const stageName = "stage-816-fixed-buffer-elements";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });

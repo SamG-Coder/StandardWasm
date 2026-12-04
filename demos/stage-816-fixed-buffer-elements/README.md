@@ -1,4 +1,4 @@
-# Stage 813 · Fixed-buffer elements
+# Stage 816 · Fixed-buffer elements
 
 CoreLib's `BitVector256` (the bitmap behind some `SearchValues`) is a struct with `fixed uint _values[8]`. `Set` and `Contains` index it through `this`: `ldarg.0; ldflda _values; ldflda FixedElementField; <byte offset>; add; [dup;] ldind.u4 [...; stind.i4]` (#232, first JIT #943, @0x1c). The buffer is an inline-array struct of eight fields, and Wasm GC struct fields can't be indexed at run time, so this was -2.
 
@@ -14,5 +14,5 @@ CoreLib's `BitVector256` (the bitmap behind some `SearchValues`) is a struct wit
 The oracle also records a `SearchValues` search over Latin-1 characters. For that set, `SearchValues` chooses `BitmapCharSearchValues`, whose `IndexOfAny` copies a read-only span reference into `ref` locals. That is a separate gap.
 
 ```sh
-npm run demo -- stage-813-fixed-buffer-elements
+npm run demo -- stage-816-fixed-buffer-elements
 ```
