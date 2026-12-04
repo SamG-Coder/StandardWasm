@@ -121,7 +121,10 @@ namespace PortableCompiler
 
         private static bool Named(BundleImages bundle, int[] objects, int type, int[] names, string space, string name)
         {
-            byte[] image = bundle.Get(ObjectLayouts.AssemblyOf(objects, type));
+            int owner = ObjectLayouts.AssemblyOf(objects, type);
+            // Compiler-made layouts (a descriptor or array layout) have no assembly image to name them.
+            if (owner < 0 || owner >= bundle.Count) return false;
+            byte[] image = bundle.Get(owner);
             var layout = new int[4];
             var heaps = new int[8];
             return CompressedTables.FindWithHeaps(image, layout, heaps) >= 0 &&

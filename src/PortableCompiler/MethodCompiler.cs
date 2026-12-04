@@ -2054,9 +2054,13 @@ namespace PortableCompiler
                             if (kind == BranchIl.FormatEnum)
                             {
                                 int names = unchecked((int)PeLibrary.ImageBytes.U32(literals, (uint)operation));
+                                // #232: a [Flags] enum (EnumFormatting.FlagsBit) adds three unrolled passes per name.
+                                int perName = EnumFormattingWasm.NameCapacity +
+                                    ((names & EnumFormatting.FlagsBit) != 0 ? EnumFormattingWasm.FlagsNameCapacity : 0);
+                                names &= ~EnumFormatting.FlagsBit;
                                 if (capacity > int.MaxValue - EnumFormattingWasm.Capacity ||
-                                    names > (int.MaxValue - capacity - EnumFormattingWasm.Capacity) / EnumFormattingWasm.NameCapacity) return -3;
-                                capacity += EnumFormattingWasm.Capacity + names * EnumFormattingWasm.NameCapacity;
+                                    names > (int.MaxValue - capacity - EnumFormattingWasm.Capacity) / perName) return -3;
+                                capacity += EnumFormattingWasm.Capacity + names * perName;
                             }
                             int inlineLocal = kind == BranchIl.Load || kind == BranchIl.Store ? operation :
                                 kind == BranchIl.ConstructValue ? records[slot + 3] : -1;
@@ -4011,6 +4015,14 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.GetField || kind == BranchIl.SetField || kind == BranchIl.FieldAddress)
                 {
+                    if (kind == BranchIl.FieldAddress)
+                    {
+                        // #232: an enum field's address consumed only by its ToString reads the field by value.
+                        int enumText = EnumFormatting.LowerField(bundle, image, layout, heaps, owner, context, methodArguments,
+                            objects, records, clauses, slot, globals, literals, literalSize);
+                        if (enumText < 0) return enumText;
+                        if (enumText > 0) kind = BranchIl.GetField;
+                    }
                     int field = records[slot + 1];
                     bool readOnlyAddress = false;
                     bool linked = records[slot + 3] != 0;
@@ -4776,6 +4788,15 @@ namespace PortableCompiler
                             records[slot + 1] = readOnlyView ? 1 : 0;
                             records[slot + 3] = 0;
                             hostUse[0] = hostUse[0] | WasmImports.NativeCharacterViews;
+                            continue;
+                        }
+                        if (span == BranchIl.LocationAsSpan && opcode == 0x73)
+                        {
+                            // #232: newobj Span<T>(ref T, int); the verifier checks the location against the span type.
+                            records[slot] = span;
+                            records[slot + 1] = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
+                                owner, member, context, methodArguments, objects);
+                            records[slot + 3] = 0;
                             continue;
                         }
                         if (span == BranchIl.ValueArrayAsSpan || span == BranchIl.StackValueSpan ||
