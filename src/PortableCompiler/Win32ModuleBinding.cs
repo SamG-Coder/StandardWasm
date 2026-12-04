@@ -207,16 +207,23 @@ namespace PortableCompiler
 
         private static bool IsWindowOwnerSignature(byte[] image, int[] heaps, int[] methods, int row)
         {
-            const int unsignedInt32 = 0x09, valueType = 0x11, pointer = 0x0f;
+            const int pointer = 0x0f;
             var cursor = new int[1];
             int end = SignatureReader.ReadStatic(image, heaps, MethodDefinitions.ReadColumn(image, methods, row, 4), 2, cursor);
             // Signature storage reduces native addresses and signed/unsigned
-            // i32 values. Confirm the SDK's DWORD and DWORD* before reduction.
-            return end >= 0 && SignatureReader.TakeElement(image, cursor, end, unsignedInt32) &&
-                SignatureReader.TakeElement(image, cursor, end, valueType) &&
-                ImageBytes.CompressedUnsigned(image, cursor[0], end, cursor) > 0 &&
+            // i32 values. Confirm DWORD and DWORD* before reduction. CsWin32 declares uint(HWND, uint*); the
+            // LibraryImport stub in SystemEvents declares int(nint, int*). Both carry the same native words.
+            return end >= 0 && TakeDword(image, cursor, end) &&
+                ReadAbiWord(image, cursor, end, 0x18) >= 0 &&
                 SignatureReader.TakeElement(image, cursor, end, pointer) &&
-                SignatureReader.TakeElement(image, cursor, end, unsignedInt32) && cursor[0] == end;
+                TakeDword(image, cursor, end) && cursor[0] == end;
+        }
+
+        private static bool TakeDword(byte[] image, int[] cursor, int end)
+        {
+            const int signedInt32 = 0x08, unsignedInt32 = 0x09;
+            return SignatureReader.TakeElement(image, cursor, end, unsignedInt32) ||
+                SignatureReader.TakeElement(image, cursor, end, signedInt32);
         }
 
         private static bool IsUserObjectInformationSignature(byte[] image, int[] heaps, int[] methods, int row)
