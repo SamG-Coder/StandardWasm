@@ -51,7 +51,8 @@ public static unsafe class Probe
 
     public static int EmptyString() => Scan("");
 
-    // Negative: a write through the pointer is not read-only, so the pin keeps its -2.
+    // A write through the pointer is not read-only: the read-only pin doesn't apply, and Stage 850's copy-pin with
+    // write-back (a writable Span<char>) does.
     public static int WritesThrough()
     {
         Span<char> text = new[] { 'a', 'b' };

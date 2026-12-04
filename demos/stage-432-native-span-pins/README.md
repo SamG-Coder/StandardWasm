@@ -31,11 +31,12 @@ must return its value for every kernel:
 - the GetMessage shape: a stackalloc span pinned, written through the pointer, then sliced and read
 - a `ReadOnlySpan<char>` view over native memory
 - a pinned empty span, whose pointer is null
-- `MixedPin` and `CopiedCulturePin` (#232, `CultureInfo.GetUserDefaultUICulture`'s shape): a span that holds either a
-  stackalloc view or an array's, the second through a copied temporary. A span with at least one proven native store
-  pins with a run-time owner check, as a `Span<char>` parameter does. A native view pins at its address; a nonempty
-  array-backed one traps, because native code can't write into it and the CLR would keep those writes. Both cases take
-  the stackalloc branch here and match the CLR.
-
-`RejectArrayBackedPin` (a span that only ever holds an array) must be diagnosed (-2). Pinning managed character arrays
-needs a copy-pin with write-back, which this stage doesn't provide.
+- `CopiedCulturePin` (#232, `CultureInfo.GetUserDefaultUICulture`'s shape): a span that holds either a stackalloc
+  view or an array's, through a copied temporary. A span with at least one proven native store, whose copy-pin proof
+  (below) does not hold, pins with a run-time owner check, as a `Span<char>` parameter does. A native view pins at its
+  address. A nonempty array-backed one traps, because native code can't write into it and the CLR would keep those
+  writes. This case takes the stackalloc branch here and matches the CLR.
+- `ArrayBackedPin`, `MixedPin` and `MixedArrayPin`: since Stage 850, a writable `Span<char>` local whose pin passes the
+  copy-pin proof (alias-free live range) lowers as a copy-pin with write-back, and the run-time check doesn't take it.
+  A native (stackalloc) view is pinned in place, and an array-backed span's writes are copied back at the unpin.
+  `MixedArrayPin` takes the array branch, so the run-time check would have trapped on it. All three compare with the CLR.

@@ -59,8 +59,8 @@ All twelve match the x86 CLR in Edge.
 through `ulong.TryFormat`. Two things now compile there. First, its byte table is indexed with
 `(int)UInt64.Log2(value)`; a conversion after a static value call can't replace the span, so it's accepted as
 an index argument. Second, `GetReference` over its static `ReadOnlySpan<ulong>` gives an `Int64Location` that
-`Unsafe.Add` and `ldind.i8` read. The case then stops in `Number.TryUInt64ToDecStr` [6969, IL_0022], which pins
-the span's reference into a `char*`; that row belongs to the `Number` formatting work.
+`Unsafe.Add` and `ldind.i8` read. The case then passes `Number.TryUInt64ToDecStr` [6969, IL_0022], whose `char*` pin of
+the span's reference Stage 850 lowers, and stops in `Number.FormatFixed` [7028, IL_0098], part of the `Number` formatting work.
 
 **SpansToArrays:** `Span<T>.ToArray()` on char, byte/bool and Int32 spans (`SpanToArray`) makes a fresh array of
 the span's length and copies each element the way `span[i]` reads it. That works for a native (stackalloc)

@@ -218,8 +218,15 @@ namespace PortableCompiler
                     stack[depth - arities[operand]] = signatures[offsets[operand] + 1];
                     next = CallShape(stack, allocated, depth, signatures, offsets[operand], arities[operand], 0, objects);
                 }
-                else next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
-                    signatures, offsets, arities, objects);
+                else if (kind == JoinPinnedValue) next = depth;
+                else
+                {
+                    // Stage 814: a call's joined struct pins (JoinPinnedValue) pass their value cells as native
+                    // addresses too; the call's own pinned argument is checked by Transition.
+                    next = kind == CallPinnedValueNative ? JoinedArguments(records, slot, stack, depth, arities[operand]) : 0;
+                    if (next >= 0) next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
+                        signatures, offsets, arities, objects);
+                }
                 if (fieldCell && next > 0)
                 {
                     int cellLocation = FieldCellLocation(FieldAccess.Storage(records[slot + 3]));
@@ -475,6 +482,20 @@ namespace PortableCompiler
             !Assignable(argument, parameter, objects) &&
             !(DescriptorKind(objects, parameter) == argument && PeLibrary.ObjectLayouts.IsDescriptorReference(objects, parameter));
 
+        // Retypes each argument a JoinPinnedValue names for the CallPinnedValueNative at `call` from its value cell to
+        // Native. Returns 0, or -2 when a joined argument is not a value cell.
+        private static int JoinedArguments(int[] records, int call, int[] stack, int depth, int count)
+        {
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (records[slot] != JoinPinnedValue || records[slot + 1] != call / Width) continue;
+                int position = depth - count + (records[slot + 3] & 31);
+                if ((records[slot + 3] & 31) >= count || position < 0 || !IsValueLocation(stack[position])) return -2;
+                stack[position] = Native;
+            }
+            return 0;
+        }
+
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
             int[] signatures, int[] offsets, int[] arities, int[] objects)
         {
@@ -524,6 +545,9 @@ namespace PortableCompiler
                     (IsNativeInteger(stack[depth - 1]) ||
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
+            if (kind == FixedElementAddress)
+                return depth > 0 && (stack[depth - 1] == I32 || IsNativeInteger(stack[depth - 1]))
+                    ? Push(stack, allocated, depth - 1, extra) : -2;
             if (kind == LoadStructWord)
             {
                 int argument = operand >= 0 && operand < frame.Length ? frame[operand] : 0;
@@ -763,6 +787,9 @@ namespace PortableCompiler
             {
                 if (depth < 1) return -2;
                 int address = stack[depth - 1];
+                if (FixedBufferElements.IsLocation(address))
+                    return FixedBufferElements.OpcodeWidth(operand) == FixedBufferElements.Width(address)
+                        ? Push(stack, allocated, depth - 1, IndirectType(operand)) : -2;
                 if (!IsNativeInteger(address) && (address != CharacterLocation && address != ReadOnlyCharacterLocation || operand != 0x49) &&
                     (address != Int16Location || operand != 0x48) &&
                     (address != BooleanLocation && address != StaticByteLocation && address != WritableByteLocation || operand != 0x47) &&
@@ -776,6 +803,11 @@ namespace PortableCompiler
             {
                 if (depth < 2 || !IndirectValue(operand, stack[depth - 1])) return -2;
                 int address = stack[depth - 2];
+                // #232 (G1b): a fixed-buffer element of `this`, written only through a real managed location (a snapshot
+                // receiver's writes stay diagnosed, decision 0049).
+                if (FixedBufferElements.IsLocation(address))
+                    return FixedBufferElements.OpcodeWidth(operand) == FixedBufferElements.Width(address) &&
+                        frame.Length > 0 && IsValueLocation(frame[0]) ? depth - 2 : -2;
                 if (!IsNativeInteger(address) && (!IsPacked16Location(address) || operand != 0x53) &&
                     (address != BooleanLocation && address != WritableByteLocation || operand != 0x52) &&
                     (address != Int32Location || operand != 0x54) &&
@@ -1092,6 +1124,8 @@ namespace PortableCompiler
             }
             if (kind == LendValueBegin)
                 return IsValueLocation(frame[operand]) ? Push(stack, allocated, depth, Native) : -2;
+            if (kind == LendScalarBegin)
+                return ScopedCharacterPins.IsScalarCell(frame[operand]) ? Push(stack, allocated, depth, Native) : -2;
             if (kind == CallPinnedValueNative)
             {
                 // Decision 0186 (struct amendment): argument extra & 31 is a pinned value cell; the
