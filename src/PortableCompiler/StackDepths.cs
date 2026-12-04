@@ -665,8 +665,11 @@ namespace PortableCompiler
                 return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
             }
             if (kind == LocationAsSpan)
-                // #232: [location, I32 length] -> [span] over the same cells.
-                return depth >= 2 && LocationViews(operand, stack[depth - 2]) && Match(stack, depth, I32)
+                // #232: [location, I32 length] -> [span] over the same cells. Lane D (Stage 892): an unmanaged address
+                // in the location's place (a fixed buffer through a linear-memory receiver) gives the native view
+                // Span<T>(void*, int) builds, for the span types that have one.
+                return depth >= 2 && (LocationViews(operand, stack[depth - 2]) ||
+                    IsNativeInteger(stack[depth - 2]) && FactorySpans.HasNativeView(operand)) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, operand) : -2;
             if (kind == ArrayTailSpan)
             {
@@ -1043,6 +1046,11 @@ namespace PortableCompiler
             if (kind == CreateStructByteSpan)
                 return Match(stack, depth - 1, ReadOnlyByteSpan) && Match(stack, depth, I32) && operand > 0
                     ? Push(stack, allocated, depth - 2, StructByteSpan) : -2;
+            // Decision 0222 amendment: [Span<T>] -> [StructByteSpan] over T[]'s cells, and the read-only pin's address.
+            if (kind == CellStructByteSpan)
+                return Match(stack, depth, ValueSpan(extra)) && operand > 0 ? Push(stack, allocated, depth - 1, StructByteSpan) : -2;
+            if (kind == PinStructByteSpan)
+                return Match(stack, depth, StructByteSpan) && operand > 0 ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == ReadByteElement)
                 return Match(stack, depth - 1, StructByteSpan) && Match(stack, depth, I32) && extra >= PeLibrary.ObjectLayouts.FirstClass
                     ? Push(stack, allocated, depth - 2, extra) : -2;

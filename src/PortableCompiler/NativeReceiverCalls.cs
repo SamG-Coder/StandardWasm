@@ -52,7 +52,12 @@ namespace PortableCompiler
                     native = functions;
                     functions = MethodCompiler.Register(bundle, image, layout, heaps, owner, row, key,
                         owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
-                        methodArguments: methodArguments);
+                        methodArguments: methodArguments,
+                        // Lane D (#232, Stage 893): a value type's override reached through a constrained call
+                        // (`constrained. RectangleF callvirt ToString` on a native frame parameter, LinearGradientBrush's
+                        // argument check) is final, since value types are sealed, so its linear-memory body is the one
+                        // the CLR runs. The receiver type is the declaring value, as the location body has it.
+                        allowVirtual: true, receiverOverride: type);
                     if (functions < 0) return functions;
                     if (methodArguments != null) instantiations.Record(native, owners.Length, methodArguments);
                 }

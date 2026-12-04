@@ -88,7 +88,7 @@ namespace PortableCompiler
             }
         }
 
-        private static bool ProveReadOnly(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records,
+        internal static bool ProveReadOnly(byte[] image, int[] heaps, int[] layout, int[] counts, int[] records,
             int local, int[] pins, int count, PointerWordWraps.Scope scope)
         {
             int pointers = 0;
@@ -231,13 +231,15 @@ namespace PortableCompiler
             for (int steps = 0; at >= 0 && steps < 32; steps++)
             {
                 int kind = records[at];
-                if (kind == LoadIndirect) return depth == 1;
+                // Decision 0222 amendment: `ldobj T` through a struct span pin's pointer reads too.
+                if (kind == LoadIndirect || kind == LoadObject) return depth == 1;
                 if (kind == Load)
                 {
                     if (records[at + 1] == pointer) return false;
                     depth++;
                 }
-                else if (kind == Constant) depth++;
+                // Decision 0222 amendment: `sizeof T` scales a struct pointer's index, a value like a constant.
+                else if (kind == Constant || kind == SizeOf) depth++;
                 else if (kind == ConvertInteger) { if (depth < 2) return false; }
                 else if (kind == Dup) { if (depth < 2) return false; depth++; }
                 else if (kind == Store) { if (depth < 2 || records[at + 1] == pointer) return false; depth--; }
@@ -293,7 +295,8 @@ namespace PortableCompiler
         private static bool NamesLocal(int kind) =>
             kind == Load || kind == Store || kind == FrameAddress || kind == LoadFrameLocation;
 
-        private static bool IsLoadIndirect(int[] records, int slot) => slot >= 0 && records[slot] == LoadIndirect;
+        private static bool IsLoadIndirect(int[] records, int slot) =>
+            slot >= 0 && (records[slot] == LoadIndirect || records[slot] == LoadObject);
 
         // Records run in order without exception clauses; next holds the following pc.
     }

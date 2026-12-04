@@ -2590,9 +2590,45 @@ namespace PortableCompiler
                     used = WasmBinary.ValueType(code, used, type);
                     used = NativeAggregates.Load(code, used, nativePlans, operand, start, 0);
                     code[used++] = 0x05;
+                    // Decision 0222 amendment: a struct-cell owner (T[]'s cells) reads the cell at start / sizeof(T); a byte owner decodes.
+                    int cells = PeLibrary.ObjectLayouts.FindArray(objects, type);
+                    if (cells != 0)
+                    {
+                        used = SpanWasm.LoadField(code, used, view, 0);
+                        code[used++] = 0xfb; code[used++] = 0x14; // ref.test (non-null) Bytes
+                        used = WasmBinary.Signed(code, used, WasmBinary.HeapType(Bytes));
+                        code[used++] = 0x04;
+                        used = WasmBinary.ValueType(code, used, type);
+                    }
                     used = NativeAggregates.LoadBytes(code, used, nativePlans, operand, view, start, 0);
+                    if (cells != 0)
+                    {
+                        code[used++] = 0x05;
+                        used = Local(code, used, 0x20, start);
+                        used = Const(code, used, size);
+                        code[used++] = 0x6e; // i32.div_u: the element index
+                        used = Local(code, used, 0x21, start);
+                        used = StructCellViewsWasm.ReadCell(code, used, cells, type, view, start, projections, frameShape[7]);
+                        code[used++] = 0x0b;
+                    }
                     code[used++] = 0x0b;
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, type, top - 1));
+                }
+                else if (kind == CellStructByteSpan)
+                {
+                    // Decision 0222 amendment: Span<T> -> ReadOnlySpan<T> over T[]'s struct cells, start and length in bytes.
+                    int source = Spill(spills, maximum, spillFlags, ValueSpan(records[slot + 3]), top);
+                    used = StructCellViewsWasm.Convert(code, used, source, Spill(spills, maximum, spillFlags, StructByteSpan, top), operand);
+                }
+                else if (kind == PinStructByteSpan)
+                {
+                    // Decision 0222 amendment: the read-only pin. The String scratch bank supplies two i32 locals (counter, cursor).
+                    int type = records[slot + 3];
+                    used = StructCellViewsWasm.Pin(code, used, Spill(spills, maximum, spillFlags, StructByteSpan, top),
+                        Spill(spills, maximum, spillFlags, Native, top), PeLibrary.ObjectLayouts.FindArray(objects, type), type, operand,
+                        NativeAggregates.Size(nativePlans, operand), scratch + 3, scratch + 4, Spill(spills, maximum, spillFlags, type, top),
+                        stackPointer, stackBase, stackLimit, pcLocal, nativePlans, objects, spills, maximum, spillFlags, top,
+                        projections, frameShape[7]);
                 }
                 else if (kind == ReadByteValue)
                 {
@@ -2716,6 +2752,14 @@ namespace PortableCompiler
                     else used = SpanWasm.FromOwner(code, used, Spill(spills, maximum, spillFlags, states[state + top], top), type, false);
                     int target = records[slot + 3] - 1;
                     used = StoreSpanTarget(code, used, target, Spill(spills, maximum, spillFlags, type, top), frameCells, cellLocals);
+                }
+                else if (kind == LocationAsSpan && IsNativeInteger(states[state + top - 1]))
+                {
+                    // Lane D (Stage 892): [native address, I32 length] -> the Span<T>(void*, int) native view.
+                    int type = operand;
+                    used = NativeCharacterViewWasm.Create(code, used,
+                        Spill(spills, maximum, spillFlags, Native, top - 1), Spill(spills, maximum, spillFlags, I32, top), type);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, type, top - 1));
                 }
                 else if (kind == LocationAsSpan)
                 {

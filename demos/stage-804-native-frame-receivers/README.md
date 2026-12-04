@@ -12,13 +12,16 @@ Decision 0049 compiles a value-type instance method with a read-only receiver: t
 current value. For a native struct local, that value is now loaded from its slot (`ValueOperands.LowerNativeReceiver`),
 which is exact for any read-only member.
 
-Only an address that the call consumes at once takes this path, which covers getters like `rect.Size`. A
-constructor, a field store through the address (Stage 379) or a member called with arguments stays diagnosed.
-None of them can lose a write on a copy.
+Only an address that the call consumes at once took this path, which covers getters like `rect.Size`.
+
+Stage 892 replaced that copy. Every `ldloca` of a native struct local not lowered otherwise is now the slot's own native
+address, and an instance member called on it gets NativeReceiverCalls' linear-memory body. That reads and writes the
+slot itself, so it's exact for mutating members too, and for getters that return a span into the receiver.
+A copy is exact for neither.
 
 The fixture is an ordinary net10.0 library:
 
 - **ReadOnlyMembers:** fills a `Rect` through a pointer, then reads `Width` and `Size` from it. It matches the x86 CLR
   in Edge.
-- **MutatingMember:** calls `Inflate(3)`, which writes the receiver. It stays a located -2 at its `ldloca`
-  [IL_0010], which the runner checks.
+- **MutatingMember:** calls `Inflate(3)`, which writes the receiver. Before Stage 892 it was a located -2 at its
+  `ldloca` [IL_0010]. It now matches the x86 CLR in Edge.

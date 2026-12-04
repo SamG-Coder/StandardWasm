@@ -258,6 +258,14 @@ namespace PortableCompiler
         // Decision 0222: [StructByteSpan, index] -> [T], ROS<T>.get_Item(index) + ldobj T: a bounds-checked native-layout decode at
         // start + index * sizeof(T) (operand: T's plan; records[slot + 3]: T).
         internal const int ReadByteElement = 784;
+        // Decision 0222 amendment (#232, swarm G1): [Span<T> value span] -> [StructByteSpan], Span<T>.op_Implicit to ReadOnlySpan<T>
+        // of a blittable struct T. The view keeps T[]'s struct-cell vector as its owner (a third owner kind), with start and length
+        // scaled to bytes (operand: sizeof(T); records[slot + 3]: T).
+        internal const int CellStructByteSpan = 815;
+        // Decision 0222 amendment: [StructByteSpan] -> [native address], `fixed (T* p = span)` proved read-only. A native view pins at
+        // its address; a byte or struct-cell owner is copied to a shadow-stack block; an empty view gives 0 (operand: T's native
+        // aggregate plan; records[slot + 3]: T).
+        internal const int PinStructByteSpan = 816;
         // Lane C3b (Stage 640): `ldarg.0; ldflda F` in a value constructor, lent to one direct call: [struct F's value in a
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).

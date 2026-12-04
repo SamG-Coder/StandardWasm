@@ -12,7 +12,8 @@ namespace PortableCompiler
         // Swarm G4 (#232, ReadOnlyCollection<T>/Array.AsReadOnly over arrays): whether the SZ array `source` implements the
         // generic collection interface `target` with exactly its own element (no variance). `source` is a primitive vector
         // (int[] and uint[] share Ints, decision 0105; char/short/ushort share Packed16) or a registered T[] layout whose
-        // element is String or a reference class. Value-type and enum elements stay unsupported here.
+        // element is String, a class, a struct or an enum (Stage 822: SZArrayHelper<T> over value elements copies them,
+        // and an enum array's elements load and store as its underlying integer).
         internal static bool IsArrayInterface(int[] objects, int source, int target)
         {
             if (!IsArrayCollectionInterface(objects, target) || ArgumentCount(objects, target) != 1) return false;
@@ -22,19 +23,22 @@ namespace PortableCompiler
             if (source < FirstClass || source - FirstClass >= objects[0]) return false;
             int element = ArrayElementKey(objects, source);
             if (element == 0 || element != argument) return false;
+            if (IsEnumKey(element)) return true;
             return element == SignatureTypes.String || element >= FirstClass && element - FirstClass < objects[0] &&
-                ArrayElementKey(objects, element) == 0 && !IsInterface(objects, element) && !IsValueType(objects, element);
+                ArrayElementKey(objects, element) == 0 && !IsInterface(objects, element);
         }
 
         // Whether an array of static type `source` can only be exactly that array at run time: a primitive vector, or an
-        // array of String or of a sealed class. (An Animal[] may hold a Dog[], which is another Wasm array type.)
+        // array of String, a sealed class, a struct or an enum (value arrays have no covariance). An Animal[] may hold a
+        // Dog[], which is another Wasm array type.
         internal static bool IsExactArrayType(int[] objects, int source)
         {
             if (SignatureTypes.IsArray(source)) return true;
             if (source < FirstClass || source - FirstClass >= objects[0]) return false;
             int element = ArrayElementKey(objects, source);
+            if (IsEnumKey(element)) return true;
             return element == SignatureTypes.String || element >= FirstClass && element - FirstClass < objects[0] &&
-                IsSealed(objects, element);
+                (IsSealed(objects, element) || IsValueType(objects, element));
         }
 
         internal static bool IsEnumerable(byte[] image, int[] layout, int[] heaps, int row) =>
