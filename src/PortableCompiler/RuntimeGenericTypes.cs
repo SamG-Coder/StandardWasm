@@ -21,6 +21,12 @@ namespace PortableCompiler
         private int count;
         internal bool HasFactories => count != 0;
 
+        // #232 (swarm G1): in a trapping build (decision 0196) an argument whose closed type has no runtime identity gets no
+        // case; that argument then reaches the factory's `unreachable` (no linked canonical descriptor), a run-time trap,
+        // instead of failing the whole build. A strict build fails with the generic definition's assembly as its location.
+        internal bool Trapping;
+        internal int FailedOwner = -1;
+
         internal static int OpenDefinition(BundleImages bundle, int[] objects, int[] records, int slot, int[] clauses,
             int[] literalArgument, int[] operands = null)
         {
@@ -204,9 +210,11 @@ namespace PortableCompiler
                         arguments[0] = argument;
                         int type = BundleLayouts.RegisterInstantiation(bundle, image, layout, heaps, owner,
                             row << 2, objects, arguments, false);
-                        if (type < 0) return type;
+                        if (type == -2 && Trapping) continue;
+                        if (type < 0) { FailedOwner = owner; return type; }
                         result = RuntimeTypeTokens.BindLayout(bundle, objects, type, globals);
-                        if (result < 0) return result;
+                        if (result == -2 && Trapping) continue;
+                        if (result < 0) { FailedOwner = owner; return result; }
                         if (entries[entry + Related] != 0) AddRelation(function, global, result, argument, type);
                     }
                     if (code.Length - used < 24) return -3;

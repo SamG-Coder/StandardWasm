@@ -465,6 +465,7 @@ namespace PortableCompiler
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
             if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
+            reflection.GenericTypes.Trapping = stubs.Trapping; // decision 0196: the generic type factories
             for (int export = 0; export < exportCount; export++)
             {
                 uint row = ImageBytes.U32(entries, (uint)entryOffsets[export]);
@@ -2627,7 +2628,11 @@ namespace PortableCompiler
                 // The GetType() table is whole-program output, not part of any method body. A failure here
                 // must not report the last compiled method's site (decision 0196), so it reports no site.
                 CompileLocation.Clear(location);
+                reflection.ObjectTypes.FailedType = 0;
                 length = reflection.ObjectTypes.Write(bundle, moduleCode, length, objects, globals, primitiveArrays, reflection.AggregateBoxes);
+                // #232 (swarm G1): no method site, but the failing class's assembly (method row 0, as type traps report).
+                if (length < 0 && reflection.ObjectTypes.FailedType != 0)
+                    CompileLocation.Set(location, ObjectLayouts.AssemblyOf(objects, reflection.ObjectTypes.FailedType), 0, -1);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ObjectTypes.Fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -2637,7 +2642,11 @@ namespace PortableCompiler
             if (reflection.GenericTypes.HasFactories)
             {
                 exceptionTags |= ExceptionTypes.ArgumentNull | ExceptionTypes.Argument;
+                reflection.GenericTypes.FailedOwner = -1;
                 length = reflection.GenericTypes.Write(bundle, moduleCode, length, objects, globals, bodyOffsets, sizes);
+                // #232 (swarm G1): whole-program output, so no method site; the generic definition's assembly instead.
+                if (length < 0 && reflection.GenericTypes.FailedOwner >= 0)
+                    CompileLocation.Set(location, reflection.GenericTypes.FailedOwner, 0, -1);
                 if (length < 0) return length;
             }
             if (reflection.GenericDefinitions.Fixups[0] != 0)
