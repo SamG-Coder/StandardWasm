@@ -102,7 +102,12 @@ if (moduleIndex < 0) {
 }
 const nativeReport = JSON.parse(readFileSync(join(native, "traps.json"), "utf8"));
 const nativeTraps = nativeReport.traps.map((trap, index) => ({ ordinal: index + 1, method: trap.method, site: trap.site,
-    offset: trap.offset, message: trap.message }));
+    offset: trap.offset, kind: trap.kind, message: trap.message }));
+// Decision 0221: traps by kind. "compiler -1" and "unresolved -6" are compiler gaps on valid IL, tracked on #232.
+const trapKinds = {};
+for (const trap of nativeTraps) trapKinds[trap.kind ?? "method"] = (trapKinds[trap.kind ?? "method"] ?? 0) + 1;
+console.log("Native trapping build: " + nativeTraps.length + " traps (" +
+    Object.entries(trapKinds).map(([kind, count]) => count + " " + kind).join(", ") + ").");
 const modulePath = moduleIndex > 0 ? resolve(process.argv[moduleIndex + 1]) : join(native, "WinFormsReference.wasm");
 if (moduleIndex < 0 && nativeReport.status <= 0 || !existsSync(modulePath)) {
     const report = { native: true, seconds: Math.round(nativeReport.milliseconds / 1000), framework: framework.map(file => file.name),

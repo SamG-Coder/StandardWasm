@@ -18,10 +18,12 @@ namespace PortableCompiler
         // Search the evaluated view's current UTF-16 range. A negative
         // second local index means the caller supplied just one needle.
         internal static int Find(byte[] code, int used, int view, int first, int second,
-            int result, int length, int index, bool nativeViews, int mode)
+            int result, int length, int index, bool nativeViews, int mode, int third = -1)
         {
             used = NarrowNeedle(code, used, first);
             if (second >= 0) used = NarrowNeedle(code, used, second);
+            // #232: a third needle (IndexOfAny(span, a, b, c)), compared like the second.
+            if (third >= 0) used = NarrowNeedle(code, used, third);
             used = Local(code, SpanWasm.Length(code, used, view), 0x21, length);
             if (mode == EndsWith || mode == StartsWith) return Edge(code, used, view, first, result, length, index, nativeViews, mode);
             bool last = mode == Last;
@@ -55,6 +57,13 @@ namespace PortableCompiler
                 used = Local(code, used, 0x20, second);
                 code[used++] = mode == InRange ? (byte)0x4d : (byte)0x46; // i32.le_u or i32.eq
                 code[used++] = mode == InRange ? (byte)0x71 : (byte)0x72; // i32.and or i32.or
+            }
+            if (third >= 0)
+            {
+                used = Local(code, used, 0x20, result);
+                used = Local(code, used, 0x20, third);
+                code[used++] = 0x46; // i32.eq
+                code[used++] = 0x72; // i32.or
             }
             code[used++] = 0x04; code[used++] = 0x40;
             used = Local(code, Local(code, used, 0x20, index), 0x21, result);

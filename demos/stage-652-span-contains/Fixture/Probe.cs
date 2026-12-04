@@ -54,6 +54,25 @@ namespace SpanContains
             return (text.ContainsAny('=', ':') ? 1 : 0) + (text.ContainsAny(';', ':') ? 10 : 0);
         }
 
+        // IndexOfAny with three needles (CoreLib 6602, a startup trap), including units above 0x7f.
+        public static int IndexOfAnyThree()
+        {
+            ReadOnlySpan<char> path = "C:/dir\\file.txt".AsSpan();
+            return path.IndexOfAny('\\', '/', ':') * 100 + path.Slice(3).IndexOfAny('.', '\u00e9', 'x') * 10 +
+                ("abc".AsSpan().IndexOfAny('x', 'y', 'z') + 1);
+        }
+
+        // IndexOfAny over a span of needles (CoreLib 6604): one, two, three, five and zero needles; a stackalloc'd view.
+        public static int IndexOfAnySpan()
+        {
+            ReadOnlySpan<char> text = "key=value;other".AsSpan();
+            Span<char> needles = stackalloc char[5];
+            "#;=,!".AsSpan().CopyTo(needles);
+            return text.IndexOfAny(";".AsSpan()) * 10000 + text.IndexOfAny("=;".AsSpan()) * 1000 +
+                text.IndexOfAny("xyv".AsSpan()) * 100 + text.IndexOfAny(needles) * 10 +
+                (text.IndexOfAny(ReadOnlySpan<char>.Empty) + 1) + ("abc".AsSpan().IndexOfAny("xyz".AsSpan()) + 1) * 3;
+        }
+
         // CoreLib's caller (Stage 642).
         public static int FrameworkNameParse()
         {

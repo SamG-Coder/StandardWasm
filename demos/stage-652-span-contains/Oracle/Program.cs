@@ -10,7 +10,7 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.ContainsString, Probe.ContainsEmpty, Probe.ContainsSlice, Probe.ContainsArray, Probe.ContainsWide,
-    Probe.ContainsAnyTwo, Probe.FrameworkNameParse, Probe.FrameworkNameProfile];
+    Probe.ContainsAnyTwo, Probe.FrameworkNameParse, Probe.FrameworkNameProfile, Probe.IndexOfAnyThree, Probe.IndexOfAnySpan];
 // FrameworkName..ctor gets past Contains and, with the separator ProbabilisticMap removed (Stage 655), stops at the
 // located -2 in Ordinal.EqualsIgnoreCase_Scalar (CoreLib MethodDef 14333 until Stage 668, which moved the stop to CompareInfo.NlsCompareStringOrdinalIgnoreCase [13365, IL 0x01], IL 0x0E), lane A's Unsafe.AddByteOffset site.
 var rejections = new Dictionary<string, (int Status, int[] Location)>
@@ -20,7 +20,7 @@ var rejections = new Dictionary<string, (int Status, int[] Location)>
 var cases = checks.Select(run => new
 {
     name = run.Method.Name, row = run.Method.MetadataToken & 0xffffff, expected = run(),
-    memory = false,
+    memory = run.Method.Name == "IndexOfAnySpan",
     rejection = rejections.TryGetValue(run.Method.Name, out var stop) ? new { status = stop.Status, location = stop.Location } : null,
 }).ToList();
 

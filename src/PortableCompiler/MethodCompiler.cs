@@ -1052,6 +1052,19 @@ namespace PortableCompiler
                     }
                     if (status < 0)
                         { methodFailure = status; goto MethodFailed; }
+                    // Decision 0221: an earlier attempt's instruction traps replace their records before any pass reads
+                    // them, so no lowering matches through a trapped instruction.
+                    if (stub < 0 && stubs.HasInstructionTraps(owner, source))
+                    {
+                        int trapGlobal = StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, I32);
+                        if (trapGlobal < 0) { methodFailure = trapGlobal; goto MethodFailed; }
+                        if (!stubs.ApplyInstructionTraps(owner, source, records, trapGlobal, catchRegion))
+                        {
+                            CompileLocation.Set(location, owner, source, stubs.FirstInstructionTrap(owner, source));
+                            methodFailure = -2;
+                            goto MethodFailed;
+                        }
+                    }
                     // Lane C2 (#329): a `ref Span<T>` range temporary reads its span local's address instead.
                     ByrefSpanLocals.Lower(records, frame, unresolvedLocals, parameters, catchRegion);
                     // The CoreLib call and shape rewrites (CoreLibCallLowering), in table order. Decision 0104:
@@ -2184,7 +2197,7 @@ namespace PortableCompiler
                             else if (kind == BranchIl.ArrayDataReference)
                                 tags = ExceptionTypes.NullReference; // GetArrayDataReference(null)
                             else if (kind == BranchIl.ThrowFrameworkArgument)
-                                tags = operation == PlatformExceptionThrows.Trap ? 0 :
+                                tags = operation == PlatformExceptionThrows.Trap || PlatformExceptionThrows.IsInstructionTrap(operation) ? 0 :
                                     operation == ExceptionTagsWasm.ArgumentTag ? ExceptionTypes.Argument :
                                     operation == ExceptionTagsWasm.InvalidCastTag ? ExceptionTypes.InvalidCast :
                                     operation == ExceptionTagsWasm.ArgumentNullTag
@@ -2340,8 +2353,27 @@ namespace PortableCompiler
                 // failure but workspace exhaustion as a trap, so one pass reports every stop. Never set for
                 // a real build, where -1 stays a build failure.
                 // A demand re-emit (Reemit) is never a stop: it restarts the pass in every mode.
-                bool trappable = methodFailure == -2 || stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
-                if (!trappable || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location, methodFailure)) return methodFailure;
+                // Decision 0221 amendment: in a trapping build a located -1 (a compiler gap on valid IL) or -6 (an
+                // unresolved member) also becomes the method's trap, so instruction traps exposing new callees never end
+                // the build. Its message keeps the status, and the census reports it distinctly. Strict builds still fail.
+                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -6) ||
+                    stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
+                // Decision 0221: a -2 located at an instruction of this method traps that instruction instead, and the
+                // method compiles again with the trap in place, so its other paths run as on the CLR. A retry that still
+                // fails (the same site, a whole-method -2, a site elsewhere, too many sites, or a -1 the rewrite caused)
+                // falls back to decision 0180's whole-method trap at the first trapped site.
+                bool instructionTrap = stub < 0 && methodFailure == -2 && location[0] == owner && location[1] == source &&
+                    location[2] >= 0 && stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
+                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -6) && stubs.HasInstructionTraps(owner, source))
+                {
+                    int firstSite = stubs.FirstInstructionTrap(owner, source);
+                    stubs.RemoveInstructionTraps(bundle, owner, source);
+                    CompileLocation.Set(location, owner, source, firstSite);
+                    methodFailure = -2;
+                    trappable = true;
+                }
+                if (!instructionTrap && (!trappable || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location, methodFailure)))
+                    return methodFailure;
                 // The attempt may have registered callees and then lost the count (`functions = Link...`
                 // returned the status). Registration appends and always writes a nonzero signature
                 // offset, and this pass's tables start zeroed, so the registered count is recovered
@@ -3409,7 +3441,10 @@ namespace PortableCompiler
                     // same cell as stloc. Neither the address nor an alias escapes.
                     if (type == Character && local >= parameterCount &&
                         FoldCharacterLocalStore(records, clauses, slot, next, local, frame)) continue;
-                    bool booleanSlot = type == I32 && local >= parameterCount && localElements[local - parameterCount] == SignatureReader.Boolean;
+                    // A bool local, or (#232 G1b) a bool parameter, whose cell starts as the argument.
+                    bool booleanSlot = type == I32 && (local >= parameterCount
+                        ? localElements[local - parameterCount] == SignatureReader.Boolean
+                        : ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps, callerRow, local, context, objects, methodArguments));
                     if (booleanSlot && next < records.Length &&
                         (records[next] == BranchIl.MemberCall && records[next + 3] == 0x28 ||
                             records[next] == BranchIl.Call && records[next + 3] == 0) &&
@@ -3445,6 +3480,17 @@ namespace PortableCompiler
                         frameCells[local] = Chars;
                         records[slot] = BranchIl.LoadFrameLocation;
                         records[slot + 3] = packed16;
+                        continue;
+                    }
+                    // #232 (G1b): a bool or byte parameter's address (System.Value.Create<bool>'s
+                    // Unsafe.As<T, bool>(ref Unsafe.AsRef(in value))) shares one byte cell with every ordinary
+                    // access, as the 16-bit parameters above do; the cell starts as the argument.
+                    if (type == Unsigned8 && local < parameterCount && !nativeAddress)
+                    {
+                        frameCells[local] = Bytes;
+                        records[slot] = BranchIl.LoadFrameLocation;
+                        records[slot + 3] = ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps, callerRow, local,
+                            context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
                         continue;
                     }
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))

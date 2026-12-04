@@ -1,0 +1,1 @@
+{"runner": "demos/stage-676-value-union/verify.mjs", "index": {"expected": "A `System.Value`-shaped struct (object plus explicit-layout union) built by `Create<T>` over `Unsafe.As<T, X>(ref Unsafe.AsRef(in value))` for bool, byte, int and object, and bool/byte parameter addresses that alias the parameter, match the x86 CLR in Edge"}}

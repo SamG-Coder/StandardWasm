@@ -25,7 +25,10 @@ namespace PeLibrary
                 uint scope = Index(image, at + (uint)(2 + memberWidth + strings), moduleWidth);
                 if (scope == 0 || scope > (uint)counts[26]) return -1;
                 uint scopeName = Index(image, (uint)(modules + ((int)scope - 1) * strings), strings);
-                if (!MatchesAscii(image, heaps, scopeName, module)) continue;
+                // A Windows DLL name is case-insensitive: LibraryImport stubs spell "kernel32.dll" where CsWin32
+                // spells "KERNEL32.dll". Other scopes (QCall, Unix library names) still compare exactly.
+                if (!(IsWindowsLibrary(module) ? ImageBytes.MatchesAsciiIgnoringCase(image, heaps, scopeName, module) :
+                    MatchesAscii(image, heaps, scopeName, module))) continue;
 
                 uint member = Index(image, at + 2, memberWidth);
                 int row = (int)(member >> 1);
@@ -41,6 +44,11 @@ namespace PeLibrary
             }
             return found;
         }
+
+        private static bool IsWindowsLibrary(string module) =>
+            module.Length > 4 && module[module.Length - 4] == '.' &&
+            (module[module.Length - 3] | 32) == 'd' && (module[module.Length - 2] | 32) == 'l' &&
+            (module[module.Length - 1] | 32) == 'l';
 
         // Stage 156 (decision 0083): the ImplMap row of a P/Invoke MethodDef. result receives the
         // mapping flags, the entry-point name and the module name (string heap indices).
