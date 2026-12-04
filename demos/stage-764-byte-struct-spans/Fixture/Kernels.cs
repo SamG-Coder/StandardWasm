@@ -62,6 +62,24 @@ namespace ByteStructSpans
 
     public static class Icons
     {
+        // The entries as Icon.Initialize reads them, built in place: ReadOnlySpan<ICONDIRENTRY> over the bytes, then Length,
+        // whole elements (get_Item + ldobj) and single fields (get_Item + ldfld).
+        public static long Entries(byte[] data, int offset, int count, int extra = 0)
+        {
+            ReadOnlySpan<byte> bytes = data;
+            bytes = bytes.Slice(offset);
+            ReadOnlySpan<ICONDIRENTRY> entries =
+                MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, ICONDIRENTRY>(ref MemoryMarshal.GetReference(bytes)), count);
+            long hash = entries.Length;
+            for (int i = 0; i < entries.Length + extra; i++)
+            {
+                ICONDIRENTRY entry = entries[i];
+                hash = hash * 31 + entry.bWidth + entry.bHeight * 3 + entry.bColorCount * 5 + entry.wBitCount * 7 +
+                    entry.dwBytesInRes * 11 + entries[i].dwImageOffset * 13;
+            }
+            return hash;
+        }
+
         // Two headers back to back: struct reads through SpanReader.TryRead<T>(out T), each followed by UnsafeAdvance.
         public static long Headers(byte[] data)
         {
@@ -110,5 +128,16 @@ namespace ByteStructSpans
         public static long TwoHeaders() => Icons.Headers(new byte[] { 0, 0, 1, 0, 3, 0, 7, 0, 2, 0, 0xff, 0xff, 9 });
 
         public static long ShortData() => Icons.Headers(new byte[] { 0, 0, 1, 0, 3 });
+
+        public static long ThreeEntries() => Icons.Entries(Icon(3), 6, 3);
+
+        public static long NoEntries() => Icons.Entries(Icon(1), 22, 0);
+
+        // Reading past Length throws IndexOutOfRangeException, as on the CLR.
+        public static long EntryPastEnd()
+        {
+            try { return Icons.Entries(Icon(2), 6, 2, extra: 1); }
+            catch (IndexOutOfRangeException) { return -9; }
+        }
     }
 }
