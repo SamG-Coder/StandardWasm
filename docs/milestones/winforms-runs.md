@@ -6,6 +6,12 @@ Follows `winforms-compiles.md`, merged in #614. Tracking: #329 (lanes) and #232 
 
 The reference form (Stage 72) starts in headless Edge from the native trapping build (`npm run winforms:traps --collect-stops`, `?prebuilt` with ICU). It reaches `Application.Run` with the message loop idle and the form painted, with no trap or unhandled exception on that path. Verify, the self-compile and the key stages still pass.
 
+## Status (2026-12-05)
+
+- **Edge:** the last run that reached Edge (042fea7f) stopped 1 s in, at `AppContext.GetBaseDirectoryCore`. That is fixed by decision 0232 (Stage 806), but its host export pulled System.Text.Json into reach, and the bcacd393 build stops at -4 [System.Text.Encodings.Web, MethodDef 31, IL 0x08]. G1 is narrowing the root and making a located -4 a method trap in trapping builds.
+- **Startup rows:** 84 trap sites on the first-JIT trace (#232 issuecomment-7409524659); about 21 cleared, about 63 left, across A, G, G1, G1b, G4, D and compiler-structure. Known next stops: InvokeMarshaledCallbacks (DynamicInvoke), GetUserDefaultUICulture, NumberFormatInfo (recorded NLS data), byref-argument pins.
+- **Paint path:** GDI, GDI+ (DrawString, Stage 529), the CsWin32 wrappers (Stages 709 and 807) and child painting are built in stages, but none has run inside the app yet.
+
 ## How lanes work
 
 The same rules as the compile milestone:
