@@ -45,3 +45,4 @@ The same rules as the compile milestone:
 | 3e9328d0 | C3b | `LayoutUtils.Stretch` @48 (Size ctor) and `TableLayoutPanel.OnPaintBackground` @213 (Rectangle ctor), Stage 696: in-place constructor arguments with compare-branch conditionals and struct element getters. |
 | 8eb85098 | G1 | Stage 659: Buffer.Memmove<char> outside fresh strings lowered (CharacterMove), clearing SpanHelpers.Memmove [CoreLib 7869 @59] for char copies (first JIT 55) |
 | 4fbfccc6 | C3b | Build time: the plain WinForms trapping build took 30+ min, all in decision 0188's relation table (negative interface proof per pair). Cached per source, it now takes 511 s. |
+| 295d3f54 | C3b | Build time: interfaces each relation-table source implements are collected once, and interface-map checks are cached. The plain WinForms trapping build is 237 s with a byte-identical module. |
