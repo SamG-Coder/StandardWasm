@@ -56,3 +56,23 @@ so the startup intersection should compare instruction traps by (method, IL offs
 Stage 762 builds `Probe.Changing`, which has two rare `ref`-to-native-field branches. Its common paths match the x86
 CLR in Edge. Each rare branch stops at its own trap and ordinal. `Probe.Whole`, unsupported as a whole, stays a
 method trap.
+
+## Amendment: compiler gaps become method traps in trapping builds (coordinator decision, #232)
+
+Instruction traps let more of a program compile, which also reaches methods that no trapping build had compiled
+before. Several of those stopped the whole build with a located -1 (malformed by the compiler's checks, though the IL is
+valid) or -6 (an unresolved member). Before the amendment, the WinForms trapping build ended at the first one.
+
+- **Trapping builds** (`CompileBundleTrapping`). A located -1 or -6 in a method becomes that method's trap (decision
+  0180's stub), as the census's discovery mode already does. Its message keeps the status. A plain trapping build
+  therefore always produces a module. The trap is exact: it fires only when that method is called, and never
+  approximates. A method with instruction traps whose retry fails with -1 or -6 falls back to the method trap too.
+- **Visibility.** The census reports such traps in `traps.json` as kind `"compiler -1"` or `"unresolved -6"`.
+  `npm run winforms:traps` prints the trap count per kind. They are compiler gaps on valid IL and stay tracked on #232.
+- **Strict builds** keep -1 and -6 as build failures. -3 (workspace), -4 (missing assembly) and re-emit are unchanged.
+
+Fixes that arrived with this decision:
+- `AssemblyBundle.Resolve` now binds a protected static method (`ResourceManager.GetNeutralResourcesLanguage`) from a
+  derived caller.
+- A native address stored to a pointer local whose pointee has no native layout is a located -2, not -1.
+- Instruction traps clear their unreachable records, so dead code registers no callees.

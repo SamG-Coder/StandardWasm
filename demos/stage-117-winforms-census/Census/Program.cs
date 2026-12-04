@@ -340,13 +340,16 @@ if (trapEntry != null)
         collectStops,
         // A GetType() table trap (decision 0196) names a type, not a method: method row 0, no site.
         // kind: "method" (decision 0180), "instruction" (decision 0221: only that IL offset traps), "withdrawn" (an
-        // instruction trap replaced by its method's trap), "dispatch"
+        // instruction trap replaced by its method's trap), "compiler -1" / "unresolved -6" (decision 0221 amendment: a
+        // method trap for a compiler gap on valid IL or an unresolved member, tracked on #232), "dispatch"
         // (decision 0196), or "type" (a GetType()/type-name table trap).
         traps = trapped.Traps.Select(t => new { method = t.Method.Row == 0 ? "(GetType table)" : set.Display(t.Method),
             kind = t.Message.StartsWith("StandardWasm traps at IL_", StringComparison.Ordinal) ? "instruction" :
                 t.Message.StartsWith("StandardWasm withdrew the instruction trap", StringComparison.Ordinal) ? "withdrawn" :
                 t.Message.StartsWith("StandardWasm cannot dispatch", StringComparison.Ordinal) ? "dispatch" :
-                t.Method.Row == 0 ? "type" : "method",
+                t.Method.Row == 0 ? "type" :
+                t.Message.Contains("(StandardWasm status -1)") ? "compiler -1" :
+                t.Message.Contains("(StandardWasm status -6)") ? "unresolved -6" : "method",
             site = t.Site is { } site ? set.Display(site) : null, offset = t.Offset,
             status = t.Message.Contains("(StandardWasm status -") ? int.Parse(t.Message.Split("(StandardWasm status ")[1].Split(')')[0]) : -2,
             category = t.Site is { } cs ? ClassifySite(cs, t.Offset, t.Method).Category : null,

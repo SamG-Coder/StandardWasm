@@ -2352,14 +2352,18 @@ namespace PortableCompiler
                 // failure but workspace exhaustion as a trap, so one pass reports every stop. Never set for
                 // a real build, where -1 stays a build failure.
                 // A demand re-emit (Reemit) is never a stop: it restarts the pass in every mode.
-                bool trappable = methodFailure == -2 || stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
+                // Decision 0221 amendment: in a trapping build a located -1 (a compiler gap on valid IL) or -6 (an
+                // unresolved member) also becomes the method's trap, so instruction traps exposing new callees never end
+                // the build. Its message keeps the status, and the census reports it distinctly. Strict builds still fail.
+                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -6) ||
+                    stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
                 // Decision 0221: a -2 located at an instruction of this method traps that instruction instead, and the
                 // method compiles again with the trap in place, so its other paths run as on the CLR. A retry that still
                 // fails (the same site, a whole-method -2, a site elsewhere, too many sites, or a -1 the rewrite caused)
                 // falls back to decision 0180's whole-method trap at the first trapped site.
                 bool instructionTrap = stub < 0 && methodFailure == -2 && location[0] == owner && location[1] == source &&
                     location[2] >= 0 && stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
-                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1) && stubs.HasInstructionTraps(owner, source))
+                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -6) && stubs.HasInstructionTraps(owner, source))
                 {
                     int firstSite = stubs.FirstInstructionTrap(owner, source);
                     stubs.RemoveInstructionTraps(bundle, owner, source);
