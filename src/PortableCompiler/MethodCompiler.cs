@@ -3276,6 +3276,8 @@ namespace PortableCompiler
                             records[slot + 3] = ReferenceCastWasm.CheckedInterface;
                         }
                     }
+                    else if (type == EventArgsReference)
+                        records[slot + 3] = ReferenceCastWasm.EventArgsTest; // decision 0217 (#232: InvokeMarshaledCallbackDo)
                     else if (type != String && type != Ints && type != Longs && type != Singles && type != Doubles &&
                         (type < ObjectLayouts.FirstClass || type - ObjectLayouts.FirstClass >= objects[0] ||
                         ObjectLayouts.ArrayElement(objects, type) != 0 && !IsSealedReferenceVector(objects, type))) return -2;

@@ -857,7 +857,9 @@ namespace PortableCompiler
                 if (PeLibrary.ObjectLayouts.MayHoldDescriptor(objects, source) && operand != ObjectReference &&
                     operand != PeLibrary.RuntimeTypeMetadata.Type && operand != PeLibrary.RuntimeTypeMetadata.Module &&
                     !PeLibrary.ObjectLayouts.IsDescriptorReference(objects, operand) &&
-                    !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand))) return -2;
+                    !(extra == ReferenceCastWasm.CheckedInterface && IsInterface(objects, operand)) &&
+                    // Decision 0217: the EventArgs test matches only EventArgs heaps, never a descriptor's.
+                    extra != ReferenceCastWasm.EventArgsTest) return -2;
                 // Closed interface casts without a runtime test require
                 // existing nominal assignability in the CLI stack state.
                 if (extra == ReferenceCastWasm.ProvenInterface && !Assignable(source, operand, objects)) return -2;

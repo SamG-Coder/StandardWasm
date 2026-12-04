@@ -1286,6 +1286,9 @@ namespace PortableCompiler
                     else if (type == PeLibrary.RuntimeTypeMetadata.Type)
                         used = RuntimeTypeWasm.Cast(code, used, frameShape[7], sourceLocal, targetLocal,
                             source == PeLibrary.RuntimeTypeMetadata.Type || source == NullValue, kind == CastClass, reflection);
+                    else if (shape == ReferenceCastWasm.EventArgsTest)
+                        used = ReferenceCastWasm.EmitEventArgs(code, used, sourceLocal, targetLocal,
+                            EventArgsClass(objects), kind == CastClass);
                     else if (shape == ReferenceCastWasm.CheckedInterface)
                         used = ReferenceCastWasm.EmitInterface(code, used, sourceLocal, targetLocal, type,
                             kind == CastClass, frameShape[7], reflection.InterfaceTests);
