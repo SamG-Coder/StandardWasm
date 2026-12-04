@@ -943,6 +943,10 @@ namespace PortableCompiler
             }
             if (kind == StaticDataCopy)
                 return depth >= 2 && IsNativeInteger(stack[depth - 2]) && stack[depth - 1] == I32 ? depth - 2 : -2;
+            // Decision 0222: [ReadOnlySpan<byte>] -> [T], T in extra.
+            if (kind == ReadByteValue)
+                return Match(stack, depth, ReadOnlyByteSpan) && extra >= PeLibrary.ObjectLayouts.FirstClass
+                    ? Push(stack, allocated, depth - 1, extra) : -2;
             if (kind == PinCharacterSpan)
                 return Match(stack, depth, extra) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == AllocateString)
