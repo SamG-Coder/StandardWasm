@@ -1158,7 +1158,8 @@ namespace PortableCompiler
                         if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                     }
                     else if (resourceOpen) status = ResourceOpenIl.Decode(image, body, records, location, parameters);
-                    else if (CoreScalarBitCast.Lower(image, layout, heaps, source, methodArguments, body, records)) status = 0;
+                    else if (CoreScalarBitCast.Lower(image, layout, heaps, source, methodArguments, body, records,
+                        parameters == 1 ? frame[0] : 0, objects)) status = 0;
                     else if (parameters == 3 && locals == 1 && frame[parameters] == Native &&
                         CoreStringRange.Lower(image, layout, heaps, source, body, records)) status = 0;
                     else if (parameters == 2 && locals == 0 && frame[0] == String && frame[1] == String &&
@@ -3924,8 +3925,9 @@ namespace PortableCompiler
                     }
                     int lowered = ValueOperands.LowerFrame(bundle, image, layout, heaps,
                         owner, bases[owner + 1] - bases[owner], records, slot, frame, objects, clauses, context, methodArguments);
-                    if (lowered == -2 && ObjectLayouts.IsValueType(objects, type) &&
-                        !ObjectLayouts.IsExplicitValue(objects, type))
+                    // #232 (Claude, swarm G1; Stage 862): an explicit-layout local whose address escapes (Guid(string)'s
+                    // `ref GuidResult`) also lives in a frame cell. Decision 0238 gives it location receivers.
+                    if (lowered == -2 && ObjectLayouts.IsValueType(objects, type))
                     {
                         int locationType = ValueLocation(type);
                         frameCells[local] = locationType;
@@ -4668,18 +4670,15 @@ namespace PortableCompiler
                             {
                                 // A constructor can also write through an ordinary pointer.
                                 // StackDepths distinguishes that receiver from the managed this.
+                                // An explicit-layout receiver is a managed location (StackDepths), whose slot
+                                // ExplicitValueWasm.UpdateAtLocation rewrites (Stage 862).
                                 if (valueConstructor && frame[0] == FieldAccess.Owner(descriptor))
                                     records[slot] = BranchIl.UpdateConstructorField;
-                                else if (!pointerField && ObjectLayouts.IsExplicitValue(objects, FieldAccess.Owner(descriptor)))
-                                    return -2;
                                 continue;
                             }
                             int locationType = frame[local];
-                            if (IsValueLocation(locationType))
-                            {
-                                if (ObjectLayouts.IsExplicitValue(objects, LocatedValue(locationType))) return -2;
-                                locationType = LocatedValue(locationType);
-                            }
+                            // A located explicit-layout value updates its slot at the location (Stage 862).
+                            if (IsValueLocation(locationType)) locationType = LocatedValue(locationType);
                             if (locationType != FieldAccess.Owner(descriptor)) return -2;
                             records[slot] = BranchIl.UpdateValue;
                         }
@@ -4800,7 +4799,13 @@ namespace PortableCompiler
                         bool primitiveReceiver = valueOwner && valueReceiver && !valueConstructor && !byRefLikeOwner &&
                             slot >= BranchIl.Width && records[slot - BranchIl.Width] == BranchIl.Load && records[slot - BranchIl.Width + 1] == 0 &&
                             PrimitiveInstanceConsumer(image, layout, heaps, records, slot, clauses);
-                        if (classScalar != 0 || valueOwner && !ObjectLayouts.IsExplicitValue(objects, fieldOwner) &&
+                        // #232 (Claude, swarm G1; Stage 862): a scalar member of an explicit-layout value with slots also projects
+                        // (Guid.TryParseExactD's `out result._a`, TryParseExactX's `ref result._b` and `ref result._d`, on its
+                        // `ref GuidResult`). Its selector's ordinal is the member's slot projection, which the helpers read with
+                        // LoadSlot and update with UpdateAtLocation. ValueFieldProjections.Bind admits the integer kinds only.
+                        bool explicitProjection = valueOwner && ObjectLayouts.HasExplicitSlots(objects, fieldOwner) &&
+                            !ObjectLayouts.IsByRefLikeValue(objects, fieldOwner) && IsScalar(fieldStorage);
+                        if (classScalar != 0 || explicitProjection || valueOwner && !ObjectLayouts.IsExplicitValue(objects, fieldOwner) &&
                             (!byRefLikeOwner || scopedReceiver == 0 && !IsSpan(fieldStorage)))
                         {
                             // ECMA-335 II.16.1.2: an init-only field's address may be taken in
@@ -6153,6 +6158,26 @@ namespace PortableCompiler
                     int receiver = declaring < 1 ? 0 : ObjectLayouts.Find(objects, owner, declaring, new int[0]);
                     if (receiver > 0 && ObjectLayouts.IsValueType(objects, receiver)) localValueReceiver = receiver;
                 }
+                // Stage 823: a body compiled for a box arm (VirtualDispatch.ExpandBoxes)
+                // has the primitive's nominal struct as `this`, so its direct calls on
+                // `this` (an addressed receiver) take the struct. Every other direct or
+                // constrained caller of the same method takes the primitive's cell
+                // (DirectReceiver), registered at context 0. Key the struct variant by
+                // the nominal context, as ExpandBoxes keys the arm itself, so the two
+                // receiver representations never share one function entry
+                // (UIntPtr.Equals(object) calls Equals(nuint) on `this`, while
+                // GenericEqualityComparer<nuint> calls it on the cell).
+                if (kind == BranchIl.Call && fieldReceiver >= 0 && localPrimitiveReceiver == 0 && records[slot + 3] == 0 &&
+                    (targetFlags & 0x10) == 0 && !ObjectLayouts.IsConstructor(image, heaps, layout, target))
+                {
+                    int declaring = ObjectLayouts.Owner(image, heaps, layout, target, false);
+                    if (declaring > 0 && PrimitiveReceivers.IsNominalContext(objects, context, owner, declaring) &&
+                        PrimitiveReceivers.DirectReceiver(image, layout, heaps, declaring, target) != 0)
+                    {
+                        key = context;
+                        localValueReceiver = context;
+                    }
+                }
                 // The clone shares the metadata identity and ABI. All ordinary
                 // calls, exports and function pointers still use the original index.
                 int[] targetIndices = kind == BranchIl.Call && key == 0 && context == 0 &&
@@ -6305,8 +6330,10 @@ namespace PortableCompiler
             return size > 0 && next[0] < limit && (image[next[0]] & 0x20) != 0; // HASTHIS
         }
 
-        private static bool UsesLocationReceiver(int[] objects, int receiver) =>
-            ObjectLayouts.IsValueType(objects, receiver) && !ObjectLayouts.IsExplicitValue(objects, receiver);
+        // #232 (Claude, swarm G1; decision 0238): explicit-layout values too. Their `this` stores rewrite the slot at the
+        // location (ExplicitValueWasm.UpdateAtLocation) and their reads take the location's snapshot, so a callee observes a
+        // write through another alias during the call, as the CLR's byref receiver does.
+        private static bool UsesLocationReceiver(int[] objects, int receiver) => ObjectLayouts.IsValueType(objects, receiver);
 
         private static bool BindLocationCall(int[] records, int slot, int function, int storage,
             int[] arities, int[] offsets, int[] signatures)

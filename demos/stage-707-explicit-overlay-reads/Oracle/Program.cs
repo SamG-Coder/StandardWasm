@@ -10,17 +10,15 @@ string core = typeof(object).Assembly.Location;
 string runtime = Path.GetDirectoryName(core)!;
 string linkedCore = Environment.GetEnvironmentVariable("STANDARDWASM_MONO_CORELIB") ?? core;
 Func<int>[] checks = [Probe.PlainRef, Probe.GenericRef, Probe.WholeThis, Probe.WideFields, Probe.WideCopy, Probe.WideRef, Probe.WideGap, Probe.GuidParse, Probe.GuidFormats];
-// Guid(string) [CoreLib 5179] is still a located -2. The overlay read covers GuidResult.ToGuid, but the ldloca.s 0 at
-// IL 0x19, `ref GuidResult` into TryParseGuid<char>, needs a managed location of an explicit-layout value, which
-// ValueOperands doesn't offer (locationAvailable is false for explicit values). The linker reports it at the ctor's
-// stobj (IL 0x29) after NativeFrameWasm.BorrowConsumedAt remaps the stop. CoreLib is bundle index 4.
+// Guid(string) is still a located -2. Its `ref GuidResult` now has a managed location (decision 0238, Stage 862), so the
+// plain build stops later, at TryParseExactX's generic `ldobj TChar` [CoreLib 5199, IL 425]. CoreLib is bundle index 4.
 // WideRef's ref struct explicit local fails as a whole (IL -1) while its local signature is read.
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
     ["WideRef"] = (-2, [0, 8, -1]),
     ["WideGap"] = (-2, [0, 15, 11]),
-    ["GuidParse"] = (-2, [4, 5179, 41]),
-    ["GuidFormats"] = (-2, [4, 5179, 41]),
+    ["GuidParse"] = (-2, [4, 5199, 425]),
+    ["GuidFormats"] = (-2, [4, 5199, 425]),
 };
 var cases = checks.Select(run => new
 {
