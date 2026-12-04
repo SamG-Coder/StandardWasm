@@ -236,6 +236,43 @@ namespace PortableCompiler
 
         // #273: 1 + the CharacterSpanCompareWasm mode for MemoryExtensions.SequenceEqual, StartsWith or EndsWith
         // <T>(ReadOnlySpan<T>, ReadOnlySpan<T>), or 0. The caller checks that T is char.
+        // #232: static Span<T> MemoryExtensions.AsSpan<T>(T[], int start) (a startup trap on G4's list, CoreLib 6495):
+        // 10 01 02, 15 11 <Span`1> 01 1e 00, 1d 1e 00, 08. The MethodSpec's single argument is checked by the caller.
+        internal static bool IsArrayTailAsSpan(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
+        {
+            int row = target >> 1, blob, name;
+            if ((target & 1) == 0)
+            {
+                if (row < 1 || row > counts[6] || (MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x10) == 0) return false;
+                int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+                if (owner < 1 || !IsPlatformType(image, layout, heaps, owner << 2, "System", "MemoryExtensions")) return false;
+                name = MethodDefinitions.ReadColumn(image, layout, row, 3);
+                blob = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            }
+            else
+            {
+                var reference = new int[AssemblyReferences.SymbolWidth];
+                if (AssemblyReferences.ReadMember(image, heaps, layout, row, reference) < 0 ||
+                    !MatchReference(image, layout, heaps, counts, reference, "System", "MemoryExtensions", includeMemory: true))
+                    return false;
+                name = reference[4];
+                blob = reference[5];
+            }
+            if (!MatchesAscii(image, heaps, (uint)name, "AsSpan") || blob < 1 || blob >= heaps[1]) return false;
+            var cursor = new int[1];
+            int limit = heaps[0] + heaps[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, limit, cursor);
+            int at = cursor[0], end = at + size;
+            if (size < 12 || size > limit - at || image[at] != 0x10 || image[at + 1] != 1 || image[at + 2] != 2 ||
+                image[at + 3] != 0x15 || image[at + 4] != 0x11) return false;
+            int span = CompressedUnsigned(image, at + 5, end, cursor);
+            at = cursor[0];
+            // <Span`1> 01 1e 00 (Span<!!0>), then 1d 1e 00 (!!0[]) and 08 (int32).
+            return span > 0 && IsDefinition(image, layout, heaps, span, writable: true) && end - at == 7 &&
+                image[at] == 1 && image[at + 1] == 0x1e && image[at + 2] == 0 &&
+                image[at + 3] == 0x1d && image[at + 4] == 0x1e && image[at + 5] == 0 && image[at + 6] == 0x08;
+        }
+
         internal static int ReadOnlySpanComparison(byte[] image, int[] layout, int[] heaps, int[] counts, int target)
         {
             int row = target >> 1, blob, name;

@@ -62,6 +62,9 @@ namespace PortableCompiler
             return any;
         }
 
+        internal static bool ConsumerOf(byte[] image, int[] layout, int[] heaps, int methodCount, int[] records, int[] clauses,
+            int at, int[] result) => Consumer(image, layout, heaps, methodCount, records, clauses, at, result);
+
         // The direct call that consumes the pointer derived at `at`: result[0] its slot, result[1] the
         // pointer's argument index (a receiver counts as argument 0).
         private static bool Consumer(byte[] image, int[] layout, int[] heaps, int methodCount, int[] records, int[] clauses,
@@ -145,7 +148,8 @@ namespace PortableCompiler
             uint rva = unchecked((uint)MethodDefinitions.ReadColumn(image, layout, row, 0));
             if (rva == 0 || MethodBodies.Read(image, rva, body) != 0 || body[1] < 1 || body[1] > 4096 || body[5] != 0) return false; // no exception clauses
             var records = new int[body[1] * Width];
-            if (Decode(image, body[0], body[1], arguments, 0, records, new int[0], false) != 0) return false;
+            // The callee's locals only bound the decoder's operand check (FContinueMessageLoop stores one).
+            if (Decode(image, body[0], body[1], arguments, 256, records, new int[0], false) != 0) return false;
             for (int slot = 0; slot < records.Length; slot = Next(records, slot))
             {
                 if (slot < 0) return false;

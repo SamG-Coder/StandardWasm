@@ -204,6 +204,10 @@ namespace PortableCompiler
         // #232: `ref span._reference` (MemoryMarshal.GetReference's body) on a primitive span, [view] -> [location of
         // element 0, or null for the default span]; operand 3 is the span type.
         internal const int SpanReference = 707;
+        // #232: MemoryExtensions.AsSpan<T>(T[], int start) for char, byte/bool and Int32 elements, [array or null, I32] ->
+        // [span]: the whole-array view sliced from start (ArgumentOutOfRangeException past the end; null admits only 0).
+        // Operand 1 is the span type.
+        internal const int ArrayTailSpan = 708;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
@@ -213,10 +217,18 @@ namespace PortableCompiler
         // records[slot + 3] & 31 is a pinned value cell of a blittable struct; records[slot + 3] >> 5 is
         // the struct's native aggregate plan. The thunk receives the address of a shadow-stack copy.
         internal const int CallPinnedValueNative = 780;
+        // Decision 0186 managed-lend amendment (Stage 667): [] -> [Native]. Operand: the local holding the pinned value
+        // cell; records[slot + 3]: its native aggregate plan. Lends a shadow-stack copy until the managed call two
+        // records later returns and publishes it (ManagedValueLends).
+        internal const int LendValueBegin = 781;
         // Lane C3b (Stage 640): `ldarg.0; ldflda F` in a value constructor, lent to one direct call: [struct F's value in a
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
         internal const int BorrowConstructorField = 790;
+        // Lane C3b (Stage 694): `ldarg.0` in a value constructor, lent to one direct call (the constructor calling its
+        // own property setter: CsWin32's RegionScope `Region = ...`). operand: the consuming call's pc + 1; extra: the
+        // constructor's value type. The call's cell becomes the constructor's value when it returns.
+        internal const int BorrowConstructorThis = 791;
         // #232 (int formatting): Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> lowered to their contract
         // (DecimalSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
         // operand: DecimalSpanFormatting.Narrow or Wide.

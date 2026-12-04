@@ -16,11 +16,13 @@ namespace TransientPointers
         [DllImport("ucrtbase", EntryPoint = "memcpy", ExactSpelling = true)]
         private static extern void* Copy(void* destination, void* source, nuint count);
 
-        // A managed callee that only tests the pointer, as FContinueMessageLoop does.
+        // A managed callee that only tests the pointer, as FContinueMessageLoop does. Like it, it stores a local
+        // before the null test (the transient-pointer check must decode a callee with locals).
         private static bool Continue(Msg* msg, int remaining)
         {
-            if (msg == null) return false;
-            return remaining > 0;
+            bool continueLoop = remaining > 0;
+            if (msg == null) continueLoop = false;
+            return continueLoop;
         }
 
         // Managed `ref` callees inside the loop, as PreTranslateMessage and TranslateMessage are.

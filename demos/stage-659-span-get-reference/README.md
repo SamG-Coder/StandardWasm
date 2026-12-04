@@ -38,4 +38,10 @@ The fixture is an ordinary net10.0 library that reads and writes through `GetRef
   representation, but `ref bool` is a `BooleanLocation` over the same byte cell. The lowering gives that type
   when the method's type argument is `bool`.
 
-All ten match the x86 CLR in Edge.
+- **ArrayTails:** `MemoryExtensions.AsSpan<T>(T[], int start)` over `byte`, `char`, `int` and `bool` arrays, a
+  startup trap at CoreLib 6495 (G4's list). Its body builds the span from
+  `ref Unsafe.Add(ref GetArrayDataReference(array), start)`, which has no representation here. Calls to it
+  are lowered (`ArrayTailSpan`) to the whole-array view sliced from `start`. That matches the body: a null
+  array admits only `start == 0`, and a `start` past the end throws `ArgumentOutOfRangeException`.
+
+All eleven match the x86 CLR in Edge.

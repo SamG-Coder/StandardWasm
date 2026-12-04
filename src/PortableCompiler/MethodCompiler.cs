@@ -1210,6 +1210,14 @@ namespace PortableCompiler
                         NativeAggregateConstructors.Lower(bundle, image, layout, heaps, owner, source, context,
                             methodArguments, objects, globals, records, catchRegion, frame, scopedCalls);
                     }
+                    // Decision 0186 managed-lend amendment: a call to a lending stub must pass an exclusive frame local.
+                    int lendViolation = ManagedValueLends.CheckCallers(bundle, image, layout, heaps, owner, source, context,
+                        bases[owner + 1] - bases[owner], records, catchRegion, parameters, frame, objects);
+                    if (lendViolation >= 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = lendViolation / BranchIl.Width; }
+                        { methodFailure = -2; goto MethodFailed; }
+                    }
                     status = NativeFrameWasm.BindAddresses(bundle, image, layout, heaps, bases[owner + 1] - bases[owner],
                         objects, nativePlans, records, catchRegion, frame, parameters, localElements, frameCells, location, scopedCalls,
                         new TransientPointerScope(bundle, owner, source, context, methodArguments, objects));
@@ -1228,8 +1236,10 @@ namespace PortableCompiler
                         // Decision 0158: a borrowed native-frame value is written back by a direct call only.
                         for (int borrow = 0; functions >= 0 && borrow + BranchIl.Width < records.Length; borrow += BranchIl.Width)
                         {
-                            if (records[borrow] != BranchIl.BorrowNativeValue && records[borrow] != BranchIl.BorrowConstructorField) continue;
-                            int consumer = (records[borrow + BranchIl.Width + 1] - 1) * BranchIl.Width;
+                            if (records[borrow] != BranchIl.BorrowNativeValue && records[borrow] != BranchIl.BorrowConstructorField &&
+                                records[borrow] != BranchIl.BorrowConstructorThis) continue;
+                            int consumer = ((records[borrow] == BranchIl.BorrowConstructorThis ? records[borrow + 1] :
+                                records[borrow + BranchIl.Width + 1]) - 1) * BranchIl.Width;
                             if (consumer < 0 || consumer >= records.Length || records[consumer] != BranchIl.Call)
                             {
                                 if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = borrow / BranchIl.Width; }
@@ -1268,9 +1278,13 @@ namespace PortableCompiler
                         }
                     }
 
-                    if (ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells, natives, nativeBase,
-                        new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures, objects, nativePlans)) &&
-                        frameRoots != null)
+                    var pinThunks = new ScopedCharacterPins.Thunks(bundle, owners, rows, arities, offsets, signatures, objects, nativePlans);
+                    bool pinsLowered = ScopedCharacterPins.Lower(records, frame, pinned, parameters, locals, catchRegion, frameCells,
+                        natives, nativeBase, pinThunks);
+                    // Decision 0186 managed-lend amendment: CsWin32's SendMessage<THwnd, TLParam> stub.
+                    if (pinned != null && ManagedValueLends.LowerStub(records, frame, pinned, parameters, locals, catchRegion,
+                        frameCells, pinThunks)) pinsLowered = true;
+                    if (pinsLowered && frameRoots != null)
                     {
                         frameRoots = RootStackWasm.MapFrame(records, frame, parameters + locals, catchRegion.Length != 0, parameters, filters);
                         if (frameRoots == null) { methodFailure = -2; goto MethodFailed; }
@@ -1751,7 +1765,8 @@ namespace PortableCompiler
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                            kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1778,11 +1793,11 @@ namespace PortableCompiler
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
                                 kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
-                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative)
+                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin)
                             {
                                 // Both directions walk the verified native aggregate.
                                 int size = NativeAggregates.Size(nativePlans.Plans,
-                                    kind == BranchIl.PinScopedValue ? records[slot + 3] : records[slot + 3] >> 5);
+                                    kind == BranchIl.CallPinnedValueNative ? records[slot + 3] >> 5 : records[slot + 3]);
                                 if (size > (int.MaxValue - allocationBytes) / 32) return -3;
                                 allocationBytes += size * 32;
                             }
@@ -2037,7 +2052,7 @@ namespace PortableCompiler
                             else if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan ||
                                 kind == BranchIl.NativeInt32Span || kind == BranchIl.SpanSlice ||
                                 kind == BranchIl.WritableByteArraySpan || kind == BranchIl.ReadOnlyByteArraySpan ||
-                                kind == BranchIl.ValueArrayRangeSpan ||
+                                kind == BranchIl.ValueArrayRangeSpan || kind == BranchIl.ArrayTailSpan ||
                                 kind == BranchIl.StringAsSpan && operation != 0)
                                 tags = ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.TryCopyCharacterSpan)
@@ -2235,7 +2250,8 @@ namespace PortableCompiler
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans ||
                             kind == BranchIl.AsciiChangeCase) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.StringByteView) frameShape[5] |= 2;
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                            kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive || kind == BranchIl.FormatDecimalIntoSpan ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
@@ -3216,6 +3232,23 @@ namespace PortableCompiler
                         if (reset < 0) return reset;
                         continue;
                     }
+                    if (valueConstructor && !ObjectLayouts.IsExplicitValue(objects, frame[0]))
+                    {
+                        // Stage 694: a value constructor calling its own property setter (CsWin32's RegionScope:
+                        // `Region = ...`) passes `this` to a method that writes it, which decision 0049's snapshot
+                        // receiver cannot express. Lend the whole value as a cell to that one direct call, outside any
+                        // protected region, as Stage 690 lends a field; the call's cell becomes the constructor's value.
+                        int lending = NativeFrameWasm.ConstructorFieldCall(image, layout, heaps, bases[owner + 1] - bases[owner],
+                            records, slot, clauses);
+                        if (lending >= 0 && records[lending] == BranchIl.Call && records[lending + 3] == 0 &&
+                            IsOwnSetter(image, layout, heaps, records[lending + 1], callerRow))
+                        {
+                            records[slot] = BranchIl.BorrowConstructorThis;
+                            records[slot + 1] = lending / BranchIl.Width + 1;
+                            records[slot + 3] = frame[0];
+                            continue;
+                        }
+                    }
                     int lowered = ValueOperands.LowerReceiver(bundle, image, layout, heaps,
                         owner, bases[owner + 1] - bases[owner], records, slot, frame, objects, clauses, readOnlyReceiver, context, methodArguments);
                     if (lowered == -2 && valueConstructor)
@@ -3250,6 +3283,8 @@ namespace PortableCompiler
                     }
                     if (type == I32 && PrimitiveHashCalls.LowerFrame(bundle, image, layout, heaps, owner,
                         context, methodArguments, objects, records, clauses, slot)) continue;
+                    if (EnumBoxedEquals.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
+                        records, clauses, slot)) continue;
                     // #326: ldloca x; call {Int32,UInt32,Int64,UInt64}::ToString() formats the loaded value.
                     if ((type == I32 || type == I64 || IsNarrow(type)) &&
                         PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records, next, clauses, type))
@@ -3618,6 +3653,25 @@ namespace PortableCompiler
                                 continue;
                             }
                         }
+                        if (spec[MethodSpecifications.Arity] == 1 &&
+                            SpanMetadata.IsArrayTailAsSpan(image, layout, heaps, counts, spec[MethodSpecifications.Target]))
+                        {
+                            // #232: MemoryExtensions.AsSpan<T>(T[], int) for char, byte/bool and Int32 (ArrayTailSpan).
+                            var tailElement = new int[1];
+                            status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
+                                context, objects, methodArguments, spec, tailElement);
+                            if (status < 0) return status;
+                            int tailSpan = tailElement[0] == GenericScalar.Key(3) ? WritableCharacterSpan :
+                                tailElement[0] == GenericScalar.Key(5) || tailElement[0] == GenericScalar.Key(2) ? WritableByteSpan :
+                                tailElement[0] == GenericScalar.Key(8) || tailElement[0] == GenericScalar.Key(9) ? WritableInt32Span : 0;
+                            if (tailSpan != 0)
+                            {
+                                records[slot] = BranchIl.ArrayTailSpan;
+                                records[slot + 1] = tailSpan;
+                                records[slot + 3] = 0;
+                                continue;
+                            }
+                        }
                         int decimalWriter = spec[MethodSpecifications.Arity] == 1
                             ? DecimalSpanFormatting.Identify(image, layout, heaps, counts, spec) : 0;
                         if (decimalWriter != 0)
@@ -3673,7 +3727,7 @@ namespace PortableCompiler
                         if (intrinsic != 0)
                         {
                             if (intrinsic == BranchIl.OffsetCharacterLocation &&
-                                !CharacterOffsetProof.IsAligned(records, slot, clauses)) return -2;
+                                !CharacterOffsetProof.IsAligned(records, slot, clauses, parameterCount)) return -2;
                             records[slot] = intrinsic;
                             continue;
                         }
@@ -4163,6 +4217,13 @@ namespace PortableCompiler
                     bool addressOf = kind == BranchIl.StaticFieldAddress;
                     bool write = kind == BranchIl.StoreStaticField || addressOf;
                     bool linked = records[slot + 3] != 0;
+                    if (!write && NativeWordMembers.IsZeroField(image, layout, heaps, field, linked))
+                    {
+                        records[slot] = BranchIl.NativeConstant; // IntPtr.Zero / UIntPtr.Zero
+                        records[slot + 1] = 0;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     if (!write && !linked && StaticByteIntrinsics.IsLittleEndian(image, layout, heaps, field))
                     {
                         records[slot] = BranchIl.Constant;
@@ -5446,6 +5507,19 @@ namespace PortableCompiler
             if (NativeValueLayouts.Field(bundle, owner, definition, field, native, scopedFrame: true) != 0) return;
             records[slot + 2 * BranchIl.Width + 2] = native[0] + 1;
             records[slot + 2 * BranchIl.Width + 3] = native[1];
+        }
+
+        // Stage 694: an instance property setter (SpecialName `set_…`, not static) declared by the caller's own type.
+        private static bool IsOwnSetter(byte[] image, int[] layout, int[] heaps, int target, int callerRow)
+        {
+            int flags = MethodDefinitions.ReadColumn(image, layout, target, 2);
+            if ((flags & 0x810) != 0x800) return false;
+            if (ObjectLayouts.Owner(image, heaps, layout, target, false) != ObjectLayouts.Owner(image, heaps, layout, callerRow, false))
+                return false;
+            uint name = (uint)MethodDefinitions.ReadColumn(image, layout, target, 3);
+            uint at = (uint)heaps[2] + name;
+            return name + 4 <= (uint)heaps[3] && image[at] == (byte)'s' && image[at + 1] == (byte)'e' &&
+                image[at + 2] == (byte)'t' && image[at + 3] == (byte)'_';
         }
 
         private static bool UsesLocationReceiver(int[] objects, int receiver) =>

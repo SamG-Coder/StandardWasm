@@ -80,15 +80,15 @@ namespace PortableCompiler
         // Decision 0211: Span<T> of a value type T keeps T's layout id in the verifier. The range sits
         // between class layouts (FirstClass + MaxClasses) and reference locations (32768). Its Wasm
         // descriptor is every span's (owner, start, length); the owner is T[]'s cell vector (0067).
-        private const int ValueSpanBase = 16384;
+        private const int ValueSpanBase = 16024; // decision 0214: right above the placeholders' ids
         internal static int ValueSpan(int element) => ValueSpanBase + element;
         internal static bool IsValueSpan(int type) =>
             type >= ValueSpanBase + ObjectLayouts.FirstClass && type < ValueSpanBase + ObjectLayouts.FirstClass + ObjectLayouts.MaxClasses;
 
         // Decision 0213: ReadOnlySpan<string> (MemoryExtensions.Split's separators) keeps its element type
-        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 29696, decision 0214)
+        // in the verifier, above the value spans (ValueSpanBase + FirstClass + MaxClasses = 32048, decision 0214)
         // and below reference locations. The owner is string[]'s vector, so element reads give strings.
-        private const int ReferenceSpanBase = 29696;
+        private const int ReferenceSpanBase = 32048;
         internal static int ReferenceSpan(int element) => ReferenceSpanBase + element;
         internal static bool IsReferenceSpan(int type) => type == ReferenceSpanBase + String;
 
@@ -108,6 +108,10 @@ namespace PortableCompiler
         internal static int PrimitiveArrayVector(int type) =>
             type == CharacterSpan || type == WritableCharacterSpan ? Chars :
             type == ReadOnlyInt32Span || type == WritableInt32Span ? Ints : 0;
+
+        // #232: the array vector of a writable primitive span (MemoryExtensions.AsSpan<T>(T[], int)), or 0.
+        internal static int WritableArrayVector(int type) =>
+            type == WritableCharacterSpan ? Chars : type == WritableByteSpan ? Bytes : type == WritableInt32Span ? Ints : 0;
 
         // #232: the element location MemoryMarshal.GetReference gives for a primitive span, or 0.
         internal static int ReferenceLocationType(int type) =>
