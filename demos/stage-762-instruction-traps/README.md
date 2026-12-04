@@ -4,7 +4,7 @@ Run `npm run demo -- stage-762-instruction-traps` on Windows with the .NET 10 SD
 
 This is decision 0221, from lane C2 of #329. Before it, a trapping build (decision 0180) stubbed a whole method for one unsupported instruction, even one on a rare branch. `Control.WmWindowPosChanging`, for example, passes `ref` to native WINDOWPOS fields only for ActiveX controls. Now a -2 located at an instruction traps only that instruction, and the rest of the method compiles and runs exactly.
 
-`Probe.Changing` has the WinForms shape. Its common path reads a native struct. Modes 7 and 8 pass `ref` to the struct's fields, which StandardWasm does not represent. The runner checks:
+`Probe.Changing` has the WinForms shape. Its common path reads a native struct. Modes 7 and 8 pass the whole native struct by `ref` (a native address as a managed struct byref), which StandardWasm does not represent. They used to pass `ref` to its `int` fields, as WinForms does, but Stage 813 (commit 1cb265f1) made a native address passed as `ref int` compile, so the rare operation changed to keep this stage testing the trap mechanism. The runner checks:
 
 - **Strict mode.** `Changing` stays a located -2 at its first rare instruction.
 - **Trapping mode.** The build records two instruction traps with their exact messages and IL offsets, and no method trap.

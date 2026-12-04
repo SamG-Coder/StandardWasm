@@ -12,12 +12,15 @@ namespace InstructionTraps
     {
         static int s_updates;
 
-        static void UpdateBounds(ref int x, ref int y) { x += 1; y += 2; s_updates++; }
+        static void UpdateBounds(ref WindowPos position) { position.X += 1; position.Y += 2; s_updates++; }
 
-        static void Grow(ref int width) => width *= 2;
+        static void Grow(ref WindowPos position) => position.Width *= 2;
 
-        // WinForms' Control.WmWindowPosChanging shape: the common path reads a native WINDOWPOS; rare branches pass
-        // `ref` to its fields (native addresses as managed byrefs, which StandardWasm does not represent).
+        // WinForms' Control.WmWindowPosChanging shape: the common path reads a native WINDOWPOS; rare branches pass the
+        // whole native struct by `ref` (a native address as a managed struct byref, which StandardWasm does not
+        // represent). Until commit 1cb265f1 (Stage 813: native addresses passed as `ref int`) they passed `ref` to its int
+        // fields, as WinForms does; that now compiles, so the rare operation changed to keep this stage about the trap
+        // mechanism.
         public static int Changing(int mode)
         {
             WindowPos* position = stackalloc WindowPos[1];
@@ -26,8 +29,8 @@ namespace InstructionTraps
             position->Width = 30;
             position->Flags = mode;
             int result = position->X + position->Y * 3;
-            if (mode == 7) UpdateBounds(ref position->X, ref position->Y);
-            if (mode == 8) Grow(ref position->Width);
+            if (mode == 7) UpdateBounds(ref *position);
+            if (mode == 8) Grow(ref *position);
             return result + position->Flags * 100 + position->X + position->Width + s_updates * 1000;
         }
 
