@@ -238,6 +238,12 @@ namespace PortableCompiler
         // blittable struct T (operand: T's native aggregate plan; records[slot + 3]: T). Decoded from the byte owner, or from linear
         // memory for a native view.
         internal const int ReadByteValue = 782;
+        // Decision 0222: [ReadOnlySpan<byte>, count] -> [StructByteSpan], MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, T>(ref
+        // GetReference(span)), count): the same owner and start, length count * sizeof(T) bytes (operand: sizeof(T)).
+        internal const int CreateStructByteSpan = 783;
+        // Decision 0222: [StructByteSpan, index] -> [T], ROS<T>.get_Item(index) + ldobj T: a bounds-checked native-layout decode at
+        // start + index * sizeof(T) (operand: T's plan; records[slot + 3]: T).
+        internal const int ReadByteElement = 784;
         // Lane C3b (Stage 640): `ldarg.0; ldflda F` in a value constructor, lent to one direct call: [struct F's value in a
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
