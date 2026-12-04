@@ -13,13 +13,13 @@ Func<int>[] checks = [Probe.DefaultEmpty, Probe.OverArray, Probe.Slices, Probe.S
     Probe.RangeConstructor, Probe.RangeChecks, Probe.ValueRangeConstructor, Probe.JoinStrings, Probe.JoinEdges, Probe.ConcatSpans, Probe.ConcatOperands,
     Probe.SplitRanges, Probe.SplitStrings, Probe.SplitChar];
 // The Split routes get past every span site, the separator ProbabilisticMap (Stage 655, decision 0216) and the span
-// substring search (Stage 665). MemoryExtensions.Split then stops at the Unsafe.As<TFrom, TTo> placeholder
-// (CoreLib MethodDef 33647, IL 0), a bitwise search path the IsBitwiseEquatable fold keeps for char (Stage 708);
+// substring search (Stage 665). MemoryExtensions.Split then stops at MemoryMarshal.GetArrayDataReference<T> (CoreLib
+// MethodDef 31670, IL 1), which the branch's later merges reach first (the Unsafe.As placeholder before);
 // String.Split stops at CompareInfo.NlsCompareStringOrdinalIgnoreCase (MethodDef 13365,
 // IL 0x01), the non-ASCII fallback past Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333, IL 0x0e until Stage 668).
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    ["SplitRanges"] = (-2, [4, 33647, 0]), ["SplitStrings"] = (-2, [4, 13365, 1]), ["SplitChar"] = (-2, [4, 13365, 1]),
+    ["SplitRanges"] = (-2, [4, 31670, 1]), ["SplitStrings"] = (-2, [4, 13365, 1]), ["SplitChar"] = (-2, [4, 13365, 1]),
     // String.Join(string, string[], int, int)'s argument checks reach Ordinal.EqualsIgnoreCase_Scalar (MethodDef 14333,
     // IL 0x0e, Stage 470's located -2); JoinCore itself is lowered (JoinStringSpans).
     ["JoinStrings"] = (-2, [4, 13365, 1]),

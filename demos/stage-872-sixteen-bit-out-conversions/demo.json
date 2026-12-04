@@ -1,0 +1,1 @@
+{"runner": "demos/stage-872-sixteen-bit-out-conversions/verify.mjs", "index": {"expected": "Generic truncating conversions from uint, int and long to char and short, plus a library generic `out T` cleared with `default` for T = char and short, match the x86 CLR in Edge in a trapping build without reaching a trap"}}

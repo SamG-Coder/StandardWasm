@@ -989,6 +989,11 @@ namespace PortableCompiler
                 return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra)
                     ? Push(stack, allocated, depth - 2, I32) : -2;
             // #232: Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> (IntegerSpanFormatting).
+            // #232 (G1b): the padded form takes `int digits` between the value and the destination.
+            if (kind == FormatDecimalIntoSpan && extra == IntegerSpanFormatting.Padded)
+                return depth >= 4 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
+                    Match(stack, depth - 2, I32) && Match(stack, depth - 3, operand == IntegerSpanFormatting.Wide ? I64 : I32)
+                    ? Push(stack, allocated, depth - 4, I32) : -2;
             if (kind == FormatDecimalIntoSpan)
                 return depth >= 3 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
                     Match(stack, depth - 2, operand == IntegerSpanFormatting.Wide ? I64 : I32)
@@ -1038,6 +1043,11 @@ namespace PortableCompiler
             if (kind == CreateStructByteSpan)
                 return Match(stack, depth - 1, ReadOnlyByteSpan) && Match(stack, depth, I32) && operand > 0
                     ? Push(stack, allocated, depth - 2, StructByteSpan) : -2;
+            // Decision 0222 amendment: [Span<T>] -> [StructByteSpan] over T[]'s cells, and the read-only pin's address.
+            if (kind == CellStructByteSpan)
+                return Match(stack, depth, ValueSpan(extra)) && operand > 0 ? Push(stack, allocated, depth - 1, StructByteSpan) : -2;
+            if (kind == PinStructByteSpan)
+                return Match(stack, depth, StructByteSpan) && operand > 0 ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == ReadByteElement)
                 return Match(stack, depth - 1, StructByteSpan) && Match(stack, depth, I32) && extra >= PeLibrary.ObjectLayouts.FirstClass
                     ? Push(stack, allocated, depth - 2, extra) : -2;

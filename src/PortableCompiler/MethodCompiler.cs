@@ -464,6 +464,7 @@ namespace PortableCompiler
             bool coreLibBundled = InitializerFailures.FindCoreLib(bundle, coreLibFound) >= 0 && coreLibFound[0] >= 0;
             var dispatch = new VirtualDispatch(output.Length, typeCalls);
             if (stubs.Trapping) dispatch.Traps = stubs; // decision 0196
+            dispatch.EnumFormatters = reflection.EnumFormatters; // Stage 900
             if (stubs.Trapping) reflection.ObjectTypes.Traps = stubs; // decision 0196: the GetType() table
             reflection.GenericTypes.Trapping = stubs.Trapping; // decision 0196: the generic type factories
             for (int export = 0; export < exportCount; export++)
@@ -581,6 +582,18 @@ namespace PortableCompiler
                     expanded = reflection.DefaultActivations.Expand(bundle, objects, globals, owners, rows, contexts,
                         bases, indices, arities, offsets, signatures, expanded, finalizers, dispatch);
                     if (expanded < 0) return expanded;
+                    // Decisions 0227 and 0228: exceptions the synthesized helpers construct are allocations too, so virtual
+                    // dispatch (Message, ToString) includes their overrides.
+                    if (reflection.DynamicInvokes.Bound)
+                    {
+                        DelegateDynamicInvoke.Plan invokes = reflection.DynamicInvokes;
+                        if (invokes.WrapConstructor >= 0) dispatch.AddAllocation(invokes.WrapClass);
+                        if (invokes.CountConstructor >= 0) dispatch.AddAllocation(invokes.CountClass);
+                        for (int i = 0; i < invokes.Fixed.Length; i += 2)
+                            if (invokes.Fixed[i] >= 0) dispatch.AddAllocation(invokes.Fixed[i + 1]);
+                    }
+                    if (reflection.DefaultActivations.WrapConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.WrapClass);
+                    if (reflection.DefaultActivations.MissingConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.MissingClass);
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
                     if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
@@ -1315,9 +1328,15 @@ namespace PortableCompiler
                             objects, records, pinned, frame, parameters, locals, catchRegion, literals);
                         // #273: CoreLib read-only fixed strings, proved before decision 0077's copy applies.
                         if (pinned != null)
+                        {
+                            var pinScope = new PointerWordWraps.Scope(bundle, owner, context, ObjectLayouts.Owner(image, heaps, layout, source, false),
+                                objects, parameters);
                             ReadOnlyStringPins.Lower(image, heaps, layout, records, pinned, parameters, locals, catchRegion, methodArguments,
-                                new PointerWordWraps.Scope(bundle, owner, context, ObjectLayouts.Owner(image, heaps, layout, source, false),
-                                    objects, parameters));
+                                pinScope);
+                            // Decision 0222 amendment: read-only pins of struct spans (Graphics.DrawLines/FillRectangles).
+                            StructByteSpans.LowerPins(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame, records,
+                                pinned, parameters, locals, catchRegion, nativePlans, pinScope);
+                        }
                         status = PinnedStrings.Lower(image, heaps, layout, records, pinned, parameters, locals, location);
                         if (status < 0) { methodFailure = status; goto MethodFailed; }
                         status = ScopedStaticPointerPins.Lower(bundle, image, layout, heaps, owner, source, count,
@@ -1947,7 +1966,8 @@ namespace PortableCompiler
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue ||
-                            kind == BranchIl.LendScalarBegin || kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
+                            kind == BranchIl.LendScalarBegin || kind == BranchIl.PinCharacterSpan ||
+                            kind == BranchIl.PinStructByteSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1975,6 +1995,9 @@ namespace PortableCompiler
                                 kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
                                 kind == BranchIl.LendScalarBegin ? ScopedScalarPinWasm.Capacity :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
+                            // Decision 0222 amendment: the struct span pin stores one element through T's plan in a loop.
+                            if (kind == BranchIl.PinStructByteSpan) allocationBytes = CharacterSpanPinWasm.Capacity + 
+                                NativeAggregates.Size(nativePlans.Plans, records[slot + 1]) * 32;
                             if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
                                 kind == BranchIl.JoinPinnedValue)
                             {
@@ -2443,7 +2466,7 @@ namespace PortableCompiler
                             kind == BranchIl.TryCopyCharacterSpan ||
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans || kind == BranchIl.ReadByteValue ||
-                            kind == BranchIl.ReadByteElement ||
+                            kind == BranchIl.ReadByteElement || kind == BranchIl.PinStructByteSpan ||
                             kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
                             kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
@@ -2611,6 +2634,12 @@ namespace PortableCompiler
             length = dispatch.Write(moduleCode, bodyOffsets, sizes, arities, offsets, signatures, objects, length,
                 hostImports, location, reflection, primitiveArrays, dispatchTrapGlobal);
             if (length < 0) return length;
+            // Stage 900: the enum formatters the dispatcher's arms call.
+            var formatterPosition = new[] { length };
+            functions = reflection.EnumFormatters.WriteBodies(moduleCode, formatterPosition, objects, literals, offsets, signatures,
+                sizes, bodyOffsets, arities, functions, hostImports);
+            if (functions < 0) return functions;
+            length = formatterPosition[0];
             var interfacePosition = new[] { length };
             functions = reflection.InterfaceTests.Write(bundle, moduleCode, interfacePosition, objects, reflection.AggregateBoxes,
                 reflection.ObjectTypes.HasEnumBoxes, offsets, signatures,
@@ -2833,7 +2862,8 @@ namespace PortableCompiler
             if (reflection.DefaultActivations.Function >= 0)
             {
                 exceptionTags |= ExceptionTypes.Object;
-                length = reflection.DefaultActivations.Write(moduleCode, length, bodyOffsets, sizes, hostImports, rootCount);
+                length = reflection.DefaultActivations.Write(bundle, objects, literals, literalSize, moduleCode, length, bodyOffsets, sizes,
+                    hostImports, rootCount);
                 if (length < 0) return length;
             }
             if (reflection.RuntimeTypeCastFixups[0] != 0)
@@ -3423,6 +3453,12 @@ namespace PortableCompiler
                         if (kind == BranchIl.UnboxAggregateAddress) return -2;
                         int tag = BoxedEnums.Bind(bundle, objects, type, globals);
                         if (tag < 0) return tag;
+                        if (kind == BranchIl.BoxValue)
+                        {
+                            // Stage 900: a boxed enum may reach Object.ToString; its formatter formats it there.
+                            int formatter = reflection.EnumFormatters.Register(bundle, objects, type, tag, globals, literals, literalSize);
+                            if (formatter < 0) return formatter;
+                        }
                         int box = PrimitiveBoxing.Layout(objects);
                         if (box < 0) return box;
                         if (kind == BranchIl.TestClass) records[slot] = BranchIl.TestBox;
@@ -4170,10 +4206,12 @@ namespace PortableCompiler
                             // #232: the UTF-16 digit writers only; TChar = byte keeps its body.
                             if (character[0] == GenericScalar.Key(3))
                             {
-                                bool hex = integerWriter >= IntegerSpanFormatting.HexWriter;
+                                bool padded = integerWriter >= IntegerSpanFormatting.PaddedDecimalWriter;
+                                bool hex = !padded && integerWriter >= IntegerSpanFormatting.HexWriter;
                                 records[slot] = hex ? BranchIl.FormatHexIntoSpan : BranchIl.FormatDecimalIntoSpan;
-                                records[slot + 1] = integerWriter - (hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
-                                records[slot + 3] = 0;
+                                records[slot + 1] = integerWriter - (padded ? IntegerSpanFormatting.PaddedDecimalWriter :
+                                    hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
+                                records[slot + 3] = padded ? IntegerSpanFormatting.Padded : 0;
                                 continue;
                             }
                         }
@@ -4361,6 +4399,15 @@ namespace PortableCompiler
                         int locationType = ManagedReferenceSignatures.TypeSpecLocation(bundle, image, layout, heaps,
                             owner, row, context, objects, methodArguments);
                         if (locationType < 0) return locationType;
+                        if (IsPacked16Location(locationType) && kind == BranchIl.InitializeValue)
+                        {
+                            // #232 (G1b, Stage 872): a closed 16-bit initobj (UInt32.TryConvertToTruncating<char>'s fallback
+                            // `result = default`) stores zero through the packed 16-bit location, managed or native.
+                            records[slot] = BranchIl.ClearManagedCell;
+                            records[slot + 1] = Chars;
+                            records[slot + 3] = locationType;
+                            continue;
+                        }
                         if (IsPacked16Location(locationType) && kind != BranchIl.InitializeValue)
                         {
                             // Closed packed 16-bit ldobj/stobj uses the nominal signedness.
@@ -6103,7 +6150,7 @@ namespace PortableCompiler
                     index = functions - 1;
                 }
                 if (kind == BranchIl.Call)
-                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse, frame, 512);
+                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse, frame, 512, records);
                 if (fieldReceiver < 0)
                 {
                     if (!BindLocationCall(records, slot, index, -fieldReceiver, arities, offsets, signatures)) return -2;

@@ -6,9 +6,9 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 813: fixed-buffer elements of this (#232, BitVector256.Set @0x1c). A trapping
+// Stage 871: in-place constructors on struct locals whose address escapes (#232, TextExtensions.MeasureText @0x5f). A trapping
 // build (decision 0180) runs Probe.All in Edge, which must return the x86 CLR's value without reaching a trap.
-const stageName = "stage-813-fixed-buffer-elements";
+const stageName = "stage-871-native-slot-constructors";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });
@@ -102,7 +102,7 @@ try {
     assert.ok(!edge.trap, "All reached trap " + edge.trap + ": " + JSON.stringify(results.all.fired));
     assert.equal(edge.value, all.expected, "All in Edge");
     console.log("Edge " + browser.version() + " matched the x86 CLR " + oracle.runtime + " on Probe.All (" + all.expected + ") of " + oracle.cases.length +
-        " fixed-buffer cases (one trapping build with " + count + " trap(s), none reached)");
+        " native-slot constructor cases (one trapping build with " + count + " trap(s), none reached)");
 } finally {
     await browser.close();
     await server.close();

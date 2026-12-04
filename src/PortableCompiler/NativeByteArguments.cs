@@ -15,11 +15,14 @@ namespace PortableCompiler
     internal static class NativeByteArguments
     {
         // `ref int` parameters are common (`out int`), so for those the caller must also hold a native pointer in a local or
-        // parameter, as Control.WmWindowPosChanging's WINDOWPOS* does when it passes `&pos->x` (#232 G1b).
-        internal static void Bind(int[] signatures, int signature, int arity, long[] hostUse, int[] frame, int slots)
+        // parameter, as Control.WmWindowPosChanging's WINDOWPOS* does when it passes `&pos->x` (#232 G1b), or allocate
+        // with localloc, whose address a Release build may keep on the stack only (`localloc; dup; call Bump(ref int)`).
+        internal static void Bind(int[] signatures, int signature, int arity, long[] hostUse, int[] frame, int slots, int[] records)
         {
             bool nativeFrame = false;
             for (int i = 0; i < slots && i < frame.Length; i++) nativeFrame |= IsNativeInteger(frame[i]);
+            for (int slot = 0; !nativeFrame && slot < records.Length; slot += BranchIl.Width)
+                nativeFrame = records[slot] == BranchIl.LocalAllocate;
             for (int argument = 0; argument < arity; argument++)
             {
                 int parameter = signatures[signature + 1 + argument];

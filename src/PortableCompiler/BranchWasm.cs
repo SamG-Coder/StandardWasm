@@ -1034,7 +1034,8 @@ namespace PortableCompiler
                     // depth: the value and the hex inputs are in the I32/I64 banks, the destination in the span bank and
                     // charsWritten in the location bank; the hex length and index use the I32 slots of those last two.
                     bool hex = kind == FormatHexIntoSpan, wideValue = operand == IntegerSpanFormatting.Wide;
-                    int first = top - (hex ? 4 : 2);
+                    bool padded = !hex && records[slot + 3] == IntegerSpanFormatting.Padded;
+                    int first = top - (hex ? 4 : padded ? 3 : 2);
                     int formatValue = Spill(spills, maximum, spillFlags, wideValue ? I64 : I32, first);
                     int formatDestination = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1);
                     int formatWritten = Spill(spills, maximum, spillFlags, Int32Location, top);
@@ -1051,6 +1052,11 @@ namespace PortableCompiler
                         used = EnumFormattingWasm.FormatDecimal(code, used, false, scratch, scratch + 3, scratch + 4,
                             enumLocals, enumLocals + 1);
                     used = Local(code, used, 0x21, formatText);
+                    // #232 (G1b): "D<digits>": at least `digits` characters, zero-padded on the left (the digits are in
+                    // the I32 bank at top - 2; scratch and scratch + 3 are free after the text is built).
+                    if (padded)
+                        used = IntegerSpanFormatting.PadLeft(code, used, formatText, Spill(spills, maximum, spillFlags, I32, top - 2),
+                            scratch, scratch + 3);
                     used = IntegerSpanFormatting.CopyText(code, used, formatText, Spill(spills, maximum, spillFlags, CharacterSpan, first),
                         formatDestination, formatWritten, Spill(spills, maximum, spillFlags, I32, first),
                         Spill(spills, maximum, spillFlags, I32, top), scratch, frameShape[25] != 0, frameShape[7], projections);
@@ -1985,7 +1991,11 @@ namespace PortableCompiler
                     int target = records[slot + 3];
                     int type = frame[target], backing = inlineLocations[target];
                     bool cellBacked = IsValueLocation(frameCells[target]);
-                    if (cellBacked) used = ManagedValueLocationWasm.ReadLocation(code, used, cellLocals[target], type);
+                    // #232 (G1b, Stage 871): a struct local in a native frame slot (its address also escapes as a pointer,
+                    // as TextExtensions.MeasureText's RECT) is read from and written back to its linear-memory bytes.
+                    bool nativeSlot = frameCells[target] < 0;
+                    if (nativeSlot) used = NativeAggregates.Load(code, used, nativePlans, -frameCells[target], cellLocals[target], 0);
+                    else if (cellBacked) used = ManagedValueLocationWasm.ReadLocation(code, used, cellLocals[target], type);
                     else used = backing == 0 ? Local(code, used, 0x20, target) :
                         InlineObjectStorageWasm.Snapshot(code, used, type, backing, target, FieldCount(objects, type));
                     for (int i = 1; i < arity; i++)
@@ -1996,9 +2006,16 @@ namespace PortableCompiler
                     }
                     code[used++] = 0x10;
                     used = WasmBinary.Unsigned(code, used, hostImports + operand);
-                    int temporary = backing == 0 && !cellBacked ? target : Temporary(temporaries, type, spillFlags);
+                    int temporary = backing == 0 && !cellBacked && !nativeSlot ? target : Temporary(temporaries, type, spillFlags);
                     used = Local(code, used, 0x21, temporary);
-                    if (cellBacked)
+                    if (nativeSlot)
+                    {
+                        used = ValueFieldsWasm.Materialize(code, used, type, temporary);
+                        used = Local(code, used, 0x21, temporary);
+                        used = NativeAggregates.Store(code, used, nativePlans, objects, -frameCells[target], cellLocals[target], 0,
+                            temporary, spills, maximum, spillFlags, first);
+                    }
+                    else if (cellBacked)
                     {
                         used = Local(code, used, 0x20, cellLocals[target]);
                         used = Local(code, used, 0x20, temporary);
@@ -2392,6 +2409,14 @@ namespace PortableCompiler
                             used = ManagedLocationWasm.CastCellValue(code, used, Representation(objects, CellValue(type)));
                         used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, CellValue(type), top));
                     }
+                    else if (kind == ClearManagedCell && IsPacked16Location(type))
+                    {
+                        // #232 (G1b, Stage 872): a 16-bit initobj stores zero, as stind.i2 does (to linear memory natively).
+                        int zero = Spill(spills, maximum, spillFlags, I32, top);
+                        used = Local(code, Const(code, used, 0), 0x21, zero);
+                        used = frameShape[25] != 0 ? NativeCharacterViewWasm.WriteLocation(code, used, address, zero)
+                            : ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, zero, Chars, type, projections);
+                    }
                     else if (kind == ClearManagedCell && type == WritableByteLocation)
                     {
                         // #232 (G1b): a byte initobj stores zero, to linear memory for a native view's location.
@@ -2560,9 +2585,45 @@ namespace PortableCompiler
                     used = WasmBinary.ValueType(code, used, type);
                     used = NativeAggregates.Load(code, used, nativePlans, operand, start, 0);
                     code[used++] = 0x05;
+                    // Decision 0222 amendment: a struct-cell owner (T[]'s cells) reads the cell at start / sizeof(T); a byte owner decodes.
+                    int cells = PeLibrary.ObjectLayouts.FindArray(objects, type);
+                    if (cells != 0)
+                    {
+                        used = SpanWasm.LoadField(code, used, view, 0);
+                        code[used++] = 0xfb; code[used++] = 0x14; // ref.test (non-null) Bytes
+                        used = WasmBinary.Signed(code, used, WasmBinary.HeapType(Bytes));
+                        code[used++] = 0x04;
+                        used = WasmBinary.ValueType(code, used, type);
+                    }
                     used = NativeAggregates.LoadBytes(code, used, nativePlans, operand, view, start, 0);
+                    if (cells != 0)
+                    {
+                        code[used++] = 0x05;
+                        used = Local(code, used, 0x20, start);
+                        used = Const(code, used, size);
+                        code[used++] = 0x6e; // i32.div_u: the element index
+                        used = Local(code, used, 0x21, start);
+                        used = StructCellViewsWasm.ReadCell(code, used, cells, type, view, start, projections, frameShape[7]);
+                        code[used++] = 0x0b;
+                    }
                     code[used++] = 0x0b;
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, type, top - 1));
+                }
+                else if (kind == CellStructByteSpan)
+                {
+                    // Decision 0222 amendment: Span<T> -> ReadOnlySpan<T> over T[]'s struct cells, start and length in bytes.
+                    int source = Spill(spills, maximum, spillFlags, ValueSpan(records[slot + 3]), top);
+                    used = StructCellViewsWasm.Convert(code, used, source, Spill(spills, maximum, spillFlags, StructByteSpan, top), operand);
+                }
+                else if (kind == PinStructByteSpan)
+                {
+                    // Decision 0222 amendment: the read-only pin. The String scratch bank supplies two i32 locals (counter, cursor).
+                    int type = records[slot + 3];
+                    used = StructCellViewsWasm.Pin(code, used, Spill(spills, maximum, spillFlags, StructByteSpan, top),
+                        Spill(spills, maximum, spillFlags, Native, top), PeLibrary.ObjectLayouts.FindArray(objects, type), type, operand,
+                        NativeAggregates.Size(nativePlans, operand), scratch + 3, scratch + 4, Spill(spills, maximum, spillFlags, type, top),
+                        stackPointer, stackBase, stackLimit, pcLocal, nativePlans, objects, spills, maximum, spillFlags, top,
+                        projections, frameShape[7]);
                 }
                 else if (kind == ReadByteValue)
                 {

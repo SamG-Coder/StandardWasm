@@ -29,25 +29,42 @@ call the internal `static object CreateInstance(Type type, bool nonPublic, bool 
   allocates more classes. In Stage 815's first measurement that closure exhausted the function table (-3 in
   `EqualityComparer<T>..ctor`).
 
+## MissingMethodException
+
+As on the CLR (`RuntimeType.CreateInstanceDefaultCtor`), CoreLib's `MissingMethodException(string)` is thrown, with the
+CLR's message, for a published:
+- abstract class: "Cannot dynamically create an instance of type 'N.T'. Reason: Cannot create an abstract class.";
+- interface: "... Reason: Cannot create an instance of an interface.";
+- class without a parameterless constructor: "... Reason: No parameterless constructor defined.";
+- class whose parameterless constructor isn't public, without `nonPublic`: "No parameterless constructor defined for type
+  'N.T'.".
+
+The name is Type.FullName of the TypeDef: `Namespace.Name`, with `+` for nesting. A closed generic's FullName spells
+assembly-qualified arguments, so that case traps instead.
+
+The exception classes the module function builds (TargetInvocationException, MissingMethodException, and decision
+0227's) are registered as allocations, so virtual dispatch includes their overrides. MissingMethodException overrides
+`Message`; without the allocation, reading `e.Message` trapped.
+
 ## What traps
 
 The function never guesses an object. In a trapping build it names the check trap of the first call site; a strict
 build traps unnamed. It traps for:
 - a null type, where the CLR throws ArgumentNullException;
-- a descriptor without a case: a value type, where the CLR returns a boxed default; an abstract class, an interface or a
-  class without a parameterless constructor, where it throws MissingMethodException; a finalizable class (its
-  registration callback isn't bound); an array or primitive vector; a class only GetType() names;
-- a non-public constructor without `nonPublic`, where the CLR throws MissingMethodException;
+- a descriptor without a case: a value type, where the CLR returns a boxed default; a finalizable class (its registration
+  callback isn't bound); an array or primitive vector; a class only GetType() names; a closed generic that needs
+  MissingMethodException;
 - a wrapped constructor exception that has no object (a fixed tag).
 
 ## Verification
 
-`npm run demo -- stage-815-runtime-activation` runs 11 kernels on the x86 CLR 10.0.10 and compares Node and Edge:
-- 6 value kernels: a public constructor; a typeof-published class reached through `GetType()`; a non-public constructor
-  with `nonPublic: true`; a closed generic; the result's type; and a constructor exception wrapped in
-  TargetInvocationException (inner type and message);
-- 5 `Trap*` kernels: an abstract class, a class without a parameterless constructor, a non-public constructor without
-  the flag, a value type, and a class only `GetType()` names.
+`npm run demo -- stage-815-runtime-activation` runs 14 kernels on the x86 CLR 10.0.10 and compares Node and Edge:
+- 12 value kernels: a public constructor; a typeof-published class reached through `GetType()`; a non-public constructor
+  with `nonPublic: true`; a closed generic; the result's type; a constructor exception wrapped in
+  TargetInvocationException (inner type and message); and six MissingMethodException cases with a hash of the message
+  (abstract, nested abstract, interface, no parameterless constructor, non-public without the flag, caught as
+  MissingMemberException);
+- 2 `Trap*` kernels: a value type and a class only `GetType()` names.
 
 Stages 152, 350, 351 and 775 (finalization roots, equality comparers, runtime type casts and generic `new T()`) and
 Stages 810 and 811 still match.
