@@ -26,3 +26,4 @@ The same rules as the compile milestone:
 | 744248ce | C2 (Claude) | Stage 668: `BufferedGraphicsContext.CreateCompatibleDIB` @26 (`sizeof BITMAPINFO`). Native layouts now measure generic value fields (`VariableLengthInlineArray<RGBQUAD>`) |
 | aa73bccc | C2 (Claude) | Stage 674: `PInvoke.DrawTextEx` @0x0D (Primitives row 22). A `ReadOnlySpan<char>` pin passes through `PWSTR` to `DrawTextExW` as a read-only input guarded by DT_MODIFYSTRING (decision 0112 amendment). Startup census: 256 → 254 traps |
 | 364861bf | C3b | Invalid module at `RegionScope::.ctor` (`struct.new` needs 2 args, got 1): lent constructor and native-frame cells now use the module's cell layout (decision 0106) rather than the frame's root tracking. |
+| cc3e2b46 | G1 | Stage 677: Unsafe.Add/Subtract<T>(ref T, nuint) over ushort and short locations (CoreLib 33651, reached by String.Replace and IndexOf(char) on G1b's run) |
