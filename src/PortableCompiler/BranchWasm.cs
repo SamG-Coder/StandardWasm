@@ -1991,7 +1991,11 @@ namespace PortableCompiler
                     int target = records[slot + 3];
                     int type = frame[target], backing = inlineLocations[target];
                     bool cellBacked = IsValueLocation(frameCells[target]);
-                    if (cellBacked) used = ManagedValueLocationWasm.ReadLocation(code, used, cellLocals[target], type);
+                    // #232 (G1b, Stage 871): a struct local in a native frame slot (its address also escapes as a pointer,
+                    // as TextExtensions.MeasureText's RECT) is read from and written back to its linear-memory bytes.
+                    bool nativeSlot = frameCells[target] < 0;
+                    if (nativeSlot) used = NativeAggregates.Load(code, used, nativePlans, -frameCells[target], cellLocals[target], 0);
+                    else if (cellBacked) used = ManagedValueLocationWasm.ReadLocation(code, used, cellLocals[target], type);
                     else used = backing == 0 ? Local(code, used, 0x20, target) :
                         InlineObjectStorageWasm.Snapshot(code, used, type, backing, target, FieldCount(objects, type));
                     for (int i = 1; i < arity; i++)
@@ -2002,9 +2006,16 @@ namespace PortableCompiler
                     }
                     code[used++] = 0x10;
                     used = WasmBinary.Unsigned(code, used, hostImports + operand);
-                    int temporary = backing == 0 && !cellBacked ? target : Temporary(temporaries, type, spillFlags);
+                    int temporary = backing == 0 && !cellBacked && !nativeSlot ? target : Temporary(temporaries, type, spillFlags);
                     used = Local(code, used, 0x21, temporary);
-                    if (cellBacked)
+                    if (nativeSlot)
+                    {
+                        used = ValueFieldsWasm.Materialize(code, used, type, temporary);
+                        used = Local(code, used, 0x21, temporary);
+                        used = NativeAggregates.Store(code, used, nativePlans, objects, -frameCells[target], cellLocals[target], 0,
+                            temporary, spills, maximum, spillFlags, first);
+                    }
+                    else if (cellBacked)
                     {
                         used = Local(code, used, 0x20, cellLocals[target]);
                         used = Local(code, used, 0x20, temporary);
