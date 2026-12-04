@@ -11,11 +11,11 @@ namespace PortableCompiler
         internal const int RegisteredKey = int.MinValue + 19, PendingKey = int.MinValue + 20;
         internal const int Register = ReachabilityWasm.End, Discover = Register + 1, Pop = Discover + 1, RunNext = Pop + 1, End = RunNext + 1;
 
-        internal static int Write(byte[] code, int used, int entry, int first, int registered, int pending)
+        internal static int Write(byte[] code, int used, int entry, int first, int registered, int pending, int handles = -1)
         {
-            if (code.Length - used < 512) return -3;
+            if (code.Length - used < 768) return -3;
             if (entry == Register) used = RegisterReceiver(code, used, registered);
-            else if (entry == Discover) used = DiscoverReceivers(code, used, first, registered, pending);
+            else if (entry == Discover) used = DiscoverReceivers(code, used, first, registered, pending, handles);
             else used = PopReceiver(code, used, pending, first + FinalizerSuppressionWasm.Consume);
             code[used++] = 0x0b;
             return used;
@@ -32,7 +32,7 @@ namespace PortableCompiler
             return Push(code, used, RegisteredTable, registered, 0);
         }
 
-        private static int DiscoverReceivers(byte[] code, int used, int first, int registered, int pending)
+        private static int DiscoverReceivers(byte[] code, int used, int first, int registered, int pending, int handles)
         {
             const int cursor = 0, kept = 1, discovered = 2, receiver = 3, oldPending = 4;
             code[used++] = 3; code[used++] = 3; code[used++] = 0x7f;
@@ -42,6 +42,13 @@ namespace PortableCompiler
             used = Local(code, used, 0x21, oldPending);
             used = Call(code, used, first + Mark);
             code[used++] = 0x1a; // drop the mark count
+            // Decision 0220: a short weak handle loses an unreachable target before finalization is considered.
+            if (handles >= 0)
+            {
+                used = ClearWeak(code, used, first, handles, GcHandleWasm.WeakMarker, cursor, receiver);
+                used = Const(code, used, 0);
+                used = Local(code, used, 0x21, cursor);
+            }
 
             // Reserve capacity before changing either queue. Suppression can
             // reduce the number moved during the second pass.
@@ -89,11 +96,51 @@ namespace PortableCompiler
             used = TableOp(code, used, 17, RegisteredTable); // clear the old suffix
             used = Local(code, used, 0x20, kept);
             used = Index(code, used, 0x24, registered);
+            // Decision 0220: a WeakTrackResurrection handle keeps a target that finalization resurrected. Marking
+            // again from the roots, now including the new pending receivers, finds what is still dead.
+            if (handles >= 0)
+            {
+                used = Call(code, used, first + Mark);
+                code[used++] = 0x1a;
+                used = ClearWeak(code, used, first, handles, GcHandleWasm.WeakTrackResurrectionMarker, cursor, receiver);
+            }
             used = Call(code, used, first + Clear);
             used = Index(code, used, 0x23, pending);
             used = Local(code, used, 0x20, oldPending);
             code[used++] = 0x6b;
             return used;
+        }
+
+        // Clears the target of every handle entry with `marker` whose target is not marked. Uses `cursor` (i32)
+        // and `scratch` (eqref).
+        private static int ClearWeak(byte[] code, int used, int first, int handles, int marker, int cursor, int scratch)
+        {
+            used = Const(code, used, 0);
+            used = Local(code, used, 0x21, cursor);
+            used = BeginWasmLoop(code, used);
+            used = StopAtGlobal(code, used, cursor, handles);
+            used = HandleMarker(code, used, cursor, scratch);
+            used = Const(code, used, marker);
+            code[used++] = 0x46; // i32.eq
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Local(code, used, 0x20, cursor);
+            used = Index(code, used, 0x25, GcHandleWasm.Table);
+            used = Local(code, used, 0x22, scratch);
+            code[used++] = 0xd1; // ref.is_null
+            code[used++] = 0x45; // i32.eqz
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Local(code, used, 0x20, scratch);
+            used = Call(code, used, first + Contains);
+            code[used++] = 0x45; // i32.eqz: unmarked
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Local(code, used, 0x20, cursor);
+            used = Null(code, used);
+            used = Index(code, used, 0x26, GcHandleWasm.Table); // the entry stays allocated; its target is gone
+            code[used++] = 0x0b;
+            code[used++] = 0x0b;
+            code[used++] = 0x0b;
+            used = Advance(code, used, cursor, 2);
+            return EndBeginWasmLoop(code, used);
         }
 
         private static int ReadRegistered(byte[] code, int used, int cursor)

@@ -171,6 +171,10 @@ namespace PortableCompiler
                 // Decisions 0211/0213: .ctor(!0[], int, int) views part of the array (String.JoinCore), and (#232) for
                 // char and Int32 spans too (MemoryExtensions.AsSpan(T[], int, int)).
                 if ((value || strings || PrimitiveArrayVector(type) != 0) && ranged) return BranchIl.ValueArrayRangeSpan;
+                // #232: instance void .ctor(!0&, int32): a span from a reference and a length (LocationAsSpan).
+                if (size == 7 && U32(image, (uint)start) == 0x10010220 && U16(image, (uint)(start + 4)) == 0x0013 &&
+                    image[start + 6] == 0x08 && (PrimitiveArrayVector(type) != 0 || type == ReadOnlyByteSpan || type == WritableByteSpan))
+                    return BranchIl.LocationAsSpan;
                 if (type == ReadOnlyInt32Span) return 0;
                 if (value)
                     return native ? BranchIl.StackValueSpan :

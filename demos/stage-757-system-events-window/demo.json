@@ -1,0 +1,1 @@
+{"runner":"demos/stage-757-system-events-window/verify.mjs","index":{"expected":"SystemEvents' hidden window runs posted callbacks without its \".NET SystemEvents\" thread (decision 0219's body substitution); Edge's exit code matches the x86 CLR's on a private desktop"}}

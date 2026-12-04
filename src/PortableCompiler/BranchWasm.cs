@@ -792,7 +792,10 @@ namespace PortableCompiler
                 }
                 else if (kind == ReadStaticUInt16 && records[slot + 3] == 4)
                 {
-                    used = ManagedLocationWasm.ReadStaticUInt32(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
+                    int pairType = states[state + top];
+                    used = pairType == CharacterLocation || pairType == ReadOnlyCharacterLocation
+                        ? NativeCharacterViewWasm.ReadPair(code, used, Spill(spills, maximum, spillFlags, pairType, top))
+                        : ManagedLocationWasm.ReadStaticUInt32(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
                 else if (kind == ReadStaticUInt16)
@@ -2338,6 +2341,33 @@ namespace PortableCompiler
                     else used = SpanWasm.FromOwner(code, used, Spill(spills, maximum, spillFlags, states[state + top], top), type, false);
                     int target = records[slot + 3] - 1;
                     used = Local(code, used, 0x21, target >= 0 ? target : Spill(spills, maximum, spillFlags, type, top));
+                }
+                else if (kind == LocationAsSpan)
+                {
+                    // #232: Span<T>(ref T, int length). A location is (owner, element index) or, for a native view,
+                    // (null, byte address); a span is (owner, start, length) with the same convention. A null reference
+                    // gives the default span when the length is 0; with a nonzero length the CLR's span is unusable
+                    // (any read faults), so it traps here at once.
+                    int type = operand, first = top - 1;
+                    int location = Spill(spills, maximum, spillFlags, states[state + first], first);
+                    int length = Spill(spills, maximum, spillFlags, I32, top);
+                    used = Local(code, used, 0x20, location);
+                    code[used++] = 0xd1; // ref.is_null
+                    code[used++] = 0x04;
+                    used = WasmBinary.ValueType(code, used, type);
+                    used = Local(code, used, 0x20, length);
+                    code[used++] = 0x04; code[used++] = 0x40; // nonzero length: unreachable
+                    code[used++] = 0x00;
+                    code[used++] = 0x0b;
+                    code[used++] = 0xd0; // ref.null
+                    used = WasmBinary.Signed(code, used, WasmBinary.HeapType(type));
+                    code[used++] = 0x05;
+                    used = ManagedLocationWasm.LoadField(code, used, location, 0);
+                    used = ManagedLocationWasm.LoadField(code, used, location, 1);
+                    used = Local(code, used, 0x20, length);
+                    used = Gc(code, used, 0, type); // struct.new span
+                    code[used++] = 0x0b;
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, type, first));
                 }
                 else if (kind == ArrayTailSpan)
                 {

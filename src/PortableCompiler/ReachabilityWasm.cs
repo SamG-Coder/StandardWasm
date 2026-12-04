@@ -52,8 +52,9 @@ namespace PortableCompiler
             used = Seed(code, used, FinalizerQueueWasm.PendingTable, pending, first + Add, 1);
             // Live pins are [managed owner, encoded native address] pairs.
             if (pins >= 0) used = Seed(code, used, PinRegistryWasm.Table, pins, first + Add, 2);
-            // Strong handles contribute their target, not their occupancy marker.
-            if (handles >= 0) used = Seed(code, used, GcHandleWasm.Table, handles, first + Add, 2);
+            // Normal and Pinned handles contribute their target, not their occupancy marker. Weak ones do not
+            // (decision 0220): a collection clears them when nothing else reaches their target.
+            if (handles >= 0) used = SeedStrongHandles(code, used, handles, first + Add);
 
             used = Const(code, used, 0);
             used = Local(code, used, 0x21, 0);
@@ -81,6 +82,45 @@ namespace PortableCompiler
             used = Advance(code, used, 0);
             used = EndBeginWasmLoop(code, used);
             return Index(code, used, 0x23, marks);
+        }
+
+        // Seeds each live handle entry whose marker is Normal or Pinned (GcHandleWasm.StrongMarker or above).
+        // Locals: cursor (0, i32) and a scratch eqref (3).
+        private static int SeedStrongHandles(byte[] code, int used, int count, int add)
+        {
+            used = Const(code, used, 0);
+            used = Local(code, used, 0x21, 0);
+            used = BeginWasmLoop(code, used);
+            used = StopAtGlobal(code, used, 0, count);
+            used = HandleMarker(code, used, 0, 3);
+            used = Const(code, used, GcHandleWasm.StrongMarker);
+            code[used++] = 0x4f; // i32.ge_u
+            code[used++] = 0x04; code[used++] = 0x40;
+            used = Local(code, used, 0x20, 0);
+            used = Index(code, used, 0x25, GcHandleWasm.Table);
+            used = Call(code, used, add);
+            code[used++] = 0x0b;
+            used = Advance(code, used, 0, 2);
+            return EndBeginWasmLoop(code, used);
+        }
+
+        // [] -> [i32]: the marker of the handle pair at `cursor` (0 for a freed entry), using `scratch` (eqref).
+        internal static int HandleMarker(byte[] code, int used, int cursor, int scratch)
+        {
+            used = Local(code, used, 0x20, cursor);
+            used = Const(code, used, 1);
+            code[used++] = 0x6a;
+            used = Index(code, used, 0x25, GcHandleWasm.Table);
+            used = Local(code, used, 0x22, scratch);
+            code[used++] = 0xd1; // ref.is_null
+            code[used++] = 0x04; code[used++] = 0x7f; // if (result i32)
+            used = Const(code, used, 0);
+            code[used++] = 0x05;
+            used = Local(code, used, 0x20, scratch);
+            code[used++] = 0xfb; code[used++] = 0x16; code[used++] = 0x6c; // ref.cast (ref i31)
+            code[used++] = 0xfb; code[used++] = 0x1e; // i31.get_u
+            code[used++] = 0x0b;
+            return used;
         }
 
         private static int Seed(byte[] code, int used, int table, int count, int add, int stride)
