@@ -16,9 +16,6 @@ var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
     // The string closure reaches CompareInfo.NlsCompareStringOrdinalIgnoreCase (a pinned char& local).
     ["StringSearch"] = (-2, [5, 13365, 1]),
-    // GenericEqualityComparer<string>.IndexOf: past Stage 795's readonly. ldelema, its constrained. callvirt
-    // IEquatable<string>.Equals (#232, G4).
-    ["SearchChecks"] = (-2, [5, 41685, 71]),
     // The fold is true for int: Unsafe.As<int, int>'s placeholder body after GetArrayDataReference<int>.
     ["IntSearch"] = (-2, [5, 33647, 0]),
 };

@@ -298,7 +298,7 @@ namespace PortableCompiler
         // #232 (swarm G1): Unsafe.As<TFrom, TTo>(ref TFrom) read at once by ldobj TTo, over an explicit-layout TFrom value
         // (GuidResult.ToGuid): [TFrom] -> [TTo], each TTo field decoded from TFrom's raw slot bytes at its offset. The
         // operand is TTo, operand 3 TFrom (UnsafeCalls.OverlayRead).
-        internal const int OverlayValue = 798;
+        internal const int OverlayValue = 812;
         // Unsafe.Add<T>(ref T, int): [location, offset] -> [location]; the operand is the vector.
         // Operand 3 is 1 for Unsafe.Subtract, which moves the index back by the offset.
         internal const int OffsetLocation = 432;
