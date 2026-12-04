@@ -1,0 +1,1 @@
+{"runner":"demos/stage-759-library-import-win32-stubs/verify.mjs","index":{"expected":"LibraryImport stubs spelled as SystemEvents spells them (\"kernel32.dll\", int for DWORD) bind to the Win32 host's GetModuleHandleW, GetCurrentThreadId, RegisterWindowMessageW and GetWindowThreadProcessId; Edge's exit code matches the x86 CLR's"}}
