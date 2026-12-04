@@ -442,6 +442,18 @@ namespace PortableCompiler
             return cursor[0] == end;
         }
 
+        // #232: Span<T>/ReadOnlySpan<T>._reference of the span type itself (MemoryMarshal.GetReference's ldfld).
+        internal static bool IsReferenceField(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
+            int owner, int member, int context, int[] methodArguments, int spanType, int[] objects)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0 ||
+                !MatchesAscii(image, heaps, (uint)reference[4], "_reference")) return false;
+            int parent = reference[AssemblyReferences.GenericParent];
+            return parent != 0 && ManagedReferenceSignatures.ReadInstantiation(bundle, image, layout, heaps, owner,
+                parent, objects, context, methodArguments) == spanType;
+        }
+
         internal static bool IsToString(BundleImages bundle, byte[] image, int[] layout, int[] heaps,
             int owner, int member, int context, int[] methodArguments, int spanType, int[] objects)
         {

@@ -75,6 +75,17 @@ namespace PinnedStructs
             static extern int LocalExternFunction(FileTime* fileTime, SystemTime* systemTime);
         }
 
+        // A second frame address after the pinned pointer, as Font.FromLogFont passes `&gpFont` beside its
+        // pinned LOGFONT to GdipCreateFontFromLogfont.
+        public static uint ToFileTimeLow(in SystemTime systemTime)
+        {
+            FileTime fileTime;
+            fileTime.Low = 3;
+            int status;
+            fixed (SystemTime* pointer = &systemTime) status = SystemTimeToFileTime(pointer, &fileTime);
+            return status == 0 ? 0 : fileTime.Low;
+        }
+
         // The pointer escapes into a static: it must stay diagnosed.
         public static bool Escape(FileTime* fileTime, out SystemTime systemTime)
         {
@@ -161,6 +172,13 @@ namespace PinnedStructs
             var systemTime = new SystemTime { Year = 1234, Month = 5 };
             bool ok = Stubs.ToSystemTimeChecked(&fileTime, out systemTime);
             return (ok ? 1 : 0) + Marshal.GetLastPInvokeError() * 2 + systemTime.Year * 1000 + systemTime.Month;
+        }
+
+        public static int FrameAddressBesidePin()
+        {
+            FileTime fileTime = Sample();
+            Stubs.ToSystemTime(&fileTime, out SystemTime systemTime);
+            return (int)(Stubs.ToFileTimeLow(systemTime) % 1000003);
         }
 
         public static int RejectEscapedPointer()
