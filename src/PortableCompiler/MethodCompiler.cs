@@ -3436,6 +3436,10 @@ namespace PortableCompiler
                     // Keep it on the evaluation stack for ordinary field operations and calls.
                     if (IsValueLocation(callerReceiver))
                     {
+                        // #232 (G1b, Stage 699): `this._union.PackedColor.Extract()`, a field chain with no projection, read as values.
+                        int chain = records[slot + 2] * BranchIl.Width;
+                        if (chain < records.Length && records[chain] == BranchIl.FieldAddress &&
+                            ValueOperands.FieldChainCall(image, layout, heaps, records, chain, clauses, owner, objects)) continue;
                         int reset = ValueOperands.BindReceiverInitialization(bundle, image, layout, heaps, owner,
                             records, slot, callerReceiver, objects, clauses, context, methodArguments);
                         if (reset < 0) return reset;
@@ -5851,6 +5855,15 @@ namespace PortableCompiler
                 // [arguments] -> newobj -> [S] on a fresh unaliased value.
                 if (!valueConstructor || local >= 0) return -2;
                 records[slot] = BranchIl.NewObject;
+                records[slot + 1] = function;
+                records[slot + 3] = 0;
+                return 0;
+            }
+            if (local == ValueOperands.TemporaryValueReceiver - 1)
+            {
+                // [S value] -> call S::M -> [result]: M only reads its snapshot receiver (decision 0049; ValueOperands.FieldChainCall).
+                if (!valueMethod || arities[function] != 1) return -2;
+                records[slot] = BranchIl.Call;
                 records[slot + 1] = function;
                 records[slot + 3] = 0;
                 return 0;
