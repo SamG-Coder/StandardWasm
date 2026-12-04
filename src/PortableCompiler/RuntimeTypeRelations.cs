@@ -84,7 +84,7 @@ namespace PortableCompiler
             return used + 1;
         }
 
-        private static int Nominal(BundleImages bundle, int[] objects, int[] globals, int descriptor, bool register)
+        internal static int Nominal(BundleImages bundle, int[] objects, int[] globals, int descriptor, bool register)
         {
             if (descriptor < 0 || descriptor >= globals[0]) return -2;
             int owner = StaticFields.Owner(globals, descriptor), row = StaticFields.Row(globals, descriptor);

@@ -68,6 +68,40 @@ namespace PortableCompiler
         private const int AllocateNewArrayWorkerLength = 61;
         private static readonly byte[] AllocateNewArrayWorker = { 0x1E, 0x02, 0x8D, 0x2B, 0x00, 0x00, 0x1B, 0x2A };
 
+        // System.Activator.CreateInstance<T>(), MethodDef 0x06000C04 in the .NET 10.0.10 x86 CoreLib (79 bytes, FNV-1a
+        // 0x0892AA7E). A #232 startup row (first JIT #253): SafeHandleMarshaller<SafeRegistryHandle>.ManagedToUnmanagedOut's
+        // constructor calls it. For a reference T the original runs RuntimeType.CreateInstanceOfT, which allocates through
+        // the ActivatorCache and wraps the constructor's exception: `catch (Exception e) { throw new
+        // TargetInvocationException(e); }`. The replacement keeps that wrap around the one call DefaultActivation lowers
+        // to `newobj T::.ctor()`:
+        //
+        //     .try { ldtoken !!0; call Type.GetTypeFromHandle; castclass RuntimeType;
+        //            callvirt RuntimeType::CreateInstanceOfT; stloc.1; leave.s end }
+        //     catch Exception { newobj TargetInvocationException(Exception); throw }
+        //     end: ldloc.1; unbox.any !!0; ret
+        //
+        // Nothing else in the try can throw, so only the constructor's exception is wrapped, as in the CLR. The original's
+        // IsValueType branch is gone: a value T reaches CreateInstanceOfT here, which DefaultActivation leaves as the
+        // located -2 (it was one before, at the same call). For a reference T, unbox.any is the cast the original's
+        // Unsafe.As skipped and always succeeds. It reuses the original locals signature (RuntimeType, object, T).
+        private const int ActivatorCreateInstanceRow = 0xC04;
+        private const uint ActivatorCreateInstanceHash = 0x0892AA7E;
+        private const int ActivatorCreateInstanceLength = 79;
+        private static readonly byte[] ActivatorCreateInstance =
+        {
+            0x0B, 0x30, 0x02, 0x00, 0x24, 0x00, 0x00, 0x00, 0x31, 0x02, 0x00, 0x11, // fat header: MoreSects, maxstack 2, 36 bytes
+            0xD0, 0x2B, 0x00, 0x00, 0x1B, // ldtoken !!0 (TypeSpec 0x2B)
+            0x28, 0x97, 0x0A, 0x00, 0x06, // call Type.GetTypeFromHandle
+            0x74, 0xB5, 0x00, 0x00, 0x02, // castclass RuntimeType
+            0x6F, 0xC0, 0x08, 0x00, 0x06, // callvirt RuntimeType::CreateInstanceOfT
+            0x0B, 0xDE, 0x06,             // stloc.1; leave.s end
+            0x73, 0xAA, 0x8A, 0x00, 0x06, // newobj TargetInvocationException::.ctor(Exception)
+            0x7A,                         // throw
+            0x07, 0xA5, 0x2B, 0x00, 0x00, 0x1B, 0x2A, // end: ldloc.1; unbox.any !!0; ret
+            0x01, 0x10, 0x00, 0x00,       // small exception section, one clause
+            0x00, 0x00, 0x00, 0x00, 0x17, 0x17, 0x00, 0x06, 0x93, 0x00, 0x00, 0x02, // catch [0, 23) -> [23, 29) System.Exception
+        };
+
         internal static void Apply(byte[] image)
         {
             var layout = new int[4];
@@ -79,6 +113,8 @@ namespace PortableCompiler
                 SystemEventsEnsureHash, SystemEventsEnsure);
             Substitute(image, layout, heaps, counts, AllocateNewArrayWorkerRow, "<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_0",
                 AllocateNewArrayWorkerLength, AllocateNewArrayWorkerHash, AllocateNewArrayWorker);
+            Substitute(image, layout, heaps, counts, ActivatorCreateInstanceRow, "CreateInstance", ActivatorCreateInstanceLength,
+                ActivatorCreateInstanceHash, ActivatorCreateInstance);
         }
 
         // Replaces MethodDef `row` when its name and its original body's hash match; otherwise leaves the image unchanged.
