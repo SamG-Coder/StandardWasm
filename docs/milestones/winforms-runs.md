@@ -31,3 +31,4 @@ The same rules as the compile milestone:
 | 4c6864d0 | G1b | Stage 668 (pair reads): CoreLib `Unsafe.As<char, byte>` feeding `ReadUnaligned<uint>` reads two UTF-16 units from a character location, so `Ordinal.EqualsIgnoreCase_Scalar` (OrdinalIgnoreCase compares) runs in Edge; it reached the located `Unsafe.As` trap [33647] before. |
 | 98dd48db | C3b | CsWin32 `RegionScope(Rectangle)` ctor: its setter argument calls getters on `ldarga` (Stage 694 `SetterArgumentGetters`). |
 | f4da0f08 | G1 | Stage 659: Span<T>(ref T, int) for char/byte/int spans (LocationAsSpan): MemoryMarshal.CreateSpan/CreateReadOnlySpan [CoreLib 31681/31682] and StringBuilder.AppendWithExpansion / get_RemainingCurrentChunk startup rows |
+| 84901619 | A | Edge run's NotSupportedException (GCHandle.InternalAlloc via WeakReference<T> in Control..ctor): weak and resurrection-tracking GC handles, exact across GC.Collect (decision 0220, Stage 758) |

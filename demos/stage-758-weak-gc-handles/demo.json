@@ -1,0 +1,1 @@
+{"runner":"demos/stage-758-weak-gc-handles/verify.mjs","index":{"expected":"WeakReference<T>, WeakReference and Weak, WeakTrackResurrection and Normal GCHandles match the x86 CLR in Node and Edge, including the targets GC.Collect clears before and after finalization (decision 0220)"}}
