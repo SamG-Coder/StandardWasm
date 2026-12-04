@@ -133,7 +133,10 @@ namespace PortableCompiler
         // Decision 0196: records a trap for the virtual call at (callerOwner, callerRow, offset) to
         // (declaredOwner, declaredRow), whose dispatch failed with a located -2. Returns the trap's
         // ordinal (index + 1), the existing one for the same call site, or 0 when not trapping.
-        internal int AddSiteTrap(BundleImages bundle, int callerOwner, int callerRow, int offset, int declaredOwner, int declaredRow)
+        // Lane A (#232): `receiverOwner`/`receiverTypeRow` name the first receiver type whose case failed, when the failure
+        // is per receiver, so a later run's report says which class to fix ("…, first 'NS.Type' (Assembly, TypeDef …)").
+        internal int AddSiteTrap(BundleImages bundle, int callerOwner, int callerRow, int offset, int declaredOwner, int declaredRow,
+            int receiverOwner = -1, int receiverTypeRow = 0)
         {
             if (!Trapping) return 0;
             for (int i = 0; i < Count; i++)
@@ -146,7 +149,14 @@ namespace PortableCompiler
             Text(offset >= 0 ? " at IL_" : " in ");
             if (offset >= 0) { Hex(offset, 4); Text(" of "); }
             if (!MethodName(bundle, callerOwner, callerRow)) { UnitCount = start; return 0; }
-            Text(" for some receiver types (StandardWasm status -2). The call fails when it reaches one.");
+            Text(" for some receiver types");
+            if (receiverOwner >= 0 && receiverTypeRow > 0)
+            {
+                int beforeReceiver = UnitCount;
+                Text(", first ");
+                if (!TypeName(bundle, receiverOwner, receiverTypeRow)) UnitCount = beforeReceiver;
+            }
+            Text(" (StandardWasm status -2). The call fails when it reaches one.");
             Owners[Count] = callerOwner;
             Rows[Count] = callerRow;
             NameStart[Count] = start;
