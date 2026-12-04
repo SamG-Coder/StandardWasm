@@ -2528,6 +2528,8 @@ namespace PortableCompiler
                 // Coordinator amendment: a located -5 (an ambiguous member binding) is the same kind of compiler gap, and so is
                 // a -4 (an unresolved assembly or generic instantiation) located in this method (#232, the combined run at
                 // bcacd393 stopped at -4 [System.Text.Encodings.Web 31, IL 0x08]).
+                // Stage 903: a trap that names this method names its instantiation.
+                stubs.NameInstantiation(objects, owner, source, context, methodArguments);
                 bool locatedHere = location.Length >= CompileLocation.Size && location[0] == owner && location[1] == source;
                 bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -5 || methodFailure == -6 ||
                     methodFailure == -4 && locatedHere) ||
@@ -2551,8 +2553,11 @@ namespace PortableCompiler
                     methodFailure = -2;
                     trappable = true;
                 }
-                if (!instructionTrap && (!trappable || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location, methodFailure)))
-                    return methodFailure;
+                bool recorded = instructionTrap || trappable && stub < 0 && stubs.AddTrap(owner, source, bundle, location, methodFailure);
+                // Only this method's own trap names its instantiation; a later site trap naming the same definition may
+                // come from another instantiation.
+                stubs.NameInstantiation(null, -1, 0, 0, null);
+                if (!recorded) return methodFailure;
                 // The attempt may have registered callees and then lost the count (`functions = Link...`
                 // returned the status). Registration appends and always writes a nonzero signature
                 // offset, and this pass's tables start zeroed, so the registered count is recovered
