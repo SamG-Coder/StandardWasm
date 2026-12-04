@@ -15,8 +15,12 @@ parameterless constructor, it:
 - allocates the class and runs the constructor;
 - wraps a constructor exception in TargetInvocationException.
 
+Like the CLR, it throws CoreLib's MissingMethodException, with the CLR's message, for an abstract class, an interface, a
+class without a parameterless constructor, and a non-public constructor without `nonPublic`.
+
 [Fixture](Fixture/Kernels.cs) kernels compare with the x86 CLR in Node and Edge, as a trapping build:
-- 6 value kernels must match and fire no trap;
-- 5 `Trap*` kernels must trap with the named check trap. On the CLR these throw MissingMethodException or, for the
-  value type, return a boxed default: an abstract class, no parameterless constructor, a non-public constructor without
-  `nonPublic`, a value type, and a class only `GetType()` names.
+- 12 value kernels must match and fire no trap. Six of them compare MissingMethodException and a hash of its message:
+  abstract, nested abstract (`Outer+Inner`), interface, no parameterless constructor, a non-public constructor without
+  the flag, and a catch as MissingMemberException.
+- 2 `Trap*` kernels must trap with the named check trap: a value type (the CLR returns a boxed default) and a class only
+  `GetType()` names.
