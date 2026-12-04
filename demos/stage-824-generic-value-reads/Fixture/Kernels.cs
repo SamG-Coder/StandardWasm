@@ -12,6 +12,7 @@ namespace GenericValueReadsFixture
         [FieldOffset(0)] public byte Byte;
         [FieldOffset(0)] public int Int32;
         [FieldOffset(0)] public long Int64;
+        [FieldOffset(0)] public double Double;
         [FieldOffset(0)] public Point Point;
     }
 
@@ -20,11 +21,12 @@ namespace GenericValueReadsFixture
     public static class TypeFlags
     {
         private static readonly object s_boolean = new object(), s_byte = new object(), s_int32 = new object(),
-            s_int64 = new object(), s_point = new object();
+            s_int64 = new object(), s_double = new object(), s_point = new object();
         public static object Boolean => s_boolean;
         public static object Byte => s_byte;
         public static object Int32 => s_int32;
         public static object Int64 => s_int64;
+        public static object Double => s_double;
         public static object Point => s_point;
     }
 
@@ -40,6 +42,7 @@ namespace GenericValueReadsFixture
         public Value(byte value) { _object = TypeFlags.Byte; _union = default; _union.Byte = value; }
         public Value(int value) { _object = TypeFlags.Int32; _union = default; _union.Int32 = value; }
         public Value(long value) { _object = TypeFlags.Int64; _union = default; _union.Int64 = value; }
+        public Value(double value) { _object = TypeFlags.Double; _union = default; _union.Double = value; }
         public Value(Point value) { _object = TypeFlags.Point; _union = default; _union.Point = value; }
         public Value(object value) { _object = value; _union = default; }
 
@@ -74,6 +77,12 @@ namespace GenericValueReadsFixture
             {
                 long result = _union.Int64;
                 value = Unsafe.As<long, T>(ref Unsafe.AsRef(in result));
+                success = true;
+            }
+            else if (typeof(T) == typeof(double) && _object == TypeFlags.Double)
+            {
+                double result = _union.Double;
+                value = Unsafe.As<double, T>(ref Unsafe.AsRef(in result));
                 success = true;
             }
             else if (typeof(T) == typeof(Point) && _object == TypeFlags.Point)
@@ -132,6 +141,14 @@ namespace GenericValueReadsFixture
             store.AddValue<long>(3, new Value(1L << 40));
             return store.GetValueOrDefault<int>(1) + (int)(store.GetValueOrDefault<long>(3) >> 30)
                 + store.GetValueOrDefault<int>(9, -7);
+        }
+
+        public static int DoubleRead()
+        {
+            var store = new PropertyStore();
+            store.AddValue<double>(1, new Value(1.5));
+            double scale = store.GetValueOrDefault<double>(1), missing = store.GetValueOrDefault<double>(2, 0.25);
+            return (int)(scale * 100) + (int)(missing * 1000) + (store.TryGetValue(1, out double again) && again == 1.5 ? 10000 : 0);
         }
 
         public static int PointRead()

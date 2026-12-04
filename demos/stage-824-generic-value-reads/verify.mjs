@@ -7,7 +7,7 @@ import { withLaunchPage } from "../../scripts/launch-page.mjs";
 import { instantiateManagedModule } from "../stage-74-executable-entry/resource-host.mjs";
 
 // Stage 824 (#232, swarm G4): a System.Value-shaped struct whose GetValue<T> passes `out T` of its own T local to
-// TryGetValue<T>, read through a PropertyStore-shaped Dictionary<int, Value> with bool, int, long, Point and string. The
+// TryGetValue<T>, read through a PropertyStore-shaped Dictionary<int, Value> with bool, int, long, double, Point and string. The
 // kernels compile with run-time traps (decision 0180); Node and Edge must return the x86 CLR's values.
 const stage = join(root, "demos", "stage-824-generic-value-reads");
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
@@ -89,6 +89,6 @@ await withLaunchPage(compilerPath, null, async (page, browser) => {
         edgeResults: edge
     }, null, 2) + "\n");
     console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + edge.length +
-        " System.Value-shaped read results from the x86 CLR " + oracle.runtime + " (GetValue<bool> through a PropertyStore, " +
+        " System.Value-shaped read results from the x86 CLR " + oracle.runtime + " (GetValue<bool> through a PropertyStore, double, " +
         "int, long, Point and string reads, direct GetValue, TryGetValue and the InvalidCastException on a mismatch).");
 });

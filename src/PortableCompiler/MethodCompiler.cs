@@ -4508,6 +4508,17 @@ namespace PortableCompiler
                             records[slot + 1] = load ? 0x47 : 0x52;
                             continue;
                         }
+                        if ((locationType == SingleLocation || locationType == DoubleLocation) && kind != BranchIl.InitializeValue)
+                        {
+                            // Stage 824: a closed Single/Double ldobj/stobj (System.Value.TryGetValue<double>'s
+                            // `value = Unsafe.As<Union, T>(..)` into its `out T`) is ldind.r4/r8 or stind.r4/r8, which
+                            // the verifier admits through these locations and which round a stored F as the CLI does.
+                            bool load = kind == BranchIl.LoadObject;
+                            bool single = locationType == SingleLocation;
+                            records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
+                            records[slot + 1] = load ? single ? 0x4e : 0x4f : single ? 0x56 : 0x57;
+                            continue;
+                        }
                         if (locationType == Int32Location && kind != BranchIl.InitializeValue)
                         {
                             // #232 (swarm G1): a closed Int32/UInt32 ldobj/stobj is ldind.i4/stind.i4. Those test for a
@@ -4526,13 +4537,15 @@ namespace PortableCompiler
                         // #232: a closed nint/nuint ldobj, stobj or initobj (Dictionary<TKey, IntPtr>.TryGetValue's
                         // `value = valRef` through FindValue's returned ref) uses the native-int cell, as ldind.i does.
                         bool nativeAccess = locationType == NativeIntLocation;
+                        // Stage 824: a closed Single/Double initobj stores +0.0 in the float cell.
+                        bool floatAccess = locationType == SingleLocation || locationType == DoubleLocation;
                         // Lane C3b (#232): a span& (SpanReader.TryRead's `value = default` and `value = CreateReadOnlySpan(..)`)
                         // reads and writes the span descriptor in its object-vector cell; initobj stores null, the empty span.
                         if (!IsValueLocation(locationType) && locationType != BooleanLocation && !IsSpanLocation(locationType) &&
-                            !IsReferenceLocation(locationType) && !int32Access && !int64Access && !nativeAccess) return -2;
+                            !IsReferenceLocation(locationType) && !int32Access && !int64Access && !nativeAccess && !floatAccess) return -2;
                         int vector = IsValueLocation(locationType) ? 0 :
                             locationType == BooleanLocation ? Bytes : int32Access ? Ints : int64Access ? Longs :
-                            nativeAccess ? NativeVector :
+                            nativeAccess ? NativeVector : locationType == SingleLocation ? Singles : locationType == DoubleLocation ? Doubles :
                             ObjectLayouts.RegisterArray(objects, ObjectReference);
                         if (vector < 0) return vector;
                         records[slot] = kind == BranchIl.LoadObject ? BranchIl.LoadManagedCell :

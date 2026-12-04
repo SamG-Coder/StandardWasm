@@ -20,17 +20,27 @@ parameter already gave a `BooleanLocation`; only a generic local closed over boo
 
 The cell, its storage and every other access are unchanged.
 
+With `GetValue<T>` compiling, `TryGetValue<double>` became reachable and stopped at its `stobj !!0` @0x26F, the Point
+branch's `value = Unsafe.As<Union, T>(..)`. That branch is dead for `double` after the `typeof` fold, but it is still
+verified. A closed `ldobj`/`stobj`/`initobj` of `T` through a Single or Double location was a located -2, as Int32's had
+been before swarm G1's change:
+
+- `ldobj`/`stobj` become `ldind.r4`/`ldind.r8` and `stind.r4`/`stind.r8`. The verifier already admits these through
+  these locations, and the store rounds an F value to the cell's width as the CLI does.
+- `initobj` stores +0.0 in the float cell, as it stores zero in the Int32 and Int64 cells.
+
 The fixture copies `System.Value`'s shape: an object tag plus an explicit-layout union, `TryGetValue<T>` choosing its
 branch with `typeof(T) == typeof(X)` and `Unsafe.As`, and `GetValue<T>` calling it on its own `this`. A
-`PropertyStore` reads it through `Dictionary<int, Value>`. Node and Edge must return the x86 CLR's 7 results:
+`PropertyStore` reads it through `Dictionary<int, Value>`. Node and Edge must return the x86 CLR's 8 results:
 
 - `GetValueOrDefault<bool>` for true, false and a missing key, the case that was -2;
 - `int` and `long` reads, with a default for a missing key;
+- a `double` read, a default for a missing key, and `TryGetValue<double>`;
 - a `Point` read from the union and a `string` read from the object tag;
 - `GetValue<T>` called directly on a local;
 - `TryGetValue<T>` through the store, including a type mismatch and a missing key;
 - `GetValue<bool>` on an `int` value, which throws `InvalidCastException`.
 
-Before this change, the `bool` kernels stopped at a trap in `GetValue`.
+Before this change, the `bool` kernels stopped at a trap in `GetValue`, and the `double` kernel at a trap in `TryGetValue`.
 
-Not covered: `TryGetValue<byte>` is still a located -2, at its `initobj !!0` through an `out byte` parameter.
+Not covered: `TryGetValue<byte>` is still a located -2 at its `initobj !!0` through an `out byte` parameter. It isn't on the Stage 852 path.
