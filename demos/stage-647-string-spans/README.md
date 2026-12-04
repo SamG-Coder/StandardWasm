@@ -38,7 +38,7 @@ Four cases still stop at a located -2, and the runner checks it:
   ...)`) and **SplitChar** (`"a,bb,,ccc".Split(',')`): all get past every span site, including
   `ValueListBuilder<int>`. SplitChar's trapping build runs `Split` to the CLR's value in Edge (Stage 657).
 - **The stops:** SplitRanges stops returning its pooled buffer, in `SharedArrayPool<int>.Return` [CoreLib
-  MethodDef 14890, IL_0062], the value-type `newobj` of `SharedArrayPoolThreadLocalArray`. SplitStrings and
+  MethodDef 14890, IL_00a2], `array.GetHashCode()`. SplitStrings and
   SplitChar stop at `Ordinal.EqualsIgnoreCase_Scalar` [14333, IL_000e]. Earlier stops were removed by
   [Stage 655](../stage-655-split-separator-sets/README.md) (decision 0216, the separator `ProbabilisticMap`)
   and [Stage 665](../stage-665-span-substring-search/README.md) (`SpanHelpers.IndexOfChar` [7910, IL_0001]).
