@@ -34,7 +34,7 @@ const signaled = object => object !== currentProcess && object !== currentThread
 // An auto-reset event releases one waiter and resets itself.
 const consume = object => { if (!object.manual) object.signaled = false; };
 
-export function createMessageWaitRegistry(windows) {
+export function createMessageWaitRegistry(windows, onIdle) {
     const queue = threadMessageQueue(windows);
 
     // Suspends until ready() returns a result, or until the deadline passes (timeout()).
@@ -59,6 +59,7 @@ export function createMessageWaitRegistry(windows) {
     // for the same input until PeekMessage, GetMessage or GetQueueStatus checks the queue.
     function waitMessage() {
         if (queue.inputReady(allInput, false)) return 1;
+        onIdle?.();
         return suspend(() => (queue.inputReady(allInput, false) ? 1 : null), infinite);
     }
     waitMessage.suspending = true;

@@ -433,7 +433,8 @@ namespace PortableCompiler
                 // Decision 0106: a direct call to a function that cannot reach a collection publishes nothing.
                 bool collectingCall = reach == null || (kind != Call && kind != NewObject && kind != ConstructValue) || reach.MayCollect(operand);
                 bool publishesRoots = tracksRoots && collectingCall && (kind == Call || kind == NewObject || kind == ConstructValue ||
-                    kind == ResourceLookup || kind == InvokeDelegate || kind == DynamicInvokeDelegate || kind == CallNativeIndirect || kind == CallComCookieLookup ||
+                    kind == ResourceLookup || kind == InvokeDelegate || kind == DynamicInvokeDelegate || kind == AssemblyAttributesCall ||
+                    kind == CallNativeIndirect || kind == CallComCookieLookup ||
                     kind == CallDynamicNative || kind == CallPinnedCharacterNative || kind == CallPinnedScalarNative || kind == CallPinnedValueNative ||
                     kind == CallUnmanagedIndirect ||
                     // #273: the overlap check may call ThrowHelper, which allocates the exception.
@@ -445,7 +446,7 @@ namespace PortableCompiler
                 {
                     int first = kind == Call || kind == NewObject || kind == ConstructValue
                         ? depth - arities[operand] + (kind == NewObject ? 1 : 0)
-                        : kind == InvokeDelegate ? depth - (operand == Delegate ? 1 : 3) : kind == DynamicInvokeDelegate ? depth - 2 : depth;
+                        : kind == InvokeDelegate ? depth - (operand == Delegate ? 1 : 3) : kind == DynamicInvokeDelegate ? depth - 2 : kind == AssemblyAttributesCall ? depth - 3 : depth;
                     int frameStart = pc * (arguments + locals);
                     for (int local = 0; local < arguments + locals; local++) tracked += frameRoots[frameStart + local];
                     if (exceptionLocals > 1) tracked += RootStackWasm.CountExceptionRoots(catchRegion, pc);
@@ -898,6 +899,41 @@ namespace PortableCompiler
                         Spill(spills, maximum, spillFlags, Bytes, top));
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
                 }
+                else if (kind == ReadStaticUInt16 && (records[slot + 3] == 6 || records[slot + 3] == 12))
+                {
+                    // Lane A (Stage 840): two bytes sign-extended (short), or four bytes reinterpreted as float.
+                    int location = Spill(spills, maximum, spillFlags, StaticByteLocation, top);
+                    bool single = records[slot + 3] == 12;
+                    if (single) used = ReadFourBytes(code, used, location, frameShape[25] != 0);
+                    else if (frameShape[25] != 0)
+                    {
+                        used = NativeCharacterViewWasm.OpenByteLocation(code, used, location, I32);
+                        used = LinearMemoryWasm.Load(code, used, 0x49); // i32.load16_u, any alignment
+                        code[used++] = 0x05;
+                        used = ManagedLocationWasm.ReadStaticUInt16(code, used, location);
+                        code[used++] = 0x0b;
+                    }
+                    else used = ManagedLocationWasm.ReadStaticUInt16(code, used, location);
+                    code[used++] = single ? (byte)0xbe : (byte)0xc1; // f32.reinterpret_i32 or i32.extend16_s
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, single ? F32 : I32, top));
+                }
+                else if (kind == ReadStaticUInt16 && (records[slot + 3] == 8 || records[slot + 3] == 13))
+                {
+                    // Lane A (Stage 840): eight little-endian bytes, as long or reinterpreted as double.
+                    int location = Spill(spills, maximum, spillFlags, StaticByteLocation, top);
+                    if (frameShape[25] != 0)
+                    {
+                        used = NativeCharacterViewWasm.OpenByteLocation(code, used, location, I64);
+                        used = LinearMemoryWasm.Load(code, used, 0x4c); // ldind.i8: i64.load, any alignment
+                        code[used++] = 0x05;
+                        used = ManagedLocationWasm.ReadStaticUInt64(code, used, location);
+                        code[used++] = 0x0b;
+                    }
+                    else used = ManagedLocationWasm.ReadStaticUInt64(code, used, location);
+                    bool real = records[slot + 3] == 13;
+                    if (real) code[used++] = 0xbf; // f64.reinterpret_i64
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, real ? F64 : I64, top));
+                }
                 else if (kind == ReadStaticUInt16 && records[slot + 3] == 5)
                 {
                     used = ReadFourBytes(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top), frameShape[25] != 0);
@@ -1262,6 +1298,29 @@ namespace PortableCompiler
                     }
                     else used = Gc(code, used, 0, closureType); // struct.new scalar closure
                     used = Local(code, used, 0x21, destination);
+                }
+                else if (kind == AssemblyAttributeDefined)
+                {
+                    int assemblyValue = Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2);
+                    int typeValue = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    used = GuardNull(code, used, assemblyValue);
+                    used = Local(code, used, 0x20, assemblyValue);
+                    used = Local(code, used, 0x20, typeValue);
+                    code[used++] = 0x10;
+                    used = WasmIndexFixups.Write(code, used, frameShape[7], reflection.Attributes.DefinedFixups);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top - 2));
+                }
+                else if (kind == AssemblyAttributesCall)
+                {
+                    // Decision 0229: callvirt's null check, then the module's attribute function (assembly, type) -> Attribute[].
+                    int assemblyValue = Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2);
+                    int typeValue = Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1);
+                    used = GuardNull(code, used, assemblyValue);
+                    used = Local(code, used, 0x20, assemblyValue);
+                    used = Local(code, used, 0x20, typeValue);
+                    code[used++] = 0x10;
+                    used = WasmIndexFixups.Write(code, used, frameShape[7], reflection.Attributes.Fixups);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, operand, top - 2));
                 }
                 else if (kind == DynamicInvokeDelegate)
                 {

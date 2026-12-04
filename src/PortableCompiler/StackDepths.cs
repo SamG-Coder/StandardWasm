@@ -173,6 +173,16 @@ namespace PortableCompiler
                             operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ||
                             operation == RuntimeTypeMemberType ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
+                    else if (operation == AssemblyDescriptorSlot && depth >= arity &&
+                        stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
+                    {
+                        // Swarm G4 (#232): the RuntimeAssembly descriptor as the receiver of a CoreLib Assembly virtual;
+                        // LinkVirtualCalls binds the sealed RuntimeAssembly's own body. The other arguments verify as usual.
+                        int held = stack[depth - arity];
+                        stack[depth - arity] = virtualTypes[operand + 1];
+                        next = CallShape(stack, allocated, depth, virtualTypes, operand, arity, 0, objects);
+                        if (next < 0) stack[depth - arity] = held;
+                    }
                     else if (operation == PeLibrary.MonoAssemblyNameMetadata.GetNameSlot && depth >= arity &&
                         stack[depth - arity] == PeLibrary.RuntimeTypeMetadata.Assembly)
                         next = arity == 1 || arity == 2 && Assignable(stack[depth - 1], I32, objects)
@@ -557,6 +567,10 @@ namespace PortableCompiler
             if (kind == WriteUnalignedBytes)
                 return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
             // Width 5 (lane C3b): ReadUnaligned<nint|nuint>(byte&), four bytes as a native word.
+            // Lane A (Stage 840): widths 6 (short), 8 (long), 12 (float), 13 (double).
+            if (kind == ReadStaticUInt16 && (extra == 6 || extra == 8 || extra == 12 || extra == 13))
+                return Match(stack, depth, StaticByteLocation)
+                    ? Push(stack, allocated, depth - 1, extra == 6 ? I32 : extra == 8 ? I64 : extra == 12 ? F32 : F64) : -2;
             if (kind == ReadStaticUInt16 && extra == 5)
                 return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == ReadStaticUInt16)
@@ -1190,6 +1204,19 @@ namespace PortableCompiler
                     (extra == NullValue || stack[depth - 2] == NullValue || !Assignable(stack[depth - 2], extra, objects)))
                     return -1;
                 return Push(stack, allocated, depth - 2, operand);
+            }
+            if (kind == AssemblyAttributesCall)
+            {
+                // Decision 0229: [Assembly, Type, bool] -> [Attribute[]].
+                if (depth < 3 || stack[depth - 3] != NullValue && !Assignable(stack[depth - 3], PeLibrary.RuntimeTypeMetadata.Assembly, objects) ||
+                    stack[depth - 2] != NullValue && !Assignable(stack[depth - 2], PeLibrary.RuntimeTypeMetadata.Type, objects)) return -1;
+                return Push(stack, allocated, depth - 3, operand);
+            }
+            if (kind == AssemblyAttributeDefined)
+            {
+                if (depth < 3 || stack[depth - 3] != NullValue && !Assignable(stack[depth - 3], PeLibrary.RuntimeTypeMetadata.Assembly, objects) ||
+                    stack[depth - 2] != NullValue && !Assignable(stack[depth - 2], PeLibrary.RuntimeTypeMetadata.Type, objects)) return -1;
+                return Push(stack, allocated, depth - 3, I32);
             }
             if (kind == DynamicInvokeDelegate)
             {

@@ -433,7 +433,23 @@ namespace PortableCompiler
             return true;
         }
 
-        // Appends `'Namespace.Type::Method' (Assembly, MethodDef 0x06xxxxxx)`.
+        // Stage 903 (coordinator: a trap on GenericEqualityComparer`1::Equals was really GenericEqualityComparer<nuint>):
+        // the method being compiled, with its closed declaring type and method arguments, so a trap that names it names
+        // the instantiation. MethodCompiler sets it before recording the method's own trap.
+        private int[] nameObjects, nameArguments;
+        private int nameOwner = -1, nameRow, nameContext;
+
+        internal void NameInstantiation(int[] objects, int owner, int row, int context, int[] methodArguments)
+        {
+            nameObjects = objects;
+            nameOwner = owner;
+            nameRow = row;
+            nameContext = context;
+            nameArguments = methodArguments;
+        }
+
+        // Appends `'Namespace.Type::Method' (Assembly, MethodDef 0x06xxxxxx)`. For the instantiation being compiled
+        // (NameInstantiation), the type and method carry their arguments: `'NS.Type`1<System.UIntPtr>::M<System.Int32>'`.
         private bool MethodName(BundleImages bundle, int owner, int row)
         {
             byte[] image = bundle.Get(owner);
@@ -450,8 +466,15 @@ namespace PortableCompiler
             if (!AppendName(image, heaps, names[1])) return false;
             if (UnitCount != before) Append('.');
             if (!AppendName(image, heaps, names[0])) return false;
+            bool instance = owner == nameOwner && row == nameRow && nameObjects != null;
+            int context = nameContext < 0 ? ~nameContext : nameContext;
+            if (instance && context >= ObjectLayouts.FirstClass && context - ObjectLayouts.FirstClass < nameObjects[0] &&
+                ObjectLayouts.HasArguments(nameObjects, context))
+                AppendArguments(bundle, nameObjects, context, null, 0);
             Text("::");
             if (!AppendName(image, heaps, MethodDefinitions.ReadColumn(image, layout, row, 3))) return false;
+            if (instance && nameArguments != null && nameArguments.Length != 0)
+                AppendArguments(bundle, nameObjects, 0, nameArguments, 0);
             Text("' (");
             int assembly = AssemblyDefinitionRecord.Find(image, heaps, layout, new int[45]);
             if (assembly < 0 || !AppendName(image, heaps, AssemblyDefinitionRecord.NameIndex(image, layout, (uint)assembly)))
@@ -460,6 +483,88 @@ namespace PortableCompiler
             Hex(0x06000000 | row, 8);
             Append(')');
             return true;
+        }
+
+        // `<A, B>`: the type arguments of closed layout `type`, or `arguments` when it is not null.
+        private void AppendArguments(BundleImages bundle, int[] objects, int type, int[] arguments, int depth)
+        {
+            int count = arguments != null ? arguments.Length : ObjectLayouts.ArgumentCount(objects, type);
+            Append('<');
+            for (int i = 0; i < count; i++)
+            {
+                if (i != 0) Text(", ");
+                AppendTypeKey(bundle, objects, arguments != null ? arguments[i] : ObjectLayouts.Argument(objects, type, i), depth + 1);
+            }
+            Append('>');
+        }
+
+        // A compiler type key as its CLR name: primitives, String and Object, enums, class and value layouts (with their
+        // own arguments), and arrays; anything else is `?`.
+        private void AppendTypeKey(BundleImages bundle, int[] objects, int key, int depth)
+        {
+            if (depth > 4) { Text("..."); return; }
+            if (GenericScalar.IsScalar(key))
+            {
+                Text(ScalarName(GenericScalar.Element(key)));
+                return;
+            }
+            if (key == SignatureTypes.String) { Text("System.String"); return; }
+            if (key == ObjectLayouts.ObjectReference) { Text("System.Object"); return; }
+            var identity = new int[2];
+            if (ObjectLayouts.IsEnumKey(key))
+            {
+                ObjectLayouts.EnumIdentity(objects, key, identity);
+                if (!TypeDefinitionText(bundle, identity[0], identity[1])) Text("?");
+                return;
+            }
+            if (key < ObjectLayouts.FirstClass || key - ObjectLayouts.FirstClass >= objects[0]) { Text("?"); return; }
+            int element = ObjectLayouts.ArrayElementKey(objects, key);
+            if (element != 0)
+            {
+                AppendTypeKey(bundle, objects, element, depth + 1);
+                Text("[]");
+                return;
+            }
+            if (!TypeDefinitionText(bundle, ObjectLayouts.AssemblyOf(objects, key), ObjectLayouts.TypeDef(objects, key))) { Text("?"); return; }
+            if (ObjectLayouts.HasArguments(objects, key)) AppendArguments(bundle, objects, key, null, depth);
+        }
+
+        // `Namespace.Name` of a TypeDef, or false when it cannot be read.
+        private bool TypeDefinitionText(BundleImages bundle, int owner, int typeRow)
+        {
+            if (owner < 0 || owner >= bundle.Count || typeRow < 1) return false;
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            var names = new int[2];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0 ||
+                ObjectLayouts.TypeDefinitionNames(image, heaps, layout, typeRow, names) < 0) return false;
+            int before = UnitCount;
+            if (!AppendName(image, heaps, names[1])) return false;
+            if (UnitCount != before) Append('.');
+            return AppendName(image, heaps, names[0]);
+        }
+
+        private static string ScalarName(int element)
+        {
+            switch (element)
+            {
+                case 0x02: return "System.Boolean";
+                case 0x03: return "System.Char";
+                case 0x04: return "System.SByte";
+                case 0x05: return "System.Byte";
+                case 0x06: return "System.Int16";
+                case 0x07: return "System.UInt16";
+                case 0x08: return "System.Int32";
+                case 0x09: return "System.UInt32";
+                case 0x0a: return "System.Int64";
+                case 0x0b: return "System.UInt64";
+                case 0x0c: return "System.Single";
+                case 0x0d: return "System.Double";
+                case 0x18: return "System.IntPtr";
+                case 0x19: return "System.UIntPtr";
+                default: return "?";
+            }
         }
 
         // Stage 620: when the site is a ldfld, ldflda or stfld of the field reference that ResolveField

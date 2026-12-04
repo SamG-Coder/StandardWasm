@@ -1,0 +1,1 @@
+{"runner":"demos/stage-841-assembly-attributes/verify.mjs","index":{"expected":"Assembly-level custom attributes (NeutralResourcesLanguageAttribute; fixed string, int, enum and Type arguments; named properties; derived and absent attributes; ambiguity) match the x86 CLR in Node and Edge; an object[] argument traps by name"}}

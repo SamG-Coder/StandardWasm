@@ -8,7 +8,7 @@ namespace DelegateDynamicInvoke
         private static void Bump() => count++;
 
         // Microsoft.Win32.SystemEvents.InvokeMarshaledCallbacks' shape: an EventHandler fast path, else
-        // Delegate.DynamicInvoke on a Delegate-typed value. DynamicInvoke is reflection-based and unsupported.
+        // Delegate.DynamicInvoke on a Delegate-typed value (lowered since Stage 810, decision 0227).
         private static void Invoke(Delegate current)
         {
             if (current is EventHandler handler) handler(null, EventArgs.Empty);
@@ -26,14 +26,14 @@ namespace DelegateDynamicInvoke
             return count;
         }
 
-        public static int RejectDynamicInvoke()
+        public static int ThroughDynamicInvoke()
         {
             count = 0;
             Invoke((Action)Bump);
             return count;
         }
 
-        public static int RejectEventHandlerThroughInvoke()
+        public static int EventHandlerThroughInvoke()
         {
             count = 0;
             Invoke((EventHandler)((sender, e) => count += 5));

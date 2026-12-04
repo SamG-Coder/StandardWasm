@@ -1,0 +1,1 @@
+{"runner": "demos/stage-894-gdiplus-text-span-pins/verify.mjs", "index": {"expected": "ReadOnlySpan<char> parameters pinned and passed to GdipCreateFontFamilyFromName, GdipMeasureString and GdipDrawString (System.Drawing's text methods' shapes) match the x86 CLR in Edge, pixels included"}}
