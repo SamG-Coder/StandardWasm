@@ -136,7 +136,10 @@ namespace PortableCompiler
                 for (int at = token; at < records.Length; at = Next(records, at))
                 {
                     int kind = records[at];
-                    if (kind == Load || kind == Constant || kind == WideConstant) pushes++;
+                    // Lane C2 (#329): another frame slot's address (`&gpFont` beside Font.FromLogFont's pinned
+                    // LOGFONT) is a distinct cell, so it cannot alias the lent location.
+                    if (kind == Load || kind == Constant || kind == WideConstant || kind == FrameAddress ||
+                        kind == LoadFrameLocation) pushes++;
                     // Decision 0186: a scalar pin may join a call that an earlier scalar pin of
                     // the same stub already rewrote (GetProcessTimes passes four).
                     else if (kind == Call || scalar && kind == CallPinnedScalarNative)
