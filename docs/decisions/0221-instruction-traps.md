@@ -70,7 +70,10 @@ valid) or -6 (an unresolved member). Before the amendment, the WinForms trapping
 - **Visibility.** The census reports such traps in `traps.json` as kind `"compiler -1"` or `"unresolved -6"`.
   `npm run winforms:traps` prints the trap count per kind. They are compiler gaps on valid IL and stay tracked on #232.
 - **-5 too (coordinator).** A located -5, an ambiguous member binding, is the same kind of compiler gap. It becomes the method's trap, of kind `"ambiguous -5"`. The combined run at 7baf8844 stopped on one (SWF 11767 IL 0xD4).
-- **Strict builds** keep -1, -5 and -6 as build failures. -3 (workspace), -4 (missing assembly) and re-emit are unchanged.
+- **-4 too (coordinator, #232 swarm G1).** A -4 located in the method being compiled (an unresolved assembly or generic
+  instantiation that the method's own code names) becomes the method's trap, of kind `"missing -4"`. The combined run at
+  bcacd393 stopped on one ([System.Text.Encodings.Web, MethodDef 31, IL 0x08]). A -4 located elsewhere still ends the build.
+- **Strict builds** keep -1, -4, -5 and -6 as build failures. -3 (workspace) and re-emit are unchanged.
 
 Fixes that arrived with this decision:
 - `AssemblyBundle.Resolve` now binds a protected static method (`ResourceManager.GetNeutralResourcesLanguage`) from a

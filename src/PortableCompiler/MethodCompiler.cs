@@ -367,6 +367,14 @@ namespace PortableCompiler
             int exportCount = EntryPoints.Read(entries, entryOffsets);
             if (exportCount < 0)
                 return exportCount;
+            // Decision 0232: the host-property record is skipped, so keep exactly one offset per export (appended
+            // exports extend this array and must line up with `exports`).
+            if (exportCount != entryOffsets.Length)
+            {
+                var trimmed = new int[exportCount];
+                for (int i = 0; i < exportCount; i++) trimmed[i] = entryOffsets[i];
+                entryOffsets = trimmed;
+            }
             var exports = new int[exportCount];
             var layout = new int[4];
             var heaps = new int[8];
@@ -489,6 +497,31 @@ namespace PortableCompiler
                 if (result == NullPointer || result == Vector128Word || IsManagedLocation(result) || IsValueLocation(result) || IsSpan(result) ||
                     RuntimeTypeMetadata.IsStorage(result) || ObjectLayouts.IsValueType(objects, result)) return -2;
                 exports[export] = index;
+            }
+            // Decision 0232: the launcher's "\0setAppContextData" request compiles CoreLib's AppContext.SetData(string,
+            // object) and the String[] layout its export takes; the export body is appended after every function.
+            // A bundle without CoreLib's AppContext.SetData (the built-in framework only) has no data store to set: it gets
+            // no export, and the launcher sets nothing.
+            int appContextSetData = -1, appContextPair = 0;
+            var setData = new int[] { -1, 0 };
+            if (HostAppContextData.Requested(entries) && HostAppContextData.FindSetData(bundle, setData) < 0) return -1;
+            if (setData[0] >= 0)
+            {
+                byte[] setDataImage = bundle.Get(setData[0]);
+                var setDataLayout = new int[4];
+                var setDataHeaps = new int[8];
+                if (CompressedTables.FindWithHeaps(setDataImage, setDataLayout, setDataHeaps) < 0) return -1;
+                appContextSetData = Lookup(owners, rows, contexts, bases, indices, functions,
+                    setData[0], setData[1], 0);
+                if (appContextSetData < 0)
+                {
+                    functions = Register(bundle, setDataImage, setDataLayout, setDataHeaps, setData[0], setData[1], 0, owners, rows,
+                        contexts, bases, indices, arities, offsets, signatures, objects, functions);
+                    if (functions < 0) return functions;
+                    appContextSetData = functions - 1;
+                }
+                appContextPair = ObjectLayouts.RegisterArray(objects, SignatureTypes.String);
+                if (appContextPair < 0) return appContextPair;
             }
             var body = new int[6];
             var frameShape = new int[ExceptionDispatchWasm.FrameSlot + ExceptionDispatchWasm.FrameWidth];
@@ -1338,6 +1371,10 @@ namespace PortableCompiler
                     if (frameRoots != null) NativeFrameWasm.ExcludeNativeRoots(frameRoots, frameCells);
                     if (stub < 0 && nativeKind == NativeThunks.None && delegateRetain < 0)
                     {
+                        functions = LowerDynamicInvokes(bundle, stubs, image, layout, heaps, owner, source, records, owners, rows,
+                            contexts, bases, indices, arities, offsets, signatures, objects, functions, globals, literals, literalSize,
+                            reflection);
+                        if (functions < 0) { methodFailure = functions; goto MethodFailed; }
                         functions = LinkOperands(bundle, image, layout, heaps, count, owner, source, context,
                             parameters == 0 ? 0 : signatures[signature + 1], valueConstructor || valueMethod || locationReceiver, valueMethod, valueConstructor, records, owners, rows, contexts,
                             bases, indices, arities, offsets, signatures, objects, thunks, globals, literals, literalSize, functions, location, frame, catchRegion, hostUse, virtualTypes, virtualUsed,
@@ -2314,7 +2351,7 @@ namespace PortableCompiler
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition || kind == BranchIl.RuntimeTypeMemberType ||
                                 kind == BranchIl.RuntimeTypeGenericDefinition || kind == BranchIl.RuntimeTypeEnumUnderlying ||
                                 kind == BranchIl.RuntimeTypeAssignableFrom || kind == BranchIl.RuntimeTypeSubclassOf ||
-                                kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
+                                kind == BranchIl.RuntimeTypeGenericArguments || kind == BranchIl.RuntimeTypeIsValue || kind == BranchIl.RuntimeTypeIsInterface || kind == BranchIl.ArrayLength || kind == BranchIl.GetField ||
                                 kind == BranchIl.SetField || kind == BranchIl.ClearInteriorField || kind == BranchIl.TakeProjectedFieldAddress ||
                                 kind == BranchIl.NativeFieldPointer ||
                                 nativeField || kind == BranchIl.StringLength || kind == BranchIl.StringFirstCodeUnit ||
@@ -2341,6 +2378,8 @@ namespace PortableCompiler
                             }
                             // A throw may raise a managed object on the object tag (decision 0054).
                             if (kind == BranchIl.ThrowNull) tags |= ExceptionTypes.Object;
+                            // Decision 0227: the DynamicInvoke helper catches every fixed tag and throws exception objects.
+                            if (kind == BranchIl.DynamicInvokeDelegate) tags |= ExceptionTypes.Supported | ExceptionTypes.Object;
                             if (tags != 0)
                             {
                                 if (capacity > int.MaxValue - 64) return -3;
@@ -2457,8 +2496,12 @@ namespace PortableCompiler
                 // Decision 0221 amendment: in a trapping build a located -1 (a compiler gap on valid IL) or -6 (an
                 // unresolved member) also becomes the method's trap, so instruction traps exposing new callees never end
                 // the build. Its message keeps the status, and the census reports it distinctly. Strict builds still fail.
-                // Coordinator amendment: a located -5 (an ambiguous member binding) is the same kind of compiler gap.
-                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -5 || methodFailure == -6) ||
+                // Coordinator amendment: a located -5 (an ambiguous member binding) is the same kind of compiler gap, and so is
+                // a -4 (an unresolved assembly or generic instantiation) located in this method (#232, the combined run at
+                // bcacd393 stopped at -4 [System.Text.Encodings.Web 31, IL 0x08]).
+                bool locatedHere = location.Length >= CompileLocation.Size && location[0] == owner && location[1] == source;
+                bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -5 || methodFailure == -6 ||
+                    methodFailure == -4 && locatedHere) ||
                     stubs.CollectStops && methodFailure != -3 && methodFailure != Reemit;
                 // Decision 0221: a -2 located at an instruction of this method traps that instruction instead, and the
                 // method compiles again with the trap in place, so its other paths run as on the CLR. A retry that still
@@ -2469,7 +2512,8 @@ namespace PortableCompiler
                     location[0] == owner && location[1] == source &&
                     location[2] >= 0 && stubs.AllowsInstructionTraps(owner, source) &&
                     stubs.AddInstructionTrap(bundle, owner, source, location[2]) > 0;
-                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -5 || methodFailure == -6) &&
+                if (!instructionTrap && stub < 0 && (methodFailure == -2 || methodFailure == -1 || methodFailure == -5 || methodFailure == -6 ||
+                    methodFailure == -4 && locatedHere) &&
                     stubs.HasInstructionTraps(owner, source))
                 {
                     int firstSite = stubs.FirstInstructionTrap(owner, source);
@@ -2516,6 +2560,26 @@ namespace PortableCompiler
                 length = ArrayValueGuard.WriteBody(moduleCode, length, bundle);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ArrayValueGuardFixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            // Decision 0227 (Stage 810): Delegate.DynamicInvoke's helper, written once every delegate key is known.
+            if (reflection.DynamicInvokes.Fixups[0] != 0)
+            {
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 3 >= signatures.Length) return -3;
+                signatures[offset] = ObjectReference;
+                signatures[offset + 1] = ObjectLayouts.DelegateReference;
+                signatures[offset + 2] = reflection.DynamicInvokes.Vector;
+                signatures[offset + 3] = I32;
+                arities[functions] = 3;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = DelegateDynamicInvoke.WriteBody(moduleCode, length, objects, reflection.DynamicInvokes, delegateTypeFixups,
+                    hostImports);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.DynamicInvokes.Fixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
@@ -2682,7 +2746,7 @@ namespace PortableCompiler
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
-            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue,
+            var predicates = new[] { BranchIl.RuntimeTypeIsGeneric, BranchIl.RuntimeTypeIsEnum, BranchIl.RuntimeTypeIsValue, BranchIl.RuntimeTypeIsInterface,
                 BranchIl.RuntimeTypeIsGenericDefinition, BranchIl.RuntimeTypeCode, BranchIl.RuntimeTypeMemberType };
             for (int index = 0; index < predicates.Length; index++)
             {
@@ -2905,6 +2969,26 @@ namespace PortableCompiler
                 length = end;
                 entryOffsets = ExceptionTypeNames.Append(entryOffsets, entries.Length);
                 entries = ExceptionTypeNames.AppendEntry(entries);
+                exports = ExceptionTypeNames.Append(exports, functions);
+                functions++;
+            }
+            // Decision 0232: "\0setAppContextData"(String[] pair) -> AppContext.SetData(pair[0], pair[1]).
+            if (appContextSetData >= 0)
+            {
+                if (functions == arities.Length) return -3;
+                int signature = NextSignature(offsets, arities, functions);
+                if (signature >= signatures.Length - 2) return -3;
+                signatures[signature] = SignatureTypes.Void;
+                signatures[signature + 1] = appContextPair;
+                offsets[functions] = signature;
+                arities[functions] = 1;
+                bodyOffsets[functions] = length;
+                int end = HostAppContextData.WriteFunction(moduleCode, length, appContextPair, hostImports + appContextSetData);
+                if (end < 0) return end;
+                sizes[functions] = end - length;
+                length = end;
+                entryOffsets = ExceptionTypeNames.Append(entryOffsets, entries.Length);
+                entries = HostAppContextData.AppendEntry(entries);
                 exports = ExceptionTypeNames.Append(exports, functions);
                 functions++;
             }
@@ -3712,13 +3796,14 @@ namespace PortableCompiler
                     }
                     // #232 (G1b): a bool or byte parameter's address (System.Value.Create<bool>'s
                     // Unsafe.As<T, bool>(ref Unsafe.AsRef(in value))) shares one byte cell with every ordinary
-                    // access, as the 16-bit parameters above do; the cell starts as the argument.
-                    if (type == Unsigned8 && local < parameterCount && !nativeAddress)
+                    // access, as the 16-bit parameters above do; the cell starts as the argument. A byte local's
+                    // address does the same (Byte.CreateTruncating<T>'s `out byte result`), its cell starting at zero.
+                    if (type == Unsigned8 && !nativeAddress)
                     {
                         frameCells[local] = Bytes;
                         records[slot] = BranchIl.LoadFrameLocation;
-                        records[slot + 3] = ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps, callerRow, local,
-                            context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
+                        records[slot + 3] = local < parameterCount && ManagedReferenceSignatures.IsBooleanParameter(image, layout, heaps,
+                            callerRow, local, context, objects, methodArguments) ? BooleanLocation : WritableByteLocation;
                         continue;
                     }
                     if (type == I32 || type == I64 || type == Native || characterSlot || IsReferenceLocation(referenceLocation))
@@ -3799,7 +3884,7 @@ namespace PortableCompiler
                         continue;
                     }
                     int dereferenced = ConstrainedReferenceCalls.LowerDereference(bundle, image, layout, heaps, owner,
-                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner]);
+                        context, objects, methodArguments, records, slot, bases[owner + 1] - bases[owner], clauses);
                     if (dereferenced < 0) return dereferenced;
                     if (dereferenced > 0) continue;
                     var overrideSymbol = new int[4];
@@ -4250,6 +4335,15 @@ namespace PortableCompiler
                             bool load = kind == BranchIl.LoadObject;
                             records[slot] = load ? BranchIl.LoadIndirect : BranchIl.StoreIndirect;
                             records[slot + 1] = load ? locationType == Int16Location ? 0x48 : 0x49 : 0x53;
+                            continue;
+                        }
+                        if (locationType == StaticByteLocation && kind == BranchIl.InitializeValue)
+                        {
+                            // #232 (G1b): a closed byte initobj (Int32.TryConvertToTruncating<byte>'s `result = default`)
+                            // stores zero through a writable byte location, managed or native (StoreNarrowCell).
+                            records[slot] = BranchIl.ClearManagedCell;
+                            records[slot + 1] = Bytes;
+                            records[slot + 3] = WritableByteLocation;
                             continue;
                         }
                         if (locationType == StaticByteLocation && kind != BranchIl.InitializeValue)
@@ -5630,7 +5724,8 @@ namespace PortableCompiler
                             if (CompressedTables.FindWithHeaps(targetImage, targetLayout, targetHeaps) < 0) return -1;
                             int candidate = valueKindCandidate ?
                                 RuntimeTypeMetadata.CoreTypeDescriptorOperation(targetImage, targetHeaps, targetLayout, targetRow) : 0;
-                            if (deferred || candidate == RuntimeTypeMetadata.ValueKind || candidate == RuntimeTypeMetadata.TypeCodeKind)
+                            if (deferred || candidate == RuntimeTypeMetadata.ValueKind || candidate == RuntimeTypeMetadata.InterfaceKind ||
+                                candidate == RuntimeTypeMetadata.TypeCodeKind)
                             {
                                 int staged = StageVirtualCall(bundle, targetImage, targetLayout, targetHeaps,
                                     targetOwner, targetRow, objects, records, slot, virtualTypes, virtualUsed, typeCalls, targetContext);
@@ -5907,7 +6002,8 @@ namespace PortableCompiler
                 if (virtualMethodLocal && kind == BranchIl.LoadFunction) return -2;
                 if (kind == BranchIl.Call && (virtualMethodLocal && records[slot + 3] != 0 ||
                     RuntimeTypeMetadata.IsValueKindCandidate(targetFlags) &&
-                    RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, target) == RuntimeTypeMetadata.ValueKind))
+                    (RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, target) == RuntimeTypeMetadata.ValueKind ||
+                    RuntimeTypeMetadata.CoreTypeDescriptorOperation(image, heaps, layout, target) == RuntimeTypeMetadata.InterfaceKind)))
                 {
                     int staged = StageVirtualCall(bundle, image, layout, heaps, owner, target,
                         objects, records, slot, virtualTypes, virtualUsed, typeCalls);
@@ -5966,7 +6062,7 @@ namespace PortableCompiler
                     index = functions - 1;
                 }
                 if (kind == BranchIl.Call)
-                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse);
+                    NativeByteArguments.Bind(signatures, offsets[index], arities[index], hostUse, frame, 512);
                 if (fieldReceiver < 0)
                 {
                     if (!BindLocationCall(records, slot, index, -fieldReceiver, arities, offsets, signatures)) return -2;
@@ -6275,6 +6371,8 @@ namespace PortableCompiler
             else if (staticMethod) return -2;
             if (operation == RuntimeTypeMetadata.ValueKind)
                 records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsValue;
+            if (operation == RuntimeTypeMetadata.InterfaceKind)
+                records[slot + BranchIl.Width + 2] = BranchIl.RuntimeTypeIsInterface;
             if (operation == RuntimeTypeMetadata.GenericArguments)
             {
                 int vector = RegisterArray(objects, RuntimeTypeMetadata.Type);
@@ -6317,6 +6415,7 @@ namespace PortableCompiler
                     operation == BranchIl.RuntimeTypeEnumUnderlying || operation == BranchIl.RuntimeTypeAssignableFrom ||
                     operation == BranchIl.RuntimeTypeSubclassOf ||
                     operation == BranchIl.RuntimeTypeGenericArguments || operation == BranchIl.RuntimeTypeIsEnum || operation == BranchIl.RuntimeTypeIsValue ||
+                    operation == BranchIl.RuntimeTypeIsInterface ||
                     operation == BranchIl.RuntimeTypeIsGenericDefinition || operation == BranchIl.RuntimeTypeCode ||
                     operation == BranchIl.RuntimeTypeMemberType) &&
                     (RuntimeTypeGenericKind.IsDescriptorReceiver(actual) || TypeClassDescriptor(objects, actual, operation) ||
@@ -6396,7 +6495,7 @@ namespace PortableCompiler
                     if (arities[function] != arity || signatures[offsets[function]] != types[shape] ||
                         signatures[offsets[function] + 1] != RuntimeTypeMetadata.Assembly) return -2;
                 }
-                else if (operation == BranchIl.RuntimeTypeIsValue)
+                else if (operation == BranchIl.RuntimeTypeIsValue || operation == BranchIl.RuntimeTypeIsInterface)
                 {
                     // A nominal receiver still executes the original wrapper.
                     // Its protected virtual call selects a user-defined override.
@@ -6425,6 +6524,19 @@ namespace PortableCompiler
                     if (signatureStatus < 0) return signatureStatus;
                     if (!VirtualSignaturesMatch(arities, offsets, signatures, function, types, shape, arity, actual, objects)) return -2;
                 }
+                else if (SzArrayEnumeration.IsExactArrayType(objects, bound) &&
+                    SzArrayEnumeration.IsArrayInterface(objects, bound, declared))
+                {
+                    // Swarm G4 (#232): an interface call on a receiver statically an exact SZ array (int[] or string[] as
+                    // IList<T>, Array.AsReadOnly's ReadOnlyCollection over it) runs SZArrayHelper's member for that array.
+                    function = BindVirtualBody(bundle, objects, bound, true, declared, owner, row,
+                        owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
+                    if (function < 0) return function;
+                    int signatureStatus = dispatch.BindShape(bundle, objects, types, shape, arity, signatures, offsets,
+                        owners, rows, contexts, function);
+                    if (signatureStatus < 0) return signatureStatus;
+                    if (!VirtualSignaturesMatch(arities, offsets, signatures, function, types, shape, arity, bound, objects)) return -2;
+                }
                 else if (declared == ObjectReference && IsArrayReceiver(objects, bound) &&
                     IsRootObjectSlot(bundle, owner, row))
                 {
@@ -6443,6 +6555,24 @@ namespace PortableCompiler
                     if (ObjectLayouts.IsValueType(objects, bound) ||
                         !Assignable(bound, declared, objects)) return -2;
                     int rootSlot = RootObjectSlots.None;
+                    // #232 (startup rows 459, 862, 1024: EqualityComparer<Type> over WinForms' Dictionary<Type, …> keys):
+                    // `constrained. !0 callvirt Object.GetHashCode/Equals` on a Type descriptor (decision 0110). RuntimeType's
+                    // overrides are exactly Object's bodies (reference equality, the identity hash), which the root-slot
+                    // dispatcher's descriptor arm runs (decision 0163, VirtualDispatch.Write). So the receiver is dispatched
+                    // as an Object; ToString keeps the descriptor's own path, and any other slot stays the diagnostic below. A Type-class layout that holds descriptors (MayHoldDescriptor) is
+                    // widened the same way for these slots: the root dispatcher also keeps the overrides of any allocated
+                    // Type subclass (TypeDelegator), so either kind of receiver runs its own body.
+                    if (declared == ObjectReference && bound != ObjectReference &&
+                        (bound == RuntimeTypeMetadata.Type || ObjectLayouts.MayHoldDescriptor(objects, bound)))
+                    {
+                        byte[] slotImage = bundle.Get(owner);
+                        var slotLayout = new int[4];
+                        var slotHeaps = new int[8];
+                        if (CompressedTables.FindWithHeaps(slotImage, slotLayout, slotHeaps) < 0) return -1;
+                        int slotKind = RootObjectSlots.Identify(slotImage, slotHeaps, slotLayout, row);
+                        // ToString on a descriptor keeps its own display-text path (decision 0053).
+                        if (slotKind == RootObjectSlots.Equals || slotKind == RootObjectSlots.GetHashCode) bound = ObjectReference;
+                    }
                     if (bound < ObjectLayouts.FirstClass)
                     {
                         // Decision 0163: an Object-typed receiver dispatches CoreLib's ToString, Equals
@@ -6490,12 +6620,11 @@ namespace PortableCompiler
             int declared, int owner, int row, int[] owners, int[] rows, int[] contexts, int[] bases,
             int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, MethodInstantiations instantiations = null)
         {
-            if (IsExactArrayEnumerable(objects, actual, declared))
+            // The runtime supplies the generic collection interfaces on an SZ array through SZArrayHelper's bodies;
+            // a member SZArrayHelper does not supply stays -2.
+            if (SzArrayEnumeration.IsArrayInterface(objects, actual, declared))
                 return SzArrayEnumeration.Bind(bundle, objects, actual, declared, owner, row,
                     owners, rows, contexts, bases, indices, arities, offsets, signatures, functions, instantiations);
-            // The array is a valid interface argument even when this profile
-            // cannot yet bind a VM-supplied mutable or readonly collection method.
-            if (IsExactArrayList(objects, actual, declared)) return -2;
             var symbol = new int[3];
             int status = VirtualSlots.SelectVirtualBody(bundle, objects, actual, allocated, declared, owner, row, symbol);
             if (status < 0) return status;

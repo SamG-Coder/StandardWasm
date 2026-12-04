@@ -287,6 +287,13 @@ namespace PortableCompiler
         // Lane A (Stage 797): `ldelema T; ...; Interlocked.CompareExchange<T>(ref array[i], value, comparand)` for a reference
         // T (ElementCompareExchange): [array, index, value, comparand] -> [T]. Operand: the T[] vector; auxiliary: T.
         internal const int CompareExchangeElement = 798;
+        // Lane A (Stage 810, decision 0227): `callvirt object Delegate::DynamicInvoke(object[])` (DelegateDynamicInvoke):
+        // [delegate, object[]] -> [object]. Operand: the object[] vector; auxiliary: the call site's check trap ordinal (0 when
+        // not trapping).
+        internal const int DynamicInvokeDelegate = 810;
+        // Lane A (Stage 811, #232 row #520): Type.IsInterface on a canonical Type descriptor (RuntimeTypePredicates):
+        // [canonical Type] -> [Boolean].
+        internal const int RuntimeTypeIsInterface = 811;
         // #232 (G1b): Unsafe.WriteUnaligned<ushort|uint>(ref byte, T): [WritableByteLocation, I32] -> []. Extra: the byte
         // width (2 or 4). A native location stores to linear memory; a managed one writes the owner's bytes little-endian.
         internal const int WriteUnalignedBytes = 833;

@@ -162,14 +162,14 @@ namespace PortableCompiler
                         RelationArgument(objects, stack[depth - 1], operation))
                         next = Push(stack, allocated, depth - 2, I32);
                     else if ((operation == RuntimeTypeIsGeneric || operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ||
-                        operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
+                        operation == RuntimeTypeGenericArguments || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue || operation == RuntimeTypeIsInterface ||
                         operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ||
                         operation == RuntimeTypeMemberType) && depth >= 1 &&
                         (RuntimeTypeGenericKind.IsDescriptorReceiver(stack[depth - 1]) ||
                             MethodCompiler.TypeClassDescriptor(objects, stack[depth - 1], operation) ||
                             operation == RuntimeTypeCode && stack[depth - 1] == NullValue))
                         next = Push(stack, allocated, depth - 1,
-                            operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue ||
+                            operation == RuntimeTypeIsGeneric || operation == RuntimeTypeIsEnum || operation == RuntimeTypeIsValue || operation == RuntimeTypeIsInterface ||
                             operation == RuntimeTypeIsGenericDefinition || operation == RuntimeTypeCode ||
                             operation == RuntimeTypeMemberType ? I32 : operation == RuntimeTypeGenericDefinition || operation == RuntimeTypeEnumUnderlying ? PeLibrary.RuntimeTypeMetadata.Type :
                                 records[slot + 2 * Width + 1]);
@@ -353,7 +353,8 @@ namespace PortableCompiler
                 // #232 (G1b, Stage 678): an unmanaged pointer passed as a writable `ref byte` (Utf8Utility.TranscodeToUtf8's
                 // byte* output into its writers, Ascii.NarrowUtf16ToAscii's `pAsciiBuffer + i`). The call passes the byte
                 // location with a null owner, which is that native address (NativeByteArguments).
-                if (IsNativeInteger(argument) && parameter == WritableByteLocation) continue;
+                // The same for a `ref int` (#232 G1b: Control.WmWindowPosChanging passes `&pos->x` of a native WINDOWPOS*).
+                if (IsNativeInteger(argument) && (parameter == WritableByteLocation || parameter == Int32Location)) continue;
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
@@ -1159,6 +1160,13 @@ namespace PortableCompiler
                     (extra == NullValue || stack[depth - 2] == NullValue || !Assignable(stack[depth - 2], extra, objects)))
                     return -1;
                 return Push(stack, allocated, depth - 2, operand);
+            }
+            if (kind == DynamicInvokeDelegate)
+            {
+                // Decision 0227: [delegate, object[] or null] -> [object].
+                if (depth < 2 || !Assignable(stack[depth - 2], DelegateReference, objects) ||
+                    stack[depth - 1] != NullValue && !Assignable(stack[depth - 1], operand, objects)) return -1;
+                return Push(stack, allocated, depth - 2, ObjectReference);
             }
             if (kind == InvokeDelegate)
             {

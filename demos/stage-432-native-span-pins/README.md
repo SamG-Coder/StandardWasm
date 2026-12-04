@@ -31,7 +31,11 @@ must return its value for every kernel:
 - the GetMessage shape: a stackalloc span pinned, written through the pointer, then sliced and read
 - a `ReadOnlySpan<char>` view over native memory
 - a pinned empty span, whose pointer is null
+- `MixedPin` and `CopiedCulturePin` (#232, `CultureInfo.GetUserDefaultUICulture`'s shape): a span that holds either a
+  stackalloc view or an array's, the second through a copied temporary. A span with at least one proven native store
+  pins with a run-time owner check, as a `Span<char>` parameter does. A native view pins at its address; a nonempty
+  array-backed one traps, because native code can't write into it and the CLR would keep those writes. Both cases take
+  the stackalloc branch here and match the CLR.
 
-`RejectArrayBackedPin` and `RejectMixedPin` (an array-backed span, and a span that may be
-array-backed) must be diagnosed (-2). Pinning managed character arrays needs a copy-pin with
-write-back, which this stage doesn't provide.
+`RejectArrayBackedPin` (a span that only ever holds an array) must be diagnosed (-2). Pinning managed character arrays
+needs a copy-pin with write-back, which this stage doesn't provide.

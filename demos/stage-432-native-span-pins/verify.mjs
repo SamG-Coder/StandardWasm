@@ -5,7 +5,7 @@ import { prepareOracleStage, writeOracleResults } from "../../scripts/oracle-sta
 // Stage 432 (#329 lane A): `fixed (char* p = span)` over a Span<char> that only ever holds native memory
 // (stackalloc, or Span<char>(void*, int)) pins to the span's linear-memory address, and ReadOnlySpan<char>(void*, int)
 // is a read-only native view: CoreLib's Interop.Kernel32.GetMessage. The x86 CLR runs the same DLL as the oracle;
-// Node and Edge must return its values and must diagnose (status -2) the Reject* kernels.
+// Node and Edge must return its values and must diagnose (status -2) the Reject* kernel.
 const { evidence, oracle, files } = prepareOracleStage("stage-432-native-span-pins", "native-span-pins",
     "bin/Release/net10.0/NativeSpanPins.dll");
 
@@ -15,4 +15,4 @@ assert.deepEqual(edge, node);
 writeOracleResults(evidence, oracle, version, node, true);
 console.log("Node " + process.version + " and Edge " + version + " matched " + node.length +
     " native span pin results from the x86 CLR " + oracle.runtime +
-    " (stackalloc pin, read-only native view, empty pin; array-backed and mixed pins diagnosed).");
+    " (stackalloc pin, read-only native view, empty pin, run-time-checked mixed and copied pins; an array-only pin diagnosed).");
