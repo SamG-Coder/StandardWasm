@@ -1,5 +1,6 @@
 import { appBaseDirectory, packEntry, readManagedCompanions, setHostAppContextData } from "./companions.mjs";
 import { registerDesktopKernel32 } from "./desktop-kernel32.mjs";
+import { registerDesktopSystemModules } from "./desktop-system-modules.mjs";
 import { frameworkInventory, frameworkMissingExitCode, frameworkMissingMessage, resolveFrameworks } from "./frameworks.mjs";
 import { validName } from "./long-path-host.mjs";
 import { instantiateManagedModule } from "./resource-host.mjs";
@@ -160,9 +161,13 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
     // ones, so an unregistered target fails at its call ("unregistered dynamic export token"), not at
     // instantiation. A platform's own provider replaces this one.
     // #232: desktop launches register the kernel32 exports .NET resolves by name (desktop-kernel32.mjs).
+    // Stage 891: and the System32 modules WinForms loads by name, comctl32 and uxtheme (desktop-system-modules.mjs).
     const win32FileSystem = launchFileSystem(selection);
     const desktopLibraries = win32Desktop
-        ? { configureNativeLibraries: registry => registerDesktopKernel32(registry, win32FileSystem.tempDirectory) } : {};
+        ? { configureNativeLibraries: registry => {
+            registerDesktopKernel32(registry, win32FileSystem.tempDirectory);
+            registerDesktopSystemModules(registry);
+        } } : {};
     const services = { win32FileSystem, win32Desktop, ...desktopLibraries, ...platform };
     const { exports } = await instantiateManagedModule(module, compiler, [selection.entry, ...companions],
         {}, selection.executablePath, undefined, undefined, services);

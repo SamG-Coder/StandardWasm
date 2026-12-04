@@ -141,14 +141,27 @@ namespace PortableCompiler
             var coreHeaps = new int[8];
             if (CompressedTables.FindWithHeaps(coreLib, coreLayout, coreHeaps) < 0) return -1;
             int wrap = FindConstructor(coreLib, coreHeaps, coreLayout, "TargetInvocationException", 0x12);
-            if (wrap <= 0) return functions;
-            functions = Bound(bundle, coreLib, coreLayout, coreHeaps, core, wrap, owners, rows, contexts, bases, indices, arities,
-                offsets, signatures, objects, functions, found);
-            if (functions < 0) return functions;
-            if (arities[found[0]] != 2) return -1;
-            activation.WrapConstructor = found[0];
-            activation.WrapClass = signatures[offsets[found[0]] + 1];
-            activation.WrapException = signatures[offsets[found[0]] + 2];
+            if (wrap > 0)
+            {
+                functions = Bound(bundle, coreLib, coreLayout, coreHeaps, core, wrap, owners, rows, contexts, bases, indices, arities,
+                    offsets, signatures, objects, functions, found);
+                if (functions < 0) return functions;
+                if (arities[found[0]] != 2) return -1;
+                activation.WrapConstructor = found[0];
+                activation.WrapClass = signatures[offsets[found[0]] + 1];
+                activation.WrapException = signatures[offsets[found[0]] + 2];
+            }
+            // instance void System.MissingMethodException::.ctor(string), for the CLR's messages
+            int missing = FindConstructor(coreLib, coreHeaps, coreLayout, "MissingMethodException", 0x0e, "System");
+            if (missing > 0)
+            {
+                functions = Bound(bundle, coreLib, coreLayout, coreHeaps, core, missing, owners, rows, contexts, bases, indices,
+                    arities, offsets, signatures, objects, functions, found);
+                if (functions < 0) return functions;
+                if (arities[found[0]] != 2) return -1;
+                activation.MissingConstructor = found[0];
+                activation.MissingClass = signatures[offsets[found[0]] + 1];
+            }
             return functions;
         }
 
@@ -170,9 +183,10 @@ namespace PortableCompiler
         }
 
         // System.Reflection.<name>'s `instance void .ctor(T)` with one parameter whose element type is `element`, or 0.
-        private static int FindConstructor(byte[] image, int[] heaps, int[] layout, string name, byte element)
+        private static int FindConstructor(byte[] image, int[] heaps, int[] layout, string name, byte element,
+            string space = "System.Reflection")
         {
-            int type = ObjectLayouts.FindTypeDefinition(image, heaps, layout, "System.Reflection", name);
+            int type = ObjectLayouts.FindTypeDefinition(image, heaps, layout, space, name);
             if (type == 0) return 0;
             var range = new int[2];
             if (ObjectLayouts.MethodRange(image, heaps, layout, type, range) < 0) return 0;

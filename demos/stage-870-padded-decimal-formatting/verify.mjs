@@ -6,10 +6,9 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 840: CsWin32's single-pointer wrapper structs (PCWSTR, HANDLE, HMODULE) passed and returned by value through
-// a LibraryImport-style P/Invoke (#232: PInvoke.LoadLibraryEx, the WinForms startup's first stop on 2172c31c). A
-// trapping build (decision 0180) runs Probe.All in Edge, which must return the x86 CLR's value without reaching a trap.
-const stageName = "stage-840-pointer-wrapper-pinvokes";
+// Stage 870: integers formatted with a precision into spans (#232, Number.TryUInt32ToDecStr @0x22). A trapping
+// build (decision 0180) runs Probe.All in Edge, which must return the x86 CLR's value without reaching a trap.
+const stageName = "stage-870-padded-decimal-formatting";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });
@@ -42,7 +41,7 @@ const output = compiler.CreateBytes(capacity);
 const location = compiler.CreateDiagnostic();
 const diagnostic = () => [0, 1, 2].map(i => compiler.ReadDiagnostic(location, i));
 const readModule = length => Uint8Array.from({ length }, (_, i) => compiler.ReadByte(output, i));
-// CoreLib is the last dependency.
+// Bundle index 5 is CoreLib (the last dependency).
 const started = Date.now();
 const seconds = () => Math.round((Date.now() - started) / 1000) + " s";
 
@@ -103,7 +102,7 @@ try {
     assert.ok(!edge.trap, "All reached trap " + edge.trap + ": " + JSON.stringify(results.all.fired));
     assert.equal(edge.value, all.expected, "All in Edge");
     console.log("Edge " + browser.version() + " matched the x86 CLR " + oracle.runtime + " on Probe.All (" + all.expected + ") of " + oracle.cases.length +
-        " pointer wrapper P/Invoke cases (one trapping build with " + count + " trap(s), none reached)");
+        " padded formatting cases (one trapping build with " + count + " trap(s), none reached)");
 } finally {
     await browser.close();
     await server.close();
