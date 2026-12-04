@@ -13,9 +13,9 @@ receiver to resolve and the body stopped.
   RuntimeAssembly's `(Type, string)` body (`ResourceStreamOverloads.FindTyped`) on the descriptor receiver.
 - Inside that body only, the `callvirt Assembly::GetManifestResourceStream(string)` on `this` links directly to the
   bound `(string)` override. RuntimeAssembly is sealed, so this is exactly the CLR's dispatch.
-- Reading the stream reached `UnmanagedMemoryStream.ReadByte`, whose `Volatile.Read(ref _position)` takes the address
-  of an `nuint` class field. `ValueFieldProjections` admitted only `nint` there. `nuint&` now shares the native-word
-  location, as `uint&` shares `int&`'s (`SignatureTypes.LocationFromIdentity` already said so).
+- Reading the stream reaches `UnmanagedMemoryStream.ReadByte`, whose `Volatile.Read(ref _position)` takes the address of
+  an `nuint` class field. Stage 703 (a36e469c) gives `nuint&` the native-word location, as `nint&` has, and this
+  stage checks that through the resource stream.
 
 The kernels compile with run-time traps (decision 0180), as the WinForms startup does. CoreLib members that the
 closure reaches but these kernels never run (Type's member filters, culture data) become traps. The runner checks
