@@ -129,7 +129,53 @@ const server = await serveLaunch(serve ? 5174 : 0, compilerPath, [
 const url = server.url + "/?run&traps&prebuilt";
 // STANDARDWASM_EDGE_ARGS: extra browser arguments for diagnosis, for example "--js-flags=--stack-size=4000".
 const edgeArgs = (process.env.STANDARDWASM_EDGE_ARGS ?? "").split(" ").filter(Boolean);
+// --pause-on-exceptions (diagnosis): the launch worker's debugger pauses at every thrown exception and the
+// report records each pause's top frames (Wasm function names with --names), so an exception that escapes
+// the entry point can be traced to the code that threw it.
+const pauseOnExceptions = process.argv.includes("--pause-on-exceptions");
+const debugPort = 9300 + Math.floor(Math.random() * 500);
+if (pauseOnExceptions) edgeArgs.push("--remote-debugging-port=" + debugPort);
 const browser = await chromium.launch({ channel: "msedge", args: edgeArgs }); // headless: no desktop window
+
+// A minimal DevTools-protocol client (flattened sessions): Playwright has no debugger for workers.
+async function watchExceptions(port, limit) {
+    const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    const socket = new WebSocket(webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+    let id = 0;
+    const pending = new Map(), pauses = [];
+    let count = 0;
+    const send = (method, params = {}, sessionId) => new Promise(resolve => {
+        pending.set(++id, resolve);
+        socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+    socket.onmessage = async ({ data }) => {
+        const message = JSON.parse(data);
+        if (message.id) {
+            pending.get(message.id)?.(message.result ?? message.error);
+            pending.delete(message.id);
+        } else if (message.method === "Target.attachedToTarget") {
+            const { sessionId, targetInfo, waitingForDebugger } = message.params;
+            if (targetInfo.type === "worker") {
+                await send("Debugger.enable", {}, sessionId);
+                await send("Debugger.setPauseOnExceptions", { state: "all" }, sessionId);
+            }
+            if (waitingForDebugger) send("Runtime.runIfWaitingForDebugger", {}, sessionId);
+        } else if (message.method === "Debugger.paused") {
+            count++;
+            const frames = message.params.callFrames.slice(0, 8).map(frame => (frame.functionName || "?") + " @ " +
+                frame.url.split("/").pop() + ":" + frame.location.lineNumber + ":" + frame.location.columnNumber);
+            pauses.push({ ordinal: count, reason: message.params.reason, frames });
+            if (pauses.length > limit) pauses.shift();
+            send("Debugger.resume", {}, message.sessionId);
+        }
+    };
+    const { targetInfos } = await send("Target.getTargets");
+    const target = targetInfos.find(info => info.type === "page" && info.url.includes("prebuilt"));
+    const { sessionId } = await send("Target.attachToTarget", { targetId: target.targetId, flatten: true });
+    await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, sessionId);
+    return { pauses, count: () => count, close: () => socket.close() };
+}
 let report;
 try {
     const page = await browser.newPage();
@@ -144,6 +190,7 @@ try {
     await page.locator("#framework").setInputFiles(framework.map(file => file.path));
     await page.locator("#files").setInputFiles(files.filter(file => !file.name.includes("/")).map(file => file.path));
     await page.waitForFunction(() => document.querySelector("#status").dataset.state === "ready", null, { timeout: 120000 });
+    const exceptions = pauseOnExceptions ? await watchExceptions(debugPort, 40) : null;
     const started = Date.now();
     await page.getByRole("button", { name: "Run managed entry" }).click();
     await page.waitForFunction(() => ["finished", "unsupported", "error", "trapped", "exception"].includes(
@@ -156,6 +203,13 @@ try {
     report = { url, edge: browser.version(), compiler: compilerPath, native: true, nativeSeconds: Math.round(nativeReport.milliseconds / 1000),
         seconds: Math.round((Date.now() - started) / 1000),
         framework: framework.map(file => file.name), state, result };
+    if (exceptions) {
+        // The last 40 exception pauses, newest last: the escaping exception's throw site is among the last.
+        report.exceptionPauses = { total: exceptions.count(), last: exceptions.pauses };
+        exceptions.close();
+        for (const pause of exceptions.pauses.slice(-4))
+            console.log(`[exception #${pause.ordinal} ${pause.reason}]\n  ` + pause.frames.join("\n  "));
+    }
 } finally {
     // Never leave headless Edge running (#329, 2026-12-03); --serve keeps only the local server.
     await browser.close();
@@ -167,6 +221,7 @@ const { result } = report;
 console.log(`WinForms reference app, trapping build in Edge ${report.edge} (${report.seconds} s): ${report.state}.`);
 if (result.traps) console.log(`  ${result.traps.length} trapped methods.`);
 if (result.trap) console.log(`  First trap hit: #${result.trap.ordinal} ${result.trap.message}`);
+if (result.state === "exception") console.log(`  Unhandled exception: ${result.type ?? "(type unknown)"} on tag ${result.tag}.`);
 if (result.diagnostic) console.log(`  Build stop: status ${result.compilerStatus} at [${result.diagnostic.join(", ")}].`);
 if (result.exitCode !== undefined) console.log(`  Exit code ${result.exitCode}.`);
 console.log("Report: " + join(output, "report.html"));

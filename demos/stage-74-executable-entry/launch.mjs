@@ -165,7 +165,24 @@ export async function runManagedEntry(compilerBytes, selection, platform) {
         // message, so report it as its own state instead of rethrowing it to the worker.
         if (!fired && error instanceof WebAssembly.Exception) {
             const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", code));
-            return { ...result, state: "exception", message: "An unhandled managed exception escaped the entry point.",
+            // Which exception tag it travels on: a framework tag names its type (nullReference, ...);
+            // "object" carries any other managed exception object.
+            const tag = WebAssembly.Module.exports(module).filter(item => item.kind === "tag")
+                .find(item => error.is(exports[item.name]))?.name.slice(1) ?? null;
+            // A trapping build names the object's type (ExceptionTypes: "\0exceptionType" and the
+            // standardwasm.exceptionTypes section of Namespace.Name strings).
+            let type = null;
+            const typeOf = exports["\0exceptionType"];
+            const [section] = WebAssembly.Module.customSections(module, "standardwasm.exceptionTypes");
+            if (tag === "object" && typeof typeOf === "function" && section) {
+                const index = typeOf(error.getArg(exports["\0object"], 0));
+                const bytes = new Uint8Array(section);
+                let at = 0;
+                const leb = () => { let value = 0, shift = 0, byte; do { byte = bytes[at++]; value |= (byte & 0x7f) << shift; shift += 7; } while (byte & 0x80); return value; };
+                const names = Array.from({ length: leb() }, () => { const length = leb(); at += length; return new TextDecoder().decode(bytes.subarray(at - length, at)); });
+                type = names[index] ?? null;
+            }
+            return { ...result, state: "exception", tag, type, message: "An unhandled managed exception escaped the entry point.",
                 moduleBytes: length, moduleSha256: Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") };
         }
         if (!fired) throw error;
