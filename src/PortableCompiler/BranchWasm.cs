@@ -1582,8 +1582,10 @@ namespace PortableCompiler
                         int argument = first + i - receiver;
                         int source = states[state + argument];
                         // #232 (G1b): a native address as a writable `ref byte` is the null-owner location (NativeByteArguments).
-                        if (IsNativeInteger(source) && signatures[shape + 1 + i] == WritableByteLocation)
-                            used = NativeCharacterViewWasm.NativeByteLocation(code, used, Spill(spills, maximum, spillFlags, source, argument));
+                        int parameterType = signatures[shape + 1 + i];
+                        if (IsNativeInteger(source) && (parameterType == WritableByteLocation || parameterType == Int32Location))
+                            used = NativeCharacterViewWasm.NativeByteLocation(code, used, Spill(spills, maximum, spillFlags, source, argument),
+                                parameterType);
                         else
                             used = LoadOperand(code, used, Spill(spills, maximum, spillFlags, source, argument), source, signatures[shape + 1 + i]);
                     }

@@ -346,7 +346,8 @@ namespace PortableCompiler
                 // #232 (G1b, Stage 678): an unmanaged pointer passed as a writable `ref byte` (Utf8Utility.TranscodeToUtf8's
                 // byte* output into its writers, Ascii.NarrowUtf16ToAscii's `pAsciiBuffer + i`). The call passes the byte
                 // location with a null owner, which is that native address (NativeByteArguments).
-                if (IsNativeInteger(argument) && parameter == WritableByteLocation) continue;
+                // The same for a `ref int` (#232 G1b: Control.WmWindowPosChanging passes `&pos->x` of a native WINDOWPOS*).
+                if (IsNativeInteger(argument) && (parameter == WritableByteLocation || parameter == Int32Location)) continue;
                 if (!Assignable(argument, parameter, objects))
                     return argument == ReadOnlyCharacterLocation || PointerByrefMix(argument, parameter) ||
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
