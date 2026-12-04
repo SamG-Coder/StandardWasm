@@ -94,5 +94,5 @@ try {
     }, null, 2) + "\n");
     console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
         " native-frame getter results from the x86 CLR " + oracle.runtime +
-        " (another assembly's getter, own and readonly getters, reads after each native write; a computed getter diagnosed).");
+        " (another assembly's getter, own and readonly getters, reads after each native write; a computed getter).");
 } finally { await browser.close(); }

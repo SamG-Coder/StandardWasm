@@ -227,6 +227,17 @@ namespace PortableCompiler
                 if (call < 0) return 0;
                 indexed = true;
             }
+            else if (!field && records[call] == FrameAddress && records[call + 1] != records[address + 1] &&
+                records[call + 1] >= 0 && records[call + 1] < frame.Length)
+            {
+                // Lane D (#232, Stage 892): the index is another span's Length (`destination[source.Length] = ' '` in
+                // CsWin32's SpanHelpers.CopyAndTerminate). As in #593's slice scan, that call only reads the other
+                // descriptor, so it cannot replace this one; its own address is lowered when it is visited.
+                call = AfterLengthRead(bundle, image, layout, heaps, owner, context, methodArguments, records, call,
+                    frame[records[call + 1]], objects, clauses);
+                if (call < 0) return 0;
+                indexed = true;
+            }
             else if (indexed)
             {
                 // Argument reads cannot replace the original span before the call.

@@ -19,4 +19,5 @@ The x86 CLR runs the same DLLs as the oracle, and Edge must return its value for
 - **`NestedPointField`:** the nested `MSG.pt` field through `MSG*`.
 - **`StoresAroundEscape`:** stores before and after a callee writes through the pointer.
 
-`RejectConditionalStore` must stay diagnosed (-2), because its stored value is computed across branches.
+`ConditionalStore` computes its stored value across branches. It was diagnosed (-2) until Stage 892 (decision 0237)
+made the address the slot's own; it now matches the x86 CLR.

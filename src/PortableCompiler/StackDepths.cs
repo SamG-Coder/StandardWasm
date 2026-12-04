@@ -665,8 +665,11 @@ namespace PortableCompiler
                 return extra == 0 ? Push(stack, allocated, depth - 3, operand) : depth - 3;
             }
             if (kind == LocationAsSpan)
-                // #232: [location, I32 length] -> [span] over the same cells.
-                return depth >= 2 && LocationViews(operand, stack[depth - 2]) && Match(stack, depth, I32)
+                // #232: [location, I32 length] -> [span] over the same cells. Lane D (Stage 892): an unmanaged address
+                // in the location's place (a fixed buffer through a linear-memory receiver) gives the native view
+                // Span<T>(void*, int) builds, for the span types that have one.
+                return depth >= 2 && (LocationViews(operand, stack[depth - 2]) ||
+                    IsNativeInteger(stack[depth - 2]) && FactorySpans.HasNativeView(operand)) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, operand) : -2;
             if (kind == ArrayTailSpan)
             {

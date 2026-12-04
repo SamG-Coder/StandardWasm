@@ -1,0 +1,1 @@
+{"runner": "demos/stage-892-native-fixed-buffer-spans/verify.mjs", "index": {"expected": "Spans over CsWin32's LOGFONTW fixed char buffer (MemoryMarshal.CreateSpan) through a pointer receiver and through a struct local whose address goes to CreateFontIndirectW match the x86 CLR in Edge in a trapping build without reaching a trap"}}
