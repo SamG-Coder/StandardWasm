@@ -363,11 +363,10 @@ namespace PortableCompiler
             int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, MethodInstantiations instantiations, int site)
         {
             int declared = sites[site + Declared], receiver = sites[site + Receiver], dispatcher = sites[site + Function];
-            int converts = BundleConstraints.ReferenceConverts(bundle, objects, SignatureTypes.String, declared, 0);
-            if (converts > 0 && receiver != declared)
-                converts = BundleConstraints.ReferenceConverts(bundle, objects, SignatureTypes.String, receiver, 0);
-            if (converts == 0) return functions;
-            if (converts < 0) return converts == -2 && TrapSite(bundle, site) ? functions : converts;
+            // The interface layouts' own record of whether String implements them (BundleLayouts.Complete). A bundle
+            // without CoreLib has no String, so no interface is marked and no site gets an arm.
+            if (!ObjectLayouts.IsStringInterface(objects, declared) ||
+                receiver != declared && !ObjectLayouts.IsStringInterface(objects, receiver)) return functions;
             int target = MethodCompiler.BindVirtualBody(bundle, objects, SignatureTypes.String, true, declared,
                 sites[site + Owner], sites[site + Row], owners, rows, contexts, bases, indices,
                 arities, offsets, signatures, functions, instantiations);
