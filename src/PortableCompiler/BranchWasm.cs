@@ -414,6 +414,9 @@ namespace PortableCompiler
                 int loopDepth = 1 + (leaderCount - 1 - segment) + 1 + exceptionLabels;
                 int slot = pc * BranchIl.Width;
                 int kind = records[slot], operand = records[slot + 1], next = records[slot + 2];
+                // FieldValueCell emits as ldfld, then wraps the value in a fresh cell (below).
+                bool fieldCell = kind == FieldValueCell;
+                if (fieldCell) kind = GetField;
                 int depth = depths[pc] - 1;
                 int state = pc * maximum;
                 int top = depth - 1;
@@ -3375,6 +3378,18 @@ namespace PortableCompiler
                     used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, states[state + top], top));
                     if (IsEnumArray(objects, states[state + top - 2])) array = states[state + top - 2];
                     used = Gc(code, used, 0x0e, array);
+                }
+
+                if (fieldCell)
+                {
+                    // [value] -> [(new packed i16 vector [value], 0)]: a cell only this call's receiver sees.
+                    int cellLocation = FieldCellLocation(FieldAccess.Storage(records[slot + 3]));
+                    used = Local(code, used, 0x20, Spill(spills, maximum, spillFlags, I32, top));
+                    used = Gc(code, used, 8, Chars); // array.new_fixed
+                    code[used++] = 1;
+                    used = Const(code, used, 0);
+                    used = Gc(code, used, 0, ObjectLocation); // struct.new
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, cellLocation, top));
                 }
 
                 if (tracked != 0) used = RootStackWasm.Leave(code, used, rootCount, rootFrame);
