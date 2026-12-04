@@ -208,23 +208,50 @@ namespace PortableCompiler
             int[] records, int slot, int local, int[] clauses, bool readOnly = false, int fieldReceiver = 0, bool locationAvailable = false)
         {
             int next = records[slot + 2] * Width;
-            int depth = 0, merge = -1;
+            int depth = 0;
+            // The active `c ? x : y` diamond, if any: [jump at the end of the first arm, second arm, join, depth
+            // before either arm].
+            int jump = -1, second = -1, join = -1, armBase = 0;
             while (next < records.Length)
             {
-                if (next != merge && Entry(records, next / Width, clauses)) return -2;
-                int kind = records[next];
-                // Lane C2 (#329): `c ? x : y` as one argument of the pending call (DeviceContextHdcScope's
-                // `: this(context, apply ? All : None, save)`). The condition is replaced by one value.
-                if (kind == Conditional && depth > 0 && (records[next + 3] == 0 || records[next + 3] == 0x45))
+                if (next != second && next != join && Entry(records, next / Width, clauses)) return -2;
+                if (next == join)
                 {
-                    int join = ConditionalValue(records, next, clauses);
-                    if (join < 0) return -2;
-                    merge = join;
-                    next = join;
+                    // The second arm falls through into the join with the same single value as the first.
+                    if (depth != armBase + 1) return -2;
+                    jump = second = join = -1;
+                }
+                int kind = records[next];
+                if (next == jump)
+                {
+                    // The first arm ends: it left exactly one value, and the second arm starts from the same depth.
+                    if (depth != armBase + 1) return -2;
+                    depth = armBase;
+                    next = second;
+                    continue;
+                }
+                // Lane C2 (#329): `c ? x : y` as one argument of the pending call (DeviceContextHdcScope's
+                // `: this(context, apply ? All : None, save)`). Lane C3b: the condition may also be a two-operand
+                // compare branch, and each arm may be any argument code this scan accepts (LayoutUtils.Stretch's
+                // `new Size((dock & H) == H ? a.Width : b.Width, …)`), provided it leaves exactly one value. The
+                // pending call must follow the join, and arms may not nest.
+                if (kind == Conditional)
+                {
+                    int needed = records[next + 3] == 0 || records[next + 3] == 0x45 ? 1 : 2;
+                    if (jump >= 0 || depth < needed) return -2;
+                    int diamond = Diamond(records, next, clauses);
+                    if (diamond < 0) return -2;
+                    depth -= needed;
+                    armBase = depth;
+                    jump = diamond;
+                    second = records[next + 1] * Width;
+                    join = records[diamond + 1] * Width;
+                    next = records[next + 2] * Width;
                     continue;
                 }
                 if (kind == SetField && depth == 1)
                 {
+                    if (jump >= 0) return -2;
                     if (readOnly || fieldReceiver != 0) return -2;
                     // [&value, field] -> stfld -> []. UpdateValue replaces the local's aggregate.
                     records[slot] = Nop;
@@ -260,6 +287,8 @@ namespace PortableCompiler
 
                     // A static call that consumes the address uses a real managed location.
                     if (after == CallConsumesAddress || construction) return -2;
+                    // The pending call itself must follow any diamond's join.
+                    if (jump >= 0) return -2;
                     // An ordinary instance method can mutate or pass on this address.
                     // Use the frame's shared location rather than its current snapshot.
                     if (locationAvailable && !IsConstructorCall(image, layout, heaps, kind, records[next + 1])) return -2;
@@ -292,6 +321,15 @@ namespace PortableCompiler
                     int read = records[next + 2] * Width;
                     if (read >= records.Length || Entry(records, read / Width, clauses)) return -2;
                 }
+                else if (kind == ObjectElementAddress)
+                {
+                    // Lane C3b: an array element's address over two temporaries (the array and the index), for a
+                    // later temporary call or field read (`strips[i].MinSize` in TableLayoutPanel.OnPaintBackground's
+                    // `new Rectangle(…)`). It addresses a heap element, never the pending frame slot, and its null and
+                    // index checks run in argument order as on the CLR.
+                    if (depth < 2) return -2;
+                    depth--;
+                }
                 else if (kind == FrameAddress)
                 {
                     // Another frame slot's address is a temporary operand that
@@ -321,19 +359,24 @@ namespace PortableCompiler
             return -2;
         }
 
-        // `brtrue/brfalse T; X; br M; T: Y; M:` where X and Y each push one value with no other effect,
-        // and only these two branches reach T and M. Returns M's record slot, or -1.
-        private static int ConditionalValue(int[] records, int conditional, int[] clauses)
+        // `b<cond> T; X…; br M; T: Y…; M:` with straight-line arms: returns the first arm's closing `br` record slot,
+        // or -1. Only these two branches reach T and M, and neither is an exception-region boundary. The caller scans
+        // both arms with its own rules, so anything else in them (another branch included) still fails there.
+        private static int Diamond(int[] records, int conditional, int[] clauses)
         {
             int first = records[conditional + 2] * Width, second = records[conditional + 1] * Width;
-            if (first >= records.Length || !SinglePush(records[first]) || Entry(records, first / Width, clauses)) return -1;
-            int jump = records[first + 2] * Width;
-            if (jump >= records.Length || records[jump] != Branch || Entry(records, jump / Width, clauses)) return -1;
-            if (records[jump + 2] * Width != second || second >= records.Length || !SinglePush(records[second])) return -1;
+            if (second <= first || second >= records.Length) return -1;
+            int jump = first;
+            while (jump < second && records[jump] != Branch)
+            {
+                int kind = records[jump];
+                if (kind == Conditional || kind == Switch || kind == Leave || kind == Return) return -1;
+                jump = records[jump + 2] * Width;
+            }
+            if (jump >= second || records[jump + 2] * Width != second) return -1;
             int join = records[jump + 1] * Width;
-            if (records[second + 2] * Width != join || join >= records.Length) return -1;
+            if (join <= second || join >= records.Length) return -1;
             if (BranchesTo(records, second / Width) != 1 || BranchesTo(records, join / Width) != 1) return -1;
-            // Neither arm start nor the join may also be an exception-region boundary.
             for (int clause = 0; clause < clauses.Length; clause += ExceptionClauses.Width)
             {
                 int tryStart = clauses[clause + 1], handler = clauses[clause + 3];
@@ -344,12 +387,8 @@ namespace PortableCompiler
                         target == handler || target == handler + clauses[clause + 4]) return -1;
                 }
             }
-            return join;
+            return jump;
         }
-
-        private static bool SinglePush(int kind) =>
-            kind == Load || kind == Constant || kind == WideConstant || kind == SingleConstant || kind == DoubleConstant ||
-            kind == NullLiteral || kind == LoadString;
 
         private static int BranchesTo(int[] records, int target)
         {

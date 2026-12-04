@@ -106,8 +106,8 @@ try {
         compiler: sha256(files[0]), runtime: oracle.runtime, edge: browser.version(), results: edge
     }, null, 2) + "\n");
     console.log("Edge " + browser.version() + " matched " + values + " value-construction results from the x86 CLR " +
-        oracle.runtime + " (a default temporary and a conditional argument before a struct constructor call); " +
-        (edge.length - values) + " conditional arm with a call stays diagnosed.");
+        oracle.runtime + " (a default temporary, a conditional argument and a conditional arm with a call before a " +
+        "struct constructor call).");
 } finally {
     await browser.close();
 }

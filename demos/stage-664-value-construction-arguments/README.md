@@ -11,7 +11,6 @@ The fixture is an ordinary net10.0 library. The x86 CLR runs it, and Edge must r
 
 - **`DefaultArgumentConstruction`:** `new Scope(default)` in a `using`.
 - **`ChainedConditional`:** both arms of a conditional argument in struct constructor chaining.
-
-These stay a located -2:
-
-- **`RejectCallArm`:** a conditional arm that calls a method. Its effects would run between the receiver and the constructor call.
+- **`CallArm`:** a conditional arm that calls a static method.
+  - This was a located -2 until Stage 696 generalized the conditional scan: an arm may now hold any argument code the straight-line scan accepts.
+  - A static call there can't reach the pending location, as in straight-line argument code: decision 0075 keeps every address of it inside the frame.
