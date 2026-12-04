@@ -194,6 +194,7 @@ namespace PortableCompiler
                 int nameSize = origins ? (int)U32(packed, (uint)cursor + 4) : 0;
                 cursor += header;
                 byte[] image = Copy(packed, cursor, size);
+                FrameworkBodies.Apply(image); // decision 0219: exact framework body replacements
                 cursor += size;
                 byte[] name = nameSize == 0 ? null : Copy(packed, cursor, nameSize);
                 images[owner] = new BundleImage(image, name);

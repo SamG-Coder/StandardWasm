@@ -6,7 +6,7 @@ namespace PortableCompiler
 {
     internal static class EnumFormattingWasm
     {
-        internal const int Capacity = 700, NameCapacity = 88;
+        internal const int Capacity = 700, NameCapacity = 88, FlagsNameCapacity = 256;
 
         internal static int Emit(byte[] code, int used, byte[] literals, int plan, int element,
             int receiver, int result, int chars, int index, int negative, int value, int work)
@@ -28,16 +28,11 @@ namespace PortableCompiler
 
             code[used++] = 0x02; // block (result String)
             used = WasmBinary.ValueType(code, used, String);
-            int count = Int(literals, plan);
+            int count = Int(literals, plan) & ~EnumFormatting.FlagsBit;
+            bool flags = (Int(literals, plan) & EnumFormatting.FlagsBit) != 0;
             if (count != 0)
             {
-                used = Local(code, used, 0x20, value);
-                if (signed && element < 10)
-                {
-                    used = WideConst(code, used, element == 4 ? 255 : element == 6 ? 65535 : -1, 0);
-                    code[used++] = 0x83; // i64.and: compare the unsigned bits of the declared width
-                }
-                used = Local(code, used, 0x21, work);
+                used = UnsignedBits(code, used, signed, element, value, work);
                 int entry = plan + EnumFormatting.Header;
                 for (int i = 0; i < count; i++, entry += EnumFormatting.Entry)
                 {
@@ -50,6 +45,7 @@ namespace PortableCompiler
                     code[used++] = 0x0c; code[used++] = 1; // return the cached name
                     code[used++] = 0x0b;
                 }
+                if (flags) used = FlagNames(code, used, literals, plan, count, signed, element, value, work, chars, index);
             }
 
             int cache = Int(literals, plan + 4), vector = Int(literals, plan + 8);
@@ -83,6 +79,117 @@ namespace PortableCompiler
             used = Local(code, used, 0x20, result);
             code[used++] = 0x0b;
             return Local(code, used, 0x21, result);
+        }
+
+        // work = the unsigned bits of the declared width of `value` (a sign-extended i64).
+        private static int UnsignedBits(byte[] code, int used, bool signed, int element, int value, int work)
+        {
+            used = Local(code, used, 0x20, value);
+            if (signed && element < 10)
+            {
+                used = WideConst(code, used, element == 4 ? 255 : element == 6 ? 65535 : -1, 0);
+                code[used++] = 0x83; // i64.and: compare the unsigned bits of the declared width
+            }
+            return Local(code, used, 0x21, work);
+        }
+
+        // #232: [Flags] Enum.ToString for a value with no exact name, inside Emit's String block (branch depth 0), as the
+        // CLR's flag formatting does (System.Drawing formats a FontStyle such as Bold | Italic):
+        // - zero and a value the names do not cover fall through to the decimal text;
+        // - otherwise the names are picked greedily from the largest non-zero value down, each when all its bits are
+        //   still set, and joined in ascending order with ", ".
+        // Three unrolled passes over the sorted distinct values: whether the value decomposes, the text's length, then
+        // the text, written from the end. `chars` is a Char[] local and `index` an i32 local of Emit's string scratch.
+        private static int FlagNames(byte[] code, int used, byte[] literals, int plan, int count, bool signed, int element,
+            int value, int work, int chars, int index)
+        {
+            used = Local(code, used, 0x20, work);
+            code[used++] = 0x50; code[used++] = 0x45; // work != 0
+            used = Begin(code, used, 0x04);
+            used = Decompose(code, used, literals, plan, count, work, -1, chars, index);
+            used = Local(code, used, 0x20, work);
+            code[used++] = 0x50; // i64.eqz: every bit has a name
+            used = Begin(code, used, 0x04);
+            used = UnsignedBits(code, used, signed, element, value, work);
+            used = Const(code, used, -2); // the first name has no separator before it
+            used = Local(code, used, 0x21, index);
+            used = Decompose(code, used, literals, plan, count, work, 0, chars, index);
+            used = Local(code, used, 0x20, index);
+            used = Gc(code, used, 7, Chars); // array.new_default
+            used = Local(code, used, 0x21, chars);
+            used = UnsignedBits(code, used, signed, element, value, work);
+            used = Decompose(code, used, literals, plan, count, work, 1, chars, index);
+            used = Local(code, used, 0x20, chars);
+            used = StringWasm.Wrap(code, used);
+            code[used++] = 0x0c; code[used++] = 2; // the joined names are the result
+            code[used++] = 0x0b;
+            code[used++] = 0x0b;
+            return used;
+        }
+
+        // One greedy pass from the largest non-zero value down: for each value whose bits are all set in `work`, clear
+        // them and then, by `pass`, nothing (-1), add its name's length and a separator to `index` (0), or write its name
+        // at `index` = its start, preceded by ", " unless it is first (1).
+        private static int Decompose(byte[] code, int used, byte[] literals, int plan, int count, int work, int pass,
+            int chars, int index)
+        {
+            for (int i = count - 1; i >= 0; i--)
+            {
+                int entry = plan + EnumFormatting.Header + i * EnumFormatting.Entry;
+                int low = Int(literals, entry), high = Int(literals, entry + 4), length = Int(literals, entry + 12);
+                if (low == 0 && high == 0) continue;
+                used = Local(code, used, 0x20, work);
+                used = WideConst(code, used, low, high);
+                code[used++] = 0x83; // i64.and
+                used = WideConst(code, used, low, high);
+                code[used++] = 0x51; // i64.eq: all of this value's bits remain
+                used = Begin(code, used, 0x04);
+                used = Local(code, used, 0x20, work);
+                used = WideConst(code, used, low, high);
+                code[used++] = 0x85; // i64.xor
+                used = Local(code, used, 0x21, work);
+                if (pass == 0)
+                {
+                    used = Local(code, used, 0x20, index);
+                    used = Const(code, used, length + 2);
+                    code[used++] = 0x6a; // i32.add
+                    used = Local(code, used, 0x21, index);
+                }
+                else if (pass == 1)
+                {
+                    used = Local(code, used, 0x20, index);
+                    used = Const(code, used, length);
+                    code[used++] = 0x6b; // i32.sub
+                    used = Local(code, used, 0x21, index); // the name's start
+                    used = Local(code, used, 0x20, chars);
+                    used = Local(code, used, 0x20, index);
+                    used = StringWasm.LoadLiteral(code, used, Int(literals, entry + 16), Int(literals, entry + 8), length);
+                    used = StringWasm.Unwrap(code, used);
+                    used = Const(code, used, 0);
+                    used = Const(code, used, length);
+                    used = Gc(code, used, 0x11, Chars); // array.copy
+                    used = WasmBinary.Unsigned(code, used, WasmBinary.HeapType(Chars));
+                    used = Local(code, used, 0x20, index);
+                    used = Begin(code, used, 0x04); // not the first name: ", " before it
+                    used = Local(code, used, 0x20, index);
+                    used = Const(code, used, 2);
+                    code[used++] = 0x6b; // i32.sub
+                    used = Local(code, used, 0x21, index);
+                    used = Local(code, used, 0x20, chars);
+                    used = Local(code, used, 0x20, index);
+                    used = Const(code, used, ',');
+                    used = Gc(code, used, 0x0e, Chars); // array.set
+                    used = Local(code, used, 0x20, chars);
+                    used = Local(code, used, 0x20, index);
+                    used = Const(code, used, 1);
+                    code[used++] = 0x6a; // i32.add
+                    used = Const(code, used, ' ');
+                    used = Gc(code, used, 0x0e, Chars); // array.set
+                    code[used++] = 0x0b;
+                }
+                code[used++] = 0x0b;
+            }
+            return used;
         }
 
         // [] -> [String] for the i64 in `value`: the invariant decimal text of a signed or

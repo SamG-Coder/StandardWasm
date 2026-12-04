@@ -6,14 +6,21 @@ namespace PeLibrary
     {
         // The nominal enum has already been resolved. Preserve metadata order
         // until the caller has determined whether alias selection needs sorting.
+        // A [Flags] enum is -2 unless the caller passes `flagsEnum`, which then reports it (#232: EnumFormatting
+        // formats flag combinations).
         internal static int Read(byte[] image, int[] heaps, int[] methods, int row,
-            int[] shape, ulong[] values, int[] names, int[] fields)
+            int[] shape, ulong[] values, int[] names, int[] fields, bool[] flagsEnum = null)
         {
             var counts = new int[45];
             int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
             if (first < 0) return first;
             int flags = FlagsAttribute(image, heaps, methods, counts, first, row);
-            if (flags != 0) return flags < 0 ? flags : -2;
+            if (flags < 0) return flags;
+            if (flags != 0)
+            {
+                if (flagsEnum == null) return -2;
+                flagsEnum[0] = true;
+            }
 
             int start = shape[1], end = start + shape[2];
             int valueField = 0, element = 0;

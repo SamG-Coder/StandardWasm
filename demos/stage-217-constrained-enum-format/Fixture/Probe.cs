@@ -74,7 +74,7 @@ namespace ConstrainedEnumFormat
 
         // These calls deliberately require formatting outside this stage's scope.
         public static int RejectUnsortedAliases() => TextCode(ReadUnsortedAlias((UnsortedAlias)1));
-        public static int RejectFlags() => TextCode(ReadFlags((Flags)3));
+        public static int FlagsCombination() => TextCode(ReadFlags((Flags)3)); // "One, Two" (Stage 689)
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static string Read8(I8 value) => value.ToString();

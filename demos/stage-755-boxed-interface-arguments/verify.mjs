@@ -8,7 +8,8 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 // Stage 755 (#329 lane A): a boxed List<T>.Enumerator passed where IEnumerator is expected (WinForms'
 // ToolStripPanelRowControlCollection.GetEnumerator) has no representation, because interface dispatch on a boxed struct
 // is not supported. The call is a located -2 that a trapping build turns into a run-time trap (decision 0180); it was
-// -1 (malformed) and ended the native WinForms build. The x86 CLR runs the same DLL; Reject* kernels stay -2.
+// -1 (malformed) and ended the native WinForms build. Since Stage 689 (swarm G4) the boxed argument verifies and dispatches,
+// so every kernel matches the x86 CLR; the Reject* path remains for any future diagnosed shape.
 const stage = join(root, "demos", "stage-755-boxed-interface-arguments");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
@@ -108,5 +109,5 @@ try {
     }, null, 2) + "\n");
     console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
         " boxed-interface results from the x86 CLR " + oracle.runtime +
-        " (a class enumerator compiles; a boxed struct one is a located -2 that traps).");
+        " (a class enumerator, and a boxed List<T>.Enumerator passed as IEnumerator since Stage 689).");
 } finally { await browser.close(); }

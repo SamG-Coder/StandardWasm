@@ -11,10 +11,43 @@ namespace PortableCompiler
         private const int CacheOwner = int.MaxValue - 1, DecimalRow = -1;
         internal const int CacheLimit = 300;
         internal const int Header = 12, Entry = 20;
+        internal const int FlagsBit = 0x40000000;
 
         internal static int LowerFrame(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
             int context, int[] methodArguments, int[] objects, int[] records, int[] clauses, int address,
             int frameType, int[] globals, byte[] literals, int[] used)
+        {
+            int type = ToStringEnum(bundle, image, layout, heaps, owner, context, methodArguments, objects, records, clauses, address);
+            if (type <= 0) return type;
+            // Check the actual frame slot before Load normalizes packed values
+            // to the evaluation-stack category.
+            if (frameType != ObjectLayouts.SignatureStorage(objects, type)) return -2;
+            int lowered = Lower(bundle, objects, records, address, type, globals, literals, used);
+            // The canonical operation reads the value without exposing the
+            // receiver's address. The normal Load still observes any live cell.
+            if (lowered > 0) records[address] = Load;
+            return lowered;
+        }
+
+        // #232 (startup trace): `ldflda F; constrained. E callvirt Object::ToString` for an enum field, as
+        // System.Drawing's Font.CreateNativeFont formats `_fontStyle` into an exception message. The field is read by
+        // value instead (ldfld F has the same operand), and the call becomes FormatEnum. The constrained type is the
+        // field's own type in valid IL; the field load's linking still checks the field, and FormatEnum's stack rule
+        // checks the loaded storage against the enum. Returns 1 when lowered, 0 to keep the existing handling.
+        internal static int LowerField(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] objects, int[] records, int[] clauses, int address,
+            int[] globals, byte[] literals, int[] used)
+        {
+            int type = ToStringEnum(bundle, image, layout, heaps, owner, context, methodArguments, objects, records, clauses, address);
+            if (type <= 0) return type;
+            int lowered = Lower(bundle, objects, records, address, type, globals, literals, used);
+            if (lowered > 0) records[address] = GetField;
+            return lowered;
+        }
+
+        // The enum layout of `constrained. E callvirt Object::ToString` right after the address at `address`, or 0.
+        private static int ToStringEnum(BundleImages bundle, byte[] image, int[] layout, int[] heaps, int owner,
+            int context, int[] methodArguments, int[] objects, int[] records, int[] clauses, int address)
         {
             int call = records[address + 2] * Width;
             if (call >= records.Length || records[call] != ConstrainedInstance ||
@@ -26,19 +59,19 @@ namespace PortableCompiler
                 owner, row, context, objects, methodArguments) :
                 table == 1 || table == 2 ? BundleLayouts.RegisterType(bundle, image, layout, heaps,
                     owner, row << 2 | (table == 1 ? 1 : 0), objects, valueType: true, enumIdentity: true) : 0;
-            if (!ObjectLayouts.IsEnumKey(type)) return 0;
-            // Check the actual frame slot before Load normalizes packed values
-            // to the evaluation-stack category.
-            if (frameType != ObjectLayouts.SignatureStorage(objects, type)) return -2;
+            return ObjectLayouts.IsEnumKey(type) ? type : 0;
+        }
 
+        // Binds the enum's names and rewrites the call after `address` to FormatEnum.
+        private static int Lower(BundleImages bundle, int[] objects, int[] records, int address, int type,
+            int[] globals, byte[] literals, int[] used)
+        {
             var identity = new int[2];
             ObjectLayouts.EnumIdentity(objects, type, identity);
             int plan = used[0];
             int element = Bind(bundle.Get(identity[0]), identity[0], identity[1], objects, globals, literals, used);
             if (element < 0) return element;
-            // The canonical operation reads the value without exposing the
-            // receiver's address. The normal Load still observes any live cell.
-            records[address] = Load;
+            int call = records[address + 2] * Width;
             records[call] = FormatEnum;
             records[call + 1] = plan;
             records[call + 3] = element;
@@ -80,7 +113,8 @@ namespace PortableCompiler
             var values = new ulong[shape[2]];
             var names = new int[shape[2]];
             var fields = new int[shape[2]];
-            int element = EnumLiteralMetadata.Read(image, heaps, layout, row, shape, values, names, fields);
+            var flagsEnum = new bool[1];
+            int element = EnumLiteralMetadata.Read(image, heaps, layout, row, shape, values, names, fields, flagsEnum);
             if (element < 0) return element;
 
             var order = new int[shape[2] - 1];
@@ -111,7 +145,8 @@ namespace PortableCompiler
             if (literals.Length - plan < Header || distinct > (literals.Length - plan - Header) / Entry) return -3;
             int cursor = plan + Header;
             int chars = cursor + distinct * Entry;
-            Int(literals, plan, distinct);
+            // A [Flags] enum marks its name count (FlagsBit): EnumFormattingWasm then also formats combinations.
+            Int(literals, plan, distinct | (flagsEnum[0] ? FlagsBit : 0));
             Int(literals, plan + 4, cache);
             Int(literals, plan + 8, cacheVector);
 
