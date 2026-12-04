@@ -17,3 +17,4 @@ The same rules as the compile milestone:
 
 | Commit | Lane | Startup row or Edge stop cleared |
 |---|---|---|
+| 706ce345 | C3b | Stage 663 red after Stage 691: `RejectComplement` (a complement filter) now compiles exactly. It is now `ComplementPredicate`, compared with the x86 CLR (13332). |
