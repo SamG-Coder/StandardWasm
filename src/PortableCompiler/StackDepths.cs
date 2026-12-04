@@ -218,8 +218,15 @@ namespace PortableCompiler
                     stack[depth - arities[operand]] = signatures[offsets[operand] + 1];
                     next = CallShape(stack, allocated, depth, signatures, offsets[operand], arities[operand], 0, objects);
                 }
-                else next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
-                    signatures, offsets, arities, objects);
+                else if (kind == JoinPinnedValue) next = depth;
+                else
+                {
+                    // Stage 807: a call's joined struct pins (JoinPinnedValue) pass their value cells as native
+                    // addresses too; the call's own pinned argument is checked by Transition.
+                    next = kind == CallPinnedValueNative ? JoinedArguments(records, slot, stack, depth, arities[operand]) : 0;
+                    if (next >= 0) next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
+                        signatures, offsets, arities, objects);
+                }
                 if (fieldCell && next > 0)
                 {
                     int cellLocation = FieldCellLocation(FieldAccess.Storage(records[slot + 3]));
@@ -473,6 +480,20 @@ namespace PortableCompiler
             PeLibrary.RuntimeTypeMetadata.IsStorage(argument) && parameter >= FirstClass && !IsValueType(objects, parameter) &&
             !Assignable(argument, parameter, objects) &&
             !(DescriptorKind(objects, parameter) == argument && PeLibrary.ObjectLayouts.IsDescriptorReference(objects, parameter));
+
+        // Retypes each argument a JoinPinnedValue names for the CallPinnedValueNative at `call` from its value cell to
+        // Native. Returns 0, or -2 when a joined argument is not a value cell.
+        private static int JoinedArguments(int[] records, int call, int[] stack, int depth, int count)
+        {
+            for (int slot = 0; slot < records.Length; slot += Width)
+            {
+                if (records[slot] != JoinPinnedValue || records[slot + 1] != call / Width) continue;
+                int position = depth - count + (records[slot + 3] & 31);
+                if ((records[slot + 3] & 31) >= count || position < 0 || !IsValueLocation(stack[position])) return -2;
+                stack[position] = Native;
+            }
+            return 0;
+        }
 
         private static int Transition(int[] stack, byte[] allocated, int depth, int kind, int operand, int extra, int[] frame,
             int[] signatures, int[] offsets, int[] arities, int[] objects)
@@ -1091,6 +1112,8 @@ namespace PortableCompiler
             }
             if (kind == LendValueBegin)
                 return IsValueLocation(frame[operand]) ? Push(stack, allocated, depth, Native) : -2;
+            if (kind == LendScalarBegin)
+                return ScopedCharacterPins.IsScalarCell(frame[operand]) ? Push(stack, allocated, depth, Native) : -2;
             if (kind == CallPinnedValueNative)
             {
                 // Decision 0186 (struct amendment): argument extra & 31 is a pinned value cell; the

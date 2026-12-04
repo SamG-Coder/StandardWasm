@@ -1903,8 +1903,9 @@ namespace PortableCompiler
                         }
                         if ((kind == BranchIl.LocalAllocate || kind == BranchIl.PinString || kind == BranchIl.PinStaticBytes ||
                             kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative || kind == BranchIl.PinScopedValue ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
-                            kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue ||
+                            kind == BranchIl.LendScalarBegin ||
+                            kind == BranchIl.LendScalarBegin || kind == BranchIl.PinCharacterSpan) && depths[pc] != 0)
                         {
                             // An initializer's guard and a shadow-stack frame both wrap the
                             // body; combining them is not supported yet.
@@ -1930,12 +1931,14 @@ namespace PortableCompiler
                             int allocationBytes = kind == BranchIl.PinString ? Utf16MemoryWasm.PinCapacity :
                                 kind == BranchIl.CallPinnedCharacterNative ? ScopedCharacterPinWasm.Capacity :
                                 kind == BranchIl.CallPinnedScalarNative ? ScopedScalarPinWasm.CallCapacity(records[slot + 3]) :
+                                kind == BranchIl.LendScalarBegin ? ScopedScalarPinWasm.Capacity :
                                 kind == BranchIl.PinCharacterSpan ? CharacterSpanPinWasm.Capacity : StackAllocationWasm.Capacity;
-                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin)
+                            if (kind == BranchIl.PinScopedValue || kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                                kind == BranchIl.JoinPinnedValue)
                             {
                                 // Both directions walk the verified native aggregate.
                                 int size = NativeAggregates.Size(nativePlans.Plans,
-                                    kind == BranchIl.CallPinnedValueNative ? records[slot + 3] >> 5 : records[slot + 3]);
+                                    kind == BranchIl.CallPinnedValueNative || kind == BranchIl.JoinPinnedValue ? records[slot + 3] >> 5 : records[slot + 3]);
                                 if (size > (int.MaxValue - allocationBytes) / 32) return -3;
                                 allocationBytes += size * 32;
                             }
@@ -2400,7 +2403,7 @@ namespace PortableCompiler
                             kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
                             kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
-                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
+                            kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin || kind == BranchIl.JoinPinnedValue ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive || kind == BranchIl.FormatDecimalIntoSpan ||
                             kind == BranchIl.FormatHexIntoSpan ||

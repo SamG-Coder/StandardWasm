@@ -73,12 +73,14 @@ namespace PortableCompiler
             int[] shape = StubShape(records, clauses);
             if (shape == null) return false;
             int parameter = shape[0], pin = shape[1], pointer = shape[2];
-            if (pin < parameters || pin - parameters >= locals || pinned[pin - parameters] != PinnedLocals.Value ||
-                parameter >= parameters || !IsValueLocation(frame[parameter]) ||
+            if (pin < parameters || pin - parameters >= locals || parameter >= parameters ||
                 frameCells[pin] != 0 || frameCells[pointer] != 0 || pointer < parameters) return false;
+            // Stage 808: a pinned Int32, Int64 or native int (SendMessage<TextBoxBase, int>) lends its scalar cell.
+            bool scalar = pinned[pin - parameters] == PinnedLocals.Scalar && ScopedCharacterPins.IsScalarCell(frame[parameter]);
+            if (!scalar && (pinned[pin - parameters] != PinnedLocals.Value || !IsValueLocation(frame[parameter]))) return false;
             int cell = frame[parameter];
-            int plan = NativeAggregates.Plan(thunks.Bundle, thunks.Objects, LocatedValue(cell), thunks.Plans);
-            if (plan <= 0 || NativeAggregates.Size(thunks.Plans.Plans, plan) <= 0) return false;
+            int plan = scalar ? 0 : NativeAggregates.Plan(thunks.Bundle, thunks.Objects, LocatedValue(cell), thunks.Plans);
+            if (!scalar && (plan <= 0 || NativeAggregates.Size(thunks.Plans.Plans, plan) <= 0)) return false;
 
             int store = Next(records, 0), load = Next(records, store), convert = Next(records, load), save = Next(records, convert);
             int use = Next(records, save);
@@ -90,7 +92,7 @@ namespace PortableCompiler
             frame[pointer] = cell;
             records[store + 3] = 0;
             records[convert] = Nop;
-            records[use] = LendValueBegin;
+            records[use] = scalar ? LendScalarBegin : LendValueBegin;
             records[use + 3] = plan;
             return true;
         }
@@ -147,7 +149,9 @@ namespace PortableCompiler
             }
             if (at < 0 || records[at] != FrameAddress) return false;
             int local = records[at + 1];
-            if (local < parameters || !ObjectLayouts.IsValueType(objects, frame[local])) return false;
+            // Stage 808: a scalar local (int, long or native int) lent to a scalar stub is exclusive the same way.
+            if (local < parameters || !ObjectLayouts.IsValueType(objects, frame[local]) &&
+                frame[local] != I32 && frame[local] != I64 && frame[local] != Native) return false;
             for (int other = 0; other < records.Length; other += Width)
                 if (other != at && (records[other] == FrameAddress || records[other] == LoadFrameLocation) &&
                     records[other + 1] == local && !(records[other] == FrameAddress && ConsumedInPlace(records, other))) return false;
