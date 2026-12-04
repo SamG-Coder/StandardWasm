@@ -11,7 +11,7 @@ await runGdiPlusStage({
         { file: "gdiplus-text.mjs", export: "createGdiplusText" }
     ],
     browserExpected: {
-        AntiAliasedText: "threw Error: StandardWasm gdiplus!GdipDrawString: text rendering hint 4 is not implemented (only SingleBitPerPixelGridFit, decision 0230)"
+        AntiAliasedText: "threw Error: StandardWasm gdiplus!GdipDrawString: text rendering hint 4 is not implemented (decision 0230)"
     },
     assets: ["gdiplus-font-families.json", "gdiplus-advances.json", "gdiplus-glyphs.mjs", "gdiplus-glyphs.json"],
     summary: "SingleBitPerPixelGridFit DrawString in Segoe UI (three styles, five sizes), Microsoft Sans Serif and Tahoma, " +

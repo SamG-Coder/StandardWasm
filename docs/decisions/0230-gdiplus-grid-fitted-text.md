@@ -1,6 +1,6 @@
 # 0230 · GDI+ grid-fitted text drawing
 
-Status: proposed by lane D of #329 (Claude), Stage 526. It builds on decision 0205 (GDI+ text
+Status: proposed by lane D of #329 (Claude), Stages 526 and 527. It builds on decision 0205 (GDI+ text
 measurement) and lane D2's font model (decision 0149).
 
 ## Problem
@@ -63,15 +63,54 @@ faces at 11, 12, 13 and 16 px.
   Everything else is a named error, including the other hints, among them the default
   `SystemDefault`.
 
+## ClearType and SystemDefault (Stage 527)
+
+These were measured through an HDC-backed Graphics, which is how WinForms paints.
+
+- **ClearTypeGridFit:** GDI+'s own ClearType glyphs. They match neither GDI's ClearType nor
+  `ExtTextOut` at any quality.
+  - **Glyph images:** each glyph carries levels 0..6 per color channel. Drawn black on white, the
+    channel values are 255, 224, 191, 156, 116, 72 and 0. A glyph's levels don't depend on its x
+    position.
+  - **Overlaps:** where glyphs overlap, levels add per channel, capped at 6.
+  - **Placement:** the same line fitting as mono, but with GDI's `CLEARTYPE_NATURAL_QUALITY`
+    widths. Those widths must be read on a DC that can show ClearType, such as a 32-bpp DIB. A new
+    memory DC holds a 1-bpp bitmap, and on it GDI reports the widths without ClearType.
+  - **Blending:** GDI+'s own table, captured for every grey text/destination pair at each level, in
+    GDI's three-kind model (decision 0117). A pixel no glyph touches keeps the destination. A pixel
+    at 6 in all three channels takes the exact text color. Every other pixel blends each channel
+    through the table.
+- **SystemDefault:** GDI+ fixes its meaning, process-wide, at the process's first text drawing.
+  - If that drawing used `SystemDefault`, as WinForms does, `SystemDefault` then draws exactly as
+    ClearTypeGridFit, with font smoothing set to ClearType.
+  - If the first drawing used another hint, `SystemDefault` draws mono for the rest of the process.
+    The host doesn't model that case and reports a named error.
+- **Capture:** `tools/GdiPlusGlyphs` draws `SystemDefault` first.
+  - **Records:** it stores the natural widths and ClearType levels per record, plus the blend
+    table (`clearTypeBlend`).
+  - **Checks:** each ClearType record is checked on about 60 strings at four origins and in four
+    color pairs, in both layouts. It also checks that `SystemDefault` equals ClearTypeGridFit.
+  - **Exclusions:** three records fail by one pixel where glyphs overlap (Segoe UI italic 12,
+    Microsoft Sans Serif 12 and Tahoma regular 11 px), so those are left out.
+- **Host:**
+  - **Hints:** `GdipDrawString` draws ClearTypeGridFit, and `SystemDefault` when the host's first
+    `GdipDrawString` used it. The host answers DEFAULT_QUALITY as ClearType too (decision 0117).
+  - **Surfaces:** ClearType on a Graphics that isn't over a DC is a named error.
+  - **Alpha:** written pixels get alpha 255.
+
 ## Next
 
-- ClearTypeGridFit and SystemDefault (ClearType glyph images plus GDI+'s own blend table, decision
-  0205).
+- SystemDefault after another hint (mono for the rest of the process), AntiAlias and AntiAliasGridFit.
+- Text on a Graphics over an image (`GdipGetImageGraphicsContext`).
 - Layout rectangles and alignment.
 - The space-distribution and widening rules.
 - The default format's excess rule.
 
 ## Verification
+
+Stage 527 compares three ClearType kernels with the x86 CLR pixel for pixel in Edge, and all of them
+match: Segoe UI in three styles and five sizes with both hints, colors and the default format with
+a clip, and the other faces with point sizes.
 
 Stage 526 compares five kernels with the x86 CLR pixel for pixel in Edge, and all of them match:
 
