@@ -2878,6 +2878,13 @@ namespace PortableCompiler
             return true;
         }
 
+        private static bool IsCoreLibImage(byte[] image, int[] heaps, int[] layout)
+        {
+            var counts = new int[45];
+            return MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) >= 0 &&
+                PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts);
+        }
+
         private static int LinkOperands(BundleImages bundle, byte[] image, int[] layout,
             int[] heaps, int methodCount, int owner, int callerRow, int context, int callerReceiver, bool valueReceiver, bool readOnlyReceiver, bool valueConstructor, int[] records, int[] owners, int[] rows, int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, int[] objects, int[] thunks,
             int[] globals, byte[] literals, int[] literalSize, int functions, int[] location, int[] frame, int[] clauses, long[] hostUse, int[] virtualTypes, int[] virtualUsed,
@@ -3580,6 +3587,25 @@ namespace PortableCompiler
                             records, slot, type, objects, clauses, frame, hostUse);
                         if (span < 0) return span;
                         if (span != 0) continue;
+                        // Lane C3b (#232): a local's address SpanOperands has no lowering for, such as `ldloca s` passed to an
+                        // `out`/`ref` span parameter (SpanReader.TryRead(count, out entries)). The span local moves into an
+                        // object-vector cell for its whole frame, like a class-typed local: every load and store uses the
+                        // cell, and its address is a span location. The verifier then admits only consumers of exactly
+                        // that location type: a span& parameter of the same span type, or ldobj/stobj/initobj of it.
+                        // Only a true local: a span parameter's address keeps its earlier diagnosis. CoreLib's own span
+                        // locals keep it too: its `string.TryGetSpan(.., out ReadOnlySpan<char>)` callers would then lend
+                        // read-only character locations to SpanHelpers.IndexOfChar, which reinterprets its `ref char` as
+                        // `ref short` and cannot take one, turning it into a trap for String.Split as well (decision 0231).
+                        int spanLocation = SpanLocationType(type);
+                        if (spanLocation != 0 && !nativeAddress && local >= parameterCount && !IsCoreLibImage(image, heaps, layout))
+                        {
+                            int vector = ObjectLayouts.RegisterArray(objects, ObjectReference);
+                            if (vector < 0) return vector;
+                            frameCells[local] = vector;
+                            records[slot] = BranchIl.LoadFrameLocation;
+                            records[slot + 3] = spanLocation;
+                            continue;
+                        }
                     }
                     if (records[slot + 1] >= parameterCount)
                     {
@@ -4086,7 +4112,9 @@ namespace PortableCompiler
                         // #232: a closed nint/nuint ldobj, stobj or initobj (Dictionary<TKey, IntPtr>.TryGetValue's
                         // `value = valRef` through FindValue's returned ref) uses the native-int cell, as ldind.i does.
                         bool nativeAccess = locationType == NativeIntLocation;
-                        if (!IsValueLocation(locationType) && locationType != BooleanLocation &&
+                        // Lane C3b (#232): a span& (SpanReader.TryRead's `value = default` and `value = CreateReadOnlySpan(..)`)
+                        // reads and writes the span descriptor in its object-vector cell; initobj stores null, the empty span.
+                        if (!IsValueLocation(locationType) && locationType != BooleanLocation && !IsSpanLocation(locationType) &&
                             !IsReferenceLocation(locationType) && !int32Access && !int64Access && !nativeAccess) return -2;
                         int vector = IsValueLocation(locationType) ? 0 :
                             locationType == BooleanLocation ? Bytes : int32Access ? Ints : int64Access ? Longs :
