@@ -2395,12 +2395,24 @@ namespace PortableCompiler
             }
             length = receiverDemand.WriteCarriers(moduleCode, length, functions, contexts, sizes, bodyOffsets);
             if (length < 0) return length;
-            // Decision 0218: a rank-2 array shares its element vector's representation, so Array.Length
-            // and Rank on an Array value are exact only in a module that builds no rank-2 array.
-            if (reflection.ArrayValueRead[0] >= 0 && bundle.RankTwoArrays)
+            // Decision 0218 (amended, Stage 792): Array.Length, Rank and copies into an Array-typed destination test
+            // the value against the rank-2 vectors in use (ArrayValueGuard) and trap on a match, so a module that
+            // builds rank-2 arrays still compiles them exactly for every other vector.
+            if (reflection.ArrayValueGuardFixups[0] != 0)
             {
-                CompileLocation.Set(location, reflection.ArrayValueRead[0], reflection.ArrayValueRead[1], reflection.ArrayValueRead[2]);
-                return -2;
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 1 >= signatures.Length) return -3;
+                signatures[offset] = Void;
+                signatures[offset + 1] = ObjectReference;
+                arities[functions] = 1;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = ArrayValueGuard.WriteBody(moduleCode, length, bundle);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.ArrayValueGuardFixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
             }
             // Decision 0110: descriptor reads on Type-class values are exact only while every such
             // value is a descriptor or null.
@@ -2485,7 +2497,7 @@ namespace PortableCompiler
                 arities[functions] = 5;
                 offsets[functions] = offset;
                 bodyOffsets[functions] = length;
-                length = reflection.ArrayCopies.Write(moduleCode, length, objects, reflection.ArrayCopies.Source(chain), hostImports);
+                length = reflection.ArrayCopies.Write(moduleCode, length, objects, reflection.ArrayCopies.Source(chain), hostImports, bundle);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ArrayCopies.Heads[chain], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
@@ -5060,7 +5072,7 @@ namespace PortableCompiler
                     // Decision 0105: T T[,]::Get(int32, int32) on a rank-2 Int32/Int64 array (MdArrays).
                     int rankTwo = (opcode == 0x28 || opcode == 0x73) && !addressed ? MdArrays.MemberVector(image, heaps, layout, member) : 0;
                     int rankMember = rankTwo != 0 ? MdArrays.Member(image, heaps, layout, member) : 0;
-                    if (rankTwo != 0) bundle.RankTwoArrays = true; // decision 0218
+                    if (rankTwo != 0) bundle.MarkRankTwo(rankTwo); // decision 0218
                     // `Address(i, j)` read only by a primitive ToString() (#326 fold) is the same element read.
                     if (rankMember == 3 && PrimitiveFormatting.FoldValueReceiver(image, heaps, layout, records,
                         records[slot + 2] * BranchIl.Width, clauses, rankTwo == Longs ? I64 : I32)) rankMember = 2;

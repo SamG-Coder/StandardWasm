@@ -3128,6 +3128,11 @@ namespace PortableCompiler
                 else if (kind == ArrayLength && ArrayValues.IsMember(operand))
                 {
                     int reference = Spill(spills, maximum, spillFlags, states[state + top], top);
+                    // Null first (callvirt), then the rank-2 guard (decision 0218 amendment).
+                    used = GuardNull(code, used, reference);
+                    used = Local(code, used, 0x20, reference);
+                    code[used++] = 0x10;
+                    used = WasmIndexFixups.Write(code, used, frameShape[7], reflection.ArrayValueGuardFixups);
                     used = ArrayValues.Emit(code, used, operand, reference, Spill(spills, maximum, spillFlags, I32, top));
                 }
                 else if (kind == ArrayLength)

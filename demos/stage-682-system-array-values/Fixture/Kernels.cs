@@ -166,10 +166,11 @@ namespace SystemArrayValuesFixture
             return ((int[])destination)[1];
         }
 
-        // A rank-2 array shares its element vector, so an Array value's Length is diagnosed in such a module.
+        // A rank-2 int array shares the Ints vector (decision 0105). Since the decision 0218 amendment (Stage 792) only an
+        // Array value of that vector is ambiguous, so a Control[] value's Length is exact in such a module.
         private static readonly int[,] Grid = { { 1, 2, 3 }, { 4, 5, 6 } };
 
-        public static int RejectWithRankTwoArray()
+        public static int WithRankTwoArray()
         {
             Array array = new Control[4];
             return array.Length + Grid[1, 2];
