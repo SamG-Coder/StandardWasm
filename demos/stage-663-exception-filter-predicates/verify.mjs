@@ -106,8 +106,7 @@ try {
         compiler: sha256(files[0]), runtime: oracle.runtime, edge: browser.version(), results: edge
     }, null, 2) + "\n");
     console.log("Edge " + browser.version() + " matched " + values + " exception-filter predicate results from the x86 CLR " +
-        oracle.runtime + " (negated and plain static type-test predicates); " + (edge.length - values) +
-        " complement filter stays diagnosed.");
+        oracle.runtime + " (negated, plain and complemented static type-test predicates).");
 } finally {
     await browser.close();
 }
