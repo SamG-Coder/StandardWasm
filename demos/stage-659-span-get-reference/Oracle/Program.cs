@@ -13,7 +13,7 @@ Func<int>[] checks = [Probe.CharArray, Probe.StringChars, Probe.StackChars, Prob
     Probe.CharArrayRanges, Probe.IntArrayRanges, Probe.Bools, Probe.ArrayTails, Probe.SpansFromReferences, Probe.CountedDigits, Probe.SpansToArrays, Probe.CharacterMoves];
 var rejections = new Dictionary<string, (int Status, int[] Location)>
 {
-    // CountDigits now compiles, and so does Number.TryUInt64ToDecStr's char* pin of the span (Stage 830); ulong.TryFormat
+    // CountDigits now compiles, and so does Number.TryUInt64ToDecStr's char* pin of the span (Stage 850); ulong.TryFormat
     // stops next in Number.FormatFixed (MethodDef 7028, IL 0x98).
     ["CountedDigits"] = (-2, [4, 7028, 152]),
     // string.CopyTo's argument checks reach CompareInfo.NlsCompareStringOrdinalIgnoreCase (MethodDef 13365, IL 0x01) in a

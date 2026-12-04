@@ -36,7 +36,7 @@ must return its value for every kernel:
   (below) does not hold, pins with a run-time owner check, as a `Span<char>` parameter does. A native view pins at its
   address. A nonempty array-backed one traps, because native code can't write into it and the CLR would keep those
   writes. This case takes the stackalloc branch here and matches the CLR.
-- `ArrayBackedPin`, `MixedPin` and `MixedArrayPin`: since Stage 830, a writable `Span<char>` local whose pin passes the
+- `ArrayBackedPin`, `MixedPin` and `MixedArrayPin`: since Stage 850, a writable `Span<char>` local whose pin passes the
   copy-pin proof (alias-free live range) lowers as a copy-pin with write-back, and the run-time check doesn't take it.
   A native (stackalloc) view is pinned in place, and an array-backed span's writes are copied back at the unpin.
   `MixedArrayPin` takes the array branch, so the run-time check would have trapped on it. All three compare with the CLR.

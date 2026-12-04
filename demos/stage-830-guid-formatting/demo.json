@@ -1,1 +1,0 @@
-{"runner": "demos/stage-830-guid-formatting/verify.mjs", "index": {"expected": "Guid.ToString in every format and TryFormat into array, stackalloc'd and UTF-8 destinations (TryFormatCore's pin of a writable span reference, with the accelerated path folded away) match the x86 CLR in Edge in a trapping build without reaching a trap"}}

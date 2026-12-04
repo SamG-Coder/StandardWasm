@@ -1,4 +1,4 @@
-# Stage 831: recorded NLS user-override locale data
+# Stage 851: recorded NLS user-override locale data
 
 Issue #232, lane C3b (Claude), decision 0234.
 
@@ -37,7 +37,7 @@ The reference machine's user default culture is en-AU. Windows applies user over
 default locale, so the en-US answers recorded here carry no user customizations.
 
 ```powershell
-npm run demo -- stage-831-nls-user-overrides --no-rebuild
+npm run demo -- stage-851-nls-user-overrides --no-rebuild
 ```
 
 To re-record the table (Windows x86, no UI), set `STANDARDWASM_RECORD_NLS=1` and run the same command.

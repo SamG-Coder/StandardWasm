@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-// Stage 831 (#232, lane C3b). Run on the 32-bit CLR: the fixture calls the real kernel32. The oracle also records
+// Stage 851 (#232, lane C3b). Run on the 32-bit CLR: the fixture calls the real kernel32. The oracle also records
 // this machine's NLS answers for en-US, with user overrides, for every LCType CoreLib's CultureData can ask
 // (its LocaleStringData, LocaleGroupingData and LocaleNumberData enums, read from the running CoreLib). The
 // runner checks the checked-in table (nls-locale-data.mjs) still matches; STANDARDWASM_RECORD_NLS=1 rewrites it.

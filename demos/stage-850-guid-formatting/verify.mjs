@@ -6,9 +6,9 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 import { root } from "../../scripts/toolchain.mjs";
 import { serveLaunch } from "../stage-74-executable-entry/launch-server.mjs";
 
-// Stage 830: Guid formatting (#232, Guid.TryFormatCore, first JIT 179). A trapping build (decision 0180) runs Probe.All
+// Stage 850: Guid formatting (#232, Guid.TryFormatCore, first JIT 179). A trapping build (decision 0180) runs Probe.All
 // in Edge, which must return the x86 CLR's value without reaching a trap.
-const stageName = "stage-830-guid-formatting";
+const stageName = "stage-850-guid-formatting";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });

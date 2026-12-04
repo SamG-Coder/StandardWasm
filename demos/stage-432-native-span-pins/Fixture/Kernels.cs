@@ -67,7 +67,7 @@ namespace NativeSpanPins
             return buffer.ToString().Length * 1000 + buffer[0] * 3 + buffer[2]; // 3345
         }
 
-        // An array-backed span (Stage 830's copy-pin): the writes through the pointer are copied back at the unpin.
+        // An array-backed span (Stage 850's copy-pin): the writes through the pointer are copied back at the unpin.
         public static int ArrayBackedPin()
         {
             Span<char> managed = new char[4];

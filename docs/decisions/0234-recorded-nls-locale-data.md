@@ -1,6 +1,6 @@
 # 0234 · Recorded NLS locale data for GetLocaleInfoEx
 
-Status: proposed by Claude (lane C3b) on #232, Stage 831. It builds on decision 0124 (launch culture names)
+Status: proposed by Claude (lane C3b) on #232, Stage 851. It builds on decision 0124 (launch culture names)
 and decision 0127 (recorded system messages), and follows the owner's direction: record the Windows NLS
 user-override number data for the reference culture (en-US), exactly, with a missing locale diagnosed
 rather than answered from fallback data.
@@ -17,7 +17,7 @@ app's first such call is `GetLocaleInfoEx("en-US", LOCALE_SPOSITIVESIGN)` from
 
 - **A recorded table.** `demos/stage-74-executable-entry/nls-locale-data.mjs` holds Windows' exact answers
   for each recorded locale. It covers every LCType CoreLib's `CultureData` can ask: the values of its
-  `LocaleStringData`, `LocaleGroupingData` and `LocaleNumberData` enums, which Stage 831's oracle reads
+  `LocaleStringData`, `LocaleGroupingData` and `LocaleNumberData` enums, which Stage 851's oracle reads
   from the running CoreLib. The answers are the text, the `LOCALE_RETURN_NUMBER` value and its returned
   count, or the Win32 error. The table is recorded from Windows x86 with no UI
   (`STANDARDWASM_RECORD_NLS=1`), and the stage fails if the checked-in table no longer matches this
@@ -39,6 +39,6 @@ app's first such call is `GetLocaleInfoEx("en-US", LOCALE_SPOSITIVESIGN)` from
 
 ## Consequences
 
-To support another launch culture, record its locale: add the name to Stage 831's oracle, then
+To support another launch culture, record its locale: add the name to Stage 851's oracle, then
 re-record. Unrecorded LCTypes that a later CoreLib path asks for, such as calendar data, fail with a
 named LCType until they are added to the recording.
