@@ -252,6 +252,14 @@ namespace PortableCompiler
         // own property setter: CsWin32's RegionScope `Region = ...`). operand: the consuming call's pc + 1; extra: the
         // constructor's value type. The call's cell becomes the constructor's value when it returns.
         internal const int BorrowConstructorThis = 791;
+        // Lane C3b (#232, System.Drawing.Color.GetHashCode's `state.GetHashCode()`): `ldflda F` of a value receiver's own
+        // 16-bit field, consumed by an instance call on a primitive (a readonly struct, so the call only reads `this`). Typed
+        // and emitted as `ldfld F`, then the value is wrapped in a fresh one-element packed cell whose location is pushed:
+        // [owner] -> [Int16Location | CharacterLocation]. Nothing between the address and the call can change F.
+        internal const int FieldValueCell = 792;
+        internal static int FieldCellLocation(int storage) =>
+            storage == SignatureTypes.Signed16 ? SignatureTypes.Int16Location :
+            storage == SignatureTypes.Unsigned16 || storage == SignatureTypes.Character ? SignatureTypes.CharacterLocation : 0;
         // #232 (int formatting): Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> lowered to their contract
         // (IntegerSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
         // operand: IntegerSpanFormatting.Narrow or Wide.

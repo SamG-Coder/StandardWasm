@@ -1,0 +1,1 @@
+{"runner": "demos/stage-707-primitive-field-receivers/verify.mjs", "index": {"expected": "A readonly struct's own init-only primitive fields as receivers of primitive instance calls (`System.Drawing.Color.GetHashCode` and `Name`), 16-bit fields included, match the x86 CLR in Edge in a trapping build without reaching a trap"}}

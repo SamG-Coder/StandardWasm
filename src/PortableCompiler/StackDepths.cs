@@ -50,6 +50,9 @@ namespace PortableCompiler
                 if (location.Length != 0) location[2] = pc;
                 int slot = pc * BranchIl.Width;
                 int kind = records[slot];
+                // FieldValueCell types as ldfld, then its value becomes the cell's location (see BranchIl).
+                bool fieldCell = kind == FieldValueCell;
+                if (fieldCell) kind = GetField;
                 int depth = depths[pc] - 1;
                 if (depth != 0 && ExceptionClauses.StartsTry(catchRegion, pc)) return -1;
                 int operand = records[slot + 1];
@@ -217,6 +220,12 @@ namespace PortableCompiler
                 }
                 else next = Transition(stack, allocated, depth, kind, operand, records[slot + 3], frame,
                     signatures, offsets, arities, objects);
+                if (fieldCell && next > 0)
+                {
+                    int cellLocation = FieldCellLocation(FieldAccess.Storage(records[slot + 3]));
+                    if (cellLocation == 0) return -2;
+                    stack[next - 1] = cellLocation;
+                }
                 if (next < 0)
                 {
                     int field = records[slot + 3];
