@@ -853,11 +853,17 @@ namespace PortableCompiler
             if (kind == TryCopyCharacterSpan)
                 return Match(stack, depth, WritableCharacterSpan) && Match(stack, depth - 1, extra)
                     ? Push(stack, allocated, depth - 2, I32) : -2;
-            // #232: Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> (DecimalSpanFormatting).
+            // #232: Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> (IntegerSpanFormatting).
             if (kind == FormatDecimalIntoSpan)
                 return depth >= 3 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
-                    Match(stack, depth - 2, operand == DecimalSpanFormatting.Wide ? I64 : I32)
+                    Match(stack, depth - 2, operand == IntegerSpanFormatting.Wide ? I64 : I32)
                     ? Push(stack, allocated, depth - 3, I32) : -2;
+            // #232: Number.TryInt32ToHexStr<char> / TryInt64ToHexStr<char>; hexBase is a char, an int32 on the stack.
+            if (kind == FormatHexIntoSpan)
+                return depth >= 5 && Match(stack, depth, Int32Location) && Match(stack, depth - 1, WritableCharacterSpan) &&
+                    Match(stack, depth - 2, I32) && StackType(stack[depth - 4]) == I32 &&
+                    Match(stack, depth - 4, operand == IntegerSpanFormatting.Wide ? I64 : I32)
+                    ? Push(stack, allocated, depth - 5, I32) : -2;
             if (kind == CompareCharacterSpans)
                 return depth >= 2 && (Match(stack, depth, CharacterSpan) || Match(stack, depth, WritableCharacterSpan)) &&
                     (Match(stack, depth - 1, CharacterSpan) || Match(stack, depth - 1, WritableCharacterSpan))

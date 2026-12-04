@@ -2062,12 +2062,13 @@ namespace PortableCompiler
                                 if (capacity > int.MaxValue - CharacterSpanCopyWasm.Capacity) return -3;
                                 capacity += CharacterSpanCopyWasm.Capacity;
                             }
-                            else if (kind == BranchIl.FormatDecimalIntoSpan)
+                            else if (kind == BranchIl.FormatDecimalIntoSpan || kind == BranchIl.FormatHexIntoSpan)
                             {
                                 // #232: as TryCopyTo, a shortfall returns false; a native view with a null base throws.
                                 if ((hostFeatures & WasmImports.NativeCharacterViews) != 0) tags = ExceptionTypes.NullReference;
-                                if (capacity > int.MaxValue - DecimalSpanFormatting.Capacity) return -3;
-                                capacity += DecimalSpanFormatting.Capacity;
+                                int bytes = kind == BranchIl.FormatHexIntoSpan ? IntegerSpanFormatting.HexCapacity : IntegerSpanFormatting.Capacity;
+                                if (capacity > int.MaxValue - bytes) return -3;
+                                capacity += bytes;
                             }
                             else if (kind == BranchIl.CopyCharacterSpan)
                             {
@@ -2253,6 +2254,7 @@ namespace PortableCompiler
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
                         if (kind == BranchIl.FormatEnum || kind == BranchIl.FormatPrimitive || kind == BranchIl.FormatDecimalIntoSpan ||
+                            kind == BranchIl.FormatHexIntoSpan ||
                             kind == BranchIl.JoinStringArray || kind == BranchIl.JoinStringSpans || kind == BranchIl.MultiplyDivideUInt64 ||
                             kind == BranchIl.SortPrimitiveArray || kind == BranchIl.MultiplyHighUInt64 ||
                             kind == BranchIl.NativeMemoryCall || kind == BranchIl.PinArray || kind == BranchIl.PinByteSpan) frameShape[5] |= 5;
@@ -3672,19 +3674,20 @@ namespace PortableCompiler
                                 continue;
                             }
                         }
-                        int decimalWriter = spec[MethodSpecifications.Arity] == 1
-                            ? DecimalSpanFormatting.Identify(image, layout, heaps, counts, spec) : 0;
-                        if (decimalWriter != 0)
+                        int integerWriter = spec[MethodSpecifications.Arity] == 1
+                            ? IntegerSpanFormatting.Identify(image, layout, heaps, counts, spec) : 0;
+                        if (integerWriter != 0)
                         {
                             var character = new int[1];
                             status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
                                 context, objects, methodArguments, spec, character);
                             if (status < 0) return status;
-                            // #232: the UTF-16 digit writer only; TChar = byte keeps its body.
+                            // #232: the UTF-16 digit writers only; TChar = byte keeps its body.
                             if (character[0] == GenericScalar.Key(3))
                             {
-                                records[slot] = BranchIl.FormatDecimalIntoSpan;
-                                records[slot + 1] = decimalWriter - 1;
+                                bool hex = integerWriter >= IntegerSpanFormatting.HexWriter;
+                                records[slot] = hex ? BranchIl.FormatHexIntoSpan : BranchIl.FormatDecimalIntoSpan;
+                                records[slot + 1] = integerWriter - (hex ? IntegerSpanFormatting.HexWriter : IntegerSpanFormatting.DecimalWriter);
                                 records[slot + 3] = 0;
                                 continue;
                             }
