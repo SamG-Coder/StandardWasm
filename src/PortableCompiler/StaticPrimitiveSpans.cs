@@ -27,6 +27,8 @@ namespace PortableCompiler
                 int element = StaticSpanMetadata.CreateSpanElement(image, layout, heaps, counts, records[call + 1], spec);
                 // #401: uint tables (DateTime.DaysToMonth365/366) share the int32 layout.
                 if (element == 9) element = 8;
+                // #232 (G1b): ulong tables (FormattingHelpers.CountDigits(ulong)) share the int64 layout.
+                if (element == 0x0b) element = 0x0a;
                 if (element != 8 && element != 0x0a) continue;
 
                 // The original field handle is consumed by the intrinsic.
@@ -51,8 +53,57 @@ namespace PortableCompiler
                 records[slot + Width + 1] = count;
                 records[slot + Width + 2] = element == 8 ? Ints : Longs;
                 records[call] = 0;
+                ElementThroughReference(image, layout, heaps, counts, records, clauses, records[slot + 2] * Width,
+                    element == 8 ? ReadOnlyInt32Span : ReadOnlyInt64Span);
             }
             return 0;
+        }
+
+        // #232 (G1b): `MemoryMarshal.GetReference(table); <index>; Unsafe.Add(ref, index); ldind` straight after the table, as
+        // FormattingHelpers.CountDigits(ulong) reads its ulong table: the same element read as table[index] (SpanRead).
+        // Unsafe.Add does not check the index; SpanRead does, so an index outside the table throws instead of reading past it.
+        private static void ElementThroughReference(byte[] image, int[] layout, int[] heaps, int[] counts, int[] records,
+            int[] clauses, int reference, int spanType)
+        {
+            if (reference < 0 || reference >= records.Length || records[reference] != MethodSpecCall ||
+                ValueOperands.Entry(records, reference / Width, clauses) ||
+                !IsPlatformMethod(image, layout, heaps, counts, records[reference + 1], "System.Runtime.InteropServices", "MemoryMarshal",
+                    "GetReference")) return;
+            int index = RecordWalk.Following(records, reference, clauses);
+            if (index < 0 || records[index] != Load && records[index] != Constant) return;
+            int add = RecordWalk.Following(records, index, clauses);
+            // UnsafeCalls has already lowered CoreLib's own Unsafe.Add<T> to OffsetLocation (extra 0; Subtract is 1).
+            if (add < 0 || (records[add] != OffsetLocation || records[add + 3] != 0) && (records[add] != MethodSpecCall ||
+                !IsPlatformMethod(image, layout, heaps, counts, records[add + 1], "System.Runtime.CompilerServices", "Unsafe", "Add"))) return;
+            int load = RecordWalk.Following(records, add, clauses);
+            int indirect = spanType == ReadOnlyInt64Span ? 0x4c : 0x4a;
+            if (load < 0 || records[load] != LoadIndirect ||
+                records[load + 1] != indirect && !(indirect == 0x4a && records[load + 1] == 0x4b)) return;
+            records[reference] = Nop;
+            records[add] = SpanRead;
+            records[add + 1] = spanType == ReadOnlyInt64Span ? Longs : Ints;
+            records[add + 2] = records[load + 2];
+            records[add + 3] = spanType;
+            records[load] = 0;
+        }
+
+        // A MethodSpec instantiating the named static method of the named CoreLib or referenced platform type.
+        private static bool IsPlatformMethod(byte[] image, int[] layout, int[] heaps, int[] counts, int token, string space,
+            string type, string name)
+        {
+            var spec = new int[MethodSpecifications.Width];
+            if (MethodSpecifications.Read(image, heaps, layout, counts, token, spec) < 0) return false;
+            int target = spec[MethodSpecifications.Target], method = target >> 1;
+            if ((target & 1) == 0)
+            {
+                int owner = ObjectLayouts.Owner(image, heaps, layout, method, false);
+                return owner > 0 && ImageBytes.MatchesAscii(image, heaps, (uint)MethodDefinitions.ReadColumn(image, layout, method, 3), name) &&
+                    SpanMetadata.IsPlatformType(image, layout, heaps, owner << 2, space, type);
+            }
+            var member = new int[AssemblyReferences.SymbolWidth];
+            return AssemblyReferences.ReadMember(image, heaps, layout, method, member) >= 0 &&
+                ImageBytes.MatchesAscii(image, heaps, (uint)member[4], name) &&
+                SpanMetadata.MatchReference(image, layout, heaps, counts, member, space, type);
         }
     }
 }

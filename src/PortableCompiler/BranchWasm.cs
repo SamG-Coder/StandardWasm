@@ -2809,7 +2809,7 @@ namespace PortableCompiler
                 {
                     int type = records[slot + 3];
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
-                    int index = Spill(spills, maximum, spillFlags, I32, top);
+                    int index = Spill(spills, maximum, spillFlags, IsNativeInteger(states[state + top]) ? states[state + top] : I32, top);
                     used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span ||
                         type == WritableByteSpan || type == ReadOnlyByteSpan || type == WritableInt32Span || type == ReadOnlyInt32Span)
                         ? NativeCharacterViewWasm.Read(code, used, view, index, ElementShift(type))

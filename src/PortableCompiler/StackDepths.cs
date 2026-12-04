@@ -724,7 +724,8 @@ namespace PortableCompiler
                     (operand == 1 || Match(stack, depth - 1, I32))
                     ? Push(stack, allocated, depth - operand - 1, extra) : -2;
             if (kind == SpanRead)
-                return Match(stack, depth - 1, extra) && Match(stack, depth, I32)
+                // #232 (G1b): a native-integer index reads the same way (StaticPrimitiveSpans' Unsafe.Add(ref table, nint)).
+                return Match(stack, depth - 1, extra) && (Match(stack, depth, I32) || depth > 0 && IsNativeInteger(stack[depth - 1]))
                     ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : IsReferenceSpan(extra) ? SpanElement(extra) :
                         extra == ReadOnlyInt64Span ? I64 : I32) : -2;
             if (kind == ObjectElementAddress)
