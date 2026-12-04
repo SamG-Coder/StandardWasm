@@ -58,4 +58,8 @@ The same rules as the compile milestone:
 >>>>>>> d4b05a08d0f69e08a1507b9239c22818e1567ec9
 =======
 | afc016f2 | compiler-structure (Claude) | Stage 701: a struct constructor chained on its own receiver through an `x ?? throw` guard binds (`ValueOperands.NullGuard`), clearing `Guid::.ctor(byte[])` @22 (#232 startup row 79). `Guid(string)` @0x29 (`this = …`, #271) and Guid's Unsafe/Vector128 paths remain. |
+<<<<<<< HEAD
 >>>>>>> 156b27ec4ffa468c3cdf7f81f19bd798d7cb8499
+=======
+| c72f71cd | Claude (lane A) | Stage 790: `Application.GetSystemColorModeInternal` @0x20 (`Registry.GetValue(...) as int?`): `isinst Nullable<T>` tests as `isinst T`, and `unbox.any Nullable<T>` gives no value for null and T's value for a boxed T (`NullableBoxing`, primitive and enum T; struct T stays -2). |
+>>>>>>> 057f5e924089636623137ffa853c8dbfd3b3cc4d

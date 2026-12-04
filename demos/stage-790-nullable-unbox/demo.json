@@ -1,0 +1,1 @@
+{"runner":"demos/stage-790-nullable-unbox/verify.mjs","index":{"expected":"isinst and unbox.any with a Nullable<T> operand (`obj as int?`, `(int?)obj`, enum T), as WinForms' Application.GetSystemColorModeInternal reads a registry DWORD, match the x86 CLR in Node and Edge; a struct T stays diagnosed"}}
