@@ -26,6 +26,22 @@ namespace SpanRanges
             return span.Length * 1000 + span[0] + span[last] * 3;
         }
 
+        // Font.ToLogFont's vertical-font rewrite of LOGFONT.lfFaceName: shift the name right by one through
+        // range temporaries, then write the '@' and the terminator.
+        public static int VerticalFaceName(char[] buffer)
+        {
+            Span<char> faceName = buffer;
+            ref Span<char> whole = ref faceName;
+            Span<char> head = whole.Slice(0, whole.Length - 1);
+            ref Span<char> rest = ref faceName;
+            head.CopyTo(rest.Slice(1, rest.Length - 1));
+            faceName[0] = '@';
+            faceName[^1] = '\0';
+            int hash = 0;
+            foreach (char c in buffer) hash = hash * 31 + c;
+            return hash;
+        }
+
         // An explicit ref local read after a branch: not a straight-line range temporary.
         public static int AcrossBranch(string text, bool flag)
         {
@@ -43,6 +59,8 @@ namespace SpanRanges
         public static int PlainFamily() => Ranges.FamilyName("Segoe UI");
 
         public static int RangeBothEnds() => Ranges.Middle("abcdefg");
+
+        public static int VerticalFace() => Ranges.VerticalFaceName(new[] { 'A', 'r', 'i', 'a', 'l', 'x', 'y', 'z' });
 
         public static int RejectAcrossBranch() => Ranges.AcrossBranch("abc", true);
     }

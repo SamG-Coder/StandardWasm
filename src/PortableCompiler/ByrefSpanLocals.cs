@@ -40,13 +40,18 @@ namespace PortableCompiler
                 }
                 previous = slot;
             }
-            if (store < 0 || lastRead < 0) return;
+            if (store < 0 || lastRead < 0 || ValueOperands.Entry(records, address / Width, clauses) ||
+                ValueOperands.Entry(records, store / Width, clauses)) return;
             for (int slot = Next(records, store); slot >= 0 && slot <= lastRead; slot = Next(records, slot))
                 if (ValueOperands.Entry(records, slot / Width, clauses)) return;
 
             int span = records[address + 1];
             records[address] = Nop;
             records[store] = Nop;
+            // Link the preceding record past the removed pair, so passes that read an operand's next
+            // record directly (SpanOperands.Bind for `dest.CopyTo(span[1..])`) see the first read.
+            for (int slot = 0; slot < records.Length; slot += Width)
+                if (records[slot] != Nop && records[slot + 2] * Width == address) records[slot + 2] = records[store + 2];
             for (int slot = Next(records, store); slot >= 0 && slot <= lastRead; slot = Next(records, slot))
                 if (records[slot] == Load && records[slot + 1] == alias) records[slot] = FrameAddress;
             for (int slot = Next(records, store); slot >= 0 && slot <= lastRead; slot = Next(records, slot))

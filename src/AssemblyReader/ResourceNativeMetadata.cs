@@ -93,6 +93,45 @@ namespace PeLibrary
                 IsPinnableReference(image, heaps, methods, counts, first, (uint)(0x06000000 | row));
         }
 
+        // Lane C2 (#329): the same CoreLib marshaller referenced from another assembly, as the LibraryImport
+        // stubs of Microsoft.Win32.SystemEvents (Kernel32.GetModuleHandle, User32.CreateWindowExW) call it: a
+        // MemberRef named GetPinnableReference on System.Runtime.InteropServices.Marshalling.Utf16StringMarshaller,
+        // resolved through a platform assembly or the System.Runtime.InteropServices facade, with the signature
+        // `static char& modreq(InAttribute) (string)`.
+        internal static bool IsTrustedUtf16PinnableReferenceRef(byte[] image, int[] heaps, int[] methods, int row)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, methods, row, reference) < 0 ||
+                reference[AssemblyReferences.Depth] != 0 ||
+                !MatchesAscii(image, heaps, (uint)reference[4], "GetPinnableReference") ||
+                !MatchesAscii(image, heaps, (uint)reference[2], "Utf16StringMarshaller") ||
+                !MatchesAscii(image, heaps, (uint)reference[3], "System.Runtime.InteropServices.Marshalling")) return false;
+            var counts = new int[45];
+            int scope = reference[AssemblyReferences.AssemblyRow];
+            // The marshaller's reference facade is System.Runtime.InteropServices (b03f5f7f11d50a3a).
+            if (MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts) < 0 ||
+                !PlatformAssemblyIdentity.IsPlatformAssembly(image, heaps, methods, counts, scope) &&
+                !PlatformAssemblyIdentity.IsFrameworkAssembly(image, heaps, methods, counts, scope, "System.Runtime.InteropServices"))
+                return false;
+            int blob = reference[5];
+            if (blob <= 0 || blob >= heaps[1]) return false;
+            int end = heaps[0] + heaps[1];
+            var next = new int[1];
+            int size = CompressedUnsigned(image, heaps[0] + blob, end, next);
+            int start = next[0];
+            if (size < 7 || size > end - start || U16(image, (uint)start) != 0x0100 || image[start + 2] != 0x1f)
+                return false;
+            end = start + size;
+            int modifier = CompressedUnsigned(image, start + 3, end, next);
+            int tail = next[0];
+            if (modifier <= 0 || (modifier & 3) != 1 || end - tail != 3 || U16(image, (uint)tail) != 0x0310 || image[tail + 2] != 0x0e)
+                return false;
+            var modifierType = new int[AssemblyReferences.SymbolWidth];
+            return AssemblyReferences.ReadType(image, heaps, methods, modifier >> 2, modifierType) >= 0 &&
+                MatchesAscii(image, heaps, (uint)modifierType[2], "InAttribute") &&
+                MatchesAscii(image, heaps, (uint)modifierType[3], "System.Runtime.InteropServices");
+        }
+
         private static bool IsPinnableReference(byte[] image, int[] heaps, int[] methods, int[] counts, int first, uint token)
         {
             int row = (int)(token & 0xffffff);

@@ -13,7 +13,33 @@ namespace PortableCompiler
             byte[] outgoingNulls, int[] outgoingReferences, int[] objects, int[] fieldInitializers, RuntimeReflectionPlan reflection,
             int[] inlineLocations, int[] nativePlans, int[] filters, int[] frameCells,
             FunctionPointerPlan pointers, int rootCount, byte[] frameRoots, FinalizerSlots finalizers, int[] failure,
-            PrimitiveArrayWasm primitiveArrays, ValueFieldProjections projections, byte[] literals, CollectionReach reach = null)
+            PrimitiveArrayWasm primitiveArrays, ValueFieldProjections projections, byte[] literals, CollectionReach reach = null,
+            bool denseSpills = true, bool[] spillMiss = null)
+        {
+            // Spill banks only for the class types this body names (SpillLayout). A spill of a class the
+            // dense map lacks sets spillMiss[0]: the body is not usable, and the caller's next pass emits
+            // this function with one bank per class (always complete). It is not re-emitted here, because
+            // a body's emission also records shared fixups.
+            if (!denseSpills)
+                return EmitBody(records, depths, states, frameShape, frame, signatures, offsets, arities, code, remainderFixup, catchRegion,
+                    outgoingNulls, outgoingReferences, objects, fieldInitializers, reflection, inlineLocations, nativePlans, filters, frameCells,
+                    pointers, rootCount, frameRoots, finalizers, failure, primitiveArrays, projections, literals, reach, new SpillLayout());
+            var dense = new SpillLayout();
+            dense.ClassBanks = new int[0];
+            int used = EmitBody(records, depths, states, frameShape, frame, signatures, offsets, arities, code, remainderFixup, catchRegion,
+                outgoingNulls, outgoingReferences, objects, fieldInitializers, reflection, inlineLocations, nativePlans, filters, frameCells,
+                pointers, rootCount, frameRoots, finalizers, failure, primitiveArrays, projections, literals, reach, dense);
+            if (dense.Missed && spillMiss != null) spillMiss[0] = true;
+            return used;
+        }
+
+        private static int EmitBody(int[] records, int[] depths, int[] states, int[] frameShape, int[] frame,
+            int[] signatures, int[] offsets, int[] arities, byte[] code, int[] remainderFixup, int[] catchRegion,
+            byte[] outgoingNulls, int[] outgoingReferences, int[] objects, int[] fieldInitializers, RuntimeReflectionPlan reflection,
+            int[] inlineLocations, int[] nativePlans, int[] filters, int[] frameCells,
+            FunctionPointerPlan pointers, int rootCount, byte[] frameRoots, FinalizerSlots finalizers, int[] failure,
+            PrimitiveArrayWasm primitiveArrays, ValueFieldProjections projections, byte[] literals, CollectionReach reach,
+            SpillLayout spillFlags)
         {
             int arguments = frameShape[0], locals = frameShape[1], maximum = frameShape[2];
             int result = frameShape[3];
@@ -51,24 +77,46 @@ namespace PortableCompiler
             // finalizers; the managed cell layout follows the module, not the frame.
             bool rootLayout = finalizers != null;
             bool hasNull = outgoingNulls.Length != 0;
-            int spillFlags = 0;
+            int flags = 0;
             // Only verified stack types need banks. Unused view types must not
             // reduce the local budget of methods with many ordinary classes.
             // A tuple sort keeps two $wide elements in scratch even when no $wide value is on the stack.
             for (int at = 0; at < records.Length; at += Width)
-                if (records[at] == WideOp && records[at + 1] == WideTuples.SortRange) spillFlags |= WideSpill;
-            for (int i = 0; i < states.Length && spillFlags != 127; i++)
+                if (records[at] == WideOp && records[at + 1] == WideTuples.SortRange) flags |= WideSpill;
+            for (int i = 0; i < states.Length && flags != 127; i++)
             {
-                if (WideTuples.IsWide(states[i])) spillFlags |= WideSpill;
-                if (states[i] == WideTuples.TupleArray) spillFlags |= WideArraySpill;
-                if (IsManagedLocation(states[i])) spillFlags |= LocationSpill;
-                if (IsSpan(states[i])) spillFlags |= SpanSpill;
-                if (SimdVectors.IsVector(states[i])) spillFlags |= VectorSpill;
-                if (SimdVectors.IsPair(states[i])) spillFlags |= VectorPairSpill;
-                if (states[i] == Vector128Word) spillFlags |= Vector128WordSpill;
+                if (WideTuples.IsWide(states[i])) flags |= WideSpill;
+                if (states[i] == WideTuples.TupleArray) flags |= WideArraySpill;
+                if (IsManagedLocation(states[i])) flags |= LocationSpill;
+                if (IsSpan(states[i])) flags |= SpanSpill;
+                if (SimdVectors.IsVector(states[i])) flags |= VectorSpill;
+                if (SimdVectors.IsPair(states[i])) flags |= VectorPairSpill;
+                if (states[i] == Vector128Word) flags |= Vector128WordSpill;
             }
-            int classBase = LastScalarBank + ExtraSpillBanks(spillFlags);
-            int spillKinds = classBase + classes;
+            spillFlags.Flags = flags;
+            int classBase = LastScalarBank + ExtraSpillBanks(flags);
+            if (spillFlags.ClassBanks != null)
+            {
+                // Dense class banks, in first-seen order of the verified states (Emit's dense layout).
+                spillFlags.ClassBanks = new int[classes];
+                spillFlags.BankClasses = new int[classes];
+                // The verified states, the transferred references, the frame's own types and every callee's
+                // return and parameter types (a call spills its result as the callee's exact return type, which
+                // a join may have widened in the states). Any other class is a miss (see Emit).
+                // `frame` is a shared buffer; this body's own entries are its arguments and locals.
+                for (int i = 0; i < states.Length; i++) AddClassBank(spillFlags, states[i], flags, classBase, classes);
+                for (int i = 0; i < outgoingReferences.Length; i++) AddClassBank(spillFlags, outgoingReferences[i], flags, classBase, classes);
+                for (int i = 0; i < arguments + locals && i < frame.Length; i++) AddClassBank(spillFlags, frame[i], flags, classBase, classes);
+                for (int at = 0; at < records.Length; at += Width)
+                {
+                    int kind = records[at], target = records[at + 1];
+                    if (kind != Call && kind != NewObject && kind != VirtualCall && kind != ConstructValue) continue;
+                    if (target < 0 || target >= offsets.Length || target >= arities.Length) continue;
+                    for (int i = 0; i <= arities[target] + 1 && offsets[target] + i < signatures.Length; i++)
+                        AddClassBank(spillFlags, StackType(signatures[offsets[target] + i]), flags, classBase, classes);
+                }
+            }
+            int spillKinds = classBase + (spillFlags.ClassBanks != null ? spillFlags.ClassCount : classes);
             // V8 counts parameters together with function locals. Reject
             // before emitting a body that Node and Edge cannot instantiate.
             const int MaxLocals = 50000;
@@ -134,9 +182,9 @@ namespace PortableCompiler
                     used = WasmBinary.Unsigned(code, used, maximum);
                     int type = kind == NativeZero ? NativeVector : kind;
                     if (kind > classBase)
-                        type = FirstClass + kind - classBase - 1;
+                        type = spillFlags.ClassBanks != null ? spillFlags.BankClasses[kind - classBase - 1] : FirstClass + kind - classBase - 1;
                     else if (kind > LastScalarBank)
-                        type = ExtraBankType(kind - LastScalarBank - 1, spillFlags);
+                        type = ExtraBankType(kind - LastScalarBank - 1, flags);
                     used = WasmBinary.ValueType(code, used, Representation(objects, type));
                 }
             }
@@ -555,7 +603,7 @@ namespace PortableCompiler
                 {
                     // #232: MemoryMarshal.GetReference. A default (null) view gives a null reference, as the CLR's
                     // null `_reference` of a default span.
-                    int type = records[slot + 3], location = ReferenceLocationType(type);
+                    int type = records[slot + 3], location = operand == BooleanLocation ? BooleanLocation : ReferenceLocationType(type);
                     int view = Spill(spills, maximum, spillFlags, type, top);
                     used = Local(code, used, 0x20, view);
                     code[used++] = 0xd1; // ref.is_null
@@ -837,6 +885,38 @@ namespace PortableCompiler
                         scratch + 3, scratch + 4, frameShape[25] != 0, 1, tryCopy: true);
                     // The Boolean result replaces the two views on the evaluation stack.
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top - 1));
+                }
+                else if (kind == FormatDecimalIntoSpan)
+                {
+                    // #232 (DecimalSpanFormatting): [value, destination, charsWritten] -> [Boolean]. The decimal text
+                    // goes to this depth's String and span slots, then a TryCopyTo into the destination; charsWritten is
+                    // the text's length on success and 0 otherwise. Every slot used here is free at its depth: the
+                    // value's bank is I32/I64, the destination's the span bank, charsWritten's the location bank.
+                    bool decimalWide = operand == DecimalSpanFormatting.Wide;
+                    int decimalValue = Spill(spills, maximum, spillFlags, decimalWide ? I64 : I32, top - 2);
+                    int decimalDestination = Spill(spills, maximum, spillFlags, WritableCharacterSpan, top - 1);
+                    int decimalWritten = Spill(spills, maximum, spillFlags, Int32Location, top);
+                    int decimalText = Spill(spills, maximum, spillFlags, String, top - 2);
+                    int decimalView = Spill(spills, maximum, spillFlags, CharacterSpan, top - 2);
+                    int decimalResult = Spill(spills, maximum, spillFlags, I32, top - 2);
+                    int decimalCount = Spill(spills, maximum, spillFlags, I32, top);
+                    used = Local(code, used, 0x20, decimalValue);
+                    if (!decimalWide) code[used++] = 0xad; // i64.extend_i32_u: the writers take uint and ulong
+                    used = Local(code, used, 0x21, enumLocals);
+                    used = EnumFormattingWasm.FormatDecimal(code, used, false, scratch, scratch + 3, scratch + 4,
+                        enumLocals, enumLocals + 1);
+                    used = Local(code, used, 0x21, decimalText);
+                    used = SpanWasm.FromOwner(code, used, decimalText, CharacterSpan, true);
+                    used = Local(code, used, 0x21, decimalView);
+                    used = CharacterSpanCopyWasm.Copy(code, used, decimalView, decimalDestination, scratch + 3, scratch + 4,
+                        frameShape[25] != 0, 1, tryCopy: true);
+                    used = Local(code, used, 0x21, decimalResult);
+                    used = SpanWasm.Length(code, used, decimalView);
+                    used = Const(code, used, 0);
+                    used = Local(code, used, 0x20, decimalResult);
+                    code[used++] = 0x1b; // select: the length if copied, else 0
+                    used = Local(code, used, 0x21, decimalCount);
+                    used = StoreNarrowCell(code, used, frameShape[25] != 0, frameShape[7], decimalWritten, decimalCount, Int32Location, projections);
                 }
                 else if (kind == CopyCharacterSpan)
                 {
@@ -2516,15 +2596,7 @@ namespace PortableCompiler
                     if (frameShape[25] != 0 && IsPacked16Location(type))
                         used = NativeCharacterViewWasm.WriteLocation(code, used, address, source);
                     else if (frameShape[25] != 0 && (type == WritableByteLocation || type == Int32Location))
-                    {
-                        // #273: a null owner is a native byte or Int32 view's location.
-                        bool ints = type == Int32Location;
-                        used = NativeCharacterViewWasm.OpenByteLocation(code, used, address, Void);
-                        used = LinearMemoryWasm.Store(code, Local(code, used, 0x20, source), ints ? 0x54 : 0x52); // stind.i4 or stind.i1
-                        code[used++] = 0x05;
-                        used = ValueFieldProjectionWasm.Write(code, used, frameShape[7], address, source, ints ? Ints : Bytes, type, projections);
-                        code[used++] = 0x0b;
-                    }
+                        used = StoreNarrowCell(code, used, true, frameShape[7], address, source, type, projections);
                     else if (IsPacked16Location(type) || type == BooleanLocation || type == WritableByteLocation ||
                         type == Int32Location || type == Int64Location || type == NativeIntLocation ||
                         type == SingleLocation || type == DoubleLocation)
