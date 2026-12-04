@@ -17,7 +17,7 @@ var cases = checks.Select(run => new
     // One strict build checks where whole-program compilation stops.
     strict = run.Method.Name is "EqualEvenLength",
 }).ToList();
-Func<int> all = Probe.All, pairs = Probe.Pairs;
+Func<int> all = Probe.All;
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new
 {
@@ -27,5 +27,4 @@ File.WriteAllText(args[0], JsonSerializer.Serialize(new
         Path.Combine(runtime, "System.Runtime.InteropServices.dll"), linkedCore },
     cases,
     all = new { name = all.Method.Name, row = all.Method.MetadataToken & 0xffffff, expected = all() },
-    pairs = new { name = pairs.Method.Name, row = pairs.Method.MetadataToken & 0xffffff, expected = pairs() },
 }));

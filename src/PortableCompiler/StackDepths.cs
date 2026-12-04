@@ -502,7 +502,10 @@ namespace PortableCompiler
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
             }
             if (kind == ReadStaticUInt16)
-                return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, I32) : -2;
+                return Match(stack, depth, StaticByteLocation) ||
+                    // ReadUnaligned<uint>(ref As<char, byte>(ref c)): two UTF-16 units (Ordinal.EqualsIgnoreCase_Scalar).
+                    extra == 4 && (Match(stack, depth, CharacterLocation) || Match(stack, depth, ReadOnlyCharacterLocation))
+                    ? Push(stack, allocated, depth - 1, I32) : -2;
             if (kind == StringByteView)
                 return Match(stack, depth, String) ? Push(stack, allocated, depth - 1, StaticByteLocation) : -2;
             if (kind == LoadString || kind == LoadNativeMessage) return Push(stack, allocated, depth, String);

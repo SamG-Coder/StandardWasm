@@ -792,7 +792,10 @@ namespace PortableCompiler
                 }
                 else if (kind == ReadStaticUInt16 && records[slot + 3] == 4)
                 {
-                    used = ManagedLocationWasm.ReadStaticUInt32(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
+                    int pairType = states[state + top];
+                    used = pairType == CharacterLocation || pairType == ReadOnlyCharacterLocation
+                        ? NativeCharacterViewWasm.ReadPair(code, used, Spill(spills, maximum, spillFlags, pairType, top))
+                        : ManagedLocationWasm.ReadStaticUInt32(code, used, Spill(spills, maximum, spillFlags, StaticByteLocation, top));
                     used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, top));
                 }
                 else if (kind == ReadStaticUInt16)
