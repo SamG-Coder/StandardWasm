@@ -4565,7 +4565,8 @@ namespace PortableCompiler
                             int valueSpan = SpanMetadata.DeclaringSpanType(bundle, image, layout, heaps,
                                 owner, member, context, methodArguments, objects);
                             if (span == BranchIl.StackValueSpan ? !SignatureTypes.IsValueSpan(valueSpan) :
-                                !SignatureTypes.IsVectorSpan(valueSpan)) return -2;
+                                !SignatureTypes.IsVectorSpan(valueSpan) &&
+                                (span != BranchIl.ValueArrayRangeSpan || SignatureTypes.PrimitiveArrayVector(valueSpan) == 0)) return -2;
                             if (span == BranchIl.StackValueSpan && (opcode != 0x73 || !StackValueSpans.Prove(records, clauses, slot)))
                                 return -2;
                             records[slot] = span;

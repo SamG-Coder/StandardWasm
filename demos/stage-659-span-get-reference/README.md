@@ -29,4 +29,9 @@ The fixture is an ordinary net10.0 library that reads and writes through `GetRef
 - **ReadOnlyInts:** a `ReadOnlySpan<int>`.
 - **EmptySlice:** the one-past-the-end reference of an empty slice, moved back one element.
 
-All seven match the x86 CLR in Edge.
+- **CharArrayRanges, IntArrayRanges:** `Span<char>(char[], int, int)` (through `MemoryExtensions.AsSpan(T[],
+  int, int)`, CoreLib 6636, a startup trap on G4's list) and `ReadOnlySpan<int>(int[], int, int)`. They use
+  the ranged array constructor of decisions 0211 and 0213 (`ValueArrayRangeSpan`), now also for `char` and
+  `Int32` spans: the whole-array view, sliced with the CLR's range checks.
+
+All nine match the x86 CLR in Edge.

@@ -152,7 +152,8 @@ namespace PortableCompiler
             }
             // #593: ldloca span; ldloc array; start; length; call .ctor(!0[], int, int) on a value or string span
             // local initializes it in place. The argument reads cannot reach the span's address.
-            if (!field && SignatureTypes.IsVectorSpan(spanType) && records[call] == Load)
+            if (!field && (SignatureTypes.IsVectorSpan(spanType) || SignatureTypes.PrimitiveArrayVector(spanType) != 0) &&
+                records[call] == Load)
             {
                 int start = RecordWalk.Following(records, call, clauses);
                 int length = start >= 0 && (records[start] == Load || records[start] == Constant)

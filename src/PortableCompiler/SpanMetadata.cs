@@ -150,7 +150,9 @@ namespace PortableCompiler
             // its char[] conversions (ReadOnlyCharacterArraySpan).
             bool value = IsValueSpan(type); // decision 0211
             bool strings = IsReferenceSpan(type); // decision 0213
-            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && type != CharacterSpan && !value && !strings) return 0;
+            // ReadOnlySpan<int> is admitted for its ranged array constructor only (#232, below).
+            if (!IsWritableSpan(type) && type != ReadOnlyByteSpan && type != CharacterSpan &&
+                !(type == ReadOnlyInt32Span && constructor) && !value && !strings) return 0;
 
             int blob = reference[5];
             if (blob < 1 || blob >= heaps[1]) return 0;
@@ -166,8 +168,10 @@ namespace PortableCompiler
                     U32(image, (uint)(start + 4)) == 0x08080013;
                 bool native = size == 6 && U32(image, (uint)start) == 0x0f010220 && U16(image, (uint)(start + 4)) == 0x0801;
                 // Decision 0211: a value span over T[], or over this method's own stackalloc (proved by the caller).
-                // Decisions 0211/0213: .ctor(!0[], int, int) views part of the array (String.JoinCore).
-                if ((value || strings) && ranged) return BranchIl.ValueArrayRangeSpan;
+                // Decisions 0211/0213: .ctor(!0[], int, int) views part of the array (String.JoinCore), and (#232) for
+                // char and Int32 spans too (MemoryExtensions.AsSpan(T[], int, int)).
+                if ((value || strings || PrimitiveArrayVector(type) != 0) && ranged) return BranchIl.ValueArrayRangeSpan;
+                if (type == ReadOnlyInt32Span) return 0;
                 if (value)
                     return native ? BranchIl.StackValueSpan :
                         size == 6 && U32(image, (uint)start) == 0x1d010120 && U16(image, (uint)(start + 4)) == 0x0013
