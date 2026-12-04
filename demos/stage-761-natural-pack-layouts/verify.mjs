@@ -6,18 +6,19 @@ import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 668 (#329 lane C2): native layouts with generic value fields, as CsWin32's BITMAPINFO.bmiColors
-// (VariableLengthInlineArray<RGBQUAD>) that BufferedGraphicsContext.CreateCompatibleDIB measures with sizeof. The x86 CLR
-// runs the fixture against the real ucrtbase; Edge runs each kernel and must return the CLR's values.
-const stage = join(root, "demos", "stage-668-generic-native-layouts");
+// Stage 761 (#329 lane C2): sequential values with [StructLayout(Pack = n)] whose instance fields are all primitives no
+// wider than n, such as CsWin32's ICONDIR (three ushorts, Pack = 2) that System.Drawing's Icon.Initialize declares. Pack
+// then leaves the layout unchanged. The x86 CLR runs the fixture; Edge runs each kernel and must return the CLR's values.
+// Reject* kernels use a Pack that does change the layout and must stay diagnosed (-2).
+const stage = join(root, "demos", "stage-761-natural-pack-layouts");
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
-const output = join(root, "artifacts", "generic-native-layouts");
+const output = join(root, "artifacts", "natural-pack-layouts");
 mkdirSync(output, { recursive: true });
 const evidence = mkdtempSync(join(output, "run-"));
 
 run("dotnet", ["build", "-c", "Release", join(stage, "Fixture")]);
-const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "GenericLayouts.dll");
+const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "PackedLayouts.dll");
 runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
     [evidence, fixture]);
 const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
@@ -105,8 +106,9 @@ try {
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
         compiler: sha256(files[0]), runtime: oracle.runtime, edge: browser.version(), results: edge
     }, null, 2) + "\n");
-    console.log("Edge " + browser.version() + " matched " + values + " generic native layout results from the x86 CLR " +
-        oracle.runtime + " (sizeof, nested generics and a native copy through a generic field).");
+    console.log("Edge " + browser.version() + " matched " + values + " natural Pack layout results from the x86 CLR " +
+        oracle.runtime + " (fields, sizeof, native views and arrays of Pack = 1, 2 and 4 values); " + (edge.length - values) +
+        " layout-changing Pack stays diagnosed.");
 } finally {
     await browser.close();
 }

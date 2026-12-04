@@ -9,7 +9,7 @@ namespace PortableCompiler
     {
         private const int Function = 0, Owner = 1, Row = 2, Receiver = 3,
             Declared = 4, CallerOwner = 5, CallerRow = 6, CallerOffset = 7, Scanned = 8, Head = 9, ScannedBoxes = 10, RootTarget = 11,
-            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, SiteWidth = 15;
+            DescriptorText = 12, EnumGuard = 13, RootSlot = 14, ScannedAggregates = 15, SiteWidth = 16;
         private const int Class = 0, Target = 1, Next = 2, BoxElement = 3, CaseWidth = 4;
 
         private readonly byte[] known = new byte[MaxClasses];
@@ -154,7 +154,7 @@ namespace PortableCompiler
 
         internal int Expand(BundleImages bundle, int[] objects, int[] owners, int[] rows, int[] contexts, int[] bases,
             int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, int[] location,
-            MethodInstantiations instantiations)
+            MethodInstantiations instantiations, AggregateBoxPlan aggregates = null)
         {
             for (int site = 0; site < sitesUsed; site += SiteWidth)
             {
@@ -279,6 +279,13 @@ namespace PortableCompiler
                 {
                     functions = ExpandBoxes(bundle, objects, owners, rows, contexts, bases, indices, arities,
                         offsets, signatures, functions, location, site);
+                    if (functions < 0) return functions;
+                }
+                if (aggregates != null && (receiver == ObjectReference || IsInterface(objects, sites[site + Declared])) &&
+                    aggregates.Count != sites[site + ScannedAggregates])
+                {
+                    functions = ExpandAggregateBoxes(bundle, objects, owners, rows, contexts, bases, indices, arities,
+                        offsets, signatures, functions, location, site, aggregates);
                     if (functions < 0) return functions;
                 }
             }
@@ -442,6 +449,103 @@ namespace PortableCompiler
             return functions;
         }
 
+        // Swarm G4 (#232): a value type that reachable code boxes (AggregateBoxPlan: List<T>.Enumerator, a Dictionary
+        // enumerator, any closed generic struct) and that implements the site's interface gets an arm. The arm tests the
+        // aggregate box and its canonical descriptor and calls the value type's own implementation with the box's cell as
+        // the receiver. Interface method tables are bound for every boxed value type, wherever the box happens, so a box
+        // that reached the interface by any route dispatches. A value type whose implementation cannot be bound falls
+        // through to the site's trap in a trapping build (decision 0196) and stays a located -2 otherwise.
+        private int ExpandAggregateBoxes(BundleImages bundle, int[] objects, int[] owners, int[] rows, int[] contexts,
+            int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, int[] location, int site,
+            AggregateBoxPlan aggregates)
+        {
+            int declared = sites[site + Declared], dispatcher = sites[site + Function];
+            // A root site (Object's ToString, Equals or GetHashCode on an Object-typed receiver) is answered for a
+            // boxed value type only by that value type's own override. An inherited ValueType or Object body (reflection
+            // over fields, GetType text) has no representation here, so that receiver reaches the site's trap.
+            bool root = declared == ObjectReference;
+            int count = root ? 0 : ArgumentCount(objects, declared);
+            var required = new int[2 + count];
+            if (!root)
+            {
+                required[0] = AssemblyOf(objects, declared);
+                required[1] = TypeDef(objects, declared);
+                for (int i = 0; i < count; i++) required[2 + i] = Argument(objects, declared, i);
+            }
+            for (int index = sites[site + ScannedAggregates]; index < aggregates.Count; index++)
+            {
+                int type = aggregates.Type(index);
+                if (!root)
+                {
+                    int implements = BundleConstraints.Implements(bundle, objects, type, required, 0);
+                    if (implements < 0) return implements;
+                    if (implements == 0) continue;
+                }
+                CompileLocation.Set(location, sites[site + CallerOwner], sites[site + CallerRow], sites[site + CallerOffset]);
+                int valueOwner = AssemblyOf(objects, type);
+                byte[] valueImage = bundle.Get(valueOwner);
+                var valueLayout = new int[4];
+                var valueHeaps = new int[8];
+                if (CompressedTables.FindWithHeaps(valueImage, valueLayout, valueHeaps) < 0) return -1;
+                if (!root && !Implements(objects, type, declared))
+                {
+                    // Value layouts load their interface map only when a call needs it (as constrained calls do).
+                    int registered = BundleLayouts.RegisterInterfaces(bundle, valueImage, valueLayout, valueHeaps, valueOwner, type, objects);
+                    if (registered < 0) return registered;
+                }
+                var method = new int[3];
+                int selected = root
+                    ? VirtualSlots.SelectVirtualBody(bundle, objects, type, true, declared, sites[site + Owner], sites[site + Row],
+                        method, exactValue: true)
+                    : InterfaceSlots.SelectBody(bundle, objects, type, declared, sites[site + Owner], sites[site + Row], method);
+                if (selected == -2) { TrapSite(bundle, site); continue; }
+                if (selected < 0) return selected;
+                if (root && (method[0] != valueOwner || Owner(valueImage, valueHeaps, valueLayout, method[1], false) != TypeDef(objects, type)))
+                {
+                    TrapSite(bundle, site);
+                    continue;
+                }
+                // The value-location receiver variant of the body, keyed as ConstrainedValueCalls keys it: ~type for a
+                // closed generic value type, -1 otherwise.
+                int context = HasArguments(objects, type) ? ~type : -1;
+                int target = MethodCompiler.Lookup(owners, rows, contexts, bases, indices, functions, method[0], method[1], context);
+                if (target < 0)
+                {
+                    byte[] image = bundle.Get(method[0]);
+                    var layout = new int[4];
+                    var heaps = new int[8];
+                    if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+                    target = functions;
+                    int registered = MethodCompiler.Register(bundle, image, layout, heaps, method[0], method[1], context,
+                        owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
+                        allowVirtual: true, receiverOverride: type);
+                    if (registered == -2) { TrapSite(bundle, site); continue; }
+                    if (registered < 0) return registered;
+                    functions = registered;
+                }
+                int shape = offsets[dispatcher];
+                if (signatures[offsets[target] + 1] != SignatureTypes.ValueLocation(type))
+                {
+                    TrapSite(bundle, site);
+                    continue;
+                }
+                int result = BindShape(bundle, objects, signatures, shape, arities[dispatcher], signatures, offsets,
+                    owners, rows, contexts, target);
+                if (result == -2) { TrapSite(bundle, site); continue; }
+                if (result < 0) return result;
+                if (!MethodCompiler.VirtualSignaturesMatch(arities, offsets, signatures, target,
+                    signatures, shape, arities[dispatcher], SignatureTypes.ValueLocation(type), objects))
+                {
+                    TrapSite(bundle, site);
+                    continue;
+                }
+                int added = AddCase(site, type, target, -1 - aggregates.Descriptor(index));
+                if (added < 0) return added;
+            }
+            sites[site + ScannedAggregates] = aggregates.Count;
+            return functions;
+        }
+
         private int AddCase(int site, int type, int target, int element)
         {
             if (casesUsed > cases.Length - CaseWidth) return -3;
@@ -495,12 +599,14 @@ namespace PortableCompiler
                 for (int entry = sites[site + Head]; entry != 0; entry = cases[entry + Next])
                 {
                     int type = cases[entry + Class], target = cases[entry + Target];
-                    int element = cases[entry + BoxElement], armBytes = element == 0 ? 26 : 96;
+                    int element = cases[entry + BoxElement], armBytes = element == 0 ? 26 : element < 0 ? 64 : 96;
                     if (code.Length - length < 2 || arity > (code.Length - length - 2) / 6 ||
                         code.Length - length - 2 - arity * 6 < armBytes) return -3;
                     int receiver = Representation(objects, signatures[offsets[target] + 1]);
                     length = element == 0
                         ? VirtualDispatchWasm.Arm(code, length, type, receiver, hostImports + target, arity)
+                        : element < 0
+                        ? AggregateBoxing.DispatchArm(code, length, AggregateBoxing.FindLayout(objects), -1 - element, hostImports + target, arity)
                         : VirtualDispatchWasm.BoxArm(code, length, boxLayout, element, type, hostImports + target, arity);
                 }
 
