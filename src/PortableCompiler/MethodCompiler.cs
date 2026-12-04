@@ -3406,8 +3406,10 @@ namespace PortableCompiler
                         // protected region, as Stage 690 lends a field; the call's cell becomes the constructor's value.
                         int lending = NativeFrameWasm.ConstructorFieldCall(image, layout, heaps, bases[owner + 1] - bases[owner],
                             records, slot, clauses);
-                        if (lending >= 0 && records[lending] == BranchIl.Call && records[lending + 3] == 0 &&
-                            IsOwnSetter(image, layout, heaps, records[lending + 1], callerRow))
+                        if (lending >= 0 && (records[lending] == BranchIl.Call && records[lending + 3] == 0 &&
+                            IsOwnSetter(image, layout, heaps, records[lending + 1], callerRow) ||
+                            records[lending] == BranchIl.MemberCall && records[lending + 3] == 0x28 &&
+                            IsOwnGenericSetter(image, layout, heaps, records[lending + 1], callerRow)))
                         {
                             records[slot] = BranchIl.BorrowConstructorThis;
                             records[slot + 1] = lending / BranchIl.Width + 1;
@@ -4174,8 +4176,11 @@ namespace PortableCompiler
                         var linkedField = new int[4];
                         if (callerType == 0) callerType = ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
                         if (callerType < 0) return -1;
+                        // An init accessor of a value type is the other place C# writes an init-only field, through its
+                        // own receiver (the CLR does not restrict initonly stores at run time; C# alone limits them).
                         bool constructorReceiver = initializesConstructorField || kind == BranchIl.SetField &&
-                            (classConstructor || valueConstructor && records[slot + BranchIl.Width + 1] == 1);
+                            (classConstructor || valueConstructor && records[slot + BranchIl.Width + 1] == 1 ||
+                                valueReceiver && ReadOnlyReferenceReturns.IsInitAccessor(bundle, image, layout, heaps, owner, callerRow));
                         int status = AssemblyBundle.ResolveField(bundle, image, layout, heaps, owner,
                             field, kind == BranchIl.SetField || initializesField, false, objects, globals, linkedField, context, callerType,
                             methodArguments, constructorReceiver);
@@ -5779,6 +5784,35 @@ namespace PortableCompiler
             uint at = (uint)heaps[2] + name;
             return name + 4 <= (uint)heaps[3] && image[at] == (byte)'s' && image[at + 1] == (byte)'e' &&
                 image[at + 2] == (byte)'t' && image[at + 3] == (byte)'_';
+        }
+
+        // #232 (CsWin32's HandleRef<THandle>): a generic struct's constructor reaches its own setter through a MemberRef
+        // on the self-instantiation, `call instance void HandleRef`1<!0>::set_Handle(!0)`, not a MethodDef. The parent
+        // must be GENERICINST VALUETYPE <the caller's TypeDef> with exactly !0..!n-1, so the call binds to this
+        // constructor's own instantiation, and the member an instance `set_` method.
+        private static bool IsOwnGenericSetter(byte[] image, int[] layout, int[] heaps, int member, int callerRow)
+        {
+            var reference = new int[AssemblyReferences.SymbolWidth];
+            if (AssemblyReferences.ReadMember(image, heaps, layout, member, reference, allowClosedParent: true) < 0 ||
+                (reference[AssemblyReferences.ParentType] & 3) != 2) return false;
+            int limit = heaps[0] + heaps[1];
+            var next = new int[1];
+            int size = ImageBytes.CompressedUnsigned(image, heaps[0] + reference[AssemblyReferences.GenericParent], limit, next);
+            int at = next[0], end = at + size;
+            if (size < 4 || end > limit || image[at] != 0x15 || image[at + 1] != 0x11) return false;
+            int declaring = ObjectLayouts.Owner(image, heaps, layout, callerRow, false);
+            if (declaring < 1 || ImageBytes.CompressedUnsigned(image, at + 2, end, next) != declaring << 2) return false;
+            int arity = ImageBytes.CompressedUnsigned(image, next[0], end, next);
+            for (int index = 0; index < arity; index++)
+                if (next[0] >= end || image[next[0]] != 0x13 || ImageBytes.CompressedUnsigned(image, next[0] + 1, end, next) != index)
+                    return false;
+            if (arity < 1 || next[0] != end) return false;
+            uint name = (uint)reference[4], text = (uint)heaps[2] + name;
+            int signature = reference[5];
+            if (name + 4 > (uint)heaps[3] || image[text] != (byte)'s' || image[text + 1] != (byte)'e' || image[text + 2] != (byte)'t' ||
+                image[text + 3] != (byte)'_' || signature < 1 || signature >= heaps[1]) return false;
+            size = ImageBytes.CompressedUnsigned(image, heaps[0] + signature, limit, next);
+            return size > 0 && next[0] < limit && (image[next[0]] & 0x20) != 0; // HASTHIS
         }
 
         private static bool UsesLocationReceiver(int[] objects, int receiver) =>
