@@ -680,7 +680,8 @@ namespace PortableCompiler
                 if (depth < 2 || !ArrayIndex(stack, depth)) return -1;
                 int array = stack[depth - 2];
                 if (array != operand && array != NullValue) return -2;
-                int location = extra >= FirstClass ? ValueLocation(extra) : operand == Ints ? Int32Location :
+                int classElement = extra >= FirstClass ? 0 : ClassElementLocations.Location(objects, operand);
+                int location = extra >= FirstClass ? ValueLocation(extra) : classElement != 0 ? classElement : operand == Ints ? Int32Location :
                     operand == Longs ? Int64Location : operand == NativeVector ? NativeIntLocation : operand == Bytes ? WritableByteLocation :
                     operand == Chars ? CharacterLocation : ObjectLocation;
                 return Push(stack, allocated, depth - 2, location);

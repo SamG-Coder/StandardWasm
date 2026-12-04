@@ -163,6 +163,8 @@ namespace PortableCompiler
         // FreshStringMoves: `ldflda String::_firstChar` of a fresh string ([String] -> [CharacterLocation]) and
         // Buffer.Memmove<char> between character locations ([destination, source, count] -> []).
         internal const int TakeFreshCharacterLocation = 456, MoveCharacters = 457;
+        // TakeFreshCharacterLocation's operand for any string (#502): null-check it first, as ldflda does.
+        internal const int CheckedStringCharacters = 1;
         // NativeSpanPins: GetPinnableReference of a Span<char> over linear memory ([span] -> [native address or 0]).
         internal const int NativeSpanPointer = 466;
         // Lane B records take ids 470-479 (#273).

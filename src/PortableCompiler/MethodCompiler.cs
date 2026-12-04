@@ -1518,6 +1518,14 @@ namespace PortableCompiler
                     ValueObjectOperands.LowerManaged(records, depths, states, maximum);
                     status = projections.BindReachable(records, depths, states, maximum, objects, location);
                     if (status < 0) { methodFailure = status; goto MethodFailed; }
+                    // Lane C3b (#232): a T& that may own a T[] vector must not leave this body.
+                    int escape = ClassElementLocations.Escape(records, depths, states, maximum, objects);
+                    if (escape >= 0)
+                    {
+                        if (location.Length != 0) { location[0] = owner; location[1] = source; location[2] = escape; }
+                        methodFailure = -2;
+                        goto MethodFailed;
+                    }
                     if (resourceOpen)
                     {
                         hostUse[0] = hostUse[0] | WasmImports.Resources;
@@ -3199,6 +3207,15 @@ namespace PortableCompiler
                             records[slot + 3] = type;
                             continue;
                         }
+                        // Lane C3b (#232): `ref keys[i]` on a T[] of a class T is an (owner, index) location over the T[]
+                        // vector itself (ClassElementLocations).
+                        if (type != ObjectReference && ClassElementLocations.IsElementClass(objects, type))
+                        {
+                            int vector = ObjectLayouts.RegisterArray(objects, type);
+                            if (vector < 0) return vector;
+                            records[slot + 1] = vector;
+                            continue;
+                        }
                         if (type != ObjectReference) return -2;
                     }
                     int array = ObjectLayouts.RegisterArray(objects, ObjectReference);
@@ -3963,11 +3980,46 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.FieldToken)
                     return -2;
+                // `ref Unsafe.NullRef<T>()` returned from a method whose result is a managed location compiles to
+                // `ldc.i4.0; conv.i; ret` (Utf16StringMarshaller.GetPinnableReference(null)). The CLR returns a null
+                // reference; here the null location of the result's type (#232 G1b). Only the literal's own path
+                // qualifies: no branch may enter the conversion with another value.
+                if (kind == BranchIl.ConvertInteger && records[slot + 3] == BranchIl.ProvenNativeZero &&
+                    SignatureTypes.IsManagedLocation(result))
+                {
+                    int after = records[slot + 2] * BranchIl.Width, before = RecordWalk.Predecessor(records, slot);
+                    if (after < records.Length && records[after] == BranchIl.Return && before >= 0 &&
+                        records[before] == BranchIl.Constant && records[before + 1] == 0 &&
+                        !RecordWalk.BranchTargets(records)[slot / BranchIl.Width])
+                    {
+                        records[before] = BranchIl.Nop;
+                        records[slot] = BranchIl.NullManagedLocation;
+                        records[slot + 1] = 0;
+                        records[slot + 3] = result;
+                        continue;
+                    }
+                }
                 if (kind == BranchIl.GetField || kind == BranchIl.SetField || kind == BranchIl.FieldAddress)
                 {
                     int field = records[slot + 1];
                     bool readOnlyAddress = false;
                     bool linked = records[slot + 3] != 0;
+                    // #502 (G1b): CoreLib's own `ldflda String::_firstChar` that no string lowering claimed
+                    // (String.GetRawStringData, GetPinnableReference). The CLR address is the string's first unit, and
+                    // reads and writes through it act on the string itself: here a CharacterLocation over the
+                    // string's Chars array at index 0, which aliases the string exactly. A null string throws
+                    // NullReferenceException at the ldflda, as the CLR does (the checked operand).
+                    // The CLR string also ends in a '\0' at index Length, which the Chars array lacks: reading that
+                    // terminator through the location throws IndexOutOfRangeException instead of returning 0 (decision
+                    // 0112's pins copy the terminator; reads through a managed location fail loudly, never with a value).
+                    if (kind == BranchIl.FieldAddress && !linked &&
+                        StringMetadata.IsFirstCodeUnitDefinition(image, heaps, layout, field))
+                    {
+                        records[slot] = BranchIl.TakeFreshCharacterLocation;
+                        records[slot + 1] = BranchIl.CheckedStringCharacters;
+                        records[slot + 3] = 0;
+                        continue;
+                    }
                     int nextSlot = records[slot + 2] * BranchIl.Width;
                     bool initializesField = kind == BranchIl.FieldAddress && nextSlot < records.Length &&
                         records[nextSlot] == BranchIl.InitializeValue && !ValueOperands.Entry(records, nextSlot / BranchIl.Width, clauses);
