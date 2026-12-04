@@ -81,9 +81,10 @@ const builds = [
     buildTrapping("CallsUnsupported", trap.callerRow),
     buildTrapping("TrapKind", trap.kindRow),
 ];
-// A CoreLib Unsafe JIT placeholder reached by a call UnsafeCalls does not lower (Unsafe.AreSame) becomes a trap.
+// A CoreLib Unsafe JIT placeholder reached by a call UnsafeCalls does not lower (Unsafe.AreSame) becomes a trap. Its
+// message names the compiled instantiation (Stage 903), such as `Unsafe::AreSame<System.Int32>`.
 const sameLocation = buildTrapping("SameLocation", oracle.sameLocation.row);
-const placeholder = sameLocation.traps.findIndex(item => /^StandardWasm cannot compile 'System\.Runtime\.CompilerServices\.Unsafe::AreSame' \(System\.Private\.CoreLib, MethodDef 0x06[0-9A-F]{6}\) uses an unsupported operation at IL_0000 /.test(item.message));
+const placeholder = sameLocation.traps.findIndex(item => /^StandardWasm cannot compile 'System\.Runtime\.CompilerServices\.Unsafe::AreSame(<[^']*>)?' \(System\.Private\.CoreLib, MethodDef 0x06[0-9A-F]{6}\) uses an unsupported operation at IL_0000 /.test(item.message));
 assert.ok(placeholder >= 0, "SameLocation traps CoreLib's Unsafe.AreSame placeholder: " + sameLocation.traps.map(item => item.message).join(" | "));
 builds.push(sameLocation);
 assert.equal(builds[0].traps.length, 0, "Supported reaches no unsupported method");
