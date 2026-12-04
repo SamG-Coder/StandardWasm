@@ -3170,6 +3170,9 @@ namespace PortableCompiler
                     }
                     if (ObjectLayouts.IsValueType(objects, type))
                     {
+                        if (kind == BranchIl.BoxValue && ObjectLayouts.IsNullableValueType(objects, type) &&
+                            BoxNullTests.TryFoldNullableBoxNullTest(objects, type, records, slot, clauses))
+                            continue;
                         if (ObjectLayouts.IsNullableValueType(objects, type) || ObjectLayouts.IsByRefLikeValue(objects, type)) return -2;
                         int box = AggregateBoxing.Layout(objects);
                         if (box < 0) return box;
@@ -5424,6 +5427,15 @@ namespace PortableCompiler
                 }
                 // Issue #304: ldstr "key"; call SR.GetResourceString(string) in CoreLib folds to the
                 // neutral resource string, so SR properties compile without ResourceManager.
+                // #232: Activator.CreateInstance<T>()'s callvirt RuntimeType::CreateInstanceOfT on typeof(T) (DefaultActivation).
+                if (kind == BranchIl.Call && records[slot + 3] == 1 && DefaultActivation.IsCreateInstanceOfT(image, layout, heaps, target))
+                {
+                    int activated = DefaultActivation.Lower(bundle, objects, globals, records, slot, clauses, owners, rows, contexts,
+                        bases, indices, arities, offsets, signatures, functions);
+                    if (activated < 0) return activated;
+                    functions = activated;
+                    continue;
+                }
                 if (kind == BranchIl.Call && records[slot + 3] == 0)
                 {
                     if (GenericActivationMetadata.IsCoreWrapper(image, layout, heaps, target))
