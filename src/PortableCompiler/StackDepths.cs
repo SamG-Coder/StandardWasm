@@ -73,6 +73,14 @@ namespace PortableCompiler
                     // Overlapped.GCHandleRef does) is valid unverifiable IL: unsupported, not malformed.
                     if (result != Void && depth == 1 && !Assignable(stack[0], result, objects) &&
                         PointerByrefMix(stack[0], result)) return -2;
+                    // Swarm G4 (#232): a boxed value (`box` erases it to Object on this stack) returned as an interface
+                    // it implements, as SortedList<TKey,TValue>.GetEnumerator returns its boxed struct enumerator
+                    // (System.Collections 495 IL 0x0C). Valid IL; interface dispatch on a boxed struct is not represented
+                    // yet (Stage 755 for arguments), so it is unsupported, not malformed. A type descriptor returned as
+                    // the System.Type class, or the converse (decision 0110), is the same.
+                    if (result != Void && depth == 1 && !Assignable(stack[0], result, objects) &&
+                        (BoxedAsInterface(stack[0], result, objects) || DescriptorAsClass(stack[0], result, objects) ||
+                        ClassAsDescriptor(stack[0], result, objects))) return -2;
                     if (result == Void ? depth != 0 : depth != 1 || !Assignable(stack[0], result, objects))
                         return -1;
                     continue;
@@ -331,7 +339,7 @@ namespace PortableCompiler
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
                         DelegateAsClass(argument, parameter, objects) || VariantInterface(argument, parameter, objects) ||
-                        BoxedAsInterface(argument, parameter, objects) ? -2 : -1;
+                        BoxedAsInterface(argument, parameter, objects) || ClassAsDescriptor(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
@@ -432,6 +440,15 @@ namespace PortableCompiler
         // MemberInfo for a Type descriptor, Module for a Module descriptor), as in a private helper taking
         // `MemberInfo member` called with typeof(T). That call is a -1 here, so the widening retry verifies it
         // with the descriptor assignable to the class, as for a store to a MemberInfo[] element.
+        // Swarm G4 (#232): the converse, a value of a class that holds this descriptor kind (the linked System.Type or
+        // MemberInfo layout) where the descriptor representation is expected. WinForms' TypeDescriptor
+        // DefaultTypeDescriptor.GetProperties (System.ComponentModel.TypeConverter 1147 IL 0x32) passes its Type field to
+        // TypeDescriptionProvider.GetTypeDescriptor, whose dispatcher another call site bound to descriptor parameters.
+        // The value may be a user Type subclass rather than a descriptor, so this valid IL is unsupported, not malformed.
+        private static bool ClassAsDescriptor(int argument, int parameter, int[] objects) =>
+            PeLibrary.RuntimeTypeMetadata.IsStorage(parameter) && argument >= FirstClass && !IsValueType(objects, argument) &&
+            DescriptorKind(objects, argument) == parameter;
+
         private static bool DescriptorAsClass(int argument, int parameter, int[] objects) =>
             PeLibrary.RuntimeTypeMetadata.IsStorage(argument) && parameter >= FirstClass && !IsValueType(objects, parameter) &&
             !Assignable(argument, parameter, objects) &&
@@ -1047,7 +1064,11 @@ namespace PortableCompiler
                 // CoreLib's TIME_ZONE_INFORMATION..ctor pins it (`fixed (TIME_ZONE_INFORMATION* to = &this)`): valid
                 // IL, but the receiver has no addressable representation, so it is a located -2, not malformed.
                 if (source == ConstructorAddress) return -2;
-                return PointerByrefMix(source, frame[operand]) ? -2 : -1;
+                // Swarm G4 (#232): a Type descriptor stored to a System.Type-class local, or the converse, as WinForms'
+                // Formatter.FormatObject (System.Windows.Forms 18401 IL 0x12) keeps its descriptor-bound Type parameter in
+                // a Type local: valid IL whose representations differ (decision 0110), so unsupported, not malformed.
+                return PointerByrefMix(source, frame[operand]) || DescriptorAsClass(source, frame[operand], objects) ||
+                    ClassAsDescriptor(source, frame[operand], objects) ? -2 : -1;
             }
             if (kind == CheckedConversion)
             {
