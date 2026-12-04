@@ -10,3 +10,4 @@ This is decision 0221, from lane C2 of #329. Before it, a trapping build (decisi
 - **Trapping mode.** The build records two instruction traps with their exact messages and IL offsets, and no method trap.
 - **Edge against the x86 CLR.** `Changing(0)` and `Changing(1)` return the CLR's values. `Changing(7)` and `Changing(8)` each stop at their own trap, a Wasm trap with `\0trapMethod` naming ordinal 1 or 2.
 - **Whole-method fallback.** `CallsWhole` calls `Whole`, whose local of a layout-changing `Pack = 2` struct makes it unsupported as a whole (IL offset -1). That stays decision 0180's method trap. `CallsWhole(0)` matches the CLR, and `CallsWhole(1)` throws the managed InvalidProgramException.
+- **Allowlist (decision 0221 amendment).** Instruction traps are opt-in. An allowlist naming `Changing` gives the same two traps. One naming only another method, and plain `CompileBundleTrapping`, keep `Changing` a whole-method trap at its strict site.

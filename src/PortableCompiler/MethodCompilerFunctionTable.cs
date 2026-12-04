@@ -135,6 +135,8 @@ namespace PortableCompiler
             int arity = SignatureTypes.Read(bundle, image, heaps, signature, types, offset, receiver, layout, objects, assembly, context, methodArguments);
             if ((arity == 3 || arity == 4) && ScopedPathBinding.FindWrapper(image, layout, heaps, row) != 0)
                 types[offset + 1] = ReadOnlyCharacterLocation;
+            else if (arity > 0 && !imported)
+                ReadOnlyCharacterParameters.Apply(bundle, image, layout, heaps, assembly, row, types, offset, arity, objects);
             if ((debuggerQuery || nativeImport != 0) && arity >= 0 && (debuggerQuery ? arity != 0 || types[offset] != I32 :
                 !Win32ModuleBinding.MatchesSignature(bundle, objects, nativeImport, types, offset, arity))) return -2;
             if (arity > 0 && !isStatic && ObjectLayouts.IsValueType(objects, receiver) &&

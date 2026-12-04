@@ -45,13 +45,23 @@ const location = compiler.CreateDiagnostic();
 const diagnostic = () => [0, 1, 2].map(i => compiler.ReadDiagnostic(location, i));
 const readModule = length => Array.from({ length }, (_, i) => compiler.ReadByte(output, i));
 
-function trapping(row) {
+// Instruction traps are opt-in (decision 0221 amendment). `methods` lists the MethodDef rows of this assembly (bundle index 0)
+// that take them; null allows every method.
+function allowlist(methods) {
+    const list = compiler.CreateTrapAllowlist(methods ? methods.length : 0);
+    compiler.SetTrapAllowlist(list, 0, methods ? methods.length : -1);
+    (methods ?? []).forEach((method, i) => {
+        compiler.SetTrapAllowlist(list, 1 + 2 * i, 0);
+        compiler.SetTrapAllowlist(list, 2 + 2 * i, method);
+    });
+    return list;
+}
+
+function trapping(row, methods = null) {
     const warnings = compiler.CreateTrapWarnings(16);
     const messages = compiler.CreateBytes(1 << 14);
-    // Instruction traps are opt-in (decision 0221 amendment): allow them for every method of this build.
-    const allowAll = compiler.CreateTrapAllowlist(0);
-    compiler.SetTrapAllowlist(allowAll, 0, -1);
-    const length = compiler.CompileBundleTrappingWithInstructionTraps(bundle, entry(row), output, location, warnings, messages, allowAll);
+    const length = compiler.CompileBundleTrappingWithInstructionTraps(bundle, entry(row), output, location, warnings, messages,
+        allowlist(methods));
     assert.ok(length > 0 && length <= capacity, "trapping build of row " + row + " returned " + length + " at " + diagnostic());
     const count = compiler.ReadWarning(warnings, 0);
     const traps = [];
@@ -83,6 +93,20 @@ changing.traps.forEach(({ record, message }, i) => {
 });
 assert.equal(changing.traps[0].record[4], strict[2], "trap 1 is at the strict site");
 assert.ok(changing.traps[1].record[4] > strict[2], "trap 2 is the later rare branch");
+
+// An allowlist naming Changing gives it the same instruction traps; one naming only another method, and the plain
+// CompileBundleTrapping, leave Changing a whole-method trap (decision 0180).
+const listed = trapping(row, [row]);
+assert.deepEqual(listed.traps.map(trap => trap.record), changing.traps.map(trap => trap.record), "an allowlist naming Changing");
+for (const [name, traps] of [["an allowlist without Changing", trapping(row, [oracle.whole.row]).traps], ["the plain trapping build", (() => {
+    const warnings = compiler.CreateTrapWarnings(16), messages = compiler.CreateBytes(1 << 14);
+    const length = compiler.CompileBundleTrapping(bundle, entry(row), output, location, warnings, messages);
+    assert.ok(length > 0, "plain trapping build returned " + length);
+    return Array.from({ length: compiler.ReadWarning(warnings, 0) }, (_, i) => ({ record: [1, 2, 3, 4, 5].map(j => compiler.ReadWarning(warnings, 6 * i + j)) }));
+})()]]) {
+    assert.equal(traps.length, 1, name + " records one trap");
+    assert.deepEqual(traps[0].record, [0, row, 0, row, strict[2]], name + " traps Changing as a whole at its strict site");
+}
 
 // A callee unsupported as a whole stays a method trap.
 const whole = trapping(oracle.whole.row);
