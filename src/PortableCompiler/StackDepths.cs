@@ -352,7 +352,8 @@ namespace PortableCompiler
                         ArrayAsReference(argument, parameter, objects) || ConstructorReceiver(argument, parameter) ||
                         PointerReceiver(argument, parameter, objects) || StringAsInterface(argument, parameter, objects) ||
                         DelegateAsClass(argument, parameter, objects) || VariantInterface(argument, parameter, objects) ||
-                        BoxedAsInterface(argument, parameter, objects) || ClassAsDescriptor(argument, parameter, objects) ? -2 : -1;
+                        BoxedAsInterface(argument, parameter, objects) || ClassAsDescriptor(argument, parameter, objects) ||
+                        TypeClassAsDescriptor(argument, parameter, objects) ? -2 : -1;
             }
             int result = types[offset + constructed];
             bool freshClass = constructed != 0 && result >= FirstClass && !IsValueType(objects, result);
@@ -461,6 +462,13 @@ namespace PortableCompiler
             PeLibrary.RuntimeTypeMetadata.IsStorage(parameter) && argument >= FirstClass && !IsValueType(objects, argument) &&
             DescriptorKind(objects, argument) == parameter;
 
+        // #232: a value held as a class derived from CoreLib's Type (RuntimeType.GetMethodBase's RuntimeType local and
+        // parameter) passed where a Type descriptor is expected (Type.op_Inequality). Valid IL whose representations
+        // differ (decision 0110), so unsupported (-2), not malformed.
+        private static bool TypeClassAsDescriptor(int argument, int parameter, int[] objects) =>
+            PeLibrary.RuntimeTypeMetadata.IsStorage(parameter) && argument >= FirstClass && !IsValueType(objects, argument) &&
+            PeLibrary.ObjectLayouts.DerivesFromKind(objects, argument, parameter);
+
         private static bool DescriptorAsClass(int argument, int parameter, int[] objects) =>
             PeLibrary.RuntimeTypeMetadata.IsStorage(argument) && parameter >= FirstClass && !IsValueType(objects, parameter) &&
             !Assignable(argument, parameter, objects) &&
@@ -514,6 +522,12 @@ namespace PortableCompiler
                 return (source == location || kind == OffsetCharacterLocation && source == ReadOnlyCharacterLocation) &&
                     (IsNativeInteger(stack[depth - 1]) ||
                     kind == OffsetStaticByteLocation && stack[depth - 1] == I32) ? depth - 1 : -2;
+            }
+            if (kind == LoadStructWord)
+            {
+                int argument = operand >= 0 && operand < frame.Length ? frame[operand] : 0;
+                return PeLibrary.ObjectLayouts.IsValueType(objects, IsValueLocation(argument) ? argument - ValueLocation(0) : argument)
+                    ? Push(stack, allocated, depth, I32) : -2;
             }
             if (kind == WriteUnalignedBytes)
                 return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
@@ -661,6 +675,19 @@ namespace PortableCompiler
             if (kind == SpanAddress)
                 return (IsWritableSpan(extra) || IsValueSpan(extra)) && Match(stack, depth - 1, extra) && Match(stack, depth, I32)
                     ? Push(stack, allocated, depth - 2, IsValueSpan(extra) ? ValueLocation(SpanElement(extra)) : ElementLocationType(extra)) : -2;
+            if (kind == ByteMove)
+            {
+                // Swarm G4 (#232): [destination, source, nuint length] -> []. Each operand is a byte location or a native
+                // address; at least one is a location (two native addresses stay unsupported). A `ref byte` returned by a
+                // call (`MemoryMarshal.GetReference<byte>(Span<byte>)` in UnmanagedMemoryStream.ReadCore) is typed
+                // StaticByteLocation; both kinds share the location layout, with a byte[] owner or a null (native) one.
+                if (depth < 3 || !IsNativeInteger(stack[depth - 1]) && stack[depth - 1] != I32) return -2;
+                int destination = stack[depth - 3], source = stack[depth - 2];
+                bool destinationLocation = destination == WritableByteLocation || destination == StaticByteLocation;
+                bool sourceLocation = source == WritableByteLocation || source == StaticByteLocation;
+                return (destinationLocation || IsNativeInteger(destination)) && (sourceLocation || IsNativeInteger(source)) &&
+                    (destinationLocation || sourceLocation) ? depth - 3 : -2;
+            }
             if (kind == CharacterMove)
                 // #232: [CharacterLocation destination, character source, nuint count] -> [].
                 return depth >= 3 && stack[depth - 3] == CharacterLocation &&
@@ -705,7 +732,8 @@ namespace PortableCompiler
                     (operand == 1 || Match(stack, depth - 1, I32))
                     ? Push(stack, allocated, depth - operand - 1, extra) : -2;
             if (kind == SpanRead)
-                return Match(stack, depth - 1, extra) && Match(stack, depth, I32)
+                // #232 (G1b): a native-integer index reads the same way (StaticPrimitiveSpans' Unsafe.Add(ref table, nint)).
+                return Match(stack, depth - 1, extra) && (Match(stack, depth, I32) || depth > 0 && IsNativeInteger(stack[depth - 1]))
                     ? Push(stack, allocated, depth - 2, extra == ObjectSpan ? ObjectReference : IsReferenceSpan(extra) ? SpanElement(extra) :
                         extra == ReadOnlyInt64Span ? I64 : I32) : -2;
             if (kind == ObjectElementAddress)

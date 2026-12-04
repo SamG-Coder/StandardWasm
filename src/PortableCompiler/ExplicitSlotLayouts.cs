@@ -34,6 +34,9 @@ namespace PortableCompiler
                 // A member struct of exactly one scalar field is that scalar's bytes (#232 G1b); wider nested
                 // values keep decision 0137's diagnosis.
                 if (width == 0 && !traced) width = ExplicitValueLayouts.Width(ExplicitValueLayouts.SingleScalar(objects, stored));
+                // A small member struct of contiguous scalars (System.Value's real Union.PackedColor: int, short, short) is
+                // its packed bytes in an I64 slot, encoded and decoded field by field as a packed explicit value is.
+                if (width == 0 && !traced && IsValueType(objects, stored)) width = ExplicitValueLayouts.ViewWidth(objects, stored);
                 if (traced && (offsets[field] - 1) % width != 0) return -2;
                 if (width == 0 || reference[2] == 2)
                 {
@@ -70,6 +73,7 @@ namespace PortableCompiler
                 int physical = storage[firstField];
                 int single = ExplicitValueLayouts.SingleScalar(objects, physical);
                 if (single != 0) physical = single; // the slot holds the member struct's scalar
+                else if (IsValueType(objects, physical)) physical = I64; // a packed member struct's bytes
                 bool traced = IsTraced(objects, physical);
                 int limit = start + 1;
                 while (limit < count && offsets[order[limit]] < end)

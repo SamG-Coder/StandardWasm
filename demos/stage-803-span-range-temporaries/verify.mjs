@@ -9,7 +9,7 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 // Stage 665 (#329 lane C2): Roslyn's `ref Span<T>` temporary for a range on a span local, as in System.Drawing's
 // Font.Initialize, which every WinForms form reaches through its default Font. The x86 CLR runs the fixture;
 // Edge runs each kernel and must return the CLR's values.
-const stage = join(root, "demos", "stage-665-span-range-temporaries");
+const stage = join(root, "demos", "stage-803-span-range-temporaries");
 const compilerPath = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compilerPath)) throw Error("Build the self-hosted compiler with npm test first.");
 const output = join(root, "artifacts", "span-range-temporaries");

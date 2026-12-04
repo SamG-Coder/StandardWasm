@@ -1176,6 +1176,9 @@ namespace PortableCompiler
                     // Decision 0222: Unsafe.ReadUnaligned<T>(ref GetReference(ReadOnlySpan<byte>)) of a blittable struct.
                     if (status >= 0) ByteStructReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects,
                         records, catchRegion, nativePlans);
+                    // #232 (G1b): a blittable struct read as Int32 words through a `ref int` alias (Guid.GetHashCode, EqualsCore).
+                    if (status >= 0) StructWordReads.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
+                        records, catchRegion, nativePlans);
                     // Decision 0222: ReadOnlySpan<T> of a blittable struct over bytes (StructByteSpan) and its element reads.
                     if (status >= 0) StructByteSpans.Lower(bundle, image, layout, heaps, owner, context, methodArguments, objects, frame,
                         records, catchRegion, nativePlans);
@@ -2335,7 +2338,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.IndexOutOfRange |
                                     ((hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0);
                             else if (kind == BranchIl.ArrayGet || kind == BranchIl.ArraySet || kind == BranchIl.StringCharacter ||
-                                kind == BranchIl.ObjectElementAddress || kind == BranchIl.CompareExchangeElement)
+                                kind == BranchIl.ObjectElementAddress || kind == BranchIl.ByteMove ||
+                                kind == BranchIl.CompareExchangeElement)
                                 tags = ExceptionTypes.IndexOutOfRange | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition || kind == BranchIl.RuntimeTypeMemberType ||
@@ -2426,7 +2430,8 @@ namespace PortableCompiler
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans || kind == BranchIl.ReadByteValue ||
                             kind == BranchIl.ReadByteElement ||
-                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove) frameShape[5] |= 1;
+                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
+                            kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;
@@ -3535,6 +3540,15 @@ namespace PortableCompiler
                         : PlatformTypeReferences.IsString(image, heaps, layout, coded) ? String :
                             BundleLayouts.RegisterReference(bundle, image, layout, heaps, owner, coded, objects);
                     if (type < 0) return type;
+                    // #232 (Stage 787): castclass/isinst to object, as `isinst !0` with T = object in
+                    // EqualityComparer<object>'s IEqualityComparer.Equals: every reference is an object, so the result is
+                    // the operand itself (null stays null).
+                    if (type == ObjectReference)
+                    {
+                        records[slot] = BranchIl.WidenReference;
+                        records[slot + 1] = type;
+                        continue;
+                    }
                     // Decision 0105: castclass/isinst T[] for int/uint, long/ulong, float and double. The CLR
                     // treats int[] and uint[] (and long[] and ulong[]) as the same array type for casts, as
                     // their shared vector does. bool[]/byte[]/sbyte[] and char[]/short[]/ushort[] also share
@@ -4861,6 +4875,12 @@ namespace PortableCompiler
                     int empty = StringLiterals.Empty(globals);
                     if (empty < 0) return empty;
                     records[slot + 1] = empty;
+                    continue;
+                }
+                // #232 (G1b): StructWordReads emits a plain local read of the argument.
+                if (kind == BranchIl.LoadStructWord)
+                {
+                    if (frameCells[records[slot + 1]] != 0 || inlineLocations[records[slot + 1]] != 0) return -2;
                     continue;
                 }
                 if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan || kind == BranchIl.NativeInt32Span)

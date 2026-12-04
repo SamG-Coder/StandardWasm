@@ -1,1 +1,0 @@
-{"runner": "demos/stage-704-native-frame-receivers/verify.mjs", "index": {"expected": "Read-only instance members on a struct local whose address escapes as a pointer (native frame slot, WinForms MeasureText rect.Size) receive the slot's current value and match the x86 CLR in Edge; a mutating member stays a located -2"}}

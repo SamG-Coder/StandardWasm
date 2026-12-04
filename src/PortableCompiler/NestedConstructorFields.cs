@@ -40,8 +40,9 @@ namespace PortableCompiler
             int storage = FieldType(objects, child, field);
             // A scalar, or (#232 G1b) a single-scalar member struct of an explicit layout, whose slot
             // ExplicitValueWasm.UpdateSlot writes as that scalar (System.Value(Color)'s `_union.PackedColor = packed`).
-            if (!IsScalar(storage) &&
-                !(IsExplicitValue(objects, child) && ExplicitValueLayouts.SingleScalar(objects, storage) != 0)) return false;
+            // A packed member struct (the real Union.PackedColor: int, short, short) is written the same way.
+            if (!IsScalar(storage) && !(IsExplicitValue(objects, child) && (ExplicitValueLayouts.SingleScalar(objects, storage) != 0 ||
+                IsValueType(objects, storage) && ExplicitValueLayouts.ViewWidth(objects, storage) != 0))) return false;
 
             // Keep the constructor address and original scalar load on the
             // stack. The store updates the nested snapshot and its parent.

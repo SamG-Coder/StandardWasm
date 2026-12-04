@@ -1,0 +1,1 @@
+{"runner": "demos/stage-722-ulong-digit-tables/verify.mjs", "index": {"expected": "`ulong.ToString()` of 0, 9, 10, powers of two and `ulong.MaxValue`, plus a library ulong table read through `MemoryMarshal.GetReference` and `Unsafe.Add`, match the x86 CLR in Edge in a trapping build without reaching a trap"}}

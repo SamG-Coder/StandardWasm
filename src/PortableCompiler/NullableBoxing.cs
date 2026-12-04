@@ -26,9 +26,14 @@ namespace PortableCompiler
             var next = new int[1];
             int size = ImageBytes.CompressedUnsigned(image, heaps[0] + blob, limit, next);
             int end = next[0] + size;
+            int at = next[0];
+            // #232: `isinst !0` (or !!0) where the type parameter is bound to Nullable<T>, as EqualityComparer<int?>'s
+            // non-generic IEqualityComparer.Equals tests its object arguments (Stage 787): T is the closed Nullable
+            // layout's argument. The token itself spells Nullable<T> only in the GENERICINST form below.
+            if (size == 2 && (image[at] == 0x13 || image[at] == 0x1e))
+                return ObjectLayouts.ArgumentCount(objects, whole) == 1 ? ObjectLayouts.Argument(objects, whole, 0) : -2;
             if (size < 4 || end > limit) return -1;
             // GENERICINST VALUETYPE <Nullable`1> 1 <T>
-            int at = next[0];
             if (image[at] != 0x15 || image[at + 1] != 0x11) return -1;
             if (ImageBytes.CompressedUnsigned(image, at + 2, end, next) <= 0) return -1;
             if (ImageBytes.CompressedUnsigned(image, next[0], end, next) != 1) return -1;

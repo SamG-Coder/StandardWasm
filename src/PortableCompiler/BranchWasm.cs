@@ -613,6 +613,23 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, accumulator);
                     }
                 }
+                else if (kind == ByteMove)
+                {
+                    // Swarm G4 (#232): a native address operand becomes the null-owner byte location, kept in the shared
+                    // location bank at its own depth (its I32 value sits in another bank).
+                    var moved = new int[2];
+                    for (int side = 0; side < 2; side++)
+                    {
+                        int depthOf = top - 2 + side, type = states[state + depthOf];
+                        int spilled = Spill(spills, maximum, spillFlags, type, depthOf);
+                        if (type == WritableByteLocation || type == StaticByteLocation) { moved[side] = spilled; continue; }
+                        moved[side] = Spill(spills, maximum, spillFlags, WritableByteLocation, depthOf);
+                        used = NativeCharacterViewWasm.NativeByteLocation(code, used, spilled);
+                        used = Local(code, used, 0x21, moved[side]);
+                    }
+                    used = ByteMoveWasm.Emit(code, used, moved[0], moved[1], Spill(spills, maximum, spillFlags, states[state + top], top),
+                        scratch + 3, scratch + 4);
+                }
                 else if (kind == CharacterMove)
                     used = CharacterMoveWasm.Emit(code, used, Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2),
                         Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),
@@ -2792,7 +2809,7 @@ namespace PortableCompiler
                 {
                     int type = records[slot + 3];
                     int view = Spill(spills, maximum, spillFlags, type, top - 1);
-                    int index = Spill(spills, maximum, spillFlags, I32, top);
+                    int index = Spill(spills, maximum, spillFlags, IsNativeInteger(states[state + top]) ? states[state + top] : I32, top);
                     used = frameShape[25] != 0 && (type == CharacterSpan || type == ReadOnlyInt16Span ||
                         type == WritableByteSpan || type == ReadOnlyByteSpan || type == WritableInt32Span || type == ReadOnlyInt32Span)
                         ? NativeCharacterViewWasm.Read(code, used, view, index, ElementShift(type))
@@ -3084,6 +3101,20 @@ namespace PortableCompiler
                     int destination = Spill(spills, maximum, spillFlags, resultType, top);
                     used = ReferenceFieldWasm.Emit(code, used, kind, descriptor, operand, vector, receiver, source, value, destination, resultType);
                 }
+                else if (kind == LoadStructWord)
+                {
+                    // #232 (G1b): an Int32 word of argument `operand`'s struct (StructWordReads), read now.
+                    int argumentType = frame[operand];
+                    bool located = IsValueLocation(argumentType);
+                    int type = located ? argumentType - ValueLocation(0) : argumentType;
+                    int value = Temporary(temporaries, type, spillFlags);
+                    used = located ? ManagedValueLocationWasm.ReadLocation(code, used, operand, type, projections, frameShape[7])
+                        : Local(code, used, 0x20, operand);
+                    used = Local(code, used, 0x21, value);
+                    used = Local(code, ValueFieldsWasm.Materialize(code, used, type, value), 0x21, value);
+                    used = StructWordWasm.Read(code, used, objects, nativePlans, records[slot + 3] >> 8, records[slot + 3] & 0xff, value);
+                    used = Local(code, used, 0x21, Spill(spills, maximum, spillFlags, I32, depth));
+                }
                 else if (kind == WriteUnalignedBytes)
                 {
                     used = NativeCharacterViewWasm.WriteUnalignedBytes(code, used, frameShape[25] != 0,
@@ -3233,7 +3264,7 @@ namespace PortableCompiler
                         if (UsesPackedExplicitValue(objects, type))
                             used = ExplicitValueWasm.Load(code, used, objects, type, operand, storage, Spill(spills, maximum, spillFlags, I64, top));
                         else if (HasExplicitSlots(objects, type))
-                            used = ExplicitValueWasm.LoadSlot(code, used, objects, type, operand, storage);
+                            used = ExplicitValueWasm.LoadSlot(code, used, objects, type, operand, storage, Spill(spills, maximum, spillFlags, I64, top));
                         else
                         {
                             // Packed cells truncate on assignment. The load selects the CLI extension.
