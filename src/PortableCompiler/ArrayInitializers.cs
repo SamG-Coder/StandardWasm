@@ -70,7 +70,7 @@ namespace PortableCompiler
         // Decision 0105: `ldc rows; ldc cols; newobj T[,]::.ctor(int32, int32); dup; ldtoken; call
         // InitializeArray` builds the MdArrays layout from the module data segment: rows, cols, then
         // the RVA elements. The two counts fold into one InitializedArray of rows * cols + 2 elements.
-        internal static int LowerRankTwo(byte[] image, int[] heaps, int[] methods, int[] records, int[] clauses,
+        internal static int LowerRankTwo(BundleImages bundle, byte[] image, int[] heaps, int[] methods, int[] records, int[] clauses,
             byte[] data, int[] dataSize, int[] location)
         {
             for (int slot = 0; slot < records.Length; slot += Width)
@@ -82,6 +82,7 @@ namespace PortableCompiler
                 if (create >= records.Length || records[create] != MemberCall || records[create + 3] != 0x73) continue;
                 int vector = MdArrays.MemberVector(image, heaps, methods, records[create + 1]);
                 if (vector == 0 || MdArrays.Member(image, heaps, methods, records[create + 1]) != 1) continue;
+                bundle.RankTwoArrays = true; // decision 0218
                 int dup = records[create + 2] * Width;
                 if (dup >= records.Length || records[dup] != Dup) continue;
                 int token = records[dup + 2] * Width;

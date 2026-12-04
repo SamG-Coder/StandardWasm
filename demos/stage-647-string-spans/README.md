@@ -38,7 +38,7 @@ Four cases still stop at a located -2, and the runner checks it:
   ...)`) and **SplitChar** (`"a,bb,,ccc".Split(',')`): all get past every span site, including
   `ValueListBuilder<int>`. SplitChar's trapping build runs `Split` to the CLR's value in Edge (Stage 657).
 - **The stops:** SplitRanges stops returning its pooled buffer, in `SharedArrayPool<int>.Return` [CoreLib
-  MethodDef 14890, IL_0062], the value-type `newobj` of `SharedArrayPoolThreadLocalArray`. SplitStrings and
+  MethodDef 14890, IL_00a2], `array.GetHashCode()`. SplitStrings and
   SplitChar stop at `Ordinal.EqualsIgnoreCase_Scalar` [14333, IL_000e]. Earlier stops were removed by
   [Stage 655](../stage-655-split-separator-sets/README.md) (decision 0216, the separator `ProbabilisticMap`)
   and [Stage 665](../stage-665-span-substring-search/README.md) (`SpanHelpers.IndexOfChar` [7910, IL_0001]).
@@ -56,6 +56,12 @@ between every two values, and a zero total gives `String.Empty`. The separator i
 native character view works too. A total above `Int32.MaxValue` traps where the CLR throws
 `OutOfMemoryException`; no engine can hold the inputs that would reach it.
 
+`String.Concat(ReadOnlySpan<string?>)` (C# 13 `params` spans) has the same body without a separator, and its
+retry path was a located -2 [CoreLib 2573, IL_00d5]. Calls to it are lowered the same way: CoreLib's own
+calls, and `MemberRef` calls from any assembly.
+
+- **ConcatSpans:** covers single-value identity, all-empty input and nulls. **ConcatOperands** is a control
+  case; five `+` operands compile to `Concat(string[])` here. Both match the x86 CLR in Edge.
 - **JoinEdges:** covers single-value identity, the empty and all-empty cases, null values, a `char`
   separator and a separator with a non-ASCII unit and a surrogate pair. It compiles strictly and matches
   the x86 CLR in Edge.

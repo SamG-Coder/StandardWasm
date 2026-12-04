@@ -34,6 +34,6 @@ The fixture is an ordinary net10.0 library. Each case hashes the sliced characte
 
 All five match the x86 CLR in Edge.
 
-**WritableRange** stays a located method-level -2. C# lowers `buffer[1..^1]` with a constant range
-through a ref local (`ref Span<char> r = ref buffer; r.Slice(1, r.Length - 2)`), and a span local's
-address held in a ref local isn't bound. The runner checks that location.
+**WritableRange** now matches too. C# lowers `buffer[1..^1]` with a constant range through a ref local
+(`ref Span<char> r = ref buffer; r.Slice(1, r.Length - 2)`). Lane C2's Stage 665 reads that ref
+temporary as the span local's own address. Before that, it was a located method-level -2.

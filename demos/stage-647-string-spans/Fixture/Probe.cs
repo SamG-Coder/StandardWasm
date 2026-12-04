@@ -108,6 +108,26 @@ namespace StringSpans
             return all.Length * 100 + some.Length * 10 + all[3];
         }
 
+        // String.Concat(ReadOnlySpan<string?>): nulls count as empty, one value is returned itself, an empty total
+        // is String.Empty.
+        public static int ConcatSpans()
+        {
+            string single = "solo";
+            int result = string.Concat(new ReadOnlySpan<string?>(new[] { single })) == (object)single ? 1 : 0;
+            result += string.Concat(new ReadOnlySpan<string?>(new[] { "", null })) == (object)string.Empty ? 10 : 0;
+            string joined = string.Concat(new ReadOnlySpan<string?>(new[] { "ab", null, "", "cde" }));
+            return result + joined.Length * 100 + joined[2] * 1000;
+        }
+
+        // A control: five string operands compile to String.Concat(string[]) here (decision 0104's lowering).
+        public static int ConcatFive(string a, string b)
+        {
+            string text = a + "-" + b + "-" + a;
+            return text.Length * 1000 + text[2];
+        }
+
+        public static int ConcatOperands() => ConcatFive("xy", "z");
+
         // String.Join's edge cases: nulls count as empty, one value is returned itself, an empty total is
         // String.Empty, and a char separator.
         public static int JoinEdges()
