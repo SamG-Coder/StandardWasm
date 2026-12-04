@@ -358,10 +358,16 @@ export function createKernel32Registry({ windows, initialErrorMode = 0, culture 
         // ICU mode. Only the user default name is an NLS question; every other locale query is ICU's
         // (globalization-host.mjs), so it is diagnosed here rather than answered from other data.
         // GetLocaleInfoEx(lpLocaleName, LCType, lpLCData, cchData)
+        // Lane C3b (#232): CoreLib on Windows in ICU mode ends CultureData.InitCultureDataCore with
+        // `GetLocaleInfoEx(_sRealName, LOCALE_SNAME, buffer, 85) > 0`, checking that Windows also knows the culture.
+        // For the launch culture's own name (matched without case, as Windows does) the answer is that culture's name,
+        // as for the user default. Any other named locale is not known here and stays diagnosed.
         "kernel32!GetLocaleInfoEx": (state, locale, type, data, length) => {
-            if ((locale >>> 0) !== 0 || type !== localeSName)
+            const named = (locale >>> 0) !== 0;
+            if (type !== localeSName || named && readUnits(state, locale).toLowerCase() !== culture.locale.toLowerCase())
                 throw new Error("StandardWasm: kernel32 GetLocaleInfoEx is modelled only for LOCALE_NAME_USER_DEFAULT and " +
-                    "LOCALE_SNAME; other locale data comes from ICU.");
+                    "LOCALE_SNAME (and the launch culture's own name); other locale data comes from ICU (LCType 0x" +
+                    (type >>> 0).toString(16) + (named ? ", a named locale" : ", the user default") + ").");
             return writeUnits(state, culture.locale + "\0", data, length);
         },
         // GetUserPreferredUILanguages(dwFlags, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer):

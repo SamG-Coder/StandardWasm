@@ -149,6 +149,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     let wantsMonitor = false;
     let wantsDebugger = false;
     let wantsIdentityHash = false;
+    let wantsIdentityHashPeek = false;
     let wantsStringHashSeed = false;
     let wantsWindowsVersion = false;
     let wantsNative = false;
@@ -181,6 +182,11 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
             // Decision 0162: identityHash backs RuntimeHelpers.GetHashCode(object).
             if (kind === "function" && name === "identityHash" && !wantsIdentityHash) {
                 wantsIdentityHash = true;
+                continue;
+            }
+            // Lane A (Stage 799): RuntimeHelpers.TryGetHashCode reads the identity table without assigning.
+            if (kind === "function" && name === "identityHashPeek" && !wantsIdentityHashPeek) {
+                wantsIdentityHashPeek = true;
                 continue;
             }
             // Decision 0163: String.GetHashCode's Marvin seed.
@@ -391,7 +397,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
     };
     if (wantsWindowsVersion) imports[windowsVersionModule] = createWindowsVersionHost(memory, platform?.windowsVersion);
     if (wantsMonitor) imports[threadingModule] = createMonitorHost();
-    if (wantsDebugger || wantsIdentityHash || wantsStringHashSeed) {
+    if (wantsDebugger || wantsIdentityHash || wantsIdentityHashPeek || wantsStringHashSeed) {
         const runtime = imports[runtimeModule] = {};
         if (wantsDebugger) {
             const debuggerHost = Object.hasOwn(runtimeImports, runtimeModule) ? runtimeImports[runtimeModule] : undefined;
@@ -403,6 +409,7 @@ export function instantiateManagedModule(module, compiler, assets, runtimeImport
         // string hashes for the process, as on the CLR.
         const hashes = createRuntimeHashHost();
         if (wantsIdentityHash) runtime.identityHash = hashes.identityHash;
+        if (wantsIdentityHashPeek) runtime.identityHashPeek = hashes.identityHashPeek;
         if (wantsStringHashSeed) runtime.stringHashSeed = hashes.stringHashSeed;
     }
     if (requestedFatal.size) {

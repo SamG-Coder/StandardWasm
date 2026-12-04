@@ -3,26 +3,31 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { root, run } from "../../scripts/toolchain.mjs";
+import { createRuntimeHashHost } from "../../scripts/runtime-hash-host.mjs";
 import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 
-// Stage 698 (#329 lane C3b): out and ref span parameters, reached by ldloca of a span local.
-// The x86 CLR runs the same DLL; Node and Edge must return its values, and an escaping location stays -2.
-const stage = join(root, "demos", "stage-698-span-out-parameters");
+// Stage 797 (#329 lane A, #232 startup rows #1141/#1153): `callvirt Object::GetHashCode` / `Equals` on a receiver whose
+// static type is an array, as SharedArrayPool<T>.Rent/Return log `buffer.GetHashCode()`. Arrays never override Object's
+// virtuals, so the call is Object's own body. The x86 CLR runs the same DLL; Node and Edge must match, compiled as a
+// trapping build that must not fire a trap.
+const stage = join(root, "demos", "stage-797-array-root-virtuals");
 const compiler = process.env.STANDARDWASM_COMPILER_PATH || join(root, "artifacts", "StandardWasm.Compiler.wasm");
 if (!existsSync(compiler)) throw Error("Build the self-hosted compiler with npm test first.");
-const output = join(root, "artifacts", "span-out-parameters");
+const output = join(root, "artifacts", "array-root-virtuals");
 mkdirSync(output, { recursive: true });
 const evidence = mkdtempSync(join(output, "run-"));
 
 run("dotnet", ["build", "-c", "Release", join(stage, "Fixture")]);
-const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "SpanOutParameters.dll");
+const fixture = join(stage, "Fixture", "bin", "Release", "net10.0", "ArrayRootVirtuals.dll");
 runOn32BitClr(wasm32Runtime(), join(stage, "Oracle"), join(stage, "Oracle", "bin", "Release", "net10.0", "Oracle.dll"),
     [evidence, fixture]);
 const oracle = JSON.parse(readFileSync(join(evidence, "oracle.json"), "utf8"));
 assert.equal(oracle.process, "X86");
 const files = [compiler, ...oracle.files].map(path => readFileSync(path));
 
-async function runCases(compiler, images, cases) {
+async function runCases(compiler, images, cases, hostSource) {
+    // Decision 0162: RuntimeHelpers.GetHashCode (and Object.GetHashCode) on an array uses the host's identity hashes.
+    const hashHost = typeof hostSource === "string" ? (0, eval)("(" + hostSource + ")") : hostSource;
     const { instance: { exports: build } } = await WebAssembly.instantiate(compiler);
     const capacity = 1 << 22;
     const output = build.CreateBytes(capacity);
@@ -47,7 +52,11 @@ async function runCases(compiler, images, cases) {
         new DataView(bytes.buffer).setUint32(0, test.row, true);
         bytes[4] = 3;
         bytes.set([0x72, 0x75, 0x6e], 8);
-        const status = build.CompileBundleDetailed(bundle, upload(bytes), output, location);
+        // A trapping build (decision 0180), as WinForms is built: Array.GetLowerBound's rank-2 branch calls
+        // RuntimeHelpers.GetMultiDimensionalArrayBounds, which compiles as a method trap. The rank is 0 for every
+        // vector, so that trap must never fire.
+        const status = build.CompileBundleTrapping(bundle, upload(bytes), output, location,
+            build.CreateTrapWarnings(4096), build.CreateBytes(1 << 20));
         if (test.rejected) {
             if (status !== -2) throw Error(test.name + " must be diagnosed (-2) but returned " + status);
             results.push({ name: test.name, value: "diagnosed" });
@@ -59,21 +68,35 @@ async function runCases(compiler, images, cases) {
         const module = await WebAssembly.compile(code);
         // A module that needs linear memory imports it; nothing else may be imported.
         const imports = {};
+        const hashes = hashHost();
+        const memory = new WebAssembly.Memory({ initial: 1 });
         for (const entry of WebAssembly.Module.imports(module)) {
+            if (entry.module === "standardwasm:runtime" && entry.kind === "function" &&
+                (entry.name === "identityHash" || entry.name === "stringHashSeed")) {
+                (imports[entry.module] ??= {})[entry.name] = hashes[entry.name];
+                continue;
+            }
+            // Array.IndexOf's primitive paths reach CoreLib QCalls (native:QCall!Buffer_MemMove); the object[] path
+            // never calls them, so calling one fails the stage.
+            if (entry.kind === "function" && (entry.module.startsWith("native:") || entry.module === "standardwasm:native")) {
+                (imports[entry.module] ??= {})[entry.name] = () => { throw Error(test.name + " called " + entry.module + "!" + entry.name); };
+                continue;
+            }
             if (entry.kind !== "memory") throw Error(test.name + " imports " + entry.module + "!" + entry.name);
-            (imports[entry.module] ??= {})[entry.name] = new WebAssembly.Memory({ initial: 1 });
+            (imports[entry.module] ??= {})[entry.name] = memory;
         }
         const instance = await WebAssembly.instantiate(module, imports);
         let value;
         try { value = String(instance.exports.run()); }
-        catch (error) { throw Error(test.name + " trapped: " + error.message); }
+        catch (error) { throw Error(test.name + " trapped: " + error.message + " (trap " + (instance.exports["\0trapMethod"]?.value ?? 0) + ")"); }
+        if ((instance.exports["\0trapMethod"]?.value ?? 0) !== 0) throw Error(test.name + " fired a trap");
         if (value !== test.expected) throw Error(test.name + " returned " + value + ", the CLR " + test.expected);
         results.push({ name: test.name, value });
     }
     return results;
 }
 
-const node = await runCases(files[0], files.slice(1), oracle.cases);
+const node = await runCases(files[0], files.slice(1), oracle.cases, createRuntimeHashHost);
 const browser = await chromium.launch({ channel: "msedge" });
 try {
     const page = await browser.newPage();
@@ -83,15 +106,15 @@ try {
         return route.fulfill({ contentType: "application/octet-stream", body: files[Number(path.slice(1))] });
     });
     await page.goto("http://127.0.0.1/");
-    const edge = await page.evaluate(async ({ cases, count, source }) => {
+    const edge = await page.evaluate(async ({ cases, count, source, hostSource }) => {
         const bytes = await Promise.all(Array.from({ length: count }, async (_, i) => (await fetch("/" + i)).arrayBuffer()));
-        return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases);
-    }, { cases: oracle.cases, count: files.length, source: runCases.toString() });
+        return (0, eval)("(" + source + ")")(bytes[0], bytes.slice(1), cases, hostSource);
+    }, { cases: oracle.cases, count: files.length, source: runCases.toString(), hostSource: createRuntimeHashHost.toString() });
     assert.deepEqual(edge, node);
     writeFileSync(join(evidence, "results.json"), JSON.stringify({
         runtime: oracle.runtime, clrProcess: oracle.process, node: process.version, edge: browser.version(), results: node
     }, null, 2) + "\n");
     console.log("Node " + process.version + " and Edge " + browser.version() + " matched " + node.length +
-        " span out-parameter results from the x86 CLR " + oracle.runtime +
-        " (out and ref span parameters through a span local's cell).");
+        " array root-virtual results from the x86 CLR " + oracle.runtime +
+        " (GetHashCode and Equals called virtually on array receivers).");
 } finally { await browser.close(); }

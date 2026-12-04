@@ -508,6 +508,9 @@ namespace PortableCompiler
             }
             if (kind == WriteUnalignedBytes)
                 return depth >= 2 && stack[depth - 2] == WritableByteLocation && stack[depth - 1] == I32 ? depth - 2 : -2;
+            // Width 5 (lane C3b): ReadUnaligned<nint|nuint>(byte&), four bytes as a native word.
+            if (kind == ReadStaticUInt16 && extra == 5)
+                return Match(stack, depth, StaticByteLocation) ? Push(stack, allocated, depth - 1, Native) : -2;
             if (kind == ReadStaticUInt16)
                 return Match(stack, depth, StaticByteLocation) ||
                     // ReadUnaligned<uint>(ref As<char, byte>(ref c)): two UTF-16 units (Ordinal.EqualsIgnoreCase_Scalar).
@@ -860,6 +863,17 @@ namespace PortableCompiler
                 int result = kind == UnboxAggregateAddress ? ValueLocation(operand) :
                     kind == UnboxAggregate ? operand : ObjectReference;
                 return Push(stack, allocated, depth - 1, result);
+            }
+            if (kind == CompareExchangeElement)
+            {
+                // [T[], int32, T, T] -> [T] (ElementCompareExchange).
+                if (depth < 4) return -1;
+                int array = stack[depth - 4];
+                if (array != NullValue && array != operand || stack[depth - 3] != I32) return -1;
+                int value = stack[depth - 2], comparand = stack[depth - 1];
+                if (value != NullValue && !Assignable(value, extra, objects) ||
+                    comparand != NullValue && !Assignable(comparand, extra, objects)) return -2;
+                return Push(stack, allocated, depth - 4, extra);
             }
             if (kind == UnboxNullableValue)
             {
@@ -1272,6 +1286,10 @@ namespace PortableCompiler
             if (kind == OffsetLocation)
                 return depth >= 2 && ArrayIndex(stack, depth) && Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))
                     ? Push(stack, allocated, depth - 2, UnsafeCalls.ElementLocation(operand)) : -2;
+            // AreSame (extra 2): both arguments must be T's location (operand), or narrow to it.
+            if (kind == LocationCompare && extra == 2)
+                return depth >= 2 && Assignable(stack[depth - 1], operand, objects) && Assignable(stack[depth - 2], operand, objects)
+                    ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == LocationCompare)
                 return depth >= 2 && Match(stack, depth, UnsafeCalls.ElementLocation(operand)) &&
                     Match(stack, depth - 1, UnsafeCalls.ElementLocation(operand))

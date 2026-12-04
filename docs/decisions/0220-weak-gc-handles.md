@@ -48,3 +48,32 @@ Stage 758 compares six kernels with the x86 CLR in Node and Edge:
 - a weak-only target cleared by `GC.Collect`;
 - a weak target held across `GC.Collect` by a strong reference;
 - a finalizable target: a short and a long `WeakReference` across collect, finalize and collect again.
+
+## Amendment: dependent handles and TryGetHashCode (lane A, Stage 799)
+
+`ConditionalWeakTable<TKey, TValue>` stores each entry in a `System.Runtime.DependentHandle`, the CLR's ephemeron: the
+dependent stays alive exactly while the target does. `SharedArrayPool<T>` keeps its per-thread buckets in one, and
+WinForms keeps per-object state in others. The table also looks keys up with `RuntimeHelpers.TryGetHashCode`.
+
+- **Handles.** A dependent handle takes two consecutive pairs of this table: `[target, i31(5)]` and
+  `[dependent, i31(6)]`. Its token is the first pair's, `(slot + 2) * 2`.
+  - `DependentHandles` binds CoreLib's primitives to it: `InternalAlloc` (and its GC-transition variant),
+    `InternalGetTarget`, `InternalGetDependent`, `InternalGetTargetAndDependent` (whose `out` dependent is written
+    through the location), `InternalSetDependent`, `InternalSetTargetToNull` and `InternalFree`.
+  - A token that names no live dependent handle raises InvalidOperationException, as GCHandle's do.
+  - `SeedStrongHandles` now seeds markers 3–4 only (Normal, Pinned).
+- **Collections (ephemerons).** `ReachabilityWasm.Walk` reruns its worklist while a scan marks the dependent of every
+  dependent handle whose target is marked, until nothing new is marked.
+  - Both of `Discover`'s marks do this, so dependents of live targets, and of targets that finalization resurrects,
+    survive, as CoreCLR's dependent-handle scans promote a secondary only through its primary.
+  - After the second mark, a dependent handle whose target is still unmarked loses its target and its dependent. That
+    is the phase in which CoreCLR clears dependent handles, with the resurrection-tracking weak handles.
+- **`TryGetHashCode`.** CoreLib's `RuntimeHelpers.TryGetHashCode(object)` returns the hash code already stored for an
+  object, or 0, and never assigns one. It becomes `standardwasm:runtime` / `identityHashPeek`, which reads decision
+  0162's identity table without adding an entry (0 for null or for an object never hashed).
+
+Evidence (Stage 799, x86 CLR, Node and Edge):
+- Add, TryGetValue (a key never hashed is absent), Remove, AddOrUpdate, a duplicate Add (ArgumentException), and a key
+  hashed before insertion.
+- An ephemeron kernel across `GC.Collect` / `WaitForPendingFinalizers` / `GC.Collect`: the value of a kept key
+  survives, and the value of a dropped key dies.
