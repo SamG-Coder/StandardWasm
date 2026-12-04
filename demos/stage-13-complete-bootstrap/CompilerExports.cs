@@ -36,6 +36,13 @@ namespace BootstrapLibrary
         public static int CompileBundleTrapping(byte[] bundle, byte[] entries, byte[] output, int[] location,
             int[] warnings, byte[] messages) =>
             PortableCompiler.MethodCompiler.CompileBundleTrapping(bundle, entries, output, location, warnings, messages);
+        // Decision 0221 (opt in): as CompileBundleTrapping, but the listed methods take instruction traps.
+        // methods = [count, then (bundle index, MethodDef row) pairs]; count -1 allows every method.
+        public static int[] CreateTrapAllowlist(int capacity) => new int[1 + 2 * capacity];
+        public static void SetTrapAllowlist(int[] methods, int index, int value) => methods[index] = value;
+        public static int CompileBundleTrappingWithInstructionTraps(byte[] bundle, byte[] entries, byte[] output, int[] location,
+            int[] warnings, byte[] messages, int[] methods) =>
+            PortableCompiler.MethodCompiler.CompileBundleTrapping(bundle, entries, output, location, warnings, messages, false, methods);
         // Decision 0180 amendment (census discovery only): every failure but -3 is recorded as a trap.
         public static int CompileBundleCollectingStops(byte[] bundle, byte[] entries, byte[] output, int[] location,
             int[] warnings, byte[] messages) =>
