@@ -18,6 +18,12 @@ namespace PortableCompiler
                 int name = position + 8;
                 if (length == 0 || length > (uint)(entries.Length - name))
                     return -1;
+                // Decision 0232: the host-property request is not an export of the entry image.
+                if (HostAppContextData.IsRecord(entries, position))
+                {
+                    position = name + (int)length;
+                    continue;
+                }
                 if (!IsExportName(entries, name, (int)length, next)) return -2;
                 for (int i = 0; i < count; i++)
                 {
