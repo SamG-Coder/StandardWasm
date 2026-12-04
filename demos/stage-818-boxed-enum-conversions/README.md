@@ -1,6 +1,6 @@
-# Stage 813 · Boxed enum conversions
+# Stage 818 · Boxed enum conversions
 
-Run `npm run demo -- stage-813-boxed-enum-conversions` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime and Microsoft Edge. The runner reads `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
+Run `npm run demo -- stage-818-boxed-enum-conversions` on Windows with the .NET 10 SDK, the x86 .NET 10 runtime and Microsoft Edge. The runner reads `artifacts/StandardWasm.Compiler.wasm` from the last `npm test`, or `STANDARDWASM_COMPILER_PATH`.
 
 This is part of the WinForms-runs milestone (#329), for the #232 startup row `AppContextConfigHelper.GetInt16Config @0x80`, the `IConvertible` dispatch. `Convert.ToInt32(object)`, `Convert.GetTypeCode(object)` and similar calls reach a value through `IConvertible`. WinForms converts enums this way in its type converters and AppContext switch reads. An enum box at an interface site was a located trap (lane C2's enum guard), because no enum body was bound.
 

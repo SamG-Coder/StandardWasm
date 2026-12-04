@@ -8,7 +8,7 @@ import { runOn32BitClr, wasm32Runtime } from "../../scripts/runtime-packs.mjs";
 // Stage 813 (#329 milestone, #232): a boxed enum at IConvertible dispatch (Convert.ToInt32(object), Convert.GetTypeCode)
 // runs its underlying primitive's member, as System.Enum does. Every kernel compiles strictly and must match the x86 CLR
 // in Edge.
-const stageName = "stage-813-boxed-enum-conversions";
+const stageName = "stage-818-boxed-enum-conversions";
 const stage = join(root, "demos", stageName);
 const evidence = join(root, "artifacts", stageName);
 mkdirSync(evidence, { recursive: true });
