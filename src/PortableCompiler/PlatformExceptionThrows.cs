@@ -28,6 +28,36 @@ namespace PortableCompiler
         // constructor arguments, which the throw discards instead of an int32 operand.
         internal const int DiscardsArguments = 1;
 
+        // Decision 0221: an instruction trap. The record keeps ThrowFrameworkArgument's shape (a terminator that
+        // drops the evaluation stack, so the code after it up to the next branch target is unreachable), with operand
+        // -2 - trapGlobal and operand 3 DiscardsArguments | ordinal << 1. It emits `"\0trapMethod" = ordinal;
+        // unreachable`, as decision 0196's dispatch traps do.
+        internal static void InstructionTrap(int[] records, int slot, int ordinal, int trapGlobal)
+        {
+            records[slot] = ThrowFrameworkArgument;
+            records[slot + 1] = -2 - trapGlobal;
+            records[slot + 3] = DiscardsArguments | ordinal << 1;
+        }
+
+        internal static bool IsInstructionTrap(int operand) => operand <= -2;
+
+        // Decision 0221: the records after an instruction trap, up to the next branch target, handler boundary or
+        // filter, are unreachable. They become Nop (keeping their successor links), so no pass links a callee, binds
+        // a layout or registers anything for code that can never run: the CLR would not have compiled it either.
+        internal static void ClearUnreachableAfter(int[] records, int slot, int[] clauses)
+        {
+            for (int at = records[slot + 2] * Width; at > slot && at < records.Length; )
+            {
+                if (records[at] == FilterSkip || ValueOperands.Entry(records, at / Width, clauses)) return;
+                int next = records[at + 2] * Width;
+                records[at] = Nop;
+                records[at + 1] = 0;
+                records[at + 3] = 0;
+                if (next <= at) return;
+                at = next;
+            }
+        }
+
         // CoreLibCallLowering rule: the match and rewrite at one slot.
         internal static void Visit(CoreLibCallScan scan, int slot)
         {

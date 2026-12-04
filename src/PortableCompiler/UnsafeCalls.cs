@@ -324,6 +324,19 @@ namespace PortableCompiler
                     records[address] = Nop;
                     records[slot] = Nop;
                 }
+                // #232 (G1b): `ldarg.0; ldflda F; call SkipInit<T>` in a constructor of System.Value
+                // (Unsafe.SkipInit(out _union)): the field of `this` keeps its contents, and computing the
+                // address of a field of argument 0 has no effect, so all three records are no-ops.
+                // Only on a value type's own field: its `this` is a managed address, never null, so no
+                // NullReferenceException is lost.
+                else if (address >= 0 && records[address] == FieldAddress && records[address + 3] == 0 && context != null &&
+                    IsThisLoad(records, Producer(records, address, clauses)) &&
+                    IsValueField(image, layout, heaps, records[address + 1], context))
+                {
+                    records[Producer(records, address, clauses)] = Nop;
+                    records[address] = Nop;
+                    records[slot] = Nop;
+                }
                 else records[slot] = Pop; // an existing managed address (an out parameter): [address] -> []
                 return;
             }
@@ -406,6 +419,17 @@ namespace PortableCompiler
         }
 
         // The record whose only successor is `slot`, when `slot` is not a branch target.
+        private static bool IsThisLoad(int[] records, int slot) => slot >= 0 && records[slot] == Load && records[slot + 1] == 0;
+
+        // Whether FieldDef `field` belongs to a registered value type of this assembly.
+        private static bool IsValueField(byte[] image, int[] layout, int[] heaps, int field, Context context)
+        {
+            int declaring = ObjectLayouts.Owner(image, heaps, layout, field, true);
+            if (declaring < 1) return false;
+            int type = ObjectLayouts.Find(context.Objects, context.Owner, declaring, new int[0]);
+            return type > 0 && ObjectLayouts.IsValueType(context.Objects, type);
+        }
+
         private static int Producer(int[] records, int slot, int[] clauses)
         {
             if (ValueOperands.Entry(records, slot / Width, clauses)) return -1;

@@ -95,7 +95,19 @@ namespace PortableCompiler
                 bool familyAccess = !isStatic && (access == 4 || access == 5 || access == 2 && matched == owner);
                 bool family = false;
                 int familyReceiver = callerReceiver;
-                if (access != 6 && !local)
+                // Lane C2 (#329): a protected static method is accessible to code of a class derived from its declaring
+                // class (ECMA-335 II.10.4.6), with no receiver, as ComponentResourceManager calls CoreLib's
+                // ResourceManager.GetNeutralResourcesLanguage. An unregistered or unproven caller stays unresolved.
+                bool staticFamily = isStatic && opcode == 0x28 && (access == 4 || access == 5 || access == 2 && matched == owner);
+                if (access != 6 && !local && staticFamily)
+                {
+                    int declaringLayout = closed != 0 ? closed : ObjectLayouts.Find(objects, matched, declaring, new int[0]);
+                    if (declaringLayout < ObjectLayouts.FirstClass || !CallerDerivesFrom(objects, owner, callerType, context, declaringLayout))
+                        continue;
+                    family = true;
+                    familyReceiver = 0;
+                }
+                else if (access != 6 && !local)
                 {
                     if (!familyAccess) continue;
                     // A virtual call from its own closed declaring class uses the

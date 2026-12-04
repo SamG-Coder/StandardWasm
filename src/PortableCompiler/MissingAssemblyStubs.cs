@@ -30,6 +30,9 @@ namespace PortableCompiler
         // Decision 0196: a trap on a virtual call site (its dispatcher), not on a method. Find skips
         // it, so it never stubs the caller; it shares the ordinal space and the warnings report.
         internal bool[] SiteTraps = new bool[8];
+        // Decision 0221: a site trap on one instruction of a compiled method (Instructions[i]). Its method still
+        // compiles; the record at the trapped IL offset becomes the trap, so only paths that reach it fail.
+        internal bool[] Instructions = new bool[8];
         internal int[] Sites = new int[24];
         // The missing assembly's display name per stub, as UTF-16 code units in one pool.
         internal int[] NameStart = new int[8], NameLength = new int[8];
@@ -156,6 +159,107 @@ namespace PortableCompiler
             Count++;
             return Count;
         }
+
+        // Decision 0221: the most instruction traps one method takes before it falls back to a method trap.
+        internal const int MaxInstructionTraps = 16;
+
+        // Decision 0221: records an instruction trap at IL offset of (owner, row), whose compile failed with a located
+        // -2 there. Returns the trap's ordinal (index + 1), or 0 when not trapping, already trapped at that offset,
+        // over the method's limit, or when the name cannot be read: the caller then traps the whole method.
+        internal int AddInstructionTrap(BundleImages bundle, int owner, int row, int offset)
+        {
+            if (!Trapping || offset < 0) return 0;
+            int existing = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                if (!Instructions[i] || Owners[i] != owner || Rows[i] != row) continue;
+                if (Sites[3 * i + 2] == offset) return 0;
+                existing++;
+            }
+            if (existing >= MaxInstructionTraps) return 0;
+            Reserve();
+            int start = UnitCount;
+            Text(InstructionTrapPrefix);
+            Hex(offset, 4);
+            Text(" of ");
+            if (!MethodName(bundle, owner, row)) { UnitCount = start; return 0; }
+            Text(", an unsupported operation (StandardWasm status -2). The method runs until it reaches that instruction.");
+            Owners[Count] = owner;
+            Rows[Count] = row;
+            NameStart[Count] = start;
+            NameLength[Count] = UnitCount - start;
+            Traps[Count] = true;
+            SiteTraps[Count] = true;
+            Instructions[Count] = true;
+            Sites[3 * Count] = owner;
+            Sites[3 * Count + 1] = row;
+            Sites[3 * Count + 2] = offset;
+            Count++;
+            return Count;
+        }
+
+        // Every instruction trap message starts with this; the census reports such traps as kind "instruction".
+        internal const string InstructionTrapPrefix = "StandardWasm traps at IL_";
+
+        // Decision 0221: the first IL offset of (owner, row)'s instruction traps, or -1.
+        internal int FirstInstructionTrap(int owner, int row)
+        {
+            for (int i = 0; i < Count; i++)
+                if (Instructions[i] && Owners[i] == owner && Rows[i] == row) return Sites[3 * i + 2];
+            return -1;
+        }
+
+        // Decision 0221: rewrites each instruction trap of (owner, row) into its record. False when one has no
+        // instruction record there; the caller then traps the whole method.
+        internal bool ApplyInstructionTraps(int owner, int row, int[] records, int trapGlobal, int[] clauses)
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                if (!Instructions[i] || Owners[i] != owner || Rows[i] != row) continue;
+                int slot = Sites[3 * i + 2] * BranchIl.Width;
+                if (slot < 0 || slot >= records.Length || records[slot] == 0) return false;
+                PlatformExceptionThrows.InstructionTrap(records, slot, i + 1, trapGlobal);
+            }
+            // After every trap is placed: a later trap's record may lie in an earlier trap's dead range.
+            for (int i = 0; i < Count; i++)
+                if (Instructions[i] && Owners[i] == owner && Rows[i] == row)
+                    PlatformExceptionThrows.ClearUnreachableAfter(records, Sites[3 * i + 2] * BranchIl.Width, clauses);
+            return true;
+        }
+
+        // Decision 0221: withdraws (owner, row)'s instruction traps before the method falls back to a method trap.
+        // Entries recorded while retrying that method are the newest and are removed. Older ones (an earlier pass, or
+        // another instantiation of the same generic MethodDef) keep their ordinals, which are positional, but stop
+        // applying, and their message says so; their method's own trap then fires instead.
+        internal void RemoveInstructionTraps(BundleImages bundle, int owner, int row)
+        {
+            while (Count > 0 && Instructions[Count - 1] && Owners[Count - 1] == owner && Rows[Count - 1] == row)
+            {
+                Count--;
+                UnitCount = NameStart[Count];
+                Traps[Count] = false;
+                SiteTraps[Count] = false;
+                Instructions[Count] = false;
+            }
+            for (int i = 0; i < Count; i++)
+            {
+                if (!Instructions[i] || Owners[i] != owner || Rows[i] != row) continue;
+                Instructions[i] = false;
+                int start = UnitCount;
+                Text(WithdrawnTrapPrefix);
+                Hex(Sites[3 * i + 2], 4);
+                Text(" of ");
+                if (!MethodName(bundle, owner, row)) { UnitCount = start; Text(WithdrawnTrapPrefix); Hex(Sites[3 * i + 2], 4); }
+                Text(": the whole method traps instead.");
+                NameStart[i] = start;
+                NameLength[i] = UnitCount - start;
+            }
+        }
+
+        // A withdrawn instruction trap's message; the census reports such entries as kind "withdrawn".
+        internal const string WithdrawnTrapPrefix = "StandardWasm withdrew the instruction trap at IL_";
+
+        internal bool HasInstructionTraps(int owner, int row) => FirstInstructionTrap(owner, row) >= 0;
 
         // Decision 0196: records a trap for a class layout (owner, typeRow) that the module's GetType() table
         // cannot give a runtime type identity. Returns the trap's ordinal, the existing one for the same
@@ -362,9 +466,11 @@ namespace PortableCompiler
             Owners = Grow(Owners); Rows = Grow(Rows); NameStart = Grow(NameStart); NameLength = Grow(NameLength);
             var traps = new bool[Traps.Length * 2];
             var siteTraps = new bool[Traps.Length * 2];
-            for (int i = 0; i < Traps.Length; i++) { traps[i] = Traps[i]; siteTraps[i] = SiteTraps[i]; }
+            var instructions = new bool[Traps.Length * 2];
+            for (int i = 0; i < Traps.Length; i++) { traps[i] = Traps[i]; siteTraps[i] = SiteTraps[i]; instructions[i] = Instructions[i]; }
             Traps = traps;
             SiteTraps = siteTraps;
+            Instructions = instructions;
             Sites = Grow(Sites);
         }
 
