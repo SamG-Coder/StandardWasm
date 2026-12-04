@@ -54,7 +54,7 @@ const kernels = oracle.cases.map(test => {
     return { name: test.name, expected: test.expected, module: readModule(length) };
 });
 
-// Stage 813: at an IConvertible member that System.Enum implements as its underlying value's (ToInt32 here), an enum box
+// Stage 818: at an IConvertible member that System.Enum implements as its underlying value's (ToInt32 here), an enum box
 // takes the underlying primitive's arm, so ConvertibleReceiver's site has no trap and its enum receiver matches the CLR.
 // Its strict build still stops, in the String arm's parsing closure outside the fixture. ObjectText keeps the trap.
 const enumConverted = name => name === "ConvertibleReceiver";
@@ -145,7 +145,7 @@ try {
                 site.name + "(" + which + ") matches the CLR without a trap");
         if (enumConverted(site.name))
             assert.deepEqual(edge.sites[i][3], { value: String(site.values[3]), trap: 0 },
-                site.name + "(3), the enum receiver, matches the CLR through its underlying Int32 arm (Stage 813)");
+                site.name + "(3), the enum receiver, matches the CLR through its underlying Int32 arm (Stage 818)");
         else
             assert.deepEqual(edge.sites[i][3], { value: "trap", trap: site.ordinal },
                 site.name + "(3), the enum receiver, stops at its site's trap " + site.ordinal + " (the CLR returns " + site.values[3] + ")");
@@ -156,5 +156,5 @@ try {
         sites: sites.map((site, i) => ({ name: site.name, strict: site.strict, trap: site.message, clr: site.values, edge: edge.sites[i] }))
     }, null, 2) + "\n");
     console.log("Edge " + browser.version() + " matched the x86 CLR " + oracle.runtime + " for " + kernels.length +
-        " comparer kernels and every non-enum receiver at " + sites.length + " sites; the ObjectText enum receiver stopped at its site's trap and the ConvertibleReceiver enum matched (Stage 813).");
+        " comparer kernels and every non-enum receiver at " + sites.length + " sites; the ObjectText enum receiver stopped at its site's trap and the ConvertibleReceiver enum matched (Stage 818).");
 } finally { await browser.close(); }

@@ -54,9 +54,13 @@ namespace PortableCompiler
             used = PrimitiveBoxing.TestEnum(code, used, 0, boxLayout);
             code[used++] = 0x04; // if: its tag names an enum
             code[used++] = 0x40;
-            used = BranchWasm.Const(code, used, ordinal);
-            code[used++] = 0x24; // global.set "\0trapMethod"
-            used = WasmBinary.Unsigned(code, used, trapGlobal);
+            // Ordinal 0 (Stage 900: an untrapped site whose formatters cover every boxed enum) stops without a record.
+            if (ordinal != 0)
+            {
+                used = BranchWasm.Const(code, used, ordinal);
+                code[used++] = 0x24; // global.set "\0trapMethod"
+                used = WasmBinary.Unsigned(code, used, trapGlobal);
+            }
             code[used++] = 0x00; // unreachable
             code[used++] = 0x0b;
             code[used++] = 0x0b;
