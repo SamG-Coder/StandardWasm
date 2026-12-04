@@ -54,4 +54,8 @@ The same rules as the compile milestone:
 | c8dcf980 | G1 | Stage 652: MemoryExtensions.IndexOfAny<char> with three needles [CoreLib 6602 @73] and with a span of needles [6604 @269], lowered at the call site |
 | f5144708 | Claude (lane A) | Stage 759: LibraryImport stubs of hosted Win32 functions bind whatever the DLL name's case (`NativeImports.Find` compares `.dll` names as Windows does). SystemEvents' `GetModuleHandleW` (the `SystemEvents.Initialize` EntryPointNotFound, Stage 757's stop), `GetProcAddress`, `GetCurrentThreadId`, `CreateWindowExW`, `RegisterClassW`, `GetClassInfoW`, `RegisterWindowMessageW` and `GetWindowThreadProcessId` (signed DWORD gate) now reach the win32 host. |
 | f4899179 | compiler-structure (Claude) | Startup `ArgumentNullException` (EnableVisualStyles → GetTempPath → `NativeLibrary.TryGetExport(0, ...)`): desktop launches register kernel32 `GetTempPath2W`/`GetTempPathW` (`desktop-kernel32.mjs`, the one place for desktop kernel32 exports) over a writable `C:\StandardWasm\Temp` in the mount, now rooted at `C:\StandardWasm`. Stages 363, 394, 165, 74 pass; Edge confirmation deferred. |
+<<<<<<< HEAD
 >>>>>>> d4b05a08d0f69e08a1507b9239c22818e1567ec9
+=======
+| afc016f2 | compiler-structure (Claude) | Stage 701: a struct constructor chained on its own receiver through an `x ?? throw` guard binds (`ValueOperands.NullGuard`), clearing `Guid::.ctor(byte[])` @22 (#232 startup row 79). `Guid(string)` @0x29 (`this = …`, #271) and Guid's Unsafe/Vector128 paths remain. |
+>>>>>>> 156b27ec4ffa468c3cdf7f81f19bd798d7cb8499
