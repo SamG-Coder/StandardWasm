@@ -9,6 +9,10 @@ A bool or byte parameter's address was not a managed location:
 
 Both are now a byte cell shared with every ordinary access to the parameter, starting as the argument, just like the 16-bit parameters (#401). A `bool` parameter's address is a `BooleanLocation`, found from the method signature, including a `T` or `!!T` resolved to `bool`. A `byte` parameter's address is a `WritableByteLocation`.
 
+`Value(object, ulong)` starts with `Unsafe.SkipInit(out _union)`. On a value type's own field, `ldarg.0; ldflda F; call SkipInit<T>` is now three no-ops: the field keeps its contents, and the address of a field of a never-null `this` has no effect.
+
+A struct member of exactly one scalar, like `Value(Color)`'s `PackedColor`, is that scalar at its offset ([decision 0225](../../docs/decisions/0225-single-scalar-union-members.md)). Its address as a call receiver, as in `TryGetValue`'s `ldflda Union::PackedColor; call Extract`, is not covered yet.
+
 This .NET 10 library mirrors `System.Value`: an object and a union of `bool`, `byte` and `int`, with constructors writing the union and `Create<T>` for `bool`, `byte`, `int` and `object`. It also writes through `ref` to a `bool` and a `byte` parameter. Every case matches the x86 CLR in Edge.
 
 ```sh

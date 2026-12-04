@@ -841,6 +841,14 @@ namespace PortableCompiler
                     kind == UnboxAggregate ? operand : ObjectReference;
                 return Push(stack, allocated, depth - 1, result);
             }
+            if (kind == UnboxNullableValue)
+            {
+                // [object] -> [Nullable<T>]; the auxiliary field is the Nullable<T> layout.
+                if (depth < 1) return -1;
+                int source = stack[depth - 1];
+                if (source != NullValue && !IsReference(source) || IsValueType(objects, source)) return -1;
+                return Push(stack, allocated, depth - 1, extra);
+            }
             if (kind == BoxValue || kind == UnboxValue || kind == TestBox)
             {
                 if (depth < 1) return -1;
@@ -904,7 +912,8 @@ namespace PortableCompiler
                     ? Push(stack, allocated, depth - 2, I32) : -2;
             if (kind == FindCharacterInSpan)
                 return Match(stack, depth - operand + 1, CharacterSpan) && Match(stack, depth, I32) &&
-                    (operand == 2 || operand == 3 && Match(stack, depth - 1, I32))
+                    (operand == 2 || operand == 3 && Match(stack, depth - 1, I32) ||
+                        operand == 4 && Match(stack, depth - 1, I32) && Match(stack, depth - 2, I32))
                     ? Push(stack, allocated, depth - operand, I32) : -2;
             if (kind == EqualCharacterSpans)
                 return Match(stack, depth, extra) && Match(stack, depth - 1, extra)
