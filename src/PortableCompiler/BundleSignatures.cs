@@ -393,11 +393,47 @@ namespace PortableCompiler
             right = next[0];
             next[0] = left;
             if (leftType != rightType) return 0;
+            // Decision 0222's StructByteSpan is one key for ReadOnlySpan<T> of every blittable struct T, so the key alone does
+            // not tell ReadOnlySpan<Point> from ReadOnlySpan<PointF> (Graphics.DrawLines' overloads, #232: a -5 ambiguity in
+            // ToolStrip.PaintInsertionMark). Such spans match only when their element classes are the same TypeDef.
+            if (leftType == SignatureTypes.StructByteSpan)
+            {
+                int element = SameSpanElement(bundle, caller, callerLayout, callerHeaps, callerOwner, leftStart, left,
+                    target, targetLayout, targetHeaps, targetOwner, rightStart, right);
+                if (element <= 0) return element;
+            }
 
             // Layout canonicalizes named primitives. Member linkage still
             // requires the primitive spelling used by the definition.
             if (!SamePrimitiveEncoding(caller, target, leftStart, left, rightStart, right)) return 0;
             return right;
+        }
+
+        // GENERICINST VALUETYPE <span> 1 (VALUETYPE <element>) on both sides: 1 when both elements are the same class (resolved
+        // assembly and TypeDef row), 0 when they differ or either is not a plain value-type token, or a negative status.
+        private static int SameSpanElement(BundleImages bundle, byte[] caller, int[] callerLayout, int[] callerHeaps, int callerOwner,
+            int left, int leftEnd, byte[] target, int[] targetLayout, int[] targetHeaps, int targetOwner, int right, int rightEnd)
+        {
+            int leftToken = SpanElementToken(caller, left, leftEnd), rightToken = SpanElementToken(target, right, rightEnd);
+            if (leftToken <= 0 || rightToken <= 0) return 0;
+            var leftClass = new int[2];
+            var rightClass = new int[2];
+            int status = AssemblyBundle.ClassIdentity(bundle, caller, callerLayout, callerHeaps, callerOwner, leftToken, leftClass);
+            if (status < 0) return status;
+            status = AssemblyBundle.ClassIdentity(bundle, target, targetLayout, targetHeaps, targetOwner, rightToken, rightClass);
+            if (status < 0) return status;
+            return leftClass[0] == rightClass[0] && leftClass[1] == rightClass[1] ? 1 : 0;
+        }
+
+        // The TypeDefOrRef coded index of the element in `GENERICINST VALUETYPE <type> 1 VALUETYPE <element>`, or 0.
+        private static int SpanElementToken(byte[] image, int at, int end)
+        {
+            var cursor = new int[1];
+            if (end - at < 5 || image[at] != 0x15 || image[at + 1] != 0x11) return 0;
+            if (CompressedUnsigned(image, at + 2, end, cursor) <= 0) return 0;
+            if (CompressedUnsigned(image, cursor[0], end, cursor) != 1 || cursor[0] >= end || image[cursor[0]] != 0x11) return 0;
+            int token = CompressedUnsigned(image, cursor[0] + 1, end, cursor);
+            return token > 0 ? token : 0;
         }
 
         private static bool SamePrimitiveEncoding(byte[] left, byte[] right, int l, int leftEnd, int r, int rightEnd)
