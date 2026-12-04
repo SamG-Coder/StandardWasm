@@ -1,0 +1,1 @@
+{"runner": "demos/stage-808-native-int-references/verify.mjs", "index": {"expected": "A library method reading and writing `ref int` parameters given fields of a struct through a pointer, stackalloc'd ints and managed ints matches the x86 CLR in Edge in a trapping build without reaching a trap"}}
