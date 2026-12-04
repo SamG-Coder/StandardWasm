@@ -221,6 +221,10 @@ namespace PortableCompiler
         // fresh cell]. operand: F's ordinal in the constructor's value; extra: F's value type; the consuming call writes
         // the cell back into the constructor's snapshot (decision 0075 keeps the address itself inside the frame).
         internal const int BorrowConstructorField = 790;
+        // #232 (int formatting): Number.TryUInt32ToDecStr<char> / TryUInt64ToDecStr<char> lowered to their contract
+        // (DecimalSpanFormatting): [I32 or I64 value, writable char span, Int32Location charsWritten] -> [Boolean].
+        // operand: DecimalSpanFormatting.Narrow or Wide.
+        internal const int FormatDecimalIntoSpan = 795;
         // Lane B records continue at 620-639 (#329).
         // initblk over linear memory: [native address, I32 value, I32 count] -> [] (memory.fill).
         internal const int InitializeBlock = 620;

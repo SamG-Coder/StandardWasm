@@ -51,9 +51,9 @@ namespace PortableCompiler
         }
 
         internal static int Emit(byte[] code, int used, int[] objects, int outer, int outerField, int child,
-            int childField, int storage, int replacement, int replacementType, int temporaries)
+            int childField, int storage, int replacement, int replacementType, int temporaries, SpillLayout layout)
         {
-            int snapshot = temporaries + child - FirstClass;
+            int snapshot = BranchWasm.Temporary(temporaries, child, layout);
             used = ValueFieldsWasm.Materialize(code, used, outer, 0);
             used = Gc(code, used, FieldAccess.LoadInstruction(child), outer);
             used = WasmBinary.Unsigned(code, used, outerField);
@@ -69,7 +69,7 @@ namespace PortableCompiler
             else
                 used = ValueFieldsWasm.Update(code, used, objects, child, snapshot, snapshot,
                     childField, replacement, replacementType);
-            return ValueFieldsWasm.Update(code, used, objects, outer, 0, temporaries + outer - FirstClass,
+            return ValueFieldsWasm.Update(code, used, objects, outer, 0, BranchWasm.Temporary(temporaries, outer, layout),
                 outerField, snapshot, child);
         }
     }
