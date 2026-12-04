@@ -32,9 +32,9 @@ namespace RuntimeTraps
             return __refvalue(reference, int) * 2;
         }
 
-        // Unsafe.AreSame<T> is a JIT intrinsic that UnsafeCalls does not lower, so the call reaches
-        // CoreLib's placeholder body (`throw new PlatformNotSupportedException()`). In trapping mode
-        // that placeholder is a located trap instead.
+        // Unsafe.AreSame<T> is a JIT intrinsic whose CoreLib body is a placeholder
+        // (`throw new PlatformNotSupportedException()`). UnsafeCalls lowers it over managed locations
+        // (lane C3b, Stage 698, d5c1c0a9), so this returns the CLR's value.
         public static int SameLocation()
         {
             int value = 5;
