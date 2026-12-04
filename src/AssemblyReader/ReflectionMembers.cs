@@ -7,7 +7,10 @@ namespace PeLibrary
     {
         internal const int TypeModule = 1, TypeAssembly = 2, ModuleAssembly = 3, ModuleName = 4,
             ResourceStream = 5, ExecutingAssembly = 6, TypeName = 7, TypeNamespace = 8, AssemblyGetType = 9,
-            TypeFullName = 10;
+            TypeFullName = 10,
+            // Swarm G4 (#232): Assembly.GetManifestResourceStream(Type, string), as System.Drawing.Icon(Type, string) reads
+            // `type.Module.Assembly.GetManifestResourceStream(type, resource)`.
+            ResourceStreamTyped = 11;
 
         // CoreClrEntryInternal: CoreCLR's `static RuntimeAssembly GetEntryAssemblyInternal()`, whose body fills a
         // local through the GetEntryAssemblyNative QCall (ObjectHandleOnStack). Like Mono's leaf, its call
@@ -157,7 +160,9 @@ namespace PeLibrary
             {
                 if (MatchesAscii(image, heaps, name, "GetManifestResourceStream"))
                 {
-                    kind = ResourceStream;
+                    int signatureBlob = member[5];
+                    bool typed = signatureBlob > 0 && signatureBlob < heaps[1] - 2 && image[heaps[0] + signatureBlob + 2] == 2;
+                    kind = typed ? ResourceStreamTyped : ResourceStream;
                     result = Stream;
                 }
                 else if (MatchesAscii(image, heaps, name, "GetType"))
@@ -204,7 +209,7 @@ namespace PeLibrary
             var next = new int[1];
             int size = CompressedUnsigned(image, heaps[0] + blob, limit, next);
             int start = next[0];
-            int parameters = kind == AssemblyGetType ? 3 : kind == ResourceStream ? 1 : 0;
+            int parameters = kind == AssemblyGetType ? 3 : kind == ResourceStream ? 1 : kind == ResourceStreamTyped ? 2 : 0;
             int convention = staticCall ? 0 : 0x20;
             if (size < 3 || size > limit - start || image[start] != convention || image[start + 1] != parameters) return 0;
             if (result == String) return size == 3 && image[start + 2] == 0x0e ? kind : 0;
@@ -212,7 +217,15 @@ namespace PeLibrary
             int end = start + size;
             int type = CompressedUnsigned(image, start + 3, end, next);
             int tail = next[0];
-            if (kind == AssemblyGetType ? !TypeLookupFlags(image, tail, end) :
+            if (kind == ResourceStreamTyped)
+            {
+                // (class System.Type, string)
+                if (tail >= end || image[tail] != 0x12) return 0;
+                int parameterType = CompressedUnsigned(image, tail + 1, end, next);
+                if (parameterType <= 0 || (parameterType & 3) != 1 || next[0] != end - 1 || image[end - 1] != 0x0e ||
+                    PlatformTypeReferences.Identify(image, heaps, layout, counts, first, parameterType >> 2) != Type) return 0;
+            }
+            else if (kind == AssemblyGetType ? !TypeLookupFlags(image, tail, end) :
                 end - tail != parameters || (parameters == 1 && image[tail] != 0x0e)) return 0;
             return type > 0 && (type & 3) == 1 &&
                 PlatformTypeReferences.Identify(image, heaps, layout, counts, first, type >> 2) == result ? kind : 0;

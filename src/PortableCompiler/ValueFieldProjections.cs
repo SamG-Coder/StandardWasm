@@ -143,9 +143,11 @@ namespace PortableCompiler
                 // Boolean and Byte share the packed Wasm field but have
                 // distinct CLI signatures and byref semantics.
                 if (classStorage == Unsigned8) return type == GenericScalar.Key(2) ? BooleanLocation : -2;
-                // Native words retain their CLI byref kind even though wasm32 stores them as i32.
+                // Native words retain their CLI byref kind even though wasm32 stores them as i32. nint& and
+                // nuint& share the native-word location, as int& and uint& share Int32Location (Stage 783:
+                // UnmanagedMemoryStream.ReadByte reads `Volatile.Read(ref _position)` over its nuint field).
                 if (classStorage == Native)
-                    return type == GenericScalar.Key(0x18) ? NativeIntLocation : -2;
+                    return type == GenericScalar.Key(0x18) || type == GenericScalar.Key(0x19) ? NativeIntLocation : -2;
                 return ManagedReferenceSignatures.ElementLocation(objects, type) == Int64Location ? Int64Location : -2;
             }
             int location = ManagedReferenceSignatures.ReadLocation(bundle, image, layout, heaps,

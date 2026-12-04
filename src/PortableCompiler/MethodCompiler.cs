@@ -4963,6 +4963,37 @@ namespace PortableCompiler
                         if (functions < 0) return functions;
                         continue;
                     }
+                    if (reflectionMember == ReflectionMembers.ResourceStreamTyped)
+                    {
+                        // Swarm G4 (#232): CoreLib's own RuntimeAssembly.GetManifestResourceStream(Type, string), compiled for
+                        // the descriptor receiver like the (string) overload below. Its managed body throws when both are
+                        // null, prefixes type.Namespace and a '.', and calls that (string) overload on the same assembly.
+                        int status = reflection.BindResource(bundle);
+                        if (status < 0) return status;
+                        status = reflection.Bind(bundle, globals, literals, literalSize);
+                        if (status < 0) return status;
+                        int targetOwner = reflection.ResourceOwner;
+                        byte[] targetImage = bundle.Get(targetOwner);
+                        var targetLayout = new int[4];
+                        var targetHeaps = new int[8];
+                        if (CompressedTables.FindWithHeaps(targetImage, targetLayout, targetHeaps) < 0) return -1;
+                        int row = ResourceStreamOverloads.FindTyped(targetImage, targetHeaps, targetLayout, reflection.ResourceOpen);
+                        if (row <= 0) return row < 0 ? row : -2;
+                        int linked = Lookup(owners, rows, contexts, bases, indices, functions, targetOwner, row, 0);
+                        if (linked < 0)
+                        {
+                            functions = Register(bundle, targetImage, targetLayout, targetHeaps, targetOwner, row, 0,
+                                owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
+                                allowVirtual: true, receiverOverride: RuntimeTypeMetadata.Assembly);
+                            if (functions < 0) return functions;
+                            linked = functions - 1;
+                        }
+                        if (signatures[offsets[linked] + 1] != RuntimeTypeMetadata.Assembly) return -2;
+                        records[slot] = BranchIl.Call;
+                        records[slot + 1] = linked;
+                        records[slot + 3] = 1; // callvirt receiver null check
+                        continue;
+                    }
                     if (reflectionMember == ReflectionMembers.ResourceStream)
                     {
                         int status = reflection.BindResource(bundle);
@@ -5477,6 +5508,26 @@ namespace PortableCompiler
                 }
                 if (kind == BranchIl.Call)
                 {
+                    if (records[slot + 3] != 0 && reflection.ResourceOpen != 0 && owner == reflection.ResourceOwner &&
+                        ResourceStreamOverloads.IsStringOverloadCall(image, heaps, layout, target) &&
+                        ResourceStreamOverloads.FindTyped(image, heaps, layout, reflection.ResourceOpen) == callerRow)
+                    {
+                        // Swarm G4 (#232): RuntimeAssembly's (Type, string) overload calls the (string) overload on `this`
+                        // through Assembly's virtual slot. RuntimeAssembly is sealed, so inside that body the callvirt runs
+                        // exactly RuntimeAssembly's bound (string) override, as the user-facing lowering of it does.
+                        int linked = Lookup(owners, rows, contexts, bases, indices, functions, owner, reflection.ResourceOpen, 0);
+                        if (linked < 0)
+                        {
+                            functions = Register(bundle, image, layout, heaps, owner, reflection.ResourceOpen, 0,
+                                owners, rows, contexts, bases, indices, arities, offsets, signatures, objects, functions,
+                                allowVirtual: true, receiverOverride: RuntimeTypeMetadata.Assembly);
+                            if (functions < 0) return functions;
+                            linked = functions - 1;
+                        }
+                        if (signatures[offsets[linked] + 1] != RuntimeTypeMetadata.Assembly) return -2;
+                        records[slot + 1] = linked; // a linked Call; +3 keeps the callvirt null check
+                        continue;
+                    }
                     if (records[slot + 3] != 0 && ReflectionMembers.IsCoreAssemblyEqualityCall(image, heaps, layout, callerRow, target))
                     {
                         // Keep the operator's original reference and null branches. Only
