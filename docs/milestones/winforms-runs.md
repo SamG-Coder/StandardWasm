@@ -48,3 +48,4 @@ The same rules as the compile milestone:
 | 8eb85098 | G1 | Stage 659: Buffer.Memmove<char> outside fresh strings lowered (CharacterMove), clearing SpanHelpers.Memmove [CoreLib 7869 @59] for char copies (first JIT 55) |
 | 4fbfccc6 | C3b | Build time: the plain WinForms trapping build took 30+ min, all in decision 0188's relation table (negative interface proof per pair). Cached per source, it now takes 511 s. |
 | 295d3f54 | C3b | Build time: interfaces each relation-table source implements are collected once, and interface-map checks are cached. The plain WinForms trapping build is 237 s with a byte-identical module. |
+| 831b0e8a | G1b | Decision 0225 / Stage 676: single-scalar struct members of explicit layouts (System.Value's PackedColor) are that scalar at their offset; clears `Value(Color)` (startup #1331 .ctor). TryGetValue's `ldflda Union::PackedColor; call Extract` receiver remains. |
