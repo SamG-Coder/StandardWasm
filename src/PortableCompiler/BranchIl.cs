@@ -224,6 +224,10 @@ namespace PortableCompiler
         // Swarm G4 records are 870-879 (#232). SpanHelpers.Memmove(ref byte, ref byte, nuint) and Buffer.Memmove<byte> in
         // CoreLib, [destination, source, length] -> []: each operand a byte location or a native address (ByteMoveWasm).
         internal const int ByteMove = 870;
+        // A VirtualCall operation (records[slot + Width + 2]): an instance virtual declared by CoreLib's System.Reflection.Assembly.
+        // On the Assembly descriptor (the sealed RuntimeAssembly) it runs RuntimeAssembly's override, or Assembly's own body
+        // (ManifestBasedResourceGroveler: GetManifestResourceStream(string), GetName()).
+        internal const int AssemblyDescriptorSlot = 871;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
@@ -299,6 +303,12 @@ namespace PortableCompiler
         // [delegate, object[]] -> [object]. Operand: the object[] vector; auxiliary: the call site's check trap ordinal (0 when
         // not trapping).
         internal const int DynamicInvokeDelegate = 810;
+        // Lane A (Stage 841, decision 0229): CoreLib's `callvirt Assembly::GetCustomAttributes(Type, bool)` (AssemblyAttributes):
+        // [Assembly, Type, bool] -> [Attribute[]]. Operand: the Attribute[] vector.
+        internal const int AssemblyAttributesCall = 841;
+        // Lane A (Stage 841, decision 0229): CoreLib's `callvirt Assembly::IsDefined(Type, bool)`: [Assembly, Type, bool] ->
+        // [Boolean], counting matches without constructing them (as the CLR's IsDefined).
+        internal const int AssemblyAttributeDefined = 842;
         // Lane A (Stage 811, #232 row #520): Type.IsInterface on a canonical Type descriptor (RuntimeTypePredicates):
         // [canonical Type] -> [Boolean].
         internal const int RuntimeTypeIsInterface = 811;

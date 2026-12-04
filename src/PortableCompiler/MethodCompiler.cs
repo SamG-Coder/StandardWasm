@@ -594,6 +594,7 @@ namespace PortableCompiler
                     }
                     if (reflection.DefaultActivations.WrapConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.WrapClass);
                     if (reflection.DefaultActivations.MissingConstructor >= 0) dispatch.AddAllocation(reflection.DefaultActivations.MissingClass);
+                    for (int i = 0; i < reflection.Attributes.ClassCount; i++) dispatch.AddAllocation(reflection.Attributes.Classes[i]);
                     // Decision 0188: IsAssignableFrom's relation table needs a layout for every reached descriptor,
                     // including types only named by typeof (never allocated), before the table is written.
                     if (reflection.TypeRelations.AssignableFromFixups[0] != 0 || reflection.TypeRelations.SubclassOfFixups[0] != 0)
@@ -2410,6 +2411,8 @@ namespace PortableCompiler
                             if (kind == BranchIl.ThrowNull) tags |= ExceptionTypes.Object;
                             // Decision 0227: the DynamicInvoke helper catches every fixed tag and throws exception objects.
                             if (kind == BranchIl.DynamicInvokeDelegate) tags |= ExceptionTypes.Supported | ExceptionTypes.Object;
+                            // Decision 0229: callvirt's null check before the attribute function.
+                            if (kind == BranchIl.AssemblyAttributesCall || kind == BranchIl.AssemblyAttributeDefined) tags |= ExceptionTypes.NullReference;
                             if (tags != 0)
                             {
                                 if (capacity > int.MaxValue - 64) return -3;
@@ -2529,6 +2532,8 @@ namespace PortableCompiler
                 // Coordinator amendment: a located -5 (an ambiguous member binding) is the same kind of compiler gap, and so is
                 // a -4 (an unresolved assembly or generic instantiation) located in this method (#232, the combined run at
                 // bcacd393 stopped at -4 [System.Text.Encodings.Web 31, IL 0x08]).
+                // Stage 903: a trap that names this method names its instantiation.
+                stubs.NameInstantiation(objects, owner, source, context, methodArguments);
                 bool locatedHere = location.Length >= CompileLocation.Size && location[0] == owner && location[1] == source;
                 bool trappable = methodFailure == -2 || stubs.Trapping && (methodFailure == -1 || methodFailure == -5 || methodFailure == -6 ||
                     methodFailure == -4 && locatedHere) ||
@@ -2552,8 +2557,11 @@ namespace PortableCompiler
                     methodFailure = -2;
                     trappable = true;
                 }
-                if (!instructionTrap && (!trappable || stub >= 0 || !stubs.AddTrap(owner, source, bundle, location, methodFailure)))
-                    return methodFailure;
+                bool recorded = instructionTrap || trappable && stub < 0 && stubs.AddTrap(owner, source, bundle, location, methodFailure);
+                // Only this method's own trap names its instantiation; a later site trap naming the same definition may
+                // come from another instantiation.
+                stubs.NameInstantiation(null, -1, 0, 0, null);
+                if (!recorded) return methodFailure;
                 // The attempt may have registered callees and then lost the count (`functions = Link...`
                 // returned the status). Registration appends and always writes a nonzero signature
                 // offset, and this pass's tables start zeroed, so the registered count is recovered
@@ -2590,6 +2598,42 @@ namespace PortableCompiler
                 length = ArrayValueGuard.WriteBody(moduleCode, length, bundle);
                 if (length < 0) return length;
                 WasmIndexFixups.Resolve(moduleCode, reflection.ArrayValueGuardFixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            // Decision 0229 (Stage 841): the assembly attribute function (assembly, type) -> Attribute[].
+            if (reflection.Attributes.Fixups[0] != 0)
+            {
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 2 >= signatures.Length) return -3;
+                signatures[offset] = reflection.Attributes.Vector;
+                signatures[offset + 1] = ObjectReference;
+                signatures[offset + 2] = ObjectReference;
+                arities[functions] = 2;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = AssemblyAttributes.WriteBody(moduleCode, length, reflection.Attributes, reflection.Slots, signatures, offsets,
+                    hostImports);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.Attributes.Fixups[0], hostImports + functions);
+                sizes[functions] = length - bodyOffsets[functions];
+                functions++;
+            }
+            if (reflection.Attributes.DefinedFixups[0] != 0)
+            {
+                if (functions >= owners.Length) return -3;
+                int offset = NextSignature(offsets, arities, functions);
+                if (offset + 2 >= signatures.Length) return -3;
+                signatures[offset] = I32;
+                signatures[offset + 1] = ObjectReference;
+                signatures[offset + 2] = ObjectReference;
+                arities[functions] = 2;
+                offsets[functions] = offset;
+                bodyOffsets[functions] = length;
+                length = AssemblyAttributes.WriteDefinedBody(moduleCode, length, reflection.Attributes, reflection.Slots);
+                if (length < 0) return length;
+                WasmIndexFixups.Resolve(moduleCode, reflection.Attributes.DefinedFixups[0], hostImports + functions);
                 sizes[functions] = length - bodyOffsets[functions];
                 functions++;
             }
@@ -4269,6 +4313,14 @@ namespace PortableCompiler
                         {
                             records[slot] = BranchIl.ReadStaticUInt16;
                             records[slot + 3] = 4; // byte width
+                            continue;
+                        }
+                        if (intrinsic == StaticByteIntrinsics.ReadInt16 || intrinsic == StaticByteIntrinsics.ReadUInt64 ||
+                            intrinsic == StaticByteIntrinsics.ReadSingle || intrinsic == StaticByteIntrinsics.ReadDouble)
+                        {
+                            records[slot] = BranchIl.ReadStaticUInt16;
+                            records[slot + 3] = intrinsic == StaticByteIntrinsics.ReadInt16 ? 6 : intrinsic == StaticByteIntrinsics.ReadUInt64 ? 8 :
+                                intrinsic == StaticByteIntrinsics.ReadSingle ? 12 : 13; // Stage 840 widths
                             continue;
                         }
                         if (intrinsic == StaticByteIntrinsics.ReadNativeWord)
@@ -6518,6 +6570,9 @@ namespace PortableCompiler
             }
             if (MonoAssemblyNameMetadata.IdentifySlot(image, layout, heaps, row) == arity)
                 records[slot + BranchIl.Width + 2] = MonoAssemblyNameMetadata.GetNameSlot;
+            // Swarm G4 (#232): an instance virtual declared by CoreLib's System.Reflection.Assembly (left to Mono's own slot above).
+            if (records[slot + BranchIl.Width + 2] == 0 && ResourceStreamOverloads.IsCoreAssemblyMember(image, heaps, layout, row))
+                records[slot + BranchIl.Width + 2] = BranchIl.AssemblyDescriptorSlot;
             records[slot + BranchIl.Width + 3] = row;
             return 0;
         }
@@ -6616,9 +6671,16 @@ namespace PortableCompiler
                     var heaps = new int[8];
                     if (CompressedTables.FindWithHeaps(source, layout, heaps) < 0) return -1;
                     int body = MonoAssemblyNameMetadata.ResolveRuntimeBody(source, layout, heaps, row, arity);
-                    if (body < 0) return body;
+                    // Swarm G4 (#232): CoreCLR's CoreLib has no Mono runtime body, so GetName on the descriptor runs
+                    // RuntimeAssembly's own override, as any CoreLib Assembly virtual does (BindAssemblyDescriptorBody).
+                    if (body == -2 && ResourceStreamOverloads.IsCoreAssemblyMember(source, heaps, layout, row))
+                        function = BindAssemblyDescriptorBody(bundle, owner, row, owners, rows, contexts, bases, indices, arities,
+                            offsets, signatures, objects, functions);
+                    else if (body < 0) return body;
+                    else function = -1;
                     int[] runtimeIndices = reflection.MonoAssemblyNameIndices(indices.Length);
-                    function = Lookup(owners, rows, contexts, bases, runtimeIndices, functions, owner, body, 0);
+                    if (body >= 0) function = Lookup(owners, rows, contexts, bases, runtimeIndices, functions, owner, body, 0);
+                    if (function < 0 && body == -2) return function;
                     if (function < 0)
                     {
                         int status = Register(bundle, source, layout, heaps, owner, body, 0,
@@ -6627,6 +6689,23 @@ namespace PortableCompiler
                         if (status < 0) return status;
                         function = functions;
                     }
+                    if (arities[function] != arity || signatures[offsets[function]] != types[shape] ||
+                        signatures[offsets[function] + 1] != RuntimeTypeMetadata.Assembly) return -2;
+                }
+                else if (operation == BranchIl.AssemblyDescriptorSlot && actual == RuntimeTypeMetadata.Assembly)
+                {
+                    // Swarm G4 (#232, ManifestBasedResourceGroveler on the ResourceManager path: GetManifestResourceStream(string)
+                    // on its RuntimeAssembly `satellite`, and GetName() on the mediator's main assembly): a CoreLib Assembly
+                    // virtual on the canonical Assembly descriptor. The descriptor is the sealed RuntimeAssembly, so the call
+                    // runs exactly RuntimeAssembly's override (its bound GetManifestResourceStream(string) is the decision 0059
+                    // resource lookup, Stage 783), or Assembly's own body when RuntimeAssembly does not override it. An authored
+                    // Assembly subclass is not the descriptor and keeps ordinary dispatch.
+                    // RuntimeAssembly's GetManifestResourceStream(string) compiles as the bound resource lookup (decision 0059).
+                    int resource = reflection.BindResource(bundle);
+                    if (resource < 0 && resource != -2) return resource;
+                    function = BindAssemblyDescriptorBody(bundle, owner, row, owners, rows, contexts, bases, indices, arities,
+                        offsets, signatures, objects, functions);
+                    if (function < 0) return function;
                     if (arities[function] != arity || signatures[offsets[function]] != types[shape] ||
                         signatures[offsets[function] + 1] != RuntimeTypeMetadata.Assembly) return -2;
                 }
@@ -6814,6 +6893,49 @@ namespace PortableCompiler
             storage == I32 ? 8 : storage == I64 ? 0x0a :
             storage == NarrowStorage.Signed8 ? 4 : storage == NarrowStorage.Unsigned8 ? 5 :
             storage == NarrowStorage.Signed16 ? 6 : storage == NarrowStorage.Unsigned16 ? 7 : 0;
+
+        // The function that runs CoreLib Assembly virtual (owner, row) on the Assembly descriptor: RuntimeAssembly's override
+        // (same name and signature), or the declaring body itself when it is not abstract, with the descriptor as `this`.
+        private static int BindAssemblyDescriptorBody(BundleImages bundle, int owner, int row, int[] owners, int[] rows,
+            int[] contexts, int[] bases, int[] indices, int[] arities, int[] offsets, int[] signatures, int[] objects, int functions)
+        {
+            byte[] image = bundle.Get(owner);
+            var layout = new int[4];
+            var heaps = new int[8];
+            if (CompressedTables.FindWithHeaps(image, layout, heaps) < 0) return -1;
+            var identity = new int[2];
+            int found = RuntimeTypeTokens.FindCoreType(bundle, "RuntimeAssembly", identity, "System.Reflection");
+            if (found < 0) return found == -6 ? -2 : found;
+            if (identity[0] != owner) return -2;
+            var range = new int[2];
+            int status = VirtualSlotMetadata.ReadMethodRange(image, heaps, layout, identity[1], range);
+            if (status < 0) return status;
+            int name = MethodDefinitions.ReadColumn(image, layout, row, 3);
+            int signature = MethodDefinitions.ReadColumn(image, layout, row, 4);
+            int selected = 0;
+            for (int candidate = range[0]; candidate < range[1]; candidate++)
+            {
+                if ((MethodDefinitions.ReadColumn(image, layout, candidate, 2) & 0x50) != 0x40) continue; // instance virtual
+                if (!AssemblyReferences.SameString(image, heaps, name, image, heaps, MethodDefinitions.ReadColumn(image, layout, candidate, 3)))
+                    continue;
+                int match = BundleSignatures.Match(bundle, image, layout, heaps, owner, signature, image, layout, heaps, owner,
+                    MethodDefinitions.ReadColumn(image, layout, candidate, 4), false, objects);
+                if (match < 0) return match;
+                if (match == 0) continue;
+                if (selected != 0) return -5;
+                selected = candidate;
+            }
+            if (selected == 0)
+            {
+                if ((MethodDefinitions.ReadColumn(image, layout, row, 2) & 0x400) != 0) return -2; // abstract, not overridden
+                selected = row;
+            }
+            int function = Lookup(owners, rows, contexts, bases, indices, functions, owner, selected, 0);
+            if (function >= 0) return function;
+            status = Register(bundle, image, layout, heaps, owner, selected, 0, owners, rows, contexts, bases, indices,
+                arities, offsets, signatures, objects, functions, allowVirtual: true, receiverOverride: RuntimeTypeMetadata.Assembly);
+            return status < 0 ? status : functions;
+        }
 
         private static bool IsArrayReceiver(int[] objects, int type) =>
             SignatureTypes.IsArray(type) ||

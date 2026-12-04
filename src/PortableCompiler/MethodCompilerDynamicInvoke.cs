@@ -18,6 +18,45 @@ namespace PortableCompiler
             DelegateDynamicInvoke.Plan plan = reflection.DynamicInvokes;
             for (int slot = 0; slot < records.Length; slot += BranchIl.Width)
             {
+                // Decision 0229: CoreLib's callvirt Assembly::GetCustomAttributes(Type, bool) builds Attribute[] from metadata.
+                bool definedCall = records[slot] == BranchIl.Call && records[slot + 3] != 0 &&
+                    AssemblyAttributes.IsDefinedCall(image, layout, heaps, records[slot + 1]);
+                if (definedCall || records[slot] == BranchIl.Call && records[slot + 3] != 0 &&
+                    AssemblyAttributes.IsCall(image, layout, heaps, records[slot + 1]))
+                {
+                    AssemblyAttributes.Plan attributes = reflection.Attributes;
+                    if (!attributes.Bound)
+                    {
+                        int status = reflection.Bind(bundle, globals, literals, literalSize);
+                        if (status < 0) return status;
+                        functions = AssemblyAttributes.Bind(bundle, owners, rows, contexts, bases, indices, arities, offsets,
+                            signatures, objects, globals, literals, literalSize, functions, attributes);
+                        if (functions < 0) return functions;
+                    }
+                    if (stubs != null && attributes.Check == 0)
+                    {
+                        attributes.Check = stubs.AddCheckTrap(bundle, owner, source, slot / BranchIl.Width, AssemblyAttributes.CheckMessage);
+                        if (attributes.Check > 0)
+                        {
+                            attributes.TrapGlobal = StaticFields.Register(globals, MissingAssemblyStubs.TrapOwner, 0, I32);
+                            if (attributes.TrapGlobal < 0) return attributes.TrapGlobal;
+                        }
+                    }
+                    records[slot] = definedCall ? BranchIl.AssemblyAttributeDefined : BranchIl.AssemblyAttributesCall;
+                    records[slot + 1] = attributes.Vector;
+                    records[slot + 3] = 0;
+                    if (definedCall) continue;
+                    // CoreLib's `castclass Attribute[]` after the call: the record already produces that exact vector (the CLR's
+                    // attributeType[] seen through array covariance), so the cast is the identity.
+                    int cast = records[slot + 2] * BranchIl.Width;
+                    if (cast < records.Length && records[cast] == BranchIl.CastClass)
+                    {
+                        records[cast] = BranchIl.Nop;
+                        records[cast + 1] = 0;
+                        records[cast + 3] = 0;
+                    }
+                    continue;
+                }
                 // Decision 0228: the first Activator.CreateInstance(Type, bool, bool) call names the activation's check trap.
                 if (records[slot] == BranchIl.Call && records[slot + 3] == 0 && stubs != null &&
                     reflection.DefaultActivations.Check == 0 && RuntimeDefaultActivation.IsCore(image, layout, heaps, records[slot + 1]))

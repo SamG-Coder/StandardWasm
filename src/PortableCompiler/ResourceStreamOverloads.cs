@@ -21,6 +21,16 @@ namespace PortableCompiler
             return size >= 4 && image[start] == 0x20 && image[start + 1] == 1 && image[start + size - 1] == 0x0e;
         }
 
+        // Whether `row` is declared by CoreLib's System.Reflection.Assembly.
+        internal static bool IsCoreAssemblyMember(byte[] image, int[] heaps, int[] layout, int row)
+        {
+            int owner = ObjectLayouts.Owner(image, heaps, layout, row, false);
+            var counts = new int[45];
+            int first = MetadataTableRows.ReadCounts(image, heaps[4], heaps[5], counts);
+            return owner > 0 && first >= 0 && PlatformAssemblyIdentity.IsCoreLibDefinition(image, heaps, layout, counts) &&
+                ObjectLayouts.NamedDefinition(image, heaps, layout, counts, first, owner, "System.Reflection", "Assembly");
+        }
+
         // The row of `instance class Stream GetManifestResourceStream(class Type, string)` in the type that declares
         // `open`, 0 when there is none, or -1 for malformed metadata.
         internal static int FindTyped(byte[] image, int[] heaps, int[] layout, int open)

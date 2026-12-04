@@ -40,4 +40,5 @@ of every thrown exception.
 | --- | --- | --- |
 | 1 | `PInvoke.LoadLibraryEx` @IL_0009 | Lane D, Stage 840 (fixed) |
 | 2 | `ManifestBasedResourceGroveler.GetManifestResourceStream` @IL_0002. `Control.CreateParams` failed to load comctl32 and threw `Win32Exception(SR.LoadDLLError)`. | Lane D, Stage 891 (comctl32 registered; fixed) |
-| 3 | `GenericEqualityComparer<int>.Equals` @IL_0013, from `PropertyStore.GetValueOrDefault` → `Dictionary<int, Value>.TryGetValue` in the `Control` constructor | Open (the `TryGetValue` row) |
+| 3 | `GenericEqualityComparer<int>.Equals` @IL_0013, from `PropertyStore.GetValueOrDefault` → `Dictionary<int, Value>.TryGetValue` in the `Control` constructor | G4, Stage 823 (fixed) |
+| 4 | `System.Value.GetValue<T>` @IL_0003, its `Value.TryGetValue<T>(out T)` instantiation, from the same `PropertyStore` read in `AdjustWindowRectExForControlDpi` | Open (the `Value.TryGetValue` rows) |
