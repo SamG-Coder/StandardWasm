@@ -41,6 +41,9 @@ namespace PortableCompiler
         private bool TrapSite(BundleImages bundle, int site)
         {
             if (Traps == null) return false;
+            // Expand revisits every site on each wave. A site already trapped keeps its ordinal (site traps are never
+            // withdrawn), so skip AddSiteTrap's linear search over every recorded trap.
+            if (site / SiteWidth < trapOrdinals.Length && trapOrdinals[site / SiteWidth] != 0) return true;
             int ordinal = Traps.AddSiteTrap(bundle, sites[site + CallerOwner], sites[site + CallerRow],
                 sites[site + CallerOffset], sites[site + Owner], sites[site + Row]);
             if (ordinal == 0) return false;
@@ -156,8 +159,14 @@ namespace PortableCompiler
             int[] indices, int[] arities, int[] offsets, int[] signatures, int functions, int[] location,
             MethodInstantiations instantiations, AggregateBoxPlan aggregates = null)
         {
+            // #232 (build time): Expand runs on every wave of the fixed point and used to revisit every site. A site
+            // that an earlier Expand left settled, with no allocation, box or aggregate box since and the same
+            // flags, would only repeat idempotent work (TrapSite, a metadata test), so it is skipped.
+            int flags = ExpandFlags();
+            bool sameFlags = flags == expandedFlags;
             for (int site = 0; site < sitesUsed; site += SiteWidth)
             {
+                if (sameFlags && site < expandedSites && Settled(objects, site, aggregates)) continue;
                 int receiver = sites[site + Receiver], dispatcher = sites[site + Function];
                 // Decision 0110: a widened descriptor has no Type subclass slot bodies to select.
                 // Swarm G4 (#329): CoreLib's root Object.ToString is the exception. A descriptor answers it
@@ -289,7 +298,32 @@ namespace PortableCompiler
                     if (functions < 0) return functions;
                 }
             }
+            // A flag that changed during this Expand leaves every site to be revisited next time.
+            expandedFlags = ExpandFlags() == flags ? flags : -1;
+            expandedSites = sitesUsed;
             return functions;
+        }
+
+        private int expandedFlags = -1, expandedSites;
+
+        private int ExpandFlags() =>
+            (enumBoxes ? 1 : 0) | (unsupportedRootReceiver ? 2 : 0) | (typeCalls.DescriptorsWidened ? 4 : 0);
+
+        // True when revisiting `site` could change nothing: every allocation, box and aggregate box is scanned, a
+        // root receiver's Object arm is bound, and no descriptor text decision is pending.
+        private bool Settled(int[] objects, int site, AggregateBoxPlan aggregates)
+        {
+            int receiver = sites[site + Receiver];
+            if (sites[site + Scanned] != allocationsCount) return false;
+            if (receiver == ObjectReference && sites[site + RootTarget] == 0) return false;
+            if (typeCalls.DescriptorsWidened && IsDescriptorReference(objects, receiver) && sites[site + DescriptorText] == 0)
+                return false;
+            if (receiver == ObjectReference || IsInterface(objects, sites[site + Declared]))
+            {
+                if (boxes != sites[site + ScannedBoxes]) return false;
+                if (aggregates != null && aggregates.Count != sites[site + ScannedAggregates]) return false;
+            }
+            return true;
         }
 
         // 1 when (owner, row) is CoreLib's Object.ToString, 0 otherwise, -1 for a malformed image.

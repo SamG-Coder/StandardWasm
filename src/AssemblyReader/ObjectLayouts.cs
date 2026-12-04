@@ -838,7 +838,7 @@ namespace PeLibrary
         {
             if (source < FirstClass || !IsInterface(registry, target)) return false;
             return IsExactArrayEnumerable(registry, source, target) || IsExactArrayList(registry, source, target) ||
-                FindInterface(registry, source, target, new byte[registry[0]]);
+                FindInterface(registry, source, target);
         }
 
         // Every interface Implements(source, T) finds through InterfaceImpl edges, each listed once in `output`
@@ -873,22 +873,48 @@ namespace PeLibrary
             return count;
         }
 
-        private static bool FindInterface(int[] registry, int source, int target, byte[] seen)
+        // Interface inheritance can form diamonds. Visit each type once, including every class base whose
+        // InterfaceImpl rows apply: true when an edge from any visited type reaches `target`. Visited types are a
+        // short list, not a registry-sized array (#232: allocating 15,000 bytes per query made Implements a
+        // build-time hot spot), since a type's base chain and interface closure are small. The answer is the same
+        // reachability as the former recursive walk.
+        private static bool FindInterface(int[] registry, int source, int target)
         {
-            // Interface inheritance can form diamonds. Visit each type once,
-            // including every class base whose InterfaceImpl rows apply.
-            for (int type = source; type != 0; type = Parent(registry, type))
+            int[] visited = new int[16], pending = new int[16];
+            int count = 0, top = 0;
+            pending[top++] = source;
+            while (top > 0)
             {
-                int index = type - FirstClass;
-                if (seen[index] != 0) break;
-                seen[index] = 1;
-                for (int edge = registry[Slot(type) + Interfaces]; edge != 0; edge = registry[edge + 1])
+                int start = pending[--top];
+                for (int type = start; type != 0; type = Parent(registry, type))
                 {
-                    int next = registry[edge];
-                    if (next == target || FindInterface(registry, next, target, seen)) return true;
+                    if (Listed(visited, count, type)) break;
+                    if (count == visited.Length) visited = Grown(visited);
+                    visited[count++] = type;
+                    for (int edge = registry[Slot(type) + Interfaces]; edge != 0; edge = registry[edge + 1])
+                    {
+                        int next = registry[edge];
+                        if (next == target) return true;
+                        if (top == pending.Length) pending = Grown(pending);
+                        pending[top++] = next;
+                    }
                 }
             }
             return false;
+        }
+
+        private static bool Listed(int[] values, int count, int value)
+        {
+            for (int i = 0; i < count; i++)
+                if (values[i] == value) return true;
+            return false;
+        }
+
+        private static int[] Grown(int[] values)
+        {
+            var grown = new int[values.Length * 2];
+            for (int i = 0; i < values.Length; i++) grown[i] = values[i];
+            return grown;
         }
 
         internal static int LayoutFieldCount(int[] registry, int type)
