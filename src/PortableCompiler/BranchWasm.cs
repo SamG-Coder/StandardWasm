@@ -2338,6 +2338,21 @@ namespace PortableCompiler
                     int target = records[slot + 3] - 1;
                     used = Local(code, used, 0x21, target >= 0 ? target : Spill(spills, maximum, spillFlags, type, top));
                 }
+                else if (kind == ArrayTailSpan)
+                {
+                    // #232: AsSpan<T>(T[], int start): the whole view (null gives the default span), sliced from start.
+                    int type = operand, first = top - 1;
+                    int view = Spill(spills, maximum, spillFlags, type, first);
+                    if (states[state + first] == NullValue)
+                    {
+                        code[used++] = 0xd0; // ref.null
+                        used = WasmBinary.Signed(code, used, WasmBinary.HeapType(type));
+                    }
+                    else used = SpanWasm.FromOwner(code, used, Spill(spills, maximum, spillFlags, states[state + first], first), type, false);
+                    used = Local(code, used, 0x21, view);
+                    used = SpanWasm.Slice(code, used, type, view, Spill(spills, maximum, spillFlags, I32, top), -1, false);
+                    used = Local(code, used, 0x21, view);
+                }
                 else if (kind == ValueArrayRangeSpan)
                 {
                     // Decisions 0211/0213: view the whole vector (null gives the default span), then slice it. Slice

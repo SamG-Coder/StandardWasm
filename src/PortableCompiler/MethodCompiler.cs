@@ -2052,7 +2052,7 @@ namespace PortableCompiler
                             else if (kind == BranchIl.NativeCharacterSpan || kind == BranchIl.NativeByteSpan ||
                                 kind == BranchIl.NativeInt32Span || kind == BranchIl.SpanSlice ||
                                 kind == BranchIl.WritableByteArraySpan || kind == BranchIl.ReadOnlyByteArraySpan ||
-                                kind == BranchIl.ValueArrayRangeSpan ||
+                                kind == BranchIl.ValueArrayRangeSpan || kind == BranchIl.ArrayTailSpan ||
                                 kind == BranchIl.StringAsSpan && operation != 0)
                                 tags = ExceptionTypes.ArgumentOutOfRange;
                             else if (kind == BranchIl.TryCopyCharacterSpan)
@@ -3641,6 +3641,25 @@ namespace PortableCompiler
                             {
                                 records[slot] = BranchIl.CompareCharacterSpans; // #273
                                 records[slot + 1] = comparison - 1;
+                                records[slot + 3] = 0;
+                                continue;
+                            }
+                        }
+                        if (spec[MethodSpecifications.Arity] == 1 &&
+                            SpanMetadata.IsArrayTailAsSpan(image, layout, heaps, counts, spec[MethodSpecifications.Target]))
+                        {
+                            // #232: MemoryExtensions.AsSpan<T>(T[], int) for char, byte/bool and Int32 (ArrayTailSpan).
+                            var tailElement = new int[1];
+                            status = MethodInstantiations.ReadArguments(bundle, image, layout, heaps, owner,
+                                context, objects, methodArguments, spec, tailElement);
+                            if (status < 0) return status;
+                            int tailSpan = tailElement[0] == GenericScalar.Key(3) ? WritableCharacterSpan :
+                                tailElement[0] == GenericScalar.Key(5) || tailElement[0] == GenericScalar.Key(2) ? WritableByteSpan :
+                                tailElement[0] == GenericScalar.Key(8) || tailElement[0] == GenericScalar.Key(9) ? WritableInt32Span : 0;
+                            if (tailSpan != 0)
+                            {
+                                records[slot] = BranchIl.ArrayTailSpan;
+                                records[slot + 1] = tailSpan;
                                 records[slot + 3] = 0;
                                 continue;
                             }

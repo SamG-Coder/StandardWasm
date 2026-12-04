@@ -204,6 +204,10 @@ namespace PortableCompiler
         // #232: `ref span._reference` (MemoryMarshal.GetReference's body) on a primitive span, [view] -> [location of
         // element 0, or null for the default span]; operand 3 is the span type.
         internal const int SpanReference = 707;
+        // #232: MemoryExtensions.AsSpan<T>(T[], int start) for char, byte/bool and Int32 elements, [array or null, I32] ->
+        // [span]: the whole-array view sliced from start (ArgumentOutOfRangeException past the end; null admits only 0).
+        // Operand 1 is the span type.
+        internal const int ArrayTailSpan = 708;
         // Swarm G3 records are 740-759 (#329).
         // Decision 0186: a P/Invoke thunk call (operand: function) whose argument records[slot + 3] - 1
         // is a pinned Int32/Int64/NativeInt location; the thunk receives a native address of its value.
