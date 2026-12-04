@@ -49,8 +49,17 @@ Four cases that were diagnosed to avoid losing a write on a copy now compile and
 The native view rejects a negative length with ArgumentOutOfRangeException. The CLR's `CreateSpan` doesn't check it,
 and its span is then unusable.
 
+## Char-buffer locals (G1b, Stage 873)
+
+A managed fixed buffer's per-element slots can't back a span. So a local whose type is, or holds through nested value
+fields, a fixed buffer of char becomes a native cell whenever its address is taken, even when no pointer escapes. It then
+uses this rule.
+- Its `ldloca` is the slot's address ahead of decision 0158's borrowed copy, because `AsSpan()`/`FaceName` return spans
+  into the receiver, and a span over a copy would lose writes.
+- A struct with no native layout stays managed.
+- Parameters are unchanged: their slots are filled at entry only from flat layouts.
+
 ## Not covered
 
-A struct local whose address never escapes stays a managed value, and a managed fixed buffer's per-element slots can't
-back a span. G1b's Stage 873 makes a local whose type holds a char fixed buffer a native cell whenever its address is
-taken, so it uses this rule too.
+A struct local whose address never escapes and holds no char fixed buffer stays a managed value. A char-buffer
+struct parameter read through its span (`NameLength(LOGFONTW font) => font.FaceName.Length`) is still diagnosed.
