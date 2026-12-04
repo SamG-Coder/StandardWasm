@@ -65,6 +65,11 @@ namespace PortableCompiler
                         clauses, frame, counted, 1);
                     if (stores < 0 || counted[0] == 0 && !parameter || !PointerUsesOnly(records, pin, store, clauses))
                         continue;
+                    // Lane C3b (#232): a local span with an unproven store is left to PinnedArrays' copy-pin with write-back
+                    // when that pin's proof holds: it pins a native view in place and copies an array's back, where this
+                    // run-time check would trap on the array. Otherwise (GetUserDefaultUICulture) the check stays.
+                    if (!parameter && counted[1] != 0 && PinnedArrays.CopyPinProves(bundle, image, layout, heaps, owner, records,
+                        frame, pin, clauses, objects, methodArguments)) continue;
                     records[address] = Load;
                     records[call] = NativeSpanPointer;
                     // #232 (swarm G1, CultureInfo.GetUserDefaultUICulture @0x4B): a store not proven native (a copy of a span
