@@ -613,6 +613,23 @@ namespace PortableCompiler
                         used = Local(code, used, 0x21, accumulator);
                     }
                 }
+                else if (kind == ByteMove)
+                {
+                    // Swarm G4 (#232): a native address operand becomes the null-owner byte location, kept in the shared
+                    // location bank at its own depth (its I32 value sits in another bank).
+                    var moved = new int[2];
+                    for (int side = 0; side < 2; side++)
+                    {
+                        int depthOf = top - 2 + side, type = states[state + depthOf];
+                        int spilled = Spill(spills, maximum, spillFlags, type, depthOf);
+                        if (type == WritableByteLocation || type == StaticByteLocation) { moved[side] = spilled; continue; }
+                        moved[side] = Spill(spills, maximum, spillFlags, WritableByteLocation, depthOf);
+                        used = NativeCharacterViewWasm.NativeByteLocation(code, used, spilled);
+                        used = Local(code, used, 0x21, moved[side]);
+                    }
+                    used = ByteMoveWasm.Emit(code, used, moved[0], moved[1], Spill(spills, maximum, spillFlags, states[state + top], top),
+                        scratch + 3, scratch + 4);
+                }
                 else if (kind == CharacterMove)
                     used = CharacterMoveWasm.Emit(code, used, Spill(spills, maximum, spillFlags, states[state + top - 2], top - 2),
                         Spill(spills, maximum, spillFlags, states[state + top - 1], top - 1),

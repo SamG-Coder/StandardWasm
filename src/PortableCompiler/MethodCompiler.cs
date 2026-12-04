@@ -2305,7 +2305,8 @@ namespace PortableCompiler
                                 tags = ExceptionTypes.IndexOutOfRange |
                                     ((hostFeatures & WasmImports.NativeCharacterViews) != 0 ? ExceptionTypes.NullReference : 0);
                             else if (kind == BranchIl.ArrayGet || kind == BranchIl.ArraySet || kind == BranchIl.StringCharacter ||
-                                kind == BranchIl.ObjectElementAddress || kind == BranchIl.CompareExchangeElement)
+                                kind == BranchIl.ObjectElementAddress || kind == BranchIl.ByteMove ||
+                                kind == BranchIl.CompareExchangeElement)
                                 tags = ExceptionTypes.IndexOutOfRange | ExceptionTypes.NullReference;
                             else if (kind == BranchIl.RuntimeTypeDisplayName || kind == BranchIl.RuntimeTypeIsGeneric || kind == BranchIl.RuntimeTypeIsEnum ||
                                 kind == BranchIl.RuntimeTypeIsGenericDefinition || kind == BranchIl.RuntimeTypeMemberType ||
@@ -2396,7 +2397,8 @@ namespace PortableCompiler
                             kind == BranchIl.FindCharacterInSpan || kind == BranchIl.CopyConstructionString ||
                             kind == BranchIl.PinCharacterSpan || kind == BranchIl.CompareCharacterSpans || kind == BranchIl.ReadByteValue ||
                             kind == BranchIl.ReadByteElement ||
-                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove) frameShape[5] |= 1;
+                            kind == BranchIl.AsciiChangeCase || kind == BranchIl.SpanToArray || kind == BranchIl.CharacterMove ||
+                            kind == BranchIl.ByteMove) frameShape[5] |= 1;
                         if (kind == BranchIl.CallPinnedCharacterNative || kind == BranchIl.CallPinnedScalarNative ||
                             kind == BranchIl.CallPinnedValueNative || kind == BranchIl.LendValueBegin ||
                             kind == BranchIl.StringByteView) frameShape[5] |= 2;

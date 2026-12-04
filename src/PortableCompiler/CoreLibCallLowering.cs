@@ -22,7 +22,7 @@ namespace PortableCompiler
             Simd = 6, ArrayCloneCall = 7, Tuples = 8, ArraySort = 9, ArrayBinarySearchCall = 10, ArrayFill = 11,
             ArrayResize = 12, PointerFill = 13, FreshMoves = 14, ByteViews = 15, StringAllocation = 16,
             CopyBlock = 17, AsciiCase = 18, ArrayCopyCall = 19, StringJoin = 20, ProbabilisticMaps = 21,
-            ArrayValueMembers = 22, CharacterMoves = 23;
+            ArrayValueMembers = 22, CharacterMoves = 23, ByteMoves = 24;
 
         // Right after decoding: feature-query folding first, then the call-shape rewrites.
         private static readonly int[] Decoded =
@@ -40,7 +40,7 @@ namespace PortableCompiler
         private static readonly int[] FreshStrings = { FreshMoves, 0, ByteViews, 0 };
 
         // Last, before calls are linked: the CoreLib calls every earlier pass leaves alone.
-        private static readonly int[] RemainingCalls = { StringAllocation, CopyBlock, AsciiCase, StringJoin, CharacterMoves, 0 };
+        private static readonly int[] RemainingCalls = { StringAllocation, CopyBlock, AsciiCase, StringJoin, CharacterMoves, ByteMoves, 0 };
 
         internal static void LowerDecoded(CoreLibCallScan scan) => Run(scan, Decoded);
         internal static void LowerArrayCalls(CoreLibCallScan scan) => Run(scan, ArrayCalls);
@@ -81,6 +81,7 @@ namespace PortableCompiler
                 case CopyBlock: return CopyBlockToNative.Prepare(scan);
                 case StringJoin: return CoreStringJoin.Prepare(scan);
                 case CharacterMoves: return CoreCharacterMoves.Prepare(scan);
+                case ByteMoves: return CoreByteMoves.Prepare(scan);
                 default: return true;
             }
         }
@@ -112,6 +113,7 @@ namespace PortableCompiler
                 case AsciiCase: AsciiCaseConversions.Visit(scan, slot); break;
                 case StringJoin: CoreStringJoin.Visit(scan, slot); break;
                 case CharacterMoves: CoreCharacterMoves.Visit(scan, slot); break;
+                case ByteMoves: CoreByteMoves.Visit(scan, slot); break;
             }
         }
 
